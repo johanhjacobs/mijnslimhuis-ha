@@ -1,0 +1,20 @@
+"""Diagnostics: laat zien welke bronnen de integratie gevonden heeft."""
+from __future__ import annotations
+
+from dataclasses import asdict
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+
+from . import MshConfigEntry
+
+
+async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: MshConfigEntry) -> dict[str, Any]:
+    hub = entry.runtime_data.hub
+    return {
+        "options": dict(entry.options),
+        "p1": asdict(hub.p1) if hub.p1 else None,
+        "solar_energy": list(hub.solar_energy_ids),
+        "solar_power": list(hub.solar_power_ids),
+        "system": {k: str(v) for k, v in entry.runtime_data.coordinator.data.items()},
+    }

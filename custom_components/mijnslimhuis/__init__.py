@@ -1,0 +1,47 @@
+"""Mijn Slim Huis: standaardinrichting voor klant-installaties."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
+from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
+from homeassistant.loader import async_get_integration
+
+from .const import DOMAIN
+from .coordinator import SystemCoordinator
+from .hub import MshHub
+
+PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
+
+
+@dataclass
+class MshData:
+    hub: MshHub
+    coordinator: SystemCoordinator
+
+
+type MshConfigEntry = ConfigEntry[MshData]
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
+    integration = await async_get_integration(hass, DOMAIN)
+    hub = MshHub(hass, entry, str(integration.version))
+    coordinator = SystemCoordinator(hass, entry)
+    await coordinator.async_config_entry_first_refresh()
+    entry.runtime_data = MshData(hub, coordinator)
+
+    @callback
+    def _registry_changed(_event: Event) -> None:
+        """P1-meter of zon-label erbij/weg: opnieuw laden als de bronnen veranderen."""
+        if hub.resolve() != (hub.p1, hub.solar_energy_ids, hub.solar_power_ids):
+            hass.config_entries.async_schedule_reload(entry.entry_id)
+
+    entry.async_on_unload(hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, _registry_changed))
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

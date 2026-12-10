@@ -1,0 +1,22 @@
+# Nieuwe versie uitrollen:  git tag v0.1.1 && git push --tags
+# Dit maakt een volledige GitHub-release (een tag alleen is niet genoeg voor de Marketplace).
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Versie in manifest moet gelijk zijn aan de tag
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          ver=$(python3 -c "import json;print(json.load(open('custom_components/mijnslimhuis/manifest.json'))['version'])")
+          [ "$tag" = "$ver" ] || { echo "Tag $tag != manifest $ver"; exit 1; }
+      - name: Release maken
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes

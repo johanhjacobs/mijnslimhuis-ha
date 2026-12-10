@@ -1,0 +1,70 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Mijn Slim Huis",
+        "description": "Pick the solar sensors. Leaving them empty uses the labels zon_opwek and zon_vermogen. The P1 meter is detected automatically.",
+        "data": {
+          "solar_energy": "Inverter energy (kWh or Wh)",
+          "solar_power": "Inverter power (W or kW)"
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Solar panels",
+        "data": {
+          "solar_energy": "Inverter energy (kWh or Wh)",
+          "solar_power": "Inverter power (W or kW)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "net_import": {
+        "name": "Grid import"
+      },
+      "net_export": {
+        "name": "Grid export"
+      },
+      "net_power": {
+        "name": "Grid power"
+      },
+      "solar_energy": {
+        "name": "Solar production"
+      },
+      "solar_power": {
+        "name": "Solar power"
+      },
+      "solar_self_use": {
+        "name": "Solar self-consumption"
+      },
+      "cpu_temp": {
+        "name": "CPU temperature"
+      },
+      "disk_free": {
+        "name": "Free disk space"
+      },
+      "booted": {
+        "name": "Running since"
+      },
+      "last_backup": {
+        "name": "Last backup"
+      }
+    },
+    "binary_sensor": {
+      "p1_online": {
+        "name": "P1 meter online"
+      },
+      "restart_required": {
+        "name": "Restart required"
+      },
+      "cloudflare_tunnel": {
+        "name": "Cloudflare tunnel"
+      }
+    }
+  }
+}

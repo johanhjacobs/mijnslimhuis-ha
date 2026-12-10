@@ -1,0 +1,70 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Mijn Slim Huis",
+        "description": "Kies de zonnepaneel-sensoren. Leeg laten mag: dan worden de labels zon_opwek en zon_vermogen gebruikt. De P1-meter wordt vanzelf herkend.",
+        "data": {
+          "solar_energy": "Opwek omvormer(s) (kWh of Wh)",
+          "solar_power": "Vermogen omvormer(s) (W of kW)"
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Zonnepanelen",
+        "data": {
+          "solar_energy": "Opwek omvormer(s) (kWh of Wh)",
+          "solar_power": "Vermogen omvormer(s) (W of kW)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "net_import": {
+        "name": "Verbruik"
+      },
+      "net_export": {
+        "name": "Export"
+      },
+      "net_power": {
+        "name": "Netvermogen"
+      },
+      "solar_energy": {
+        "name": "Zonne-opwek"
+      },
+      "solar_power": {
+        "name": "Zonvermogen"
+      },
+      "solar_self_use": {
+        "name": "Zonverbruik nu"
+      },
+      "cpu_temp": {
+        "name": "CPU-temperatuur"
+      },
+      "disk_free": {
+        "name": "Schijfruimte vrij"
+      },
+      "booted": {
+        "name": "Draait sinds"
+      },
+      "last_backup": {
+        "name": "Laatste backup"
+      }
+    },
+    "binary_sensor": {
+      "p1_online": {
+        "name": "P1-meter online"
+      },
+      "restart_required": {
+        "name": "Herstart nodig"
+      },
+      "cloudflare_tunnel": {
+        "name": "Cloudflare-tunnel"
+      }
+    }
+  }
+}

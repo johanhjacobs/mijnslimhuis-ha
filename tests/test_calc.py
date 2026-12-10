@@ -1,0 +1,51 @@
+import sys, pathlib
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "custom_components" / "mijnslimhuis"))
+import calc  # noqa: E402
+
+
+def getter(d):
+    return lambda eid: d.get(eid)
+
+
+def test_energy_sum_wh_and_kwh():
+    g = getter({"a": (1500.0, "Wh"), "b": (2.0, "kWh")})
+    assert calc.energy_sum(["a", "b"], g) == 3.5
+
+
+def test_energy_sum_missing_source_gives_none():
+    g = getter({"a": (1.0, "kWh"), "b": None})
+    assert calc.energy_sum(["a", "b"], g) is None
+    assert calc.energy_sum([], g) is None
+
+
+def test_dsmr_tariffs_added():
+    g = getter({"t1": (100.25, "kWh"), "t2": (50.5, "kWh")})
+    assert calc.energy_sum(["t1", "t2"], g) == 150.75
+
+
+def test_net_power_homewizard_signed():
+    assert calc.net_power(["p"], [], getter({"p": (-1200.0, "W")})) == -1200
+
+
+def test_net_power_dsmr_usage_minus_delivery():
+    g = getter({"u": (0.0, "kW"), "d": (2.5, "kW")})
+    assert calc.net_power(["u"], ["d"], g) == -2500
+
+
+def test_solar_power_offline_inverter_is_zero():
+    g = getter({"a": (800.0, "W"), "b": None})
+    assert calc.solar_power(["a", "b"], g) == 800
+    assert calc.solar_power(["b"], g) == 0
+    assert calc.solar_power([], g) is None
+
+
+def test_solar_kw_and_never_negative():
+    assert calc.solar_power(["a"], getter({"a": (3.2, "kW")})) == 3200
+    assert calc.solar_power(["a"], getter({"a": (-5.0, "W")})) == 0
+
+
+def test_self_use():
+    assert calc.solar_self_use(3000, -1000) == 2000   # 1 kW terug het net op
+    assert calc.solar_self_use(3000, 500) == 3000     # afname: alles zelf gebruikt
+    assert calc.solar_self_use(100, -1000) == 0
+    assert calc.solar_self_use(None, 0) is None
