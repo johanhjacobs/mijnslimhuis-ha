@@ -74,3 +74,41 @@ def solar_self_use(solar: float | None, net: float | None) -> float | None:
         return None
     export = max(-net, 0.0)
     return round(max(solar - export, 0.0), 0)
+
+
+def kwh_by_source(ids: Iterable[str], get: Getter) -> dict[str, float | None]:
+    """Stand per bron in kWh (None als de bron geen bruikbare waarde heeft)."""
+    return {i: _convert(get(i), _ENERGY) for i in ids}
+
+
+def accumulate(
+    last: dict[str, float], current: dict[str, float | None], start_value: bool = False
+) -> tuple[float, dict[str, float]]:
+    """Opbrengst sinds de vorige stand, per bron opgeteld.
+
+    Werkt voor tellers die doorlopen EN voor tellers die elke nacht naar 0 gaan
+    ("energie vandaag"): zakt een stand, dan is de teller teruggezet en telt de
+    nieuwe stand als opbrengst sinds die reset. Een bron zonder waarde (omvormer
+    's nachts uit) verandert niets. Bij de eerste stand van een bron telt
+    `start_value` of die stand al als opbrengst geldt (alleen voor daghoeveelheden).
+    """
+    new = dict(last)
+    delta = 0.0
+    for sid, cur in current.items():
+        if cur is None:
+            continue
+        prev = last.get(sid)
+        if prev is None:
+            delta += cur if start_value else 0.0
+        elif cur >= prev:
+            delta += cur - prev
+        else:
+            delta += cur
+        new[sid] = cur
+    return round(delta, 4), new
+
+
+def looks_daily(entity_id: str) -> bool:
+    """Heuristiek: de naam wijst op een daghoeveelheid (gaat 's nachts naar 0)."""
+    name = entity_id.lower()
+    return any(w in name for w in ("today", "vandaag", "daily", "dag_", "_dag"))

@@ -91,8 +91,10 @@ class SystemCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     timeout=_TIMEOUT,
                 ) as r:
                     res["tunnel"] = "verbonden" if r.status == 200 else "niet bereikbaar"
-            except Exception:  # noqa: BLE001
+                    res["tunnel_detail"] = f"HTTP {r.status}" + (f", doorgestuurd naar {r.url.host}" if r.history else "")
+            except Exception as err:  # noqa: BLE001
                 res["tunnel"] = "niet bereikbaar"
+                res["tunnel_detail"] = f"{type(err).__name__}: {err}"[:200]
             return res
 
         # 2) anders de laatste verbindingsregel in de add-on-log

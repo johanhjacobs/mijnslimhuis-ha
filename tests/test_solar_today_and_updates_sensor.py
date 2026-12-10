@@ -26,18 +26,48 @@ async def test_daily_solar_resets_at_midnight_and_survives_meter_reset(hass, ent
     assert hass.states.get(sid).state == "3.5"
 
     freezer.move_to("2026-12-11 00:00:10+01:00")
-    hass.states.async_set("sensor.inv", "104", {"unit_of_measurement": "kWh"})
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert hass.states.get(sid).state == "0.0"       # nieuwe dag: weer vanaf 0
 
     hass.states.async_set("sensor.inv", "105", {"unit_of_measurement": "kWh"})
     await hass.async_block_till_done()
-    assert hass.states.get(sid).state == "1.0"
+    assert hass.states.get(sid).state == "1.5"
 
     hass.states.async_set("sensor.inv", "2", {"unit_of_measurement": "kWh"})   # omvormer teruggezet
     await hass.async_block_till_done()
     assert float(hass.states.get(sid).state) >= 0
+
+
+async def test_daily_solar_with_a_today_sensor_that_resets_at_night(hass, entry, admin, freezer):
+    """Zoals bij de eigen HA: sensor.solar_boven_energy_today gaat 's nachts naar 0."""
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    freezer.move_to("2026-12-10 12:00:00+01:00")
+    hass.states.async_set("sensor.solar_boven_energy_today", "2.0", {"unit_of_measurement": "kWh"})
+    hass.config_entries.async_update_entry(entry, options={"solar_energy": ["sensor.solar_boven_energy_today"]})
+    await setup(hass, entry)
+    sid = eid(hass, "msh_solar_today")
+    assert hass.states.get(sid).state == "2.0"        # opbrengst van vandaag telt meteen mee
+
+    hass.states.async_set("sensor.solar_boven_energy_today", "3.0", {"unit_of_measurement": "kWh"})
+    await hass.async_block_till_done()
+    assert hass.states.get(sid).state == "3.0"
+
+    freezer.move_to("2026-12-11 00:00:10+01:00")
+    hass.states.async_set("sensor.solar_boven_energy_today", "0", {"unit_of_measurement": "kWh"})
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get(sid).state == "0.0"
+
+    hass.states.async_set("sensor.solar_boven_energy_today", "1.2", {"unit_of_measurement": "kWh"})
+    await hass.async_block_till_done()
+    assert hass.states.get(sid).state == "1.2"
+
+    hass.states.async_set("sensor.solar_boven_energy_today", "unavailable")      # omvormer uit
+    await hass.async_block_till_done()
+    hass.states.async_set("sensor.solar_boven_energy_today", "1.7", {"unit_of_measurement": "kWh"})
+    await hass.async_block_till_done()
+    assert hass.states.get(sid).state == "1.7"
 
 
 async def test_daily_solar_unavailable_without_sources(hass, entry, admin):

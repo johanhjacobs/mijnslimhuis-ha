@@ -53,3 +53,24 @@ def test_energy_sum_lenient_for_forecasts():
     g = getter({"a": (4200.0, "Wh"), "b": None, "c": (1.5, "kWh")})
     assert calc.energy_sum(["a", "b", "c"], g, lenient=True) == 5.7
     assert calc.energy_sum(["b"], g, lenient=True) is None
+
+
+def test_accumulate_total_counter_and_daily_counter():
+    from custom_components.mijnslimhuis.calc import accumulate
+
+    d, last = accumulate({}, {"a": 10.0, "b": 1.0})
+    assert d == 0 and last == {"a": 10.0, "b": 1.0}
+    d, last = accumulate(last, {"a": 12.5, "b": None})          # b niet beschikbaar: geen verandering
+    assert d == 2.5 and last["b"] == 1.0
+    d, last = accumulate(last, {"a": 12.5, "b": 0.4})           # b teruggezet naar 0 en alweer 0.4 geproduceerd
+    assert d == 0.4
+    d, _ = accumulate({}, {"x": 3.0}, start_value=True)
+    assert d == 3.0
+
+
+def test_looks_daily():
+    from custom_components.mijnslimhuis.calc import looks_daily
+
+    assert looks_daily("sensor.solar_boven_energy_today")
+    assert looks_daily("sensor.zon_opbrengst_vandaag")
+    assert not looks_daily("sensor.inverter_total_energy")

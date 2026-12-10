@@ -94,7 +94,7 @@ class TunnelConnected(CoordinatorEntity[SystemCoordinator], BinarySensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         d = self.coordinator.data
-        return {"add_on": d.get("cloudflared"), "tunnel": d.get("tunnel"), "checked_via": d.get("tunnel_host") or "add-on-log"}
+        return {"add_on": d.get("cloudflared"), "tunnel": d.get("tunnel"), "checked_via": d.get("tunnel_host") or "add-on-log", "detail": d.get("tunnel_detail")}
 
 
 async def async_setup_entry(

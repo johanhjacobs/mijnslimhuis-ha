@@ -25,7 +25,7 @@ from homeassistant.helpers.restore_state import ExtraStoredData, RestoreEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
-from . import MshConfigEntry, MshData
+from . import MshConfigEntry, MshData, calc
 from . import updates as upd
 from .coordinator import SystemCoordinator
 from .hub import MshHub
@@ -185,19 +185,25 @@ class SystemSensor(CoordinatorEntity[SystemCoordinator], SensorEntity):
 
 @dataclass
 class DailyData(ExtraStoredData):
-    baseline: float | None
+    accumulated: float
+    last: dict[str, float]
     day: str | None
 
     def as_dict(self) -> dict[str, Any]:
-        return {"baseline": self.baseline, "day": self.day}
+        return {"accumulated": self.accumulated, "last": self.last, "day": self.day}
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "DailyData":
-        return cls(data.get("baseline"), data.get("day"))
+        last = data.get("last")
+        return cls(float(data.get("accumulated") or 0.0), dict(last) if isinstance(last, dict) else {}, data.get("day"))
 
 
 class DailySolarSensor(RestoreEntity, SensorEntity):
-    """Zonne-opwek sinds middernacht (vervangt de utility_meter uit de golden machine)."""
+    """Zonne-opwek sinds middernacht (vervangt de utility_meter uit de golden machine).
+
+    Telt per bron de toename op. Dat werkt voor een doorlopende teller en voor een
+    sensor die zelf "energie vandaag" meet en 's nachts naar 0 gaat.
+    """
 
     _attr_has_entity_name = True
     _attr_should_poll = False
@@ -212,33 +218,41 @@ class DailySolarSensor(RestoreEntity, SensorEntity):
         self._hub = hub
         self._attr_unique_id = "msh_solar_today"
         self._attr_device_info = hub.device_info
-        self._baseline: float | None = None
+        self._acc = 0.0
+        self._last: dict[str, float] = {}
         self._day: str | None = None
         self._attr_native_value = None
         self._attr_available = False
 
     @property
     def extra_restore_state_data(self) -> DailyData:
-        return DailyData(self._baseline, self._day)
+        return DailyData(self._acc, self._last, self._day)
 
     def _recalc(self) -> None:
-        total = self._hub.solar_energy()
-        if total is None:
+        current = self._hub.solar_energy_by_source()
+        if not current or all(v is None for v in current.values()):
             self._attr_available = False
             return
         today = dt_util.now().date().isoformat()
-        if self._baseline is None or self._day != today:
-            self._baseline, self._day = total, today
-        elif total < self._baseline:  # teller van de omvormer is teruggezet
-            self._baseline = total
+        first_run = self._day is None
+        if self._day != today:
+            self._acc, self._day = 0.0, today
+        fresh = {i: v for i, v in current.items() if i not in self._last and v is not None}
+        # eerste keer dat we een bron zien: een daghoeveelheid telt al mee voor vandaag
+        start = {i for i in fresh if first_run and calc.looks_daily(i)}
+        delta, self._last = calc.accumulate(self._last, {i: v for i, v in current.items() if i not in start})
+        for i in start:
+            delta += current[i] or 0.0
+            self._last[i] = current[i] or 0.0
+        self._acc = round(self._acc + delta, 3)
         self._attr_available = True
-        self._attr_native_value = round(total - self._baseline, 3)
+        self._attr_native_value = self._acc
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         if (extra := await self.async_get_last_extra_data()) is not None:
             restored = DailyData.from_dict(extra.as_dict())
-            self._baseline, self._day = restored.baseline, restored.day
+            self._acc, self._last, self._day = restored.accumulated, restored.last, restored.day
         self._recalc()
         ids = list(self._hub.solar_energy_ids)
         if ids:

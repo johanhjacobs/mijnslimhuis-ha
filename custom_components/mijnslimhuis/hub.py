@@ -113,6 +113,9 @@ class MshHub:
     def solar_energy(self) -> float | None:
         return calc.energy_sum(self.solar_energy_ids, self.get)
 
+    def solar_energy_by_source(self) -> dict[str, float | None]:
+        return calc.kwh_by_source(self.solar_energy_ids, self.get)
+
     def solar_power(self) -> float | None:
         return calc.solar_power(self.solar_power_ids, self.get)
 
