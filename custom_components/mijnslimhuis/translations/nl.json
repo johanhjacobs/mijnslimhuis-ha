@@ -105,6 +105,9 @@
     "switch": {
       "remote_access": {
         "name": "Beheer op afstand toestaan"
+      },
+      "show_admin_fields": {
+        "name": "Beheervelden ook voor familie tonen"
       }
     }
   },

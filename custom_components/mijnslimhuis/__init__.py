@@ -12,6 +12,7 @@ from homeassistant.loader import async_get_integration
 from .const import DOMAIN
 from .access import AccessManager
 from .coordinator import SystemCoordinator
+from .dashboards import async_setup_dashboards
 from .hub import MshHub
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR, Platform.SWITCH]
@@ -45,6 +46,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
 
     entry.async_on_unload(hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, _registry_changed))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(await async_setup_dashboards(hass, entry, access.async_admin_user_id))
     return True
 
 

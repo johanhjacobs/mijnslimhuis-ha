@@ -147,6 +147,10 @@ class AccessManager:
             {"mode": self.mode, "until": self.until.isoformat() if self.until else None}
         )
 
+    async def async_admin_user_id(self) -> str | None:
+        user = await self._async_find_user()
+        return user.id if user else None
+
     async def _async_find_user(self) -> User | None:
         target = self.admin_name.lower()
         for user in await self.hass.auth.async_get_users():

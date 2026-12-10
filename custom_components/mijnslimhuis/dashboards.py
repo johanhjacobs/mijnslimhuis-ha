@@ -1,0 +1,286 @@
+"""Dashboards Start en Systeem: samengesteld uit de entiteiten van deze installatie.
+
+De dashboards staan niet in de opslag van de klant maar worden bij elke keer openen
+opnieuw opgebouwd. Daardoor komt een update van de integratie vanzelf bij elke klant
+aan, en kloppen de entiteit-id's altijd (ze worden via het entiteitenregister gezocht).
+Ze zijn alleen-lezen voor de klant; Mijn Slim Huis past ze aan via een nieuwe versie.
+"""
+from __future__ import annotations
+
+from collections.abc import Callable
+import logging
+from typing import Any
+
+from homeassistant.components import frontend
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.json import json_bytes, json_fragment
+
+from .const import DOMAIN
+
+_LOGGER = logging.getLogger(__name__)
+
+URL_START = "slimhuis-start"
+URL_SYSTEEM = "slimhuis-systeem"
+LOGO_URL = "https://mijnslimhuis.nl/images/logo-mijnslimhuis-wit.png"
+HELP_MAIL = "mailto:info@mijnslimhuis.nl?subject=Hulp%20nodig%20met%20Home%20Assistant"
+
+# Zoekt een entiteit-id bij (domein, unique_id van deze integratie); None als hij niet bestaat.
+Resolver = Callable[[str, str], str | None]
+
+
+def _admin_only(admin_id: str | None, show_switch: str | None) -> list[dict[str, Any]]:
+    """Zichtbaar voor het beheer-account, of voor iedereen als de schakelaar 'beheervelden tonen' aan staat."""
+    conditions: list[dict[str, Any]] = []
+    if admin_id:
+        conditions.append({"condition": "user", "users": [admin_id]})
+    if show_switch:
+        conditions.append({"condition": "state", "entity": show_switch, "state": "on"})
+    if not conditions:
+        return [{"condition": "user", "users": ["-"]}]  # niemand: liever te weinig dan te veel tonen
+    return [{"condition": "or", "conditions": conditions}]
+
+
+def _press(entity: str | None, text: str | None = None) -> dict[str, Any]:
+    action: dict[str, Any] = {
+        "action": "perform-action",
+        "perform_action": "button.press",
+        "target": {"entity_id": entity},
+    }
+    if text:
+        action["confirmation"] = {"text": text}
+    return action
+
+
+def build_start(r: Resolver) -> dict[str, Any]:
+    cards: list[dict[str, Any]] = []
+    if net := r("sensor", "msh_net_power"):
+        cards.append({
+            "type": "gauge", "entity": net, "name": "⚡ Huidig verbruik", "min": -5000, "max": 5000,
+            "needle": True, "severity": {"green": -5000, "yellow": 2000, "red": 4000},
+            "grid_options": {"columns": 6, "rows": 3},
+        })
+    if sol := r("sensor", "msh_solar_power"):
+        cards.append({
+            "type": "gauge", "entity": sol, "name": "☀️ Zonnepanelen", "min": 0, "max": 5000,
+            "grid_options": {"columns": 6, "rows": 3},
+        })
+    graph = [e for e in (r("sensor", "msh_solar_energy"), r("sensor", "msh_net_import"), r("sensor", "msh_net_export")) if e]
+    if graph:
+        cards.append({
+            "type": "statistics-graph", "title": "Afgelopen 24 uur", "entities": graph,
+            "stat_types": ["change"], "chart_type": "bar", "period": "hour", "days_to_show": 1,
+        })
+    rows = [
+        {"entity": e, "name": n, "icon": i}
+        for uid, n, i in (
+            ("msh_solar_today", "Zonne-opwek vandaag", "mdi:solar-power"),
+            ("msh_forecast_today_remaining", "Resterend vandaag (schatting)", "mdi:solar-power"),
+            ("msh_forecast_tomorrow", "Verwacht morgen", "mdi:weather-sunny"),
+        )
+        if (e := r("sensor", uid))
+    ]
+    if rows:
+        cards.append({"type": "entities", "entities": rows})
+    return {
+        "title": "Start",
+        "views": [{
+            "title": "Start", "path": "start", "icon": "mdi:lightning-bolt-circle", "type": "sections",
+            "max_columns": 4, "sections": [{"type": "grid", "cards": cards}],
+        }],
+    }
+
+
+def build_systeem(r: Resolver, admin_id: str | None) -> dict[str, Any]:
+    show = r("switch", "msh_switch_show_admin_fields")
+    adm = _admin_only(admin_id, show)
+
+    def tile(domain: str, uid: str, name: str, **extra: Any) -> dict[str, Any] | None:
+        e = r(domain, uid)
+        return {"type": "tile", "entity": e, "name": name, **extra} if e else None
+
+    # --- sectie 1: Mijn Slim Huis + toegang op afstand ---
+    s1: list[dict[str, Any] | None] = [
+        {"type": "heading", "heading": "Mijn Slim Huis", "icon": "mdi:home-heart"},
+        {"type": "picture", "image": LOGO_URL, "alt_text": "Mijn Slim Huis de Kempen",
+         "tap_action": {"action": "url", "url_path": HELP_MAIL}},
+        {"type": "markdown", "text_only": True,
+         "content": "Hulp nodig? Tik op het logo om **Mijn Slim Huis** te mailen."},
+        {"type": "heading", "heading": "Toegang op afstand", "heading_style": "subtitle", "visibility": adm},
+    ]
+    switch = r("switch", "msh_switch_remote_access")
+    until = r("sensor", "msh_temp_access_until")
+    start_btn, stop_btn = r("button", "msh_button_temp_access_start"), r("button", "msh_button_temp_access_stop")
+    if switch:
+        s1.append({
+            "type": "tile", "entity": switch, "name": "Mijn Slim Huis mag op afstand beheren",
+            "visibility": adm, "features_position": "bottom", "features": [{"type": "toggle"}],
+            "grid_options": {"columns": "full"},
+        })
+    if start_btn and switch and until:
+        s1.append({
+            "type": "button", "entity": start_btn, "name": "24 uur toegang geven", "icon": "mdi:account-clock",
+            "show_state": False,
+            "visibility": [
+                {"condition": "state", "entity": switch, "state": "off"},
+                {"condition": "state", "entity": until, "state": ["unknown", "unavailable"]},
+                *adm,
+            ],
+            "tap_action": _press(start_btn, "Mijn Slim Huis 24 uur toegang geven? Daarna gaat de toegang vanzelf weer dicht."),
+        })
+    if until:
+        s1.append({
+            "type": "markdown",
+            "visibility": [{"condition": "state", "entity": until, "state_not": ["unknown", "unavailable"]}, *adm],
+            "content": "**Tijdelijke toegang** tot {{ as_timestamp(states('%s')) | timestamp_custom('%%d-%%m om %%H:%%M') }}" % until,
+        })
+    if stop_btn and until:
+        s1.append({
+            "type": "button", "entity": stop_btn, "name": "Tijdelijke toegang nu stoppen", "icon": "mdi:account-cancel",
+            "show_state": False,
+            "visibility": [{"condition": "state", "entity": until, "state_not": ["unknown", "unavailable"]}, *adm],
+            "tap_action": _press(stop_btn),
+        })
+    if show:
+        s1.append({
+            "type": "tile", "entity": show, "name": "Beheervelden ook voor familie tonen",
+            "visibility": adm, "features_position": "bottom", "features": [{"type": "toggle"}],
+            "grid_options": {"columns": "full"},
+        })
+
+    # --- sectie 2: updates + computer ---
+    s2: list[dict[str, Any] | None] = []
+    upd = r("sensor", "msh_updates_available")
+    if upd:
+        s2 += [
+            {"type": "heading", "heading": "Updates", "icon": "mdi:package-up", "visibility": adm},
+            {"type": "markdown", "visibility": adm, "content": (
+                "### Updates: {{ states('%s') }}\n{{ state_attr('%s', 'advies') }}\n{{ state_attr('%s', 'lijst') }}\n"
+                % (upd, upd, upd))},
+        ]
+    s2.append({"type": "heading", "heading": "Computer", "icon": "mdi:server"})
+    restart = r("binary_sensor", "msh_restart_required")
+    if restart:
+        s2.append({
+            "type": "markdown", "text_only": True, "grid_options": {"columns": "full"},
+            "visibility": [{"condition": "state", "entity": restart, "state": "on"}],
+            "content": '<ha-alert alert-type="warning" title="Herstart nodig"> Er zijn instellingen gewijzigd die pas '
+                       "werken na een herstart. Druk op Herstarten (Home Assistant is dan een paar minuten weg). </ha-alert>",
+        })
+    s2 += [
+        tile("binary_sensor", "msh_p1_online", "P1-meter"),
+        tile("binary_sensor", "msh_cloudflare_tunnel", "Toegang van buiten"),
+        tile("sensor", "msh_cpu_temp", "CPU-temperatuur"),
+        tile("sensor", "msh_disk_free", "Schijf vrij"),
+        tile("sensor", "msh_booted", "Draait sinds"),
+        tile("sensor", "msh_last_backup", "Laatste backup"),
+    ]
+    for uid, name, icon, text in (
+        ("msh_button_backup", "Backup", "mdi:content-save", "Nu een backup maken?"),
+        ("msh_button_reboot", "Herstarten", "mdi:restart", "Computer herstarten? Home Assistant is een paar minuten weg."),
+        ("msh_button_shutdown", "Uitzetten", "mdi:power",
+         "Computer uitzetten? Hij gaat pas weer aan als je op de aan-knop van het kastje drukt."),
+    ):
+        if b := r("button", uid):
+            s2.append({
+                "type": "button", "entity": b, "name": name, "icon": icon, "show_state": False,
+                "grid_options": {"columns": 4}, "tap_action": _press(b, text),
+            })
+
+    def clean(cards: list[dict[str, Any] | None]) -> list[dict[str, Any]]:
+        return [c for c in cards if c]
+
+    return {
+        "title": "Systeem",
+        "views": [{
+            "title": "Systeem", "path": "systeem", "icon": "mdi:cog", "type": "sections", "max_columns": 3,
+            "sections": [{"type": "grid", "cards": clean(s1)}, {"type": "grid", "cards": clean(s2)}],
+        }],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Koppeling met Lovelace. Dit gebruikt interne onderdelen van Home Assistant;
+# mislukt het, dan werkt de rest van de integratie gewoon door.
+# ---------------------------------------------------------------------------
+def _make_class() -> type:
+    from homeassistant.components.lovelace.dashboard import LovelaceConfig  # noqa: PLC0415
+    from homeassistant.components.lovelace.const import MODE_YAML  # noqa: PLC0415
+
+    class MshDashboard(LovelaceConfig):
+        def __init__(self, hass: HomeAssistant, url_path: str, title: str, icon: str,
+                     build: Callable[[], Any]) -> None:
+            super().__init__(hass, url_path, {
+                "url_path": url_path, "title": title, "icon": icon,
+                "show_in_sidebar": True, "require_admin": False,
+            })
+            self._build = build
+
+        @property
+        def mode(self) -> str:
+            return MODE_YAML
+
+        async def async_get_info(self) -> dict[str, Any]:
+            config = await self.async_load(False)
+            return {"mode": self.mode, "views": len(config.get("views", []))}
+
+        async def async_load(self, force: bool) -> dict[str, Any]:
+            return await self._build()
+
+        async def async_json(self, force: bool) -> json_fragment:
+            return json_fragment(json_bytes(await self._build()))
+
+    return MshDashboard
+
+
+def _resolver(hass: HomeAssistant) -> Resolver:
+    reg = er.async_get(hass)
+    return lambda domain, uid: reg.async_get_entity_id(domain, DOMAIN, uid)
+
+
+async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id: Callable[[], Any]) -> Callable[[], None]:
+    """Registreer de dashboards. Geeft een functie terug die ze weer weghaalt."""
+    try:
+        from homeassistant.components.lovelace.const import LOVELACE_DATA, MODE_YAML  # noqa: PLC0415
+
+        lovelace = hass.data.get(LOVELACE_DATA)
+        if lovelace is None:
+            _LOGGER.debug("Lovelace niet geladen: dashboards overgeslagen")
+            return lambda: None
+        cls = _make_class()
+
+        async def build_start_() -> dict[str, Any]:
+            return build_start(_resolver(hass))
+
+        async def build_systeem_() -> dict[str, Any]:
+            return build_systeem(_resolver(hass), await admin_user_id())
+
+        added: list[str] = []
+        for url, title, icon, build in (
+            (URL_START, "Start", "mdi:home-circle", build_start_),
+            (URL_SYSTEEM, "Systeem", "mdi:cog-outline", build_systeem_),
+        ):
+            if url in lovelace.dashboards:
+                _LOGGER.warning("Dashboard %s bestaat al, overgeslagen", url)
+                continue
+            lovelace.dashboards[url] = cls(hass, url, title, icon, build)
+            try:
+                frontend.async_register_built_in_panel(
+                    hass, "lovelace", frontend_url_path=url, require_admin=False,
+                    config={"mode": MODE_YAML}, sidebar_title=title, sidebar_icon=icon, update=False,
+                )
+            except ValueError:
+                lovelace.dashboards.pop(url, None)
+                _LOGGER.warning("Paneel %s bestaat al, overgeslagen", url)
+                continue
+            added.append(url)
+
+        def remove() -> None:
+            for url in added:
+                frontend.async_remove_panel(hass, url, warn_if_unknown=False)
+                lovelace.dashboards.pop(url, None)
+
+        return remove
+    except Exception:  # noqa: BLE001
+        _LOGGER.warning("Dashboards konden niet worden geregistreerd (Home Assistant-versie?)", exc_info=True)
+        return lambda: None

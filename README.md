@@ -3,7 +3,7 @@
 Vervangt de golden machine: één integratie in plaats van `packages/mijnslimhuis.yaml`,
 `msh_systeem.py`, `beheer_toegang.py`, helpers, timer, counter en automations.
 
-**Versie 0.2.0.** Getest in een echte Home Assistant (zie "Tests"), nog niet bij een klant.
+**Versie 0.3.0.** Getest in een echte Home Assistant (zie "Tests"), nog niet bij een klant.
 
 ## Wat zit erin
 
@@ -38,13 +38,19 @@ Handmatig: kopieer `custom_components/mijnslimhuis/` naar `/config/custom_compon
 
 Controleer na het installeren: Apparaten > Mijn Slim Huis > **Diagnostische gegevens downloaden**. Daar staat welke P1-bron en welke zonne-sensoren gevonden zijn.
 
+## Dashboards
+
+De integratie voegt twee dashboards toe in de zijbalk: **Start** (`/slimhuis-start`: verbruik, zon, 24-uurs grafiek, verwachting) en **Systeem** (`/slimhuis-systeem`: toegang op afstand, updates, computerstatus, knoppen voor backup, herstarten en uitzetten).
+Ze worden bij het openen samengesteld uit de entiteiten van die installatie (via het entiteitenregister) en zijn alleen-lezen voor de klant. Een nieuwe versie van de integratie werkt ze dus bij elke klant vanzelf bij.
+De velden voor beheer op afstand en updates zijn alleen zichtbaar voor het beheer-account (instelling `admin_user`), of voor iedereen als de schakelaar "Beheervelden ook voor familie tonen" aan staat.
+Een kaart verschijnt alleen als de bijbehorende entiteit bestaat (zonder zonnepanelen geen zonnemeter). In een klant die uit de golden machine is gekloond staan nog de oude dashboards "Start" en "Systeem"; verwijder die dan, anders staan er twee met dezelfde naam in de zijbalk.
+Dit gebruikt interne onderdelen van Home Assistant (Lovelace). Mislukt de registratie na een HA-update, dan werkt de rest van de integratie gewoon door en staat er een waarschuwing in het log.
+
 ## Nog niet in de integratie (uit de golden machine v11)
 
 - [ ] **Updates uitvoeren**: de knop "Nu bijwerken", automatisch 's nachts bijwerken, de nachtelijke herstart en het doorgaan na een herstart. Bewust nog niet gebouwd: een fout hier herstart een klantinstallatie in een lus.
-- [ ] **De dashboards Start en Systeem** (met de grafiekkaart `energy-custom-graph`). Verwijzen nog naar de oude entiteit-id's.
 - [ ] **Energiedashboard** automatisch koppelen aan Verbruik, Export en Zonne-opwek.
 - [ ] **Repairs-meldingen** die `controle.sh` vervangen: taal, tijdzone, valuta, locatie nog van de golden machine, geen MFA, backupwachtwoord.
-- [ ] Het veld "Admin-velden ook voor familie laten zien" (hoort bij de dashboards).
 - Blijft in de golden machine: taal/tijdzone/valuta, de HTTP-instelling voor Cloudflare, de add-ons met hun placeholders, de gebruikers admin en familie, het backupschema.
 
 ## Tests

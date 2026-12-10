@@ -105,6 +105,9 @@
     "switch": {
       "remote_access": {
         "name": "Allow remote management"
+      },
+      "show_admin_fields": {
+        "name": "Show admin fields to family too"
       }
     }
   },
