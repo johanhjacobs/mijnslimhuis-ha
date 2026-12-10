@@ -62,3 +62,7 @@ Eenmalig per installatie (of in de golden machine): Instellingen > Marketplace >
 `https://github.com/johanhjacobs/mijnslimhuis-ha`, type Integratie.
 LET OP: voor een eigen repository is een GitHub-koppeling nodig. Gebruik daarvoor NIET je persoonlijke account,
 maar een apart account zonder eigen repositories (zie het gesprek).
+
+## Licentie
+
+MIT, zie `LICENSE`.

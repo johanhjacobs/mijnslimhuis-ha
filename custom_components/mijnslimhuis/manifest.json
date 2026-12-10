@@ -6,6 +6,9 @@
     "homewizard",
     "dsmr"
   ],
+  "categories": [
+    "energy"
+  ],
   "codeowners": [
     "@johanhjacobs"
   ],
