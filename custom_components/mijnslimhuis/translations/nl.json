@@ -7,6 +7,7 @@
         "data": {
           "solar_energy": "Opwek omvormer(s) (kWh of Wh)",
           "solar_power": "Vermogen omvormer(s) (W of kW)",
+          "tunnel_external_check": "Tunnel van buitenaf controleren in plaats van via het add-on-log (kan door Cloudflare-regels geblokkeerd worden)",
           "admin_user": "Gebruikersnaam beheer-account"
         }
       }
@@ -19,6 +20,7 @@
         "data": {
           "solar_energy": "Opwek omvormer(s) (kWh of Wh)",
           "solar_power": "Vermogen omvormer(s) (W of kW)",
+          "tunnel_external_check": "Tunnel van buitenaf controleren in plaats van via het add-on-log (kan door Cloudflare-regels geblokkeerd worden)",
           "admin_user": "Gebruikersnaam beheer-account"
         }
       }

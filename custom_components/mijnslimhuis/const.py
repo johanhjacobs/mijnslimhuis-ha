@@ -6,6 +6,7 @@ DOMAIN = "mijnslimhuis"
 CONF_SOLAR_ENERGY = "solar_energy"
 CONF_SOLAR_POWER = "solar_power"
 CONF_ADMIN_USER = "admin_user"
+CONF_TUNNEL_EXTERNAL_CHECK = "tunnel_external_check"
 DEFAULT_ADMIN_USER = "admin"
 
 # Labels die in de oude golden machine werden gebruikt; blijven werken.

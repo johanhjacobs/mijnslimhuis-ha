@@ -14,8 +14,8 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, SUPERVISOR_URL, SYSTEM_SCAN_INTERVAL
-from .system import local_stats
+from .const import CONF_TUNNEL_EXTERNAL_CHECK, DOMAIN, SUPERVISOR_URL, SYSTEM_SCAN_INTERVAL
+from .system import local_stats, tunnel_status_from_log
 
 _LOGGER = logging.getLogger(__name__)
 _TIMEOUT = aiohttp.ClientTimeout(total=10)
@@ -79,39 +79,35 @@ class SystemCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             res["tunnel"] = "uit"
             return res
 
-        # 1) app-hostname (zonder Cloudflare Access) van buiten opvragen
+        # 1) standaard: de laatste verbindingsregel in het add-on-log (geen extern verzoek,
+        #    dus onafhankelijk van WAF- of Access-regels in Cloudflare)
         hosts = [h.get("hostname", "") for h in (info.get("options", {}).get("additional_hosts") or [])]
         app = next((h for h in hosts if h.startswith("app-")), None)
         if app:
             res["tunnel_host"] = app
+        external = bool(self.config_entry.options.get(CONF_TUNNEL_EXTERNAL_CHECK)) and app
+        if not external:
             try:
-                async with self._session.get(
-                    f"https://{app}/manifest.json",
-                    headers={"User-Agent": "MijnSlimHuis-status/1.0"},
-                    timeout=_TIMEOUT,
-                ) as r:
-                    res["tunnel"] = "verbonden" if r.status == 200 else "niet bereikbaar"
-                    res["tunnel_detail"] = f"HTTP {r.status}" + (f", doorgestuurd naar {r.url.host}" if r.history else "")
+                status = tunnel_status_from_log(await self._sup(f"/addons/{slug}/logs", raw=True))
+                if status:
+                    res["tunnel"] = status
+                    res["tunnel_detail"] = "add-on-log"
             except Exception as err:  # noqa: BLE001
-                res["tunnel"] = "niet bereikbaar"
-                res["tunnel_detail"] = f"{type(err).__name__}: {err}"[:200]
+                res["tunnel_detail"] = f"log niet leesbaar: {type(err).__name__}"
             return res
 
-        # 2) anders de laatste verbindingsregel in de add-on-log
+        # 2) optioneel: de app-hostname van buiten opvragen
         try:
-            log = (await self._sup(f"/addons/{slug}/logs", raw=True)).lower()
-            goed = max(log.rfind("registered tunnel connection"), log.rfind("connection registered"))
-            fout = max(
-                log.rfind("unregistered tunnel connection"),
-                log.rfind("connection terminated"),
-                log.rfind("failed to connect"),
-            )
-            if goed > fout and goed >= 0:
-                res["tunnel"] = "verbonden"
-            elif fout >= 0:
-                res["tunnel"] = "niet bereikbaar"
-        except Exception:  # noqa: BLE001
-            pass
+            async with self._session.get(
+                f"https://{app}/manifest.json",
+                headers={"User-Agent": "MijnSlimHuis-status/1.0"},
+                timeout=_TIMEOUT,
+            ) as r:
+                res["tunnel"] = "verbonden" if r.status == 200 else "niet bereikbaar"
+                res["tunnel_detail"] = f"HTTP {r.status}" + (f", doorgestuurd naar {r.url.host}" if r.history else "")
+        except Exception as err:  # noqa: BLE001
+            res["tunnel"] = "niet bereikbaar"
+            res["tunnel_detail"] = f"{type(err).__name__}: {err}"[:200]
         return res
 
     async def _backups(self) -> dict[str, Any]:
