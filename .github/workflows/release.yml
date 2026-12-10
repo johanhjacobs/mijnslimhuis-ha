@@ -1,22 +1,42 @@
-# Nieuwe versie uitrollen:  git tag v0.1.1 && git push --tags
-# Dit maakt een volledige GitHub-release (een tag alleen is niet genoeg voor de Marketplace).
+# Nieuwe versie uitrollen: versie in manifest.json verhogen en naar main pushen.
+# Zodra Validate (hassfest, hacs, tests) op main groen is, zet deze workflow zelf
+# de tag v<versie> en maakt de volledige GitHub-release (een tag alleen is niet
+# genoeg voor de Marketplace). Bestaat de release al, dan gebeurt er niets.
+# Handmatig een tag pushen (git tag v0.x.y && git push origin v0.x.y) werkt ook nog.
 name: Release
 on:
+  workflow_run:
+    workflows: ["Validate"]
+    types: [completed]
+    branches: [main]
   push:
     tags: ["v*"]
 permissions:
   contents: write
 jobs:
   release:
+    if: github.event_name == 'push' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Versie in manifest moet gelijk zijn aan de tag
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Versie bepalen en controleren
+        id: v
         run: |
-          tag="${GITHUB_REF_NAME#v}"
           ver=$(python3 -c "import json;print(json.load(open('custom_components/mijnslimhuis/manifest.json'))['version'])")
-          [ "$tag" = "$ver" ] || { echo "Tag $tag != manifest $ver"; exit 1; }
-      - name: Release maken
+          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+            [ "${GITHUB_REF_NAME#v}" = "$ver" ] || { echo "Tag ${GITHUB_REF_NAME#v} != manifest $ver"; exit 1; }
+          fi
+          echo "tag=v$ver" >> "$GITHUB_OUTPUT"
+      - name: Release maken als die nog niet bestaat
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes
+          TAG: ${{ steps.v.outputs.tag }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG bestaat al, niets te doen."
+          else
+            gh release create "$TAG" --target "$SHA" --title "$TAG" --generate-notes
+          fi
