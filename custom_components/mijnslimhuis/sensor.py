@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -14,10 +15,18 @@ from homeassistant.components.sensor import (
 from homeassistant.const import EntityCategory, UnitOfEnergy, UnitOfInformation, UnitOfPower, UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.event import (
+    TrackStates,
+    async_track_state_change_event,
+    async_track_state_change_filtered,
+    async_track_time_change,
+)
+from homeassistant.helpers.restore_state import ExtraStoredData, RestoreEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import dt as dt_util
 
-from . import MshConfigEntry
+from . import MshConfigEntry, MshData
+from . import updates as upd
 from .coordinator import SystemCoordinator
 from .hub import MshHub
 
@@ -72,6 +81,18 @@ CALC_SENSORS: tuple[CalcDescription, ...] = (
         device_class=SensorDeviceClass.POWER, state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfPower.WATT, suggested_display_precision=0,
         value_fn=MshHub.solar_self_use, sources_fn=_watch_all,
+    ),
+    CalcDescription(
+        key="forecast_today_remaining", translation_key="forecast_today_remaining", icon="mdi:solar-power",
+        device_class=SensorDeviceClass.ENERGY, native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        suggested_display_precision=1,
+        value_fn=MshHub.forecast_today, sources_fn=lambda h: h.sources.forecast_today,
+    ),
+    CalcDescription(
+        key="forecast_tomorrow", translation_key="forecast_tomorrow", icon="mdi:weather-sunny",
+        device_class=SensorDeviceClass.ENERGY, native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        suggested_display_precision=1,
+        value_fn=MshHub.forecast_tomorrow, sources_fn=lambda h: h.sources.forecast_tomorrow,
     ),
 )
 
@@ -162,6 +183,135 @@ class SystemSensor(CoordinatorEntity[SystemCoordinator], SensorEntity):
         return {name: self.coordinator.data.get(key) for name, key in attrs.items()}
 
 
+@dataclass
+class DailyData(ExtraStoredData):
+    baseline: float | None
+    day: str | None
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"baseline": self.baseline, "day": self.day}
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "DailyData":
+        return cls(data.get("baseline"), data.get("day"))
+
+
+class DailySolarSensor(RestoreEntity, SensorEntity):
+    """Zonne-opwek sinds middernacht (vervangt de utility_meter uit de golden machine)."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_translation_key = "solar_today"
+    _attr_icon = "mdi:solar-power"
+    _attr_device_class = SensorDeviceClass.ENERGY
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
+    _attr_suggested_display_precision = 1
+
+    def __init__(self, hub: MshHub) -> None:
+        self._hub = hub
+        self._attr_unique_id = "msh_solar_today"
+        self._attr_device_info = hub.device_info
+        self._baseline: float | None = None
+        self._day: str | None = None
+        self._attr_native_value = None
+        self._attr_available = False
+
+    @property
+    def extra_restore_state_data(self) -> DailyData:
+        return DailyData(self._baseline, self._day)
+
+    def _recalc(self) -> None:
+        total = self._hub.solar_energy()
+        if total is None:
+            self._attr_available = False
+            return
+        today = dt_util.now().date().isoformat()
+        if self._baseline is None or self._day != today:
+            self._baseline, self._day = total, today
+        elif total < self._baseline:  # teller van de omvormer is teruggezet
+            self._baseline = total
+        self._attr_available = True
+        self._attr_native_value = round(total - self._baseline, 3)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if (extra := await self.async_get_last_extra_data()) is not None:
+            restored = DailyData.from_dict(extra.as_dict())
+            self._baseline, self._day = restored.baseline, restored.day
+        self._recalc()
+        ids = list(self._hub.solar_energy_ids)
+        if ids:
+            self.async_on_remove(async_track_state_change_event(self.hass, ids, self._changed))
+        self.async_on_remove(async_track_time_change(self.hass, self._changed, hour=0, minute=0, second=5))
+
+    @callback
+    def _changed(self, _event: Any) -> None:
+        self._recalc()
+        self.async_write_ha_state()
+
+
+class UpdatesSensor(SensorEntity):
+    """Aantal updates dat nu veilig kan, met lijst en advies voor de klant."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_translation_key = "updates_available"
+    _attr_icon = "mdi:package-up"
+
+    def __init__(self, hub: MshHub) -> None:
+        self._hub = hub
+        self._attr_unique_id = "msh_updates_available"
+        self._attr_device_info = hub.device_info
+        self._infos: list[upd.UpdateInfo] = []
+        self._recalc()
+
+    def _recalc(self) -> None:
+        self._infos = self._hub.collect_updates()
+        self._attr_native_value = len(upd.installable(self._infos))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {
+            "te_installeren": [u.entity_id for u in upd.installable(self._infos)],
+            "lijst": upd.listing(self._infos),
+            "advies": upd.advice(self._infos, upd.is_busy(self._infos)),
+        }
+
+    async def async_added_to_hass(self) -> None:
+        tracker = async_track_state_change_filtered(
+            self.hass, TrackStates(False, set(), {"update"}), self._changed
+        )
+        self.async_on_remove(tracker.async_remove)
+
+    @callback
+    def _changed(self, _event: Any) -> None:
+        self._recalc()
+        self.async_write_ha_state()
+
+
+class AccessUntilSensor(SensorEntity):
+    """Tot wanneer de tijdelijke toegang van Mijn Slim Huis loopt."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_translation_key = "temp_access_until"
+    _attr_icon = "mdi:account-clock"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    def __init__(self, data: MshData) -> None:
+        self._access = data.access
+        self._attr_unique_id = "msh_temp_access_until"
+        self._attr_device_info = data.hub.device_info
+
+    @property
+    def native_value(self) -> datetime | None:
+        return self._access.until if self._access.temporary_active else None
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(self._access.async_add_listener(self.async_write_ha_state))
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: MshConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
@@ -169,4 +319,5 @@ async def async_setup_entry(
     async_add_entities(
         [CalcSensor(data.hub, d) for d in CALC_SENSORS]
         + [SystemSensor(data.coordinator, data.hub, d) for d in SYSTEM_SENSORS]
+        + [DailySolarSensor(data.hub), UpdatesSensor(data.hub), AccessUntilSensor(data)]
     )

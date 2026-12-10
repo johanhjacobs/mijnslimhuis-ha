@@ -20,15 +20,19 @@ def _convert(reading: Reading, table: dict[str, float]) -> float | None:
     return None if factor is None else value * factor
 
 
-def energy_sum(ids: Iterable[str], get: Getter) -> float | None:
-    """Som in kWh. Alleen een waarde als ALLE bronnen een waarde hebben.
+def energy_sum(ids: Iterable[str], get: Getter, *, lenient: bool = False) -> float | None:
+    """Som in kWh. Standaard alleen een waarde als ALLE bronnen een waarde hebben.
 
-    Anders zakt de som en ziet HA dat als een meterreset.
+    Anders zakt de som en ziet HA dat als een meterreset. Met lenient=True (voor
+    voorspellingen) tellen ontbrekende bronnen als 0, mits er minstens een waarde is.
     """
     ids = list(ids)
     if not ids:
         return None
     values = [_convert(get(i), _ENERGY) for i in ids]
+    if lenient:
+        known = [v for v in values if v is not None]
+        return round(sum(known), 2) if known else None
     if any(v is None for v in values):
         return None
     return round(sum(values), 3)  # type: ignore[arg-type]

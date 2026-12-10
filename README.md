@@ -1,67 +1,66 @@
 # Mijn Slim Huis (Home Assistant-integratie)
 
 Vervangt de golden machine: één integratie in plaats van `packages/mijnslimhuis.yaml`,
-`msh_systeem.py`, `beheer_toegang.py`, helpers en automations.
+`msh_systeem.py`, `beheer_toegang.py`, helpers, timer, counter en automations.
 
-**Versie 0.1.0 (stap 1 van 4)**: config flow, energiesensoren, systeemstatus.
+**Versie 0.2.0.** Getest in een echte Home Assistant (zie "Tests"), nog niet bij een klant.
 
 ## Wat zit erin
 
+Alles hangt onder één apparaat "Mijn Slim Huis".
+
 | Entiteit | Bron |
 |---|---|
-| Verbruik, Export (kWh), Netvermogen (W) | P1-meter, automatisch herkend (HomeWizard of DSMR) |
-| Zonne-opwek (kWh), Zonvermogen (W), Zonverbruik nu (W) | omvormers: gekozen in de config flow, of labels `zon_opwek` / `zon_vermogen` |
-| CPU-temperatuur, Schijfruimte vrij, Draait sinds, Laatste backup | Supervisor / systeem |
+| Verbruik, Export (kWh), Netvermogen (W) | P1-meter, automatisch herkend (HomeWizard HWE-P1 of DSMR) |
+| Zonne-opwek (kWh), Zonvermogen (W), Zonverbruik nu (W), Zonne-opwek vandaag | omvormers: gekozen bij het instellen, of via de labels `zon_opwek` / `zon_vermogen` |
+| Zon verwacht rest vandaag / morgen | alle Forecast.Solar-vlakken opgeteld |
+| CPU-temperatuur, Schijfruimte vrij, Draait sinds, Laatste backup | systeem / Supervisor |
 | P1-meter online, Herstart nodig, Cloudflare-tunnel | idem |
+| Updates beschikbaar (aantal, `lijst`, `advies`, `te_installeren`) | alle `update`-entiteiten; ESPHome, Supervisor en een verse Core x.0 tellen niet als "kan nu" |
+| Knoppen: Backup maken, Herstarten, Uitzetten | Supervisor; herstarten en uitzetten geweigerd zolang er een update bezig is |
+| Schakelaar Beheer op afstand toestaan; knoppen 24 uur toegang geven / stoppen; sensor Tijdelijke toegang tot | zet het beheer-account op "alleen lokaal inloggen", **zonder token** |
 
-Alles hangt onder één apparaat "Mijn Slim Huis". Zonder Supervisor (Container-installatie) blijven de
-systeemsensoren "niet beschikbaar"; de energiesensoren werken gewoon.
+Zonder Supervisor (Container-installatie) blijven de systeemsensoren "niet beschikbaar"; de energiesensoren werken gewoon.
 
-## Installeren op de golden machine (test)
+### Beheer op afstand
+- Standaard, en na een nieuwe of verloren stand, staat de toegang **aan**. Zo sluit Mijn Slim Huis zichzelf nooit per ongeluk buiten.
+- Het beheer-account is de gebruiker met naam of inlognaam `admin` (instelbaar in de opties).
+- Tijdelijke toegang (24 uur) wordt bewaard en loopt ook af als Home Assistant ondertussen herstart.
+- Verwijder je de integratie, dan wordt het account weer ontgrendeld.
+- Vind je de gebruiker niet, dan wordt de schakelaar "niet beschikbaar" en komt er een reparatiemelding.
 
-1. Kopieer `custom_components/mijnslimhuis/` naar `/config/custom_components/` (Terminal & SSH).
-2. Herstart Home Assistant.
-3. Instellingen > Apparaten & services > Integratie toevoegen > **Mijn Slim Huis**.
-4. Kies eventueel de omvormer-sensoren (leeg = labels).
-5. Controleer: Instellingen > Apparaten > Mijn Slim Huis > **Diagnostische gegevens downloaden**.
-   Daar staat welke P1-bronnen en zon-sensoren gevonden zijn.
+## Installeren
 
-## Eerst verifiëren (ik kon dit niet tegen een echte HA draaien)
+Instellingen > Marketplace > drie puntjes > Aangepaste repository > `https://github.com/johanhjacobs/mijnslimhuis-ha`, type Integratie.
+Installeer, herstart Home Assistant als dat gevraagd wordt, en voeg daarna de integratie toe onder Apparaten & services.
 
-- [ ] De `translation_key`s in `p1.py` (HomeWizard: `total_energy_import_kwh`, `total_energy_export_kwh`,
-      `active_power_w`; DSMR: `electricity_used_tariff_1/2`, `electricity_delivered_tariff_1/2`,
-      `current_electricity_usage`, `current_electricity_delivery`). Klopt het niet, dan valt de
-      integratie terug op de oude Nederlandse entiteitnamen uit de golden machine. De diagnostics-download laat zien wat er is gekozen.
-- [ ] `OptionsFlowWithReload` en `async_schedule_reload` bestaan in de gebruikte HA-versie.
-- [ ] Waarden naast de oude template-sensoren leggen (Verbruik, Export, Zonne-opwek) voordat je het pakket weghaalt.
+Handmatig: kopieer `custom_components/mijnslimhuis/` naar `/config/custom_components/` en herstart.
 
-## Plan
+Controleer na het installeren: Apparaten > Mijn Slim Huis > **Diagnostische gegevens downloaden**. Daar staat welke P1-bron en welke zonne-sensoren gevonden zijn.
 
-1. **0.1** Skelet, energiesensoren, systeemstatus (dit).
-2. **0.2** Knoppen (backup, herstarten, uitzetten) en beheertoegang als schakelaar met tijdelijke toegang, zonder token.
-3. **0.3** Updates (sensor + automatisch 's nachts) en Zon verwacht.
-4. **0.4** Energiedashboard automatisch instellen, Repairs-meldingen (taal, tijdzone, EUR, locatie, MFA), dashboards, versie in huisweb.
+## Nog niet in de integratie (uit de golden machine v11)
 
-## Git
+- [ ] **Updates uitvoeren**: de knop "Nu bijwerken", automatisch 's nachts bijwerken, de nachtelijke herstart en het doorgaan na een herstart. Bewust nog niet gebouwd: een fout hier herstart een klantinstallatie in een lus.
+- [ ] **De dashboards Start en Systeem** (met de grafiekkaart `energy-custom-graph`). Verwijzen nog naar de oude entiteit-id's.
+- [ ] **Energiedashboard** automatisch koppelen aan Verbruik, Export en Zonne-opwek.
+- [ ] **Repairs-meldingen** die `controle.sh` vervangen: taal, tijdzone, valuta, locatie nog van de golden machine, geen MFA, backupwachtwoord.
+- [ ] Het veld "Admin-velden ook voor familie laten zien" (hoort bij de dashboards).
+- Blijft in de golden machine: taal/tijdzone/valuta, de HTTP-instelling voor Cloudflare, de add-ons met hun placeholders, de gebruikers admin en familie, het backupschema.
+
+## Tests
 
 ```bash
-cd mijnslimhuis-ha
-git init -b main && git add . && git commit -m "Mijn Slim Huis integratie 0.1.0"
-git remote add origin git@github.com:johanhjacobs/mijnslimhuis-ha.git   # privé repo eerst aanmaken
-git push -u origin main
+uv venv --python 3.13 .venv && uv pip install --python .venv/bin/python -r requirements_test.txt
+.venv/bin/python -m pytest
 ```
 
-## Uitrollen bij klanten (Marketplace)
+De tests laden de integratie in een echte Home Assistant, met een echt gebruikersaccount, het echte entiteitenregister en tijdsprongen. Ze draaien lokaal op Home Assistant 2026.2.3, en in GitHub Actions op de nieuwste versie die bij Python 3.13 past. Ze raken geen echte Supervisor, Cloudflare of P1-meter.
 
-1. Wijzig de code, zet `version` in `manifest.json` omhoog, commit en push.
-2. `git tag v0.1.1 && git push --tags` maakt via GitHub Actions een volledige release.
-3. Bij elke klant verschijnt een update-entiteit voor deze integratie (alleen stabiele releases).
-   Na het bijwerken is een herstart van Home Assistant nodig.
+## Uitrollen bij klanten
 
-Eenmalig per installatie (of in de golden machine): Instellingen > Marketplace > Aangepaste repository toevoegen >
-`https://github.com/johanhjacobs/mijnslimhuis-ha`, type Integratie.
-LET OP: voor een eigen repository is een GitHub-koppeling nodig. Gebruik daarvoor NIET je persoonlijke account,
-maar een apart account zonder eigen repositories (zie het gesprek).
+1. Pas de code aan, zet `version` in `manifest.json` omhoog, commit en push naar `main`.
+2. Zet een tag `vX.Y.Z` die gelijk is aan die versie. De release-workflow maakt dan de GitHub-release (een tag alleen is niet genoeg voor de Marketplace).
+3. Bij elke klant verschijnt een update-entiteit voor deze integratie (alleen stabiele releases). Na het bijwerken is een herstart nodig.
 
 ## Licentie
 

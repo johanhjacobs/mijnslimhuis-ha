@@ -5,6 +5,8 @@ DOMAIN = "mijnslimhuis"
 
 CONF_SOLAR_ENERGY = "solar_energy"
 CONF_SOLAR_POWER = "solar_power"
+CONF_ADMIN_USER = "admin_user"
+DEFAULT_ADMIN_USER = "admin"
 
 # Labels die in de oude golden machine werden gebruikt; blijven werken.
 LABEL_SOLAR_ENERGY = "zon_opwek"
@@ -13,3 +15,13 @@ LABEL_SOLAR_POWER = "zon_vermogen"
 SYSTEM_SCAN_INTERVAL = timedelta(minutes=2)
 SUPERVISOR_URL = "http://supervisor"
 P1_ONLINE_WINDOW = timedelta(minutes=5)
+
+# Beheer op afstand
+STORAGE_VERSION = 1
+ACCESS_ALLOWED = "allowed"      # vaste toegang
+ACCESS_BLOCKED = "blocked"      # alleen lokaal
+ACCESS_TEMPORARY = "temporary"  # tijdelijk, tot een vast tijdstip
+TEMP_ACCESS_DURATION = timedelta(hours=24)
+
+# Het notificatie-id van de backupknop
+NOTIFY_BACKUP = "msh_backup"

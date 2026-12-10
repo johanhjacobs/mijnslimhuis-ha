@@ -10,16 +10,18 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.loader import async_get_integration
 
 from .const import DOMAIN
+from .access import AccessManager
 from .coordinator import SystemCoordinator
 from .hub import MshHub
 
-PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR, Platform.SWITCH]
 
 
 @dataclass
 class MshData:
     hub: MshHub
     coordinator: SystemCoordinator
+    access: AccessManager
 
 
 type MshConfigEntry = ConfigEntry[MshData]
@@ -30,12 +32,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
     hub = MshHub(hass, entry, str(integration.version))
     coordinator = SystemCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
-    entry.runtime_data = MshData(hub, coordinator)
+    access = AccessManager(hass, entry)
+    await access.async_start()
+    entry.async_on_unload(access.async_stop)
+    entry.runtime_data = MshData(hub, coordinator, access)
 
     @callback
     def _registry_changed(_event: Event) -> None:
         """P1-meter of zon-label erbij/weg: opnieuw laden als de bronnen veranderen."""
-        if hub.resolve() != (hub.p1, hub.solar_energy_ids, hub.solar_power_ids):
+        if hub.resolve() != hub.sources:
             hass.config_entries.async_schedule_reload(entry.entry_id)
 
     entry.async_on_unload(hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, _registry_changed))
@@ -45,3 +50,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
 
 async def async_unload_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: MshConfigEntry) -> None:
+    """Integratie verwijderd: zorg dat het beheer-account niet geblokkeerd blijft."""
+    access = AccessManager(hass, entry)
+    await access.async_unlock_on_remove()

@@ -6,7 +6,8 @@
         "description": "Kies de zonnepaneel-sensoren. Leeg laten mag: dan worden de labels zon_opwek en zon_vermogen gebruikt. De P1-meter wordt vanzelf herkend.",
         "data": {
           "solar_energy": "Opwek omvormer(s) (kWh of Wh)",
-          "solar_power": "Vermogen omvormer(s) (W of kW)"
+          "solar_power": "Vermogen omvormer(s) (W of kW)",
+          "admin_user": "Gebruikersnaam beheer-account"
         }
       }
     }
@@ -17,7 +18,8 @@
         "title": "Zonnepanelen",
         "data": {
           "solar_energy": "Opwek omvormer(s) (kWh of Wh)",
-          "solar_power": "Vermogen omvormer(s) (W of kW)"
+          "solar_power": "Vermogen omvormer(s) (W of kW)",
+          "admin_user": "Gebruikersnaam beheer-account"
         }
       }
     }
@@ -53,6 +55,21 @@
       },
       "last_backup": {
         "name": "Laatste backup"
+      },
+      "solar_today": {
+        "name": "Zonne-opwek vandaag"
+      },
+      "updates_available": {
+        "name": "Updates beschikbaar"
+      },
+      "temp_access_until": {
+        "name": "Tijdelijke toegang tot"
+      },
+      "forecast_today_remaining": {
+        "name": "Zon verwacht rest vandaag"
+      },
+      "forecast_tomorrow": {
+        "name": "Zon verwacht morgen"
       }
     },
     "binary_sensor": {
@@ -65,6 +82,42 @@
       "cloudflare_tunnel": {
         "name": "Cloudflare-tunnel"
       }
+    },
+    "button": {
+      "backup": {
+        "name": "Backup maken"
+      },
+      "reboot": {
+        "name": "Herstarten"
+      },
+      "shutdown": {
+        "name": "Uitzetten"
+      },
+      "temp_access_start": {
+        "name": "24 uur toegang geven"
+      },
+      "temp_access_stop": {
+        "name": "Tijdelijke toegang nu stoppen"
+      }
+    },
+    "switch": {
+      "remote_access": {
+        "name": "Beheer op afstand toestaan"
+      }
+    }
+  },
+  "issues": {
+    "admin_user_missing": {
+      "title": "Beheer-account niet gevonden",
+      "description": "Mijn Slim Huis kan het account '{user}' niet vinden, dus beheer op afstand kan niet worden aan- of uitgezet. Controleer de gebruikersnaam bij de instellingen van de integratie."
+    }
+  },
+  "exceptions": {
+    "updates_busy": {
+      "message": "Er wordt nu bijgewerkt. Probeer het opnieuw zodra dat klaar is."
+    },
+    "admin_user_missing": {
+      "message": "Het beheer-account '{user}' is niet gevonden."
     }
   }
 }

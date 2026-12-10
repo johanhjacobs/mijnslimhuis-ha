@@ -2,9 +2,11 @@
   "domain": "mijnslimhuis",
   "name": "Mijn Slim Huis",
   "after_dependencies": [
+    "backup",
+    "dsmr",
+    "forecast_solar",
     "hassio",
-    "homewizard",
-    "dsmr"
+    "homewizard"
   ],
   "categories": [
     "energy"
@@ -20,5 +22,5 @@
   "issue_tracker": "https://github.com/johanhjacobs/mijnslimhuis-ha/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.1.2"
+  "version": "0.2.0"
 }

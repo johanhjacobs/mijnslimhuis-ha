@@ -1,4 +1,11 @@
-"""Herkent de P1-meter (HomeWizard of DSMR) via het entiteitenregister."""
+"""Herkent de P1-meter (HomeWizard of DSMR) via het entiteitenregister.
+
+De sleutels zijn nagekeken in de broncode van homewizard en dsmr in Home Assistant:
+- HomeWizard: unique_id = "<producttype>_<serienummer>_<key>"; de P1-meter heeft
+  producttype HWE-P1. Het vermogen (active_power_w) heeft GEEN translation_key,
+  daarom matchen we op unique_id.
+- DSMR: translation_key per sensor.
+"""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -22,13 +29,13 @@ class P1Sources:
         return (*self.energy_import, *self.energy_export, *self.power_plus, *self.power_minus)
 
 
-# TE VERIFIEREN op de golden machine (zie README): translation_keys per platform.
-_HOMEWIZARD = {
-    "import": "total_energy_import_kwh",
-    "export": "total_energy_export_kwh",
+_HW_PREFIX = "HWE-P1_"
+_HW_KEYS = {
+    "import": "total_power_import_kwh",
+    "export": "total_power_export_kwh",
     "power": "active_power_w",
 }
-_DSMR = {
+_DSMR_KEYS = {
     "used1": "electricity_used_tariff_1",
     "used2": "electricity_used_tariff_2",
     "deliv1": "electricity_delivered_tariff_1",
@@ -49,26 +56,35 @@ _LEGACY_DSMR = {
 
 def discover_p1(hass: HomeAssistant) -> P1Sources | None:
     reg = er.async_get(hass)
-    found: dict[str, dict[str, str]] = {"homewizard": {}, "dsmr": {}}
-    for ent in reg.entities.values():
-        if ent.disabled_by or not ent.translation_key or ent.platform not in found:
+    hw: dict[str, str] = {}
+    ds: dict[str, str] = {}
+    for ent in sorted(reg.entities.values(), key=lambda e: e.entity_id):
+        if ent.disabled_by or ent.domain != "sensor":
             continue
-        found[ent.platform][ent.translation_key] = ent.entity_id
+        if ent.platform == "homewizard" and (ent.unique_id or "").startswith(_HW_PREFIX):
+            for name, key in _HW_KEYS.items():
+                if ent.unique_id.endswith(f"_{key}"):
+                    hw.setdefault(name, ent.entity_id)
+        elif ent.platform == "dsmr" and ent.translation_key:
+            for name, key in _DSMR_KEYS.items():
+                if ent.translation_key == key:
+                    ds.setdefault(name, ent.entity_id)
 
-    hw = {k: found["homewizard"].get(v) for k, v in _HOMEWIZARD.items()}
-    if hw["import"] and hw["power"]:
+    if hw.get("import") and hw.get("power"):
         return P1Sources(
-            "homewizard", (hw["import"],), (hw["export"],) if hw["export"] else (), (hw["power"],), ()
+            "homewizard",
+            (hw["import"],),
+            (hw["export"],) if hw.get("export") else (),
+            (hw["power"],),
+            (),
         )
-
-    d = {k: found["dsmr"].get(v) for k, v in _DSMR.items()}
-    if d["used1"] and d["used2"] and d["usage"]:
+    if ds.get("used1") and ds.get("used2") and ds.get("usage"):
         return P1Sources(
             "dsmr",
-            (d["used1"], d["used2"]),
-            tuple(x for x in (d["deliv1"], d["deliv2"]) if x),
-            (d["usage"],),
-            (d["delivery"],) if d["delivery"] else (),
+            (ds["used1"], ds["used2"]),
+            tuple(x for x in (ds.get("deliv1"), ds.get("deliv2")) if x),
+            (ds["usage"],),
+            (ds["delivery"],) if ds.get("delivery") else (),
         )
 
     # Terugval op bekende namen

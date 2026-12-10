@@ -1,6 +1,4 @@
-import sys, pathlib
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "custom_components" / "mijnslimhuis"))
-import calc  # noqa: E402
+from custom_components.mijnslimhuis import calc
 
 
 def getter(d):
@@ -49,3 +47,9 @@ def test_self_use():
     assert calc.solar_self_use(3000, 500) == 3000     # afname: alles zelf gebruikt
     assert calc.solar_self_use(100, -1000) == 0
     assert calc.solar_self_use(None, 0) is None
+
+
+def test_energy_sum_lenient_for_forecasts():
+    g = getter({"a": (4200.0, "Wh"), "b": None, "c": (1.5, "kWh")})
+    assert calc.energy_sum(["a", "b", "c"], g, lenient=True) == 5.7
+    assert calc.energy_sum(["b"], g, lenient=True) is None

@@ -6,7 +6,8 @@
         "description": "Pick the solar sensors. Leaving them empty uses the labels zon_opwek and zon_vermogen. The P1 meter is detected automatically.",
         "data": {
           "solar_energy": "Inverter energy (kWh or Wh)",
-          "solar_power": "Inverter power (W or kW)"
+          "solar_power": "Inverter power (W or kW)",
+          "admin_user": "Admin account username"
         }
       }
     }
@@ -17,7 +18,8 @@
         "title": "Solar panels",
         "data": {
           "solar_energy": "Inverter energy (kWh or Wh)",
-          "solar_power": "Inverter power (W or kW)"
+          "solar_power": "Inverter power (W or kW)",
+          "admin_user": "Admin account username"
         }
       }
     }
@@ -53,6 +55,21 @@
       },
       "last_backup": {
         "name": "Last backup"
+      },
+      "solar_today": {
+        "name": "Solar production today"
+      },
+      "updates_available": {
+        "name": "Updates available"
+      },
+      "temp_access_until": {
+        "name": "Temporary access until"
+      },
+      "forecast_today_remaining": {
+        "name": "Solar forecast remaining today"
+      },
+      "forecast_tomorrow": {
+        "name": "Solar forecast tomorrow"
       }
     },
     "binary_sensor": {
@@ -65,6 +82,42 @@
       "cloudflare_tunnel": {
         "name": "Cloudflare tunnel"
       }
+    },
+    "button": {
+      "backup": {
+        "name": "Create backup"
+      },
+      "reboot": {
+        "name": "Restart"
+      },
+      "shutdown": {
+        "name": "Shut down"
+      },
+      "temp_access_start": {
+        "name": "Give 24 hours access"
+      },
+      "temp_access_stop": {
+        "name": "Stop temporary access now"
+      }
+    },
+    "switch": {
+      "remote_access": {
+        "name": "Allow remote management"
+      }
+    }
+  },
+  "issues": {
+    "admin_user_missing": {
+      "title": "Admin account not found",
+      "description": "Mijn Slim Huis cannot find the account '{user}', so remote access cannot be switched. Check the username in the integration options."
+    }
+  },
+  "exceptions": {
+    "updates_busy": {
+      "message": "Updates are in progress. Try again when they have finished."
+    },
+    "admin_user_missing": {
+      "message": "The admin account '{user}' was not found."
     }
   }
 }

@@ -1,6 +1,8 @@
 """Centrale bron van waarheid: welke bronentiteiten horen bij dit huis."""
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, callback
@@ -16,15 +18,22 @@ from .const import (
     LABEL_SOLAR_POWER,
 )
 from .p1 import P1Sources, discover_p1
+from .updates import UpdateInfo
+
+
+@dataclass(frozen=True)
+class Sources:
+    p1: P1Sources | None
+    solar_energy: tuple[str, ...]
+    solar_power: tuple[str, ...]
+    forecast_today: tuple[str, ...]
+    forecast_tomorrow: tuple[str, ...]
 
 
 class MshHub:
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, version: str) -> None:
         self.hass = hass
         self.entry = entry
-        self.p1: P1Sources | None = None
-        self.solar_energy_ids: tuple[str, ...] = ()
-        self.solar_power_ids: tuple[str, ...] = ()
         self.device_info = DeviceInfo(
             identifiers={(DOMAIN, "huis")},
             name="Mijn Slim Huis",
@@ -32,25 +41,52 @@ class MshHub:
             model="Slim Huis hub",
             sw_version=version,
         )
-        self.refresh()
+        self.sources = self.resolve()
 
     # ---- bronnen ----
+    @property
+    def p1(self) -> P1Sources | None:
+        return self.sources.p1
+
+    @property
+    def solar_energy_ids(self) -> tuple[str, ...]:
+        return self.sources.solar_energy
+
+    @property
+    def solar_power_ids(self) -> tuple[str, ...]:
+        return self.sources.solar_power
+
     def _solar_ids(self, conf_key: str, label_id: str) -> tuple[str, ...]:
         ids = list(self.entry.options.get(conf_key, []))
         reg = er.async_get(self.hass)
         ids += [e.entity_id for e in er.async_entries_for_label(reg, label_id)]
         return tuple(dict.fromkeys(i for i in ids if not i.startswith(f"sensor.{DOMAIN}")))
 
-    def resolve(self) -> tuple[P1Sources | None, tuple[str, ...], tuple[str, ...]]:
-        return (
+    def _forecast_ids(self, translation_key: str) -> tuple[str, ...]:
+        reg = er.async_get(self.hass)
+        return tuple(
+            sorted(
+                e.entity_id
+                for e in reg.entities.values()
+                if e.platform == "forecast_solar"
+                and e.domain == "sensor"
+                and e.translation_key == translation_key
+                and not e.disabled_by
+            )
+        )
+
+    def resolve(self) -> Sources:
+        return Sources(
             discover_p1(self.hass),
             self._solar_ids(CONF_SOLAR_ENERGY, LABEL_SOLAR_ENERGY),
             self._solar_ids(CONF_SOLAR_POWER, LABEL_SOLAR_POWER),
+            self._forecast_ids("energy_production_today_remaining"),
+            self._forecast_ids("energy_production_tomorrow"),
         )
 
     @callback
     def refresh(self) -> None:
-        self.p1, self.solar_energy_ids, self.solar_power_ids = self.resolve()
+        self.sources = self.resolve()
 
     # ---- lezen ----
     def get(self, entity_id: str) -> calc.Reading:
@@ -82,3 +118,26 @@ class MshHub:
 
     def solar_self_use(self) -> float | None:
         return calc.solar_self_use(self.solar_power(), self.net_power())
+
+    def forecast_today(self) -> float | None:
+        return calc.energy_sum(self.sources.forecast_today, self.get, lenient=True)
+
+    def forecast_tomorrow(self) -> float | None:
+        return calc.energy_sum(self.sources.forecast_tomorrow, self.get, lenient=True)
+
+    # ---- updates ----
+    def collect_updates(self) -> list[UpdateInfo]:
+        reg = er.async_get(self.hass)
+        esphome = {e.entity_id for e in reg.entities.values() if e.platform == "esphome" and e.domain == "update"}
+        return [
+            UpdateInfo(
+                entity_id=st.entity_id,
+                name=st.name,
+                installed=str(st.attributes.get("installed_version") or ""),
+                latest=str(st.attributes.get("latest_version") or ""),
+                pending=st.state == "on",
+                in_progress=bool(st.attributes.get("in_progress")),
+                esphome=st.entity_id in esphome,
+            )
+            for st in self.hass.states.async_all("update")
+        ]

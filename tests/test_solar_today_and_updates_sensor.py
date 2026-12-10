@@ -1,0 +1,75 @@
+"""Dagteller zon en de sensor Updates beschikbaar."""
+from datetime import timedelta
+
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+from .conftest import setup
+
+
+def eid(hass, uid):
+    return er.async_get(hass).async_get_entity_id("sensor", "mijnslimhuis", uid)
+
+
+async def test_daily_solar_resets_at_midnight_and_survives_meter_reset(hass, entry, admin, freezer):
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    freezer.move_to("2026-12-10 12:00:00+01:00")
+    hass.states.async_set("sensor.inv", "100", {"unit_of_measurement": "kWh"})
+    hass.config_entries.async_update_entry(entry, options={"solar_energy": ["sensor.inv"]})
+    await setup(hass, entry)
+    sid = eid(hass, "msh_solar_today")
+    assert hass.states.get(sid).state == "0.0"
+
+    hass.states.async_set("sensor.inv", "103.5", {"unit_of_measurement": "kWh"})
+    await hass.async_block_till_done()
+    assert hass.states.get(sid).state == "3.5"
+
+    freezer.move_to("2026-12-11 00:00:10+01:00")
+    hass.states.async_set("sensor.inv", "104", {"unit_of_measurement": "kWh"})
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get(sid).state == "0.0"       # nieuwe dag: weer vanaf 0
+
+    hass.states.async_set("sensor.inv", "105", {"unit_of_measurement": "kWh"})
+    await hass.async_block_till_done()
+    assert hass.states.get(sid).state == "1.0"
+
+    hass.states.async_set("sensor.inv", "2", {"unit_of_measurement": "kWh"})   # omvormer teruggezet
+    await hass.async_block_till_done()
+    assert float(hass.states.get(sid).state) >= 0
+
+
+async def test_daily_solar_unavailable_without_sources(hass, entry, admin):
+    await setup(hass, entry)
+    assert hass.states.get(eid(hass, "msh_solar_today")).state == "unavailable"
+
+
+async def test_forecast_sensors_sum_all_planes(hass, entry, admin):
+    reg = er.async_get(hass)
+    for i, (kwh_today, wh_tom) in enumerate([("4.2", "6100"), ("1.3", "2000")]):
+        t = reg.async_get_or_create("sensor", "forecast_solar", f"fc{i}_today", suggested_object_id=f"today_{i}",
+                                    translation_key="energy_production_today_remaining")
+        m = reg.async_get_or_create("sensor", "forecast_solar", f"fc{i}_tom", suggested_object_id=f"tom_{i}",
+                                    translation_key="energy_production_tomorrow")
+        hass.states.async_set(t.entity_id, kwh_today, {"unit_of_measurement": "kWh"})
+        hass.states.async_set(m.entity_id, wh_tom, {"unit_of_measurement": "Wh"})
+    await setup(hass, entry)
+    assert hass.states.get(eid(hass, "msh_forecast_today_remaining")).state == "5.5"
+    assert hass.states.get(eid(hass, "msh_forecast_tomorrow")).state == "8.1"
+
+
+async def test_updates_sensor_counts_and_advises(hass, entry, admin):
+    await setup(hass, entry)
+    sid = eid(hass, "msh_updates_available")
+    assert hass.states.get(sid).state == "0"
+    hass.states.async_set("update.home_assistant_core_update", "on",
+                          {"installed_version": "2026.11.3", "latest_version": "2026.12.0", "friendly_name": "Core"})
+    hass.states.async_set("update.cloudflared", "on",
+                          {"installed_version": "1.0", "latest_version": "1.1", "friendly_name": "Cloudflared"})
+    await hass.async_block_till_done()
+    st = hass.states.get(sid)
+    assert st.state == "1"                                   # verse x.0 wacht, alleen de add-on kan
+    assert st.attributes["te_installeren"] == ["update.cloudflared"]
+    assert "even wachten" in st.attributes["lijst"]
+    assert "wacht op 2026.12.1" in st.attributes["advies"]

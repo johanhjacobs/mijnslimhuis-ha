@@ -9,7 +9,7 @@ from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFl
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
-from .const import CONF_SOLAR_ENERGY, CONF_SOLAR_POWER, DOMAIN
+from .const import CONF_ADMIN_USER, CONF_SOLAR_ENERGY, CONF_SOLAR_POWER, DEFAULT_ADMIN_USER, DOMAIN
 
 
 def _schema(defaults: dict[str, Any]) -> vol.Schema:
@@ -22,6 +22,7 @@ def _schema(defaults: dict[str, Any]) -> vol.Schema:
         {
             vol.Optional(CONF_SOLAR_ENERGY, default=defaults.get(CONF_SOLAR_ENERGY, [])): pick("energy"),
             vol.Optional(CONF_SOLAR_POWER, default=defaults.get(CONF_SOLAR_POWER, [])): pick("power"),
+            vol.Optional(CONF_ADMIN_USER, default=defaults.get(CONF_ADMIN_USER, DEFAULT_ADMIN_USER)): selector.TextSelector(),
         }
     )
 
