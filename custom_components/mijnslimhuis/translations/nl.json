@@ -109,7 +109,7 @@
   "issues": {
     "admin_user_missing": {
       "title": "Beheer-account niet gevonden",
-      "description": "Mijn Slim Huis kan het account '{user}' niet vinden, dus beheer op afstand kan niet worden aan- of uitgezet. Controleer de gebruikersnaam bij de instellingen van de integratie."
+      "description": "Mijn Slim Huis kan het account {user} niet vinden, dus beheer op afstand kan niet worden aan- of uitgezet. Controleer de gebruikersnaam bij de instellingen van de integratie."
     }
   },
   "exceptions": {
@@ -117,7 +117,7 @@
       "message": "Er wordt nu bijgewerkt. Probeer het opnieuw zodra dat klaar is."
     },
     "admin_user_missing": {
-      "message": "Het beheer-account '{user}' is niet gevonden."
+      "message": "Het beheer-account {user} is niet gevonden."
     }
   }
 }

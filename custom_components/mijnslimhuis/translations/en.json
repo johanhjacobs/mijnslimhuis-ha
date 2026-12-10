@@ -109,7 +109,7 @@
   "issues": {
     "admin_user_missing": {
       "title": "Admin account not found",
-      "description": "Mijn Slim Huis cannot find the account '{user}', so remote access cannot be switched. Check the username in the integration options."
+      "description": "Mijn Slim Huis cannot find the account {user}, so remote access cannot be switched. Check the username in the integration options."
     }
   },
   "exceptions": {
@@ -117,7 +117,7 @@
       "message": "Updates are in progress. Try again when they have finished."
     },
     "admin_user_missing": {
-      "message": "The admin account '{user}' was not found."
+      "message": "The admin account {user} was not found."
     }
   }
 }
