@@ -53,8 +53,61 @@ def _press(entity: str | None, text: str | None = None) -> dict[str, Any]:
     return action
 
 
+# Kleur per prijsniveau in ct/kWh: vanaf deze waarde geldt de kleur. Op één plek, om makkelijk aan te passen.
+PRICE_LEVELS: tuple[tuple[float, str], ...] = (
+    (0, "#2e7d32"), (30, "#9ccc65"), (35, "#ffb300"), (38, "#e53935"),
+)
+
+
+def _price_card(prices: dict[str, str | None]) -> dict[str, Any] | None:
+    """Stroomprijskaart (apexcharts-card), alles in het Nederlands."""
+    if all_in := prices.get("all_in"):
+        series: list[dict[str, Any]] = []
+        if now := prices.get("now"):
+            series.append({
+                "entity": now, "name": "Nu", "unit": "ct/kWh", "float_precision": 1,
+                "transform": "return x * 100;", "show": {"in_chart": False, "in_header": True},
+            })
+        series.append({
+            "entity": all_in, "name": "Prijs", "unit": "ct/kWh", "type": "column", "float_precision": 1,
+            "show": {"in_header": False},
+            "color_threshold": [{"value": v, "color": c} for v, c in PRICE_LEVELS],
+            "data_generator": (
+                "const p = entity.attributes.all_in_prices ?? [];\n"
+                "return p.map(e => [new Date(e.time).getTime(), +(e.price * 100).toFixed(2)]);\n"
+            ),
+        })
+        return {
+            "type": "custom:apexcharts-card", "experimental": {"color_threshold": True},
+            "header": {"show": True, "title": "Stroomprijs", "show_states": True, "colorize_states": True},
+            "graph_span": "30h", "span": {"start": "hour", "offset": "-2h"},
+            "now": {"show": True, "label": "Nu"},
+            "yaxis": [{"decimals": 0, "min": 0}],
+            "apex_config": {"legend": {"show": False}, "tooltip": {"x": {"format": "ddd HH:mm"}}},
+            "series": series, "grid_options": {"columns": 24},
+        }
+    if market := prices.get("market"):                     # zonder all-in: de marktprijs
+        return {
+            "type": "custom:apexcharts-card", "graph_span": "48h", "span": {"start": "day"},
+            "now": {"show": True, "label": "Nu"},
+            "header": {"show": True, "title": "Stroomprijs (EUR/kWh)"},
+            "yaxis": [{"decimals": 3}],
+            "series": [{
+                "entity": market, "name": "Marktprijs", "stroke_width": 2, "float_precision": 4,
+                "type": "column", "opacity": 1,
+                "data_generator": (
+                    "return entity.attributes.prices.map((entry) => {\n"
+                    "  return [new Date(entry.time), entry.price];\n"
+                    "});\n"
+                ),
+            }],
+            "grid_options": {"columns": 24},
+        }
+    return None
+
+
 def build_start(
-    r: Resolver, custom_graph: bool = False, price_entity: str | None = None
+    r: Resolver, custom_graph: bool = False, prices: dict[str, str | None] | None = None
 ) -> dict[str, Any]:
     cards: list[dict[str, Any]] = []
     if house := r("sensor", "msh_house_power"):
@@ -121,24 +174,8 @@ def build_start(
             })
     if solar:
         cards.append({"type": "energy-solar-graph"})   # ingebouwde kaart; gebruikt het Energiedashboard
-    if price_entity:
-        # stroomprijzen van EnerPrice (kaart apexcharts-card), alles in het Nederlands
-        cards.append({
-            "type": "custom:apexcharts-card", "graph_span": "48h", "span": {"start": "day"},
-            "now": {"show": True, "label": "Nu"},
-            "header": {"show": True, "title": "Stroomprijs (EUR/kWh)"},
-            "yaxis": [{"decimals": 3}],
-            "series": [{
-                "entity": price_entity, "name": "Marktprijs", "stroke_width": 2, "float_precision": 4,
-                "type": "column", "opacity": 1,
-                "data_generator": (
-                    "return entity.attributes.prices.map((entry) => {\n"
-                    "  return [new Date(entry.time), entry.price];\n"
-                    "});\n"
-                ),
-            }],
-            "grid_options": {"columns": 24},
-        })
+    if prices and (price_card := _price_card(prices)):
+        cards.append(price_card)
     rows = [
         {"entity": e, "name": n, "icon": i}
         for uid, n, i in (
@@ -348,20 +385,33 @@ async def _has_custom_graph(hass: HomeAssistant) -> bool:
     return await _has_resource(hass, "energycustomgraph")
 
 
-def _price_entity(hass: HomeAssistant) -> str | None:
-    """De marktprijssensor van EnerPrice (domein nl_day_ahead_prices), herkend aan het attribuut prices."""
+def _has_list(st: Any, attribute: str) -> bool:
+    prices = st.attributes.get(attribute) if st else None
+    return isinstance(prices, list) and bool(prices) and isinstance(prices[0], dict) and {"time", "price"} <= set(prices[0])
+
+
+def _price_entities(hass: HomeAssistant) -> dict[str, str | None]:
+    """Sensoren van EnerPrice (domein nl_day_ahead_prices), herkend aan hun attributen.
+
+    all_in : sensor met all_in_prices (wat de klant betaalt), bij voorkeur "average_all_in_price_today"
+    now    : huidige all-in prijs (entiteit-id eindigt op current_all_in_price), voor in de kop
+    market : sensor met prices (marktprijs), bij voorkeur "average_price_today"
+    """
     reg = er.async_get(hass)
-    found: list[str] = []
-    for e in reg.entities.values():
-        if e.platform != "nl_day_ahead_prices" or e.domain != "sensor" or e.disabled_by:
-            continue
-        st = hass.states.get(e.entity_id)
-        prices = st.attributes.get("prices") if st else None
-        if isinstance(prices, list) and prices and isinstance(prices[0], dict) and {"time", "price"} <= set(prices[0]):
-            found.append(e.entity_id)
-    if not found:
-        return None
-    return next((i for i in sorted(found) if "average_price_today" in i), sorted(found)[0])
+    ids = sorted(
+        e.entity_id for e in reg.entities.values()
+        if e.platform == "nl_day_ahead_prices" and e.domain == "sensor" and not e.disabled_by
+    )
+
+    def pick(attribute: str, prefer: str) -> str | None:
+        found = [i for i in ids if _has_list(hass.states.get(i), attribute)]
+        return next((i for i in found if prefer in i), found[0] if found else None)
+
+    return {
+        "all_in": pick("all_in_prices", "average_all_in_price_today"),
+        "now": next((i for i in ids if i.endswith("current_all_in_price")), None),
+        "market": pick("prices", "average_price_today"),
+    }
 
 
 def _resolver(hass: HomeAssistant) -> Resolver:
@@ -381,8 +431,8 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
         cls = _make_class()
 
         async def build_start_() -> dict[str, Any]:
-            price = _price_entity(hass) if await _has_resource(hass, "apexchartscard") else None
-            return build_start(_resolver(hass), await _has_custom_graph(hass), price)
+            prices = _price_entities(hass) if await _has_resource(hass, "apexchartscard") else None
+            return build_start(_resolver(hass), await _has_custom_graph(hass), prices)
 
         async def build_systeem_() -> dict[str, Any]:
             return build_systeem(_resolver(hass), await admin_user_id())
