@@ -96,3 +96,12 @@ async def test_battery_option_reaches_the_start_dashboard(hass, entry, admin):
     start = await hass.data[LOVELACE_DATA].dashboards["slimhuis-start"].async_load(False)
     cards = start["views"][0]["sections"][0]["cards"]
     assert any(c.get("entity") == "sensor.venus_soc" and c["name"] == "🔋 Venus E laadniveau" for c in cards)
+
+
+def test_net_gauge_is_the_builtin_pointer_and_solar_is_a_needle_gauge():
+    cards = build_start(lambda d, u: IDS.get(u))["views"][0]["sections"][0]["cards"]
+    assert any(c["type"] == "energy-grid-neutrality-gauge" for c in cards)
+    sol = next(c for c in cards if c.get("entity") == "sensor.zp")
+    assert sol["type"] == "gauge" and sol["needle"] is True
+    only_power = build_start(lambda d, u: IDS.get(u) if u == "msh_net_power" else None)["views"][0]["sections"][0]["cards"]
+    assert only_power[0]["type"] == "gauge"        # zonder import/export: gewone meter als terugval

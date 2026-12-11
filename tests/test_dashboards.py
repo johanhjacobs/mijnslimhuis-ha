@@ -23,15 +23,19 @@ def test_start_skips_missing_entities_and_never_crashes():
 
 def test_start_uses_energy_custom_graph_only_when_available():
     ids = {"msh_solar_energy": "sensor.z", "msh_net_import": "sensor.i", "msh_net_export": "sensor.e"}
+    def graph(cards):
+        return next(c for c in cards if c["type"] in ("custom:energy-custom-graph-card", "statistics-graph"))
+
     cards = build_start(lambda d, u: ids.get(u), custom_graph=True)["views"][0]["sections"][0]["cards"]
+    cards = [graph(cards)]
     assert cards[0]["type"] == "custom:energy-custom-graph-card"
     assert cards[0]["series"][0]["calculation"]["terms"][1] == {
         "statistic_id": "sensor.e", "operation": "subtract", "stat_type": "change"}
-    cards = build_start(lambda d, u: ids.get(u), custom_graph=False)["views"][0]["sections"][0]["cards"]
+    cards = [graph(build_start(lambda d, u: ids.get(u), custom_graph=False)["views"][0]["sections"][0]["cards"])]
     assert cards[0]["type"] == "statistics-graph"
     # zonder een van de drie bronnen valt hij ook met de kaart terug op de ingebouwde grafiek
     partial = {k: v for k, v in ids.items() if k != "msh_net_export"}
-    cards = build_start(lambda d, u: partial.get(u), custom_graph=True)["views"][0]["sections"][0]["cards"]
+    cards = [graph(build_start(lambda d, u: partial.get(u), custom_graph=True)["views"][0]["sections"][0]["cards"])]
     assert cards[0]["type"] == "statistics-graph"
 
 
