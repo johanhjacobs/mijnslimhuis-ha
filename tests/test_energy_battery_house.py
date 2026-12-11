@@ -107,3 +107,32 @@ def test_net_gauge_shows_current_power_with_energy_colours_and_no_info_icon():
     assert net["tap_action"] == {"action": "none"}
     sol = next(c for c in cards if c.get("entity") == "sensor.zp")
     assert sol["type"] == "gauge" and sol["needle"] is True
+
+
+def test_battery_power_gauge_uses_energy_colours():
+    cards = build_start(lambda d, u: None, battery_power=[("sensor.v_p", "Venus E", 5000)])["views"][0]["sections"][0]["cards"]
+    c = cards[0]
+    assert c["entity"] == "sensor.v_p" and c["needle"] and (c["min"], c["max"]) == (-5000, 5000)
+    assert c["segments"] == [{"from": -5000, "color": "#f06292"}, {"from": 0, "color": "#4db6ac"}]   # laden roze
+    assert c["tap_action"] == {"action": "none"}
+    two = build_start(lambda d, u: None, battery_power=[("sensor.a", "A", 5000), ("sensor.b", "B", 5)])
+    assert [c["entity"] for c in two["views"][0]["sections"][0]["cards"]] == ["sensor.a", "sensor.b"]
+
+
+async def test_batteries_are_read_from_the_energy_dashboard(hass):
+    from custom_components.mijnslimhuis.dashboards import _energy_battery_power
+
+    hass.states.async_set("sensor.venus_power", "-800", {"friendly_name": "Venus E", "unit_of_measurement": "W"})
+    hass.states.async_set("sensor.kw_power", "1.2", {"friendly_name": "Tweede", "unit_of_measurement": "kW"})
+    sources = [
+        {"type": "grid"},
+        {"type": "battery", "stat_energy_from": "a", "stat_energy_to": "b", "stat_rate": "sensor.venus_power"},
+        {"type": "battery", "stat_energy_from": "c", "stat_energy_to": "d", "stat_rate": "sensor.kw_power"},
+        {"type": "battery", "stat_energy_from": "e", "stat_energy_to": "f"},          # zonder vermogen: overslaan
+    ]
+    with patch("homeassistant.components.energy.data.async_get_manager",
+               AsyncMock(return_value=_manager({"energy_sources": sources}))):
+        assert await _energy_battery_power(hass) == [
+            ("sensor.venus_power", "Venus E", 5000), ("sensor.kw_power", "Tweede", 5)]
+    with patch("homeassistant.components.energy.data.async_get_manager", AsyncMock(side_effect=RuntimeError)):
+        assert await _energy_battery_power(hass) == []

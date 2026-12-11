@@ -54,7 +54,10 @@ def _press(entity: str | None, text: str | None = None) -> dict[str, Any]:
 
 
 def build_start(
-    r: Resolver, custom_graph: bool = False, batteries: list[tuple[str, str]] | None = None
+    r: Resolver,
+    custom_graph: bool = False,
+    batteries: list[tuple[str, str]] | None = None,
+    battery_power: list[tuple[str, str, float]] | None = None,
 ) -> dict[str, Any]:
     cards: list[dict[str, Any]] = []
     if house := r("sensor", "msh_house_power"):
@@ -82,6 +85,14 @@ def build_start(
         cards.append({
             "type": "gauge", "entity": bid, "name": f"🔋 {bname}", "min": 0, "max": 100,
             "severity": {"red": 0, "yellow": 20, "green": 50}, "grid_options": {"columns": 6, "rows": 3},
+        })
+    # vermogen in/uit per batterij uit het Energiedashboard; laden = roze, ontladen = blauwgroen
+    # (zelfde kleuren als daar; HA-conventie: positief vermogen = ontladen)
+    for pid, pname, scale in battery_power or []:
+        cards.append({
+            "type": "gauge", "entity": pid, "name": f"🔋 {pname}", "min": -scale, "max": scale, "needle": True,
+            "segments": [{"from": -scale, "color": "#f06292"}, {"from": 0, "color": "#4db6ac"}],
+            "tap_action": {"action": "none"}, "grid_options": {"columns": 6, "rows": 3},
         })
     solar, imp, exp = r("sensor", "msh_solar_energy"), r("sensor", "msh_net_import"), r("sensor", "msh_net_export")
     if custom_graph and solar and imp and exp:
@@ -318,6 +329,28 @@ async def _has_custom_graph(hass: HomeAssistant) -> bool:
     return False
 
 
+async def _energy_battery_power(hass: HomeAssistant) -> list[tuple[str, str, float]]:
+    """Vermogenssensoren van alle batterijen die in het Energiedashboard staan."""
+    try:
+        from homeassistant.components.energy.data import async_get_manager  # noqa: PLC0415
+
+        manager = await async_get_manager(hass)
+        sources = (manager.data or {}).get("energy_sources", [])
+    except Exception:  # noqa: BLE001
+        _LOGGER.debug("Energiedashboard niet te lezen", exc_info=True)
+        return []
+    found: list[tuple[str, str, float]] = []
+    for src in sources:
+        rate = src.get("stat_rate") if src.get("type") == "battery" else None
+        if not rate or any(rate == f[0] for f in found):
+            continue
+        st = hass.states.get(rate)
+        unit = st.attributes.get("unit_of_measurement") if st else None
+        name = (st.attributes.get("friendly_name") if st else None) or rate
+        found.append((rate, name, 5 if unit == "kW" else 5000))
+    return found
+
+
 def _resolver(hass: HomeAssistant) -> Resolver:
     reg = er.async_get(hass)
     return lambda domain, uid: reg.async_get_entity_id(domain, DOMAIN, uid)
@@ -339,7 +372,9 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
                 (b, (hass.states.get(b).attributes.get("friendly_name") if hass.states.get(b) else None) or b)
                 for b in entry.options.get("battery_soc", [])
             ]
-            return build_start(_resolver(hass), await _has_custom_graph(hass), batteries)
+            return build_start(
+                _resolver(hass), await _has_custom_graph(hass), batteries, await _energy_battery_power(hass)
+            )
 
         async def build_systeem_() -> dict[str, Any]:
             return build_systeem(_resolver(hass), await admin_user_id())
