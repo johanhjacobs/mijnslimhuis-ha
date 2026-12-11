@@ -3,7 +3,7 @@
 Vervangt de golden machine: één integratie in plaats van `packages/mijnslimhuis.yaml`,
 `msh_systeem.py`, `beheer_toegang.py`, helpers, timer, counter en automations.
 
-**Versie 0.4.1.** Getest in een echte Home Assistant (zie "Tests"), nog niet bij een klant.
+**Versie 0.4.2.** Getest in een echte Home Assistant (zie "Tests"), nog niet bij een klant.
 
 ## Wat zit erin
 
@@ -45,6 +45,10 @@ Controleer na het installeren: Apparaten > Mijn Slim Huis > **Diagnostische gege
 - Na een herstart gaat een lopende ronde na 3 minuten verder. Meer dan 5 rondes achter elkaar doet hij niet: dan stopt hij en komt er een melding "Bijwerken gestopt" (vangnet tegen een herstartlus).
 - Uitgesloten: ESPHome-firmware (per apparaat), de Supervisor (gaat vanzelf) en een verse Core x.y.0 (wacht op x.y.1).
 - Herstarten en uitzetten worden geweigerd zolang er bijgewerkt wordt.
+
+## Supervisor
+
+De integratie praat met de Supervisor via de client die Home Assistant zelf levert (`aiohasupervisor`, via de socket). Er wordt nergens meer `SUPERVISOR_TOKEN` gebruikt: dat netwerkgebruik stopt in Home Assistant 2027.6.0 en geeft nu al de melding "Verouderd gebruik van het Supervisor API-token". De sensor Cloudflare-tunnel toont of de Cloudflared-add-on draait; de verbinding zelf controleren kan optioneel van buitenaf (zie opties), maar kan door Cloudflare-regels geblokkeerd worden.
 
 ## Zijbalk
 

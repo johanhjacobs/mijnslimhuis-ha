@@ -1,9 +1,7 @@
 """Systeemstatus via de Supervisor (vervangt msh_systeem.py + command_line-sensor)."""
 from __future__ import annotations
 
-import json
 import logging
-import os
 from typing import Any
 
 import aiohttp
@@ -14,30 +12,31 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_TUNNEL_EXTERNAL_CHECK, DOMAIN, SUPERVISOR_URL, SYSTEM_SCAN_INTERVAL
-from .system import local_stats, tunnel_status_from_log
+from .const import CONF_TUNNEL_EXTERNAL_CHECK, DOMAIN, SYSTEM_SCAN_INTERVAL
+from .system import local_stats
 
 _LOGGER = logging.getLogger(__name__)
 _TIMEOUT = aiohttp.ClientTimeout(total=10)
 
 
 class SystemCoordinator(DataUpdateCoordinator[dict[str, Any]]):
+    """Systeemstatus. De Supervisor wordt aangesproken via de client van Home Assistant
+    (aiohasupervisor, via de socket), niet meer met SUPERVISOR_TOKEN over het netwerk:
+    dat laatste stopt in Home Assistant 2027.6.0."""
+
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         super().__init__(
             hass, _LOGGER, name=DOMAIN, update_interval=SYSTEM_SCAN_INTERVAL, config_entry=entry
         )
         self._session = async_get_clientsession(hass)
-        self._token = os.environ.get("SUPERVISOR_TOKEN", "")
 
-    async def _sup(self, path: str, *, raw: bool = False) -> Any:
-        async with self._session.get(
-            f"{SUPERVISOR_URL}{path}",
-            headers={"Authorization": f"Bearer {self._token}"},
-            timeout=_TIMEOUT,
-        ) as resp:
-            resp.raise_for_status()
-            text = await resp.text()
-        return text if raw else json.loads(text).get("data", {})
+    def _client(self) -> Any | None:
+        """De Supervisor-client van Home Assistant, of None zonder Supervisor (bv. Container)."""
+        if "hassio" not in self.hass.config.components:
+            return None
+        from homeassistant.components.hassio import get_supervisor_client  # noqa: PLC0415
+
+        return get_supervisor_client(self.hass)
 
     async def _async_update_data(self) -> dict[str, Any]:
         data: dict[str, Any] = await self.hass.async_add_executor_job(
@@ -52,51 +51,44 @@ class SystemCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "backup_count": None,
             "restart_required": None,
         }
-        if not self._token:  # geen Supervisor (bv. Container-installatie)
+        client = self._client()
+        if client is None:  # geen Supervisor
             return data
-        data |= await self._cloudflare()
-        data |= await self._backups()
-        data["restart_required"] = await self._restart_required()
+        data |= await self._cloudflare(client)
+        data |= await self._backups(client)
+        data["restart_required"] = await self._restart_required(client)
         return data
 
-    async def _cloudflare(self) -> dict[str, Any]:
+    async def _cloudflare(self, client: Any) -> dict[str, Any]:
         res: dict[str, Any] = {"cloudflared": "onbekend", "tunnel": "onbekend", "tunnel_host": None}
         try:
-            addons = (await self._sup("/addons")).get("addons", [])
+            addons = await client.addons.list()
         except Exception:  # noqa: BLE001
             return res
-        addon = next((a for a in addons if a.get("slug", "").endswith("cloudflared")), None)
+        addon = next((a for a in addons if str(a.slug).endswith("cloudflared")), None)
         if addon is None:
             res["cloudflared"] = "niet geïnstalleerd"
             return res
-        slug = addon["slug"]
         try:
-            info = await self._sup(f"/addons/{slug}/info")
+            info = await client.addons.addon_info(addon.slug)
         except Exception:  # noqa: BLE001
             return res
-        res["cloudflared"] = info.get("state", "onbekend")
+        res["cloudflared"] = str(getattr(info.state, "value", info.state))
         if res["cloudflared"] != "started":
             res["tunnel"] = "uit"
             return res
 
-        # 1) standaard: de laatste verbindingsregel in het add-on-log (geen extern verzoek,
-        #    dus onafhankelijk van WAF- of Access-regels in Cloudflare)
-        hosts = [h.get("hostname", "") for h in (info.get("options", {}).get("additional_hosts") or [])]
+        hosts = [h.get("hostname", "") for h in ((info.options or {}).get("additional_hosts") or [])]
         app = next((h for h in hosts if h.startswith("app-")), None)
         if app:
             res["tunnel_host"] = app
-        external = bool(self.config_entry.options.get(CONF_TUNNEL_EXTERNAL_CHECK)) and app
-        if not external:
-            try:
-                status = tunnel_status_from_log(await self._sup(f"/addons/{slug}/logs", raw=True))
-                if status:
-                    res["tunnel"] = status
-                    res["tunnel_detail"] = "add-on-log"
-            except Exception as err:  # noqa: BLE001
-                res["tunnel_detail"] = f"log niet leesbaar: {type(err).__name__}"
+        if not (self.config_entry.options.get(CONF_TUNNEL_EXTERNAL_CHECK) and app):
+            # Standaard: de add-on draait. De verbinding zelf lezen we niet meer uit het log,
+            # want dat kan alleen nog met het oude Supervisor-token.
+            res["tunnel_detail"] = "add-on draait (verbinding niet gecontroleerd)"
             return res
 
-        # 2) optioneel: de app-hostname van buiten opvragen
+        # Optioneel: de app-hostname van buiten opvragen
         try:
             async with self._session.get(
                 f"https://{app}/manifest.json",
@@ -110,26 +102,25 @@ class SystemCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             res["tunnel_detail"] = f"{type(err).__name__}: {err}"[:200]
         return res
 
-    async def _backups(self) -> dict[str, Any]:
+    async def _backups(self, client: Any) -> dict[str, Any]:
         res: dict[str, Any] = {"last_backup": None, "last_backup_name": None, "backup_count": None}
         try:
-            backups = (await self._sup("/backups")).get("backups", [])
+            backups = await client.backups.list()
         except Exception:  # noqa: BLE001
             return res
         res["backup_count"] = len(backups)
-        dated = [(dt_util.parse_datetime(b.get("date", "")), b) for b in backups]
-        dated = [(d, b) for d, b in dated if d is not None]
-        if dated:
-            d, b = max(dated, key=lambda x: x[0])
-            res["last_backup"] = dt_util.as_utc(d)
-            res["last_backup_name"] = b.get("name")
+        if backups:
+            newest = max(backups, key=lambda b: b.date)
+            res["last_backup"] = dt_util.as_utc(newest.date)
+            res["last_backup_name"] = newest.name
         return res
 
-    async def _restart_required(self) -> bool | None:
+    async def _restart_required(self, client: Any) -> bool | None:
         try:
-            info = await self._sup("/resolution/info")
+            info = await client.resolution.info()
         except Exception:  # noqa: BLE001
             return None
-        return any(i.get("type") == "reboot_required" for i in info.get("issues", [])) or any(
-            s.get("type") == "execute_reboot" for s in info.get("suggestions", [])
+        kind = lambda x: str(getattr(x, "value", x))  # noqa: E731
+        return any(kind(i.type) == "reboot_required" for i in info.issues) or any(
+            kind(s.type) == "execute_reboot" for s in info.suggestions
         )

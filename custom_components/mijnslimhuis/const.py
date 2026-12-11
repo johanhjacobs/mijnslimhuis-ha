@@ -14,7 +14,6 @@ LABEL_SOLAR_ENERGY = "zon_opwek"
 LABEL_SOLAR_POWER = "zon_vermogen"
 
 SYSTEM_SCAN_INTERVAL = timedelta(minutes=2)
-SUPERVISOR_URL = "http://supervisor"
 P1_ONLINE_WINDOW = timedelta(minutes=5)
 
 # Beheer op afstand

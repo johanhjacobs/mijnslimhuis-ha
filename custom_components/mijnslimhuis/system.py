@@ -64,19 +64,3 @@ def local_stats(config_dir: str) -> dict:
         pass
     out["booted"] = booted()
     return out
-
-
-def tunnel_status_from_log(log: str) -> str | None:
-    """'verbonden' / 'niet bereikbaar' volgens de laatste verbindingsregel in het Cloudflared-log."""
-    log = log.lower()
-    goed = max(log.rfind("registered tunnel connection"), log.rfind("connection registered"))
-    fout = max(
-        log.rfind("unregistered tunnel connection"),
-        log.rfind("connection terminated"),
-        log.rfind("failed to connect"),
-    )
-    if goed > fout and goed >= 0:
-        return "verbonden"
-    if fout >= 0:
-        return "niet bereikbaar"
-    return None
