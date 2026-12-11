@@ -3,7 +3,7 @@
 Vervangt de golden machine: één integratie in plaats van `packages/mijnslimhuis.yaml`,
 `msh_systeem.py`, `beheer_toegang.py`, helpers, timer, counter en automations.
 
-**Versie 0.4.0.** Getest in een echte Home Assistant (zie "Tests"), nog niet bij een klant.
+**Versie 0.4.1.** Getest in een echte Home Assistant (zie "Tests"), nog niet bij een klant.
 
 ## Wat zit erin
 
@@ -45,6 +45,10 @@ Controleer na het installeren: Apparaten > Mijn Slim Huis > **Diagnostische gege
 - Na een herstart gaat een lopende ronde na 3 minuten verder. Meer dan 5 rondes achter elkaar doet hij niet: dan stopt hij en komt er een melding "Bijwerken gestopt" (vangnet tegen een herstartlus).
 - Uitgesloten: ESPHome-firmware (per apparaat), de Supervisor (gaat vanzelf) en een verse Core x.y.0 (wacht op x.y.1).
 - Herstarten en uitzetten worden geweigerd zolang er bijgewerkt wordt.
+
+## Zijbalk
+
+Voor een gebruiker die nog geen zijbalk heeft ingesteld, zet de integratie eenmalig de volgorde **Start, Energie, Systeem**. Beheerders verbergen Mediabrowser en Takenlijst; andere gebruikers ook Logboek en Geschiedenis (zoals in de golden machine). Een volgorde die een gebruiker zelf heeft ingesteld of later aanpast, blijft ongemoeid. Nieuwe gebruikers krijgen hem ook.
 
 ## Dashboards
 

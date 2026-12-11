@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from homeassistant.auth import EVENT_USER_ADDED
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import Event, HomeAssistant, callback
@@ -14,6 +15,7 @@ from .access import AccessManager
 from .coordinator import SystemCoordinator
 from .dashboards import async_setup_dashboards
 from .hub import MshHub
+from .sidebar import async_apply_default_sidebar
 from .updater import UpdateManager
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR, Platform.SWITCH]
@@ -53,6 +55,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
     entry.async_on_unload(hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, _registry_changed))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(await async_setup_dashboards(hass, entry, access.async_admin_user_id))
+    await async_apply_default_sidebar(hass)
+    entry.async_on_unload(
+        hass.bus.async_listen(
+            EVENT_USER_ADDED, lambda _e: entry.async_create_background_task(
+                hass, async_apply_default_sidebar(hass), "mijnslimhuis_sidebar")
+        )
+    )
     return True
 
 
