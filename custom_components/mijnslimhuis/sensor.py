@@ -230,11 +230,20 @@ class DailySolarSensor(RestoreEntity, SensorEntity):
 
     def _recalc(self) -> None:
         current = self._hub.solar_energy_by_source()
-        if not current or all(v is None for v in current.values()):
-            self._attr_available = False
-            return
         today = dt_util.now().date().isoformat()
         first_run = self._day is None
+        if not current or all(v is None for v in current.values()):
+            # Omvormer 's nachts uit (bron unavailable): de stand van vandaag blijft
+            # staan en om middernacht gaat hij naar 0. Alleen zonder bekende stand
+            # (nooit een waarde gezien) is de sensor niet beschikbaar.
+            if first_run or not current:
+                self._attr_available = False
+                return
+            if self._day != today:
+                self._acc, self._day = 0.0, today
+            self._attr_available = True
+            self._attr_native_value = self._acc
+            return
         if self._day != today:
             self._acc, self._day = 0.0, today
         fresh = {i: v for i, v in current.items() if i not in self._last and v is not None}

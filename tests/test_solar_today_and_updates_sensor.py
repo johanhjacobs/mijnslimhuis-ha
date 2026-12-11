@@ -70,6 +70,33 @@ async def test_daily_solar_with_a_today_sensor_that_resets_at_night(hass, entry,
     assert hass.states.get(sid).state == "1.7"
 
 
+async def test_daily_solar_keeps_value_when_inverter_goes_offline(hass, entry, admin, freezer):
+    """GoodWe/ESPHome: na zonsondergang wordt de bron unavailable; de dagteller blijft staan."""
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    freezer.move_to("2026-12-10 12:00:00+01:00")
+    hass.states.async_set("sensor.goodwe_opbrengst_vandaag", "1.0", {"unit_of_measurement": "kWh"})
+    hass.config_entries.async_update_entry(entry, options={"solar_energy": ["sensor.goodwe_opbrengst_vandaag"]})
+    await setup(hass, entry)
+    sid = eid(hass, "msh_solar_today")
+    hass.states.async_set("sensor.goodwe_opbrengst_vandaag", "3.4", {"unit_of_measurement": "kWh"})
+    await hass.async_block_till_done()
+    assert hass.states.get(sid).state == "3.4"
+
+    freezer.move_to("2026-12-10 16:45:00+01:00")
+    hass.states.async_set("sensor.goodwe_opbrengst_vandaag", "unavailable")
+    await hass.async_block_till_done()
+    assert hass.states.get(sid).state == "3.4"        # niet 'unavailable'
+
+    freezer.move_to("2026-12-11 00:00:10+01:00")
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get(sid).state == "0.0"        # nieuwe dag, omvormer nog uit
+
+    hass.states.async_set("sensor.goodwe_opbrengst_vandaag", "0.2", {"unit_of_measurement": "kWh"})
+    await hass.async_block_till_done()
+    assert hass.states.get(sid).state == "0.2"
+
+
 async def test_daily_solar_unavailable_without_sources(hass, entry, admin):
     await setup(hass, entry)
     assert hass.states.get(eid(hass, "msh_solar_today")).state == "unavailable"
