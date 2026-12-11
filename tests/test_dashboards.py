@@ -21,6 +21,32 @@ def test_start_skips_missing_entities_and_never_crashes():
     assert [c["type"] for c in only_power["views"][0]["sections"][0]["cards"]] == ["gauge"]
 
 
+def test_start_uses_energy_custom_graph_only_when_available():
+    ids = {"msh_solar_energy": "sensor.z", "msh_net_import": "sensor.i", "msh_net_export": "sensor.e"}
+    cards = build_start(lambda d, u: ids.get(u), custom_graph=True)["views"][0]["sections"][0]["cards"]
+    assert cards[0]["type"] == "custom:energy-custom-graph-card"
+    assert cards[0]["series"][0]["calculation"]["terms"][1] == {
+        "statistic_id": "sensor.e", "operation": "subtract", "stat_type": "change"}
+    cards = build_start(lambda d, u: ids.get(u), custom_graph=False)["views"][0]["sections"][0]["cards"]
+    assert cards[0]["type"] == "statistics-graph"
+    # zonder een van de drie bronnen valt hij ook met de kaart terug op de ingebouwde grafiek
+    partial = {k: v for k, v in ids.items() if k != "msh_net_export"}
+    cards = build_start(lambda d, u: partial.get(u), custom_graph=True)["views"][0]["sections"][0]["cards"]
+    assert cards[0]["type"] == "statistics-graph"
+
+
+async def test_custom_graph_detected_from_lovelace_resources(hass):
+    from custom_components.mijnslimhuis.dashboards import _has_custom_graph
+
+    assert await async_setup_component(hass, "lovelace", {})
+    assert not await _has_custom_graph(hass)
+    res = hass.data[LOVELACE_DATA].resources
+    await res.async_load()
+    res.loaded = True
+    await res.async_create_item({"res_type": "module", "url": "/local/community/energy-custom-graph/energycustomgraph.js?v=1"})
+    assert await _has_custom_graph(hass)
+
+
 def test_systeem_admin_fields_hidden_for_other_users():
     ids = {"msh_switch_remote_access": "switch.a", "msh_switch_show_admin_fields": "switch.b",
            "msh_temp_access_until": "sensor.u", "msh_button_temp_access_start": "button.s",

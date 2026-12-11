@@ -3,7 +3,7 @@
 Vervangt de golden machine: één integratie in plaats van `packages/mijnslimhuis.yaml`,
 `msh_systeem.py`, `beheer_toegang.py`, helpers, timer, counter en automations.
 
-**Versie 0.3.1.** Getest in een echte Home Assistant (zie "Tests"), nog niet bij een klant.
+**Versie 0.3.2.** Getest in een echte Home Assistant (zie "Tests"), nog niet bij een klant.
 
 ## Wat zit erin
 
@@ -43,6 +43,7 @@ Controleer na het installeren: Apparaten > Mijn Slim Huis > **Diagnostische gege
 De integratie voegt twee dashboards toe in de zijbalk: **Start** (`/slimhuis-start`: verbruik, zon, 24-uurs grafiek, verwachting) en **Systeem** (`/slimhuis-systeem`: toegang op afstand, updates, computerstatus, knoppen voor backup, herstarten en uitzetten).
 Ze worden bij het openen samengesteld uit de entiteiten van die installatie (via het entiteitenregister) en zijn alleen-lezen voor de klant. Een nieuwe versie van de integratie werkt ze dus bij elke klant vanzelf bij.
 De velden voor beheer op afstand en updates zijn alleen zichtbaar voor het beheer-account (instelling `admin_user`), of voor iedereen als de schakelaar "Beheervelden ook voor familie tonen" aan staat.
+Is de HACS-kaart `energy-custom-graph` als dashboardbron geregistreerd, dan gebruikt Start die voor de 24-uurs grafiek (zoals in de golden machine); anders de ingebouwde statistiekenkaart.
 Een kaart verschijnt alleen als de bijbehorende entiteit bestaat (zonder zonnepanelen geen zonnemeter). In een klant die uit de golden machine is gekloond staan nog de oude dashboards "Start" en "Systeem"; verwijder die dan, anders staan er twee met dezelfde naam in de zijbalk.
 Dit gebruikt interne onderdelen van Home Assistant (Lovelace). Mislukt de registratie na een HA-update, dan werkt de rest van de integratie gewoon door en staat er een waarschuwing in het log.
 

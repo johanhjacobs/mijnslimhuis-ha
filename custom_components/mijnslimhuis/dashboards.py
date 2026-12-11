@@ -52,7 +52,7 @@ def _press(entity: str | None, text: str | None = None) -> dict[str, Any]:
     return action
 
 
-def build_start(r: Resolver) -> dict[str, Any]:
+def build_start(r: Resolver, custom_graph: bool = False) -> dict[str, Any]:
     cards: list[dict[str, Any]] = []
     if net := r("sensor", "msh_net_power"):
         cards.append({
@@ -65,12 +65,34 @@ def build_start(r: Resolver) -> dict[str, Any]:
             "type": "gauge", "entity": sol, "name": "☀️ Zonnepanelen", "min": 0, "max": 5000,
             "grid_options": {"columns": 6, "rows": 3},
         })
-    graph = [e for e in (r("sensor", "msh_solar_energy"), r("sensor", "msh_net_import"), r("sensor", "msh_net_export")) if e]
-    if graph:
+    solar, imp, exp = r("sensor", "msh_solar_energy"), r("sensor", "msh_net_import"), r("sensor", "msh_net_export")
+    if custom_graph and solar and imp and exp:
+        # dezelfde grafiek als in de golden machine (HACS-kaart energy-custom-graph)
         cards.append({
-            "type": "statistics-graph", "title": "Afgelopen 24 uur", "entities": graph,
-            "stat_types": ["change"], "chart_type": "bar", "period": "hour", "days_to_show": 1,
+            "type": "custom:energy-custom-graph-card", "hide_legend": False,
+            "timespan": {"mode": "relative", "period": "last_24_hours"},
+            "y_axes": [{"id": "left", "unit": "kWh", "center_zero": False, "fit_y_data": False}],
+            "show_stack_sums": True, "show_tooltip": True, "expand_legend": True, "legend_sort": "none",
+            "show_x_axis_pointer": True, "show_y_axis_pointer": False,
+            "series": [
+                {"name": "Zonverbruik", "id": "zonverbruik", "chart_type": "bar", "color": "--energy-solar-color",
+                 "stack": "energy", "clip_min": 0,
+                 "calculation": {"unit": "kWh", "terms": [
+                     {"statistic_id": solar, "operation": "add", "stat_type": "change"},
+                     {"statistic_id": exp, "operation": "subtract", "stat_type": "change"}]}},
+                {"name": "Verbruik", "id": "verbruik", "statistic_id": imp, "stat_type": "change",
+                 "chart_type": "bar", "color": "--energy-grid-consumption-color", "stack": "energy"},
+                {"name": "Export", "id": "export", "statistic_id": exp, "stat_type": "change", "chart_type": "bar",
+                 "color": "--energy-grid-return-color", "stack": "energy", "multiply": -1, "show_value_labels": False},
+            ],
         })
+    else:
+        graph = [e for e in (solar, imp, exp) if e]
+        if graph:
+            cards.append({
+                "type": "statistics-graph", "title": "Afgelopen 24 uur", "entities": graph,
+                "stat_types": ["change"], "chart_type": "bar", "period": "hour", "days_to_show": 1,
+            })
     rows = [
         {"entity": e, "name": n, "icon": i}
         for uid, n, i in (
@@ -233,6 +255,23 @@ def _make_class() -> type:
     return MshDashboard
 
 
+async def _has_custom_graph(hass: HomeAssistant) -> bool:
+    """Is de HACS-kaart energy-custom-graph als dashboardbron geregistreerd?"""
+    try:
+        from homeassistant.components.lovelace.const import LOVELACE_DATA  # noqa: PLC0415
+
+        resources = hass.data[LOVELACE_DATA].resources
+        if not getattr(resources, "loaded", True):
+            await resources.async_load()
+            resources.loaded = True
+        return any(
+            "energycustomgraph" in str(i.get("url", "")).replace("-", "").lower()
+            for i in resources.async_items()
+        )
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _resolver(hass: HomeAssistant) -> Resolver:
     reg = er.async_get(hass)
     return lambda domain, uid: reg.async_get_entity_id(domain, DOMAIN, uid)
@@ -250,7 +289,7 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
         cls = _make_class()
 
         async def build_start_() -> dict[str, Any]:
-            return build_start(_resolver(hass))
+            return build_start(_resolver(hass), await _has_custom_graph(hass))
 
         async def build_systeem_() -> dict[str, Any]:
             return build_systeem(_resolver(hass), await admin_user_id())
