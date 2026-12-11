@@ -42,6 +42,33 @@ class RemoteAccessSwitch(SwitchEntity):
         await self._access.async_set_remote_allowed(False)
 
 
+class AutoUpdateSwitch(SwitchEntity):
+    """'s Nachts automatisch bijwerken (03:30) en zo nodig herstarten (04:30). Standaard uit."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "auto_updates"
+    _attr_icon = "mdi:update"
+    _attr_should_poll = False
+
+    def __init__(self, data: MshData) -> None:
+        self._updater = data.updater
+        self._attr_unique_id = "msh_switch_auto_updates"
+        self._attr_device_info = data.hub.device_info
+
+    @property
+    def is_on(self) -> bool:
+        return self._updater.auto
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(self._updater.async_add_listener(self.async_write_ha_state))
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._updater.async_set_auto(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._updater.async_set_auto(False)
+
+
 class ShowAdminFieldsSwitch(RestoreEntity, SwitchEntity):
     """Toont de beheervelden op het dashboard Systeem ook aan andere gebruikers (bv. de familie)."""
 
@@ -71,4 +98,6 @@ class ShowAdminFieldsSwitch(RestoreEntity, SwitchEntity):
 async def async_setup_entry(
     hass: HomeAssistant, entry: MshConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
-    async_add_entities([RemoteAccessSwitch(entry.runtime_data), ShowAdminFieldsSwitch(entry.runtime_data)])
+    async_add_entities(
+        [RemoteAccessSwitch(entry.runtime_data), AutoUpdateSwitch(entry.runtime_data), ShowAdminFieldsSwitch(entry.runtime_data)]
+    )

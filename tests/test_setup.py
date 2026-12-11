@@ -15,8 +15,8 @@ async def test_loads_and_creates_all_entities(hass, entry, admin):
                    "forecast_today_remaining", "forecast_tomorrow", "cpu_temp", "disk_free", "booted", "last_backup",
                    "solar_today", "updates_available", "temp_access_until"],
         "binary_sensor": ["p1_online", "restart_required", "cloudflare_tunnel"],
-        "button": ["button_backup", "button_reboot", "button_shutdown", "button_temp_access_start", "button_temp_access_stop"],
-        "switch": ["switch_remote_access", "switch_show_admin_fields"],
+        "button": ["button_backup", "button_updates_now", "button_reboot", "button_shutdown", "button_temp_access_start", "button_temp_access_stop"],
+        "switch": ["switch_remote_access", "switch_auto_updates", "switch_show_admin_fields"],
     }
     missing = []
     for domain, keys in expected.items():

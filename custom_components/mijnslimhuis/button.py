@@ -20,7 +20,7 @@ _LOGGER = logging.getLogger(__name__)
 
 
 def _ensure_not_busy(data: MshData) -> None:
-    if is_busy(data.hub.collect_updates()):
+    if is_busy(data.hub.collect_updates(), data.updater.busy or data.updater.running):
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key="updates_busy")
 
 
@@ -60,6 +60,12 @@ async def _shutdown(hass: HomeAssistant, data: MshData) -> None:
     await hass.services.async_call("hassio", "host_shutdown", blocking=False)
 
 
+async def _updates_now(hass: HomeAssistant, data: MshData) -> None:
+    if data.updater.busy or data.updater.running:
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="updates_busy")
+    data.updater.async_start_now()
+
+
 async def _temp_start(hass: HomeAssistant, data: MshData) -> None:
     await data.access.async_start_temporary()
 
@@ -70,6 +76,7 @@ async def _temp_stop(hass: HomeAssistant, data: MshData) -> None:
 
 BUTTONS: tuple[MshButtonDescription, ...] = (
     MshButtonDescription(key="backup", translation_key="backup", icon="mdi:content-save", press_fn=_backup),
+    MshButtonDescription(key="updates_now", translation_key="updates_now", icon="mdi:download", press_fn=_updates_now),
     MshButtonDescription(key="reboot", translation_key="reboot", icon="mdi:restart", press_fn=_reboot),
     MshButtonDescription(key="shutdown", translation_key="shutdown", icon="mdi:power", press_fn=_shutdown),
     MshButtonDescription(

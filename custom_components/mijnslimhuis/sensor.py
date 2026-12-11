@@ -282,8 +282,9 @@ class UpdatesSensor(SensorEntity):
     _attr_translation_key = "updates_available"
     _attr_icon = "mdi:package-up"
 
-    def __init__(self, hub: MshHub) -> None:
+    def __init__(self, hub: MshHub, updater: Any = None) -> None:
         self._hub = hub
+        self._updater = updater
         self._attr_unique_id = "msh_updates_available"
         self._attr_device_info = hub.device_info
         self._infos: list[upd.UpdateInfo] = []
@@ -298,7 +299,7 @@ class UpdatesSensor(SensorEntity):
         return {
             "te_installeren": [u.entity_id for u in upd.installable(self._infos)],
             "lijst": upd.listing(self._infos),
-            "advies": upd.advice(self._infos, upd.is_busy(self._infos)),
+            "advies": upd.advice(self._infos, upd.is_busy(self._infos, bool(self._updater and self._updater.busy))),
         }
 
     async def async_added_to_hass(self) -> None:
@@ -306,6 +307,12 @@ class UpdatesSensor(SensorEntity):
             self.hass, TrackStates(False, set(), {"update"}), self._changed
         )
         self.async_on_remove(tracker.async_remove)
+        if self._updater:
+            self.async_on_remove(self._updater.async_add_listener(self._refresh))
+
+    @callback
+    def _refresh(self) -> None:
+        self.async_write_ha_state()
 
     @callback
     def _changed(self, _event: Any) -> None:
@@ -342,5 +349,5 @@ async def async_setup_entry(
     async_add_entities(
         [CalcSensor(data.hub, d) for d in CALC_SENSORS]
         + [SystemSensor(data.coordinator, data.hub, d) for d in SYSTEM_SENSORS]
-        + [DailySolarSensor(data.hub), UpdatesSensor(data.hub), AccessUntilSensor(data)]
+        + [DailySolarSensor(data.hub), UpdatesSensor(data.hub, data.updater), AccessUntilSensor(data)]
     )

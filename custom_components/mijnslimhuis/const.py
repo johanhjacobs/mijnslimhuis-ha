@@ -26,3 +26,4 @@ TEMP_ACCESS_DURATION = timedelta(hours=24)
 
 # Het notificatie-id van de backupknop
 NOTIFY_BACKUP = "msh_backup"
+NOTIFY_UPDATES = "msh_updates"

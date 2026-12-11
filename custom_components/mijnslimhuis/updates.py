@@ -27,6 +27,7 @@ class UpdateInfo:
     pending: bool          # state == "on"
     in_progress: bool
     esphome: bool = False
+    custom: bool = False   # via de Marketplace: werkt pas na een herstart van Home Assistant
 
 
 def _fresh_major(latest: str) -> bool:

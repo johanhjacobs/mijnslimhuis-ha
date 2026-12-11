@@ -132,6 +132,7 @@ class MshHub:
     def collect_updates(self) -> list[UpdateInfo]:
         reg = er.async_get(self.hass)
         esphome = {e.entity_id for e in reg.entities.values() if e.platform == "esphome" and e.domain == "update"}
+        custom = {e.entity_id for e in reg.entities.values() if e.platform in ("marketplace", "hacs") and e.domain == "update"}
         return [
             UpdateInfo(
                 entity_id=st.entity_id,
@@ -141,6 +142,7 @@ class MshHub:
                 pending=st.state == "on",
                 in_progress=bool(st.attributes.get("in_progress")),
                 esphome=st.entity_id in esphome,
+                custom=st.entity_id in custom,
             )
             for st in self.hass.states.async_all("update")
         ]

@@ -3,7 +3,7 @@
 Vervangt de golden machine: één integratie in plaats van `packages/mijnslimhuis.yaml`,
 `msh_systeem.py`, `beheer_toegang.py`, helpers, timer, counter en automations.
 
-**Versie 0.3.2.** Getest in een echte Home Assistant (zie "Tests"), nog niet bij een klant.
+**Versie 0.4.0.** Getest in een echte Home Assistant (zie "Tests"), nog niet bij een klant.
 
 ## Wat zit erin
 
@@ -38,6 +38,14 @@ Handmatig: kopieer `custom_components/mijnslimhuis/` naar `/config/custom_compon
 
 Controleer na het installeren: Apparaten > Mijn Slim Huis > **Diagnostische gegevens downloaden**. Daar staat welke P1-bron en welke zonne-sensoren gevonden zijn.
 
+## Updates uitvoeren
+
+- **Nu bijwerken** (knop): installeert alle updates die veilig kunnen. Eerst add-ons en integraties een voor een, dan Core (altijd met back-up vooraf), anders het besturingssysteem. Marketplace-integraties vragen daarna een herstart van Home Assistant; die gebeurt vanzelf.
+- **'s Nachts automatisch bijwerken** (schakelaar, standaard uit): om 03:30 dezelfde ronde, en om 04:30 een herstart van de computer als de Supervisor daarom vraagt.
+- Na een herstart gaat een lopende ronde na 3 minuten verder. Meer dan 5 rondes achter elkaar doet hij niet: dan stopt hij en komt er een melding "Bijwerken gestopt" (vangnet tegen een herstartlus).
+- Uitgesloten: ESPHome-firmware (per apparaat), de Supervisor (gaat vanzelf) en een verse Core x.y.0 (wacht op x.y.1).
+- Herstarten en uitzetten worden geweigerd zolang er bijgewerkt wordt.
+
 ## Dashboards
 
 De integratie voegt twee dashboards toe in de zijbalk: **Start** (`/slimhuis-start`: verbruik, zon, 24-uurs grafiek, verwachting) en **Systeem** (`/slimhuis-systeem`: toegang op afstand, updates, computerstatus, knoppen voor backup, herstarten en uitzetten).
@@ -49,7 +57,6 @@ Dit gebruikt interne onderdelen van Home Assistant (Lovelace). Mislukt de regist
 
 ## Nog niet in de integratie (uit de golden machine v11)
 
-- [ ] **Updates uitvoeren**: de knop "Nu bijwerken", automatisch 's nachts bijwerken, de nachtelijke herstart en het doorgaan na een herstart. Bewust nog niet gebouwd: een fout hier herstart een klantinstallatie in een lus.
 - [ ] **Energiedashboard** automatisch koppelen aan Verbruik, Export en Zonne-opwek.
 - [ ] **Repairs-meldingen** die `controle.sh` vervangen: taal, tijdzone, valuta, locatie nog van de golden machine, geen MFA, backupwachtwoord.
 - Blijft in de golden machine: taal/tijdzone/valuta, de HTTP-instelling voor Cloudflare, de add-ons met hun placeholders, de gebruikers admin en familie, het backupschema.

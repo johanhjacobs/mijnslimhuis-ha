@@ -180,6 +180,18 @@ def build_systeem(r: Resolver, admin_id: str | None) -> dict[str, Any]:
                 "### Updates: {{ states('%s') }}\n{{ state_attr('%s', 'advies') }}\n{{ state_attr('%s', 'lijst') }}\n"
                 % (upd, upd, upd))},
         ]
+    auto, now = r("switch", "msh_switch_auto_updates"), r("button", "msh_button_updates_now")
+    if auto:
+        s2.append({
+            "type": "tile", "entity": auto, "name": "'s Nachts automatisch bijwerken", "visibility": adm,
+            "features_position": "bottom", "features": [{"type": "toggle"}], "grid_options": {"columns": "full"},
+        })
+    if now:
+        s2.append({
+            "type": "button", "entity": now, "name": "Nu bijwerken", "icon": "mdi:download", "show_state": False,
+            "visibility": adm, "grid_options": {"columns": "full"},
+            "tap_action": _press(now, "Alle veilige updates nu installeren? Home Assistant kan een paar keer herstarten."),
+        })
     s2.append({"type": "heading", "heading": "Computer", "icon": "mdi:server"})
     restart = r("binary_sensor", "msh_restart_required")
     if restart:

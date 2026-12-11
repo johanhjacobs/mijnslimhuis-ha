@@ -100,6 +100,9 @@
       },
       "temp_access_stop": {
         "name": "Stop temporary access now"
+      },
+      "updates_now": {
+        "name": "Update now"
       }
     },
     "switch": {
@@ -108,6 +111,9 @@
       },
       "show_admin_fields": {
         "name": "Show admin fields to family too"
+      },
+      "auto_updates": {
+        "name": "Update automatically at night"
       }
     }
   },

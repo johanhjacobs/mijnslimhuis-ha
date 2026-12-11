@@ -14,6 +14,7 @@ from .access import AccessManager
 from .coordinator import SystemCoordinator
 from .dashboards import async_setup_dashboards
 from .hub import MshHub
+from .updater import UpdateManager
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR, Platform.SWITCH]
 
@@ -23,6 +24,7 @@ class MshData:
     hub: MshHub
     coordinator: SystemCoordinator
     access: AccessManager
+    updater: UpdateManager
 
 
 type MshConfigEntry = ConfigEntry[MshData]
@@ -36,7 +38,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
     access = AccessManager(hass, entry)
     await access.async_start()
     entry.async_on_unload(access.async_stop)
-    entry.runtime_data = MshData(hub, coordinator, access)
+    updater = UpdateManager(
+        hass, entry, hub.collect_updates, lambda: bool((coordinator.data or {}).get("restart_required"))
+    )
+    await updater.async_start()
+    entry.runtime_data = MshData(hub, coordinator, access, updater)
 
     @callback
     def _registry_changed(_event: Event) -> None:
