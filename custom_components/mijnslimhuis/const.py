@@ -8,7 +8,6 @@ CONF_SOLAR_POWER = "solar_power"
 CONF_ADMIN_USER = "admin_user"
 CONF_TUNNEL_EXTERNAL_CHECK = "tunnel_external_check"
 CONF_SHOW_HOUSE_POWER = "show_house_power"
-CONF_BATTERY_SOC = "battery_soc"
 DEFAULT_ADMIN_USER = "admin"
 
 # Labels die in de oude golden machine werden gebruikt; blijven werken.

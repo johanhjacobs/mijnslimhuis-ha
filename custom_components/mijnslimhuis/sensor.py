@@ -12,7 +12,7 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import EntityCategory, UnitOfEnergy, UnitOfInformation, UnitOfPower, UnitOfTemperature
+from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfEnergy, UnitOfInformation, UnitOfPower, UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -89,6 +89,18 @@ CALC_SENSORS: tuple[CalcDescription, ...] = (
         device_class=SensorDeviceClass.POWER, state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfPower.WATT, suggested_display_precision=0,
         value_fn=MshHub.house_power, sources_fn=_watch_all,
+    ),
+    CalcDescription(
+        key="battery_power", translation_key="battery_power", icon="mdi:home-battery",
+        device_class=SensorDeviceClass.POWER, state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfPower.WATT, suggested_display_precision=0,
+        value_fn=MshHub.battery_power, sources_fn=lambda h: h.battery_rates,
+    ),
+    CalcDescription(
+        key="battery_soc", translation_key="battery_soc",
+        device_class=SensorDeviceClass.BATTERY, state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=PERCENTAGE, suggested_display_precision=0,
+        value_fn=MshHub.battery_soc, sources_fn=lambda h: h.battery_socs,
     ),
     CalcDescription(
         key="forecast_today_remaining", translation_key="forecast_today_remaining", icon="mdi:solar-power",
@@ -350,6 +362,16 @@ class AccessUntilSensor(SensorEntity):
         self.async_on_remove(self._access.async_add_listener(self.async_write_ha_state))
 
 
+def _wanted(hub: MshHub, key: str) -> bool:
+    if key == "house_power":
+        return hub.show_house_power
+    if key == "battery_power":
+        return bool(hub.battery_rates)
+    if key == "battery_soc":
+        return bool(hub.battery_socs)
+    return True
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: MshConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
@@ -359,7 +381,7 @@ async def async_setup_entry(
         if (eid := reg.async_get_entity_id("sensor", DOMAIN, "msh_house_power")) is not None:
             reg.async_remove(eid)
     async_add_entities(
-        [CalcSensor(data.hub, d) for d in CALC_SENSORS if d.key != "house_power" or data.hub.show_house_power]
+        [CalcSensor(data.hub, d) for d in CALC_SENSORS if _wanted(data.hub, d.key)]
         + [SystemSensor(data.coordinator, data.hub, d) for d in SYSTEM_SENSORS]
         + [DailySolarSensor(data.hub), UpdatesSensor(data.hub, data.updater), AccessUntilSensor(data)]
     )

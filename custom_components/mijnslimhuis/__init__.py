@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 
 from homeassistant.auth import EVENT_USER_ADDED
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.loader import async_get_integration
 
 from .const import DOMAIN
@@ -36,6 +38,7 @@ type MshConfigEntry = ConfigEntry[MshData]
 async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
     integration = await async_get_integration(hass, DOMAIN)
     hub = MshHub(hass, entry, str(integration.version))
+    await hub.async_load_batteries()
     coordinator = SystemCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
     access = AccessManager(hass, entry)
@@ -54,6 +57,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
             hass.config_entries.async_schedule_reload(entry.entry_id)
 
     entry.async_on_unload(hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, _registry_changed))
+    async def _check_batteries(_now: datetime) -> None:
+        """Batterij erbij of weg in het Energiedashboard: opnieuw laden."""
+        if await hub.async_load_batteries():
+            hass.config_entries.async_schedule_reload(entry.entry_id)
+
+    entry.async_on_unload(async_track_time_interval(hass, _check_batteries, timedelta(minutes=10)))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(await async_setup_dashboards(hass, entry, access.async_admin_user_id))
     await async_apply_default_sidebar(hass)

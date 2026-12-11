@@ -9,8 +9,7 @@
           "solar_power": "Inverter power (W or kW)",
           "tunnel_external_check": "Check the tunnel from outside (may be blocked by Cloudflare rules)",
           "admin_user": "Admin account username",
-          "show_house_power": "Show house consumption (sensor and gauge on Start)",
-          "battery_soc": "Battery level sensor(s) (%)"
+          "show_house_power": "Show house consumption (sensor and gauge on Start)"
         }
       }
     }
@@ -24,8 +23,7 @@
           "solar_power": "Inverter power (W or kW)",
           "tunnel_external_check": "Check the tunnel from outside (may be blocked by Cloudflare rules)",
           "admin_user": "Admin account username",
-          "show_house_power": "Show house consumption (sensor and gauge on Start)",
-          "battery_soc": "Battery level sensor(s) (%)"
+          "show_house_power": "Show house consumption (sensor and gauge on Start)"
         }
       }
     }
@@ -79,6 +77,12 @@
       },
       "house_power": {
         "name": "House consumption"
+      },
+      "battery_power": {
+        "name": "Battery power"
+      },
+      "battery_soc": {
+        "name": "Battery level"
       }
     },
     "binary_sensor": {

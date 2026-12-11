@@ -11,7 +11,6 @@ from homeassistant.helpers import selector
 
 from .const import (
     CONF_ADMIN_USER,
-    CONF_BATTERY_SOC,
     CONF_SHOW_HOUSE_POWER,
     CONF_SOLAR_ENERGY,
     CONF_SOLAR_POWER,
@@ -32,9 +31,6 @@ def _schema(defaults: dict[str, Any]) -> vol.Schema:
             vol.Optional(CONF_SOLAR_ENERGY, default=defaults.get(CONF_SOLAR_ENERGY, [])): pick("energy"),
             vol.Optional(CONF_SOLAR_POWER, default=defaults.get(CONF_SOLAR_POWER, [])): pick("power"),
             vol.Optional(CONF_SHOW_HOUSE_POWER, default=defaults.get(CONF_SHOW_HOUSE_POWER, True)): selector.BooleanSelector(),
-            vol.Optional(CONF_BATTERY_SOC, default=defaults.get(CONF_BATTERY_SOC, [])): selector.EntitySelector(
-                selector.EntitySelectorConfig(domain="sensor", device_class=["battery"], multiple=True)
-            ),
             vol.Optional(CONF_ADMIN_USER, default=defaults.get(CONF_ADMIN_USER, DEFAULT_ADMIN_USER)): selector.TextSelector(),
             vol.Optional(
                 CONF_TUNNEL_EXTERNAL_CHECK, default=defaults.get(CONF_TUNNEL_EXTERNAL_CHECK, False)

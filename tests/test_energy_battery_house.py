@@ -59,10 +59,8 @@ async def test_existing_energy_setup_is_left_alone(hass, entry, admin):
     own.async_update.assert_not_awaited()
 
 
-def test_start_has_battery_gauges_and_the_energy_solar_graph():
-    cards = build_start(lambda d, u: IDS.get(u), batteries=[("sensor.venus_soc", "Venus E")])["views"][0]["sections"][0]["cards"]
-    bat = next(c for c in cards if c.get("entity") == "sensor.venus_soc")
-    assert bat["type"] == "gauge" and bat["max"] == 100 and bat["name"] == "🔋 Venus E"
+def test_start_has_the_energy_solar_graph():
+    cards = build_start(lambda d, u: IDS.get(u))["views"][0]["sections"][0]["cards"]
     assert {"type": "energy-solar-graph"} in cards
     none = build_start(lambda d, u: None)["views"][0]["sections"][0]["cards"]
     assert {"type": "energy-solar-graph"} not in none
@@ -84,19 +82,6 @@ async def test_house_power_can_be_switched_off_in_the_options(hass, entry, admin
     assert reg.async_get_entity_id("sensor", "mijnslimhuis", "msh_house_power")
 
 
-async def test_battery_option_reaches_the_start_dashboard(hass, entry, admin):
-    from homeassistant.components.lovelace.const import LOVELACE_DATA
-    from homeassistant.setup import async_setup_component
-
-    assert await async_setup_component(hass, "lovelace", {})
-    assert await async_setup_component(hass, "frontend", {})
-    hass.states.async_set("sensor.venus_soc", "64", {"friendly_name": "Venus E laadniveau", "device_class": "battery"})
-    hass.config_entries.async_update_entry(entry, options={"battery_soc": ["sensor.venus_soc"]})
-    await setup(hass, entry)
-    start = await hass.data[LOVELACE_DATA].dashboards["slimhuis-start"].async_load(False)
-    cards = start["views"][0]["sections"][0]["cards"]
-    assert any(c.get("entity") == "sensor.venus_soc" and c["name"] == "🔋 Venus E laadniveau" for c in cards)
-
 
 def test_net_gauge_shows_current_power_with_energy_colours_and_no_info_icon():
     cards = build_start(lambda d, u: IDS.get(u))["views"][0]["sections"][0]["cards"]
@@ -109,30 +94,58 @@ def test_net_gauge_shows_current_power_with_energy_colours_and_no_info_icon():
     assert sol["type"] == "gauge" and sol["needle"] is True
 
 
-def test_battery_power_gauge_uses_energy_colours():
-    cards = build_start(lambda d, u: None, battery_power=[("sensor.v_p", "Venus E", 5000)])["views"][0]["sections"][0]["cards"]
-    c = cards[0]
-    assert c["entity"] == "sensor.v_p" and c["needle"] and (c["min"], c["max"]) == (-5000, 5000)
-    assert c["segments"] == [{"from": -5000, "color": "#f06292"}, {"from": 0, "color": "#4db6ac"}]   # laden roze
-    assert c["tap_action"] == {"action": "none"}
-    two = build_start(lambda d, u: None, battery_power=[("sensor.a", "A", 5000), ("sensor.b", "B", 5)])
-    assert [c["entity"] for c in two["views"][0]["sections"][0]["cards"]] == ["sensor.a", "sensor.b"]
+UNITS = {"sensor.soc1": "%", "sensor.soc2": "%", "sensor.rate1": "W", "sensor.rate2": "kW"}
+SOURCES = [
+    {"type": "grid"},
+    {"type": "battery", "stat_energy_from": "sensor.e1", "stat_energy_to": "sensor.e2", "stat_rate": "sensor.rate1",
+     "power_config": {"stat_rate": "sensor.rate1"}, "soc": "sensor.soc1"},
+    {"type": "battery", "stat_energy_from": "sensor.e3", "stat_energy_to": "sensor.e4", "stat_rate": "sensor.rate2",
+     "extra": {"nested": ["sensor.soc2"]}},
+]
 
 
-async def test_batteries_are_read_from_the_energy_dashboard(hass):
-    from custom_components.mijnslimhuis.dashboards import _energy_battery_power
+def test_batteries_are_found_in_the_energy_sources_by_unit_not_field_name():
+    from custom_components.mijnslimhuis.battery import extract
 
-    hass.states.async_set("sensor.venus_power", "-800", {"friendly_name": "Venus E", "unit_of_measurement": "W"})
-    hass.states.async_set("sensor.kw_power", "1.2", {"friendly_name": "Tweede", "unit_of_measurement": "kW"})
-    sources = [
-        {"type": "grid"},
-        {"type": "battery", "stat_energy_from": "a", "stat_energy_to": "b", "stat_rate": "sensor.venus_power"},
-        {"type": "battery", "stat_energy_from": "c", "stat_energy_to": "d", "stat_rate": "sensor.kw_power"},
-        {"type": "battery", "stat_energy_from": "e", "stat_energy_to": "f"},          # zonder vermogen: overslaan
-    ]
+    assert extract(SOURCES, UNITS.get) == (("sensor.rate1", "sensor.rate2"), ("sensor.soc1", "sensor.soc2"))
+    assert extract([{"type": "grid"}], UNITS.get) == ((), ())
+
+
+async def test_batteries_are_summed_and_soc_averaged(hass, entry, admin):
+    from custom_components.mijnslimhuis.battery import async_battery_sources
+
+    hass.states.async_set("sensor.rate1", "-800", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.rate2", "0.3", {"unit_of_measurement": "kW"})
+    hass.states.async_set("sensor.soc1", "40", {"unit_of_measurement": "%"})
+    hass.states.async_set("sensor.soc2", "61", {"unit_of_measurement": "%"})
+    hass.config.components.add("energy")
     with patch("homeassistant.components.energy.data.async_get_manager",
-               AsyncMock(return_value=_manager({"energy_sources": sources}))):
-        assert await _energy_battery_power(hass) == [
-            ("sensor.venus_power", "Venus E", 5000), ("sensor.kw_power", "Tweede", 5)]
-    with patch("homeassistant.components.energy.data.async_get_manager", AsyncMock(side_effect=RuntimeError)):
-        assert await _energy_battery_power(hass) == []
+               AsyncMock(return_value=_manager({"energy_sources": SOURCES}))):
+        assert await async_battery_sources(hass) == (("sensor.rate1", "sensor.rate2"), ("sensor.soc1", "sensor.soc2"))
+        await setup(hass, entry)
+    hub = entry.runtime_data.hub
+    assert hub.battery_power() == -500            # -800 W laden + 300 W ontladen
+    assert hub.battery_soc() == 50                # gemiddelde van 40 en 61 (afgerond)
+    reg = er.async_get(hass)
+    assert reg.async_get_entity_id("sensor", "mijnslimhuis", "msh_battery_power")
+    assert reg.async_get_entity_id("sensor", "mijnslimhuis", "msh_battery_soc")
+    hass.states.async_set("sensor.rate1", "unavailable")
+    assert hub.battery_power() is None
+
+
+async def test_no_battery_sensors_without_batteries_in_the_energy_dashboard(hass, entry, admin):
+    await setup(hass, entry)
+    reg = er.async_get(hass)
+    assert reg.async_get_entity_id("sensor", "mijnslimhuis", "msh_battery_power") is None
+    assert reg.async_get_entity_id("sensor", "mijnslimhuis", "msh_battery_soc") is None
+
+
+def test_start_has_summed_battery_gauges_in_energy_colours():
+    ids = {"msh_battery_power": "sensor.bp", "msh_battery_soc": "sensor.bs"}
+    cards = build_start(lambda d, u: ids.get(u))["views"][0]["sections"][0]["cards"]
+    power = next(c for c in cards if c.get("entity") == "sensor.bp")
+    assert power["needle"] and power["segments"] == [
+        {"from": -5000, "color": "#f06292"}, {"from": 0, "color": "#4db6ac"}]      # laden roze, ontladen blauwgroen
+    assert power["tap_action"] == {"action": "none"}
+    soc = next(c for c in cards if c.get("entity") == "sensor.bs")
+    assert soc["type"] == "gauge" and soc["max"] == 100

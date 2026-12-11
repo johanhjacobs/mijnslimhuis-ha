@@ -11,7 +11,6 @@ from homeassistant.helpers.device_registry import DeviceInfo
 
 from . import calc
 from .const import (
-    CONF_BATTERY_SOC,
     CONF_SHOW_HOUSE_POWER,
     CONF_SOLAR_ENERGY,
     CONF_SOLAR_POWER,
@@ -43,6 +42,8 @@ class MshHub:
             model="Slim Huis hub",
             sw_version=version,
         )
+        self.battery_rates: tuple[str, ...] = ()
+        self.battery_socs: tuple[str, ...] = ()
         self.sources = self.resolve()
 
     # ---- bronnen ----
@@ -54,9 +55,15 @@ class MshHub:
     def show_house_power(self) -> bool:
         return bool(self.entry.options.get(CONF_SHOW_HOUSE_POWER, True))
 
-    @property
-    def battery_ids(self) -> tuple[str, ...]:
-        return tuple(self.entry.options.get(CONF_BATTERY_SOC, []))
+    # ---- batterijen (uit het Energiedashboard) ----
+    async def async_load_batteries(self) -> bool:
+        """Leest de batterijen; True als ze zijn veranderd."""
+        from .battery import async_battery_sources  # noqa: PLC0415
+
+        found = await async_battery_sources(self.hass)
+        changed = found != (self.battery_rates, self.battery_socs)
+        self.battery_rates, self.battery_socs = found
+        return changed
 
     @property
     def solar_energy_ids(self) -> tuple[str, ...]:
@@ -134,6 +141,18 @@ class MshHub:
 
     def house_power(self) -> float | None:
         return calc.house_power(self.net_power(), self.solar_power())
+
+    def battery_power(self) -> float | None:
+        """Som van alle batterijen in W: positief = ontladen, negatief = laden."""
+        value = calc.power_sum(self.battery_rates, self.get)
+        return None if value is None else round(value, 0)
+
+    def battery_soc(self) -> float | None:
+        """Gemiddeld laadniveau (%) van alle batterijen."""
+        values = [r[0] for r in (self.get(i) for i in self.battery_socs) if r is not None]
+        if not self.battery_socs or len(values) != len(self.battery_socs):
+            return None
+        return round(sum(values) / len(values), 0)
 
     def forecast_today(self) -> float | None:
         return calc.energy_sum(self.sources.forecast_today, self.get, lenient=True)

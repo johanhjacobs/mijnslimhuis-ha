@@ -3,7 +3,7 @@
 Vervangt de golden machine: één integratie in plaats van `packages/mijnslimhuis.yaml`,
 `msh_systeem.py`, `beheer_toegang.py`, helpers, timer, counter en automations.
 
-**Versie 0.7.1.** Getest in een echte Home Assistant (zie "Tests"), nog niet bij een klant.
+**Versie 0.8.0.** Getest in een echte Home Assistant (zie "Tests"), nog niet bij een klant.
 
 ## Wat zit erin
 
@@ -52,7 +52,9 @@ Staat er in het Energiedashboard van Home Assistant nog niets ingesteld, dan kop
 
 ## Batterij
 
-Kies in de opties een of meer sensoren voor het laadniveau (%) van een thuisbatterij. Elke batterij krijgt een meter op Start. Het vermogen in en uit komt uit het Energiedashboard: elke batterij die je daar toevoegt (met een vermogenssensor) krijgt vanzelf een meter met wijzer, laden in roze en ontladen in blauwgroen. Meerdere batterijen kan dus gewoon. Positief vermogen geldt als ontladen, zoals in Home Assistant zelf.
+Er is niets in te stellen: de integratie leest alle batterijen uit het Energiedashboard en telt ze op. Op Start komen twee meters: **Batterij** (vermogen met wijzer, laden roze en ontladen blauwgroen, zoals in het Energiedashboard) en **Laadniveau** (gemiddelde van alle batterijen). Daarvoor bestaan de sensoren *Batterij vermogen* (som, positief = ontladen, zoals in Home Assistant) en *Batterij laadniveau*.
+
+Het vermogen komt uit het vermogensveld van de batterij in het Energiedashboard. Het laadniveau zoekt de integratie in dezelfde batterijbron: een sensor met eenheid % telt als laadniveau, ongeacht de veldnaam. Stel je in het Energiedashboard geen vermogen of laadniveau in, dan ontbreekt die sensor en die meter. Een batterij erbij of eraf wordt binnen tien minuten opgepikt.
 
 ## Huisverbruik
 
