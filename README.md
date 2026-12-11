@@ -3,7 +3,7 @@
 Vervangt de golden machine: één integratie in plaats van `packages/mijnslimhuis.yaml`,
 `msh_systeem.py`, `beheer_toegang.py`, helpers, timer, counter en automations.
 
-**Versie 0.8.0.** Getest in een echte Home Assistant (zie "Tests"), nog niet bij een klant.
+**Versie 0.8.1.** Getest in een echte Home Assistant (zie "Tests"), nog niet bij een klant.
 
 ## Wat zit erin
 
@@ -52,9 +52,9 @@ Staat er in het Energiedashboard van Home Assistant nog niets ingesteld, dan kop
 
 ## Batterij
 
-Er is niets in te stellen: de integratie leest alle batterijen uit het Energiedashboard en telt ze op. Op Start komen twee meters: **Batterij** (vermogen met wijzer, laden roze en ontladen blauwgroen, zoals in het Energiedashboard) en **Laadniveau** (gemiddelde van alle batterijen). Daarvoor bestaan de sensoren *Batterij vermogen* (som, positief = ontladen, zoals in Home Assistant) en *Batterij laadniveau*.
+Er is niets in te stellen: de integratie leest alle batterijen uit het Energiedashboard en telt ze op. Op Start komen twee meters: **Batterij** (vermogen met wijzer, laden roze en ontladen blauwgroen, zoals in het Energiedashboard) en **Laadniveau** (van alle batterijen samen, gewogen naar capaciteit). Daarvoor bestaan de sensoren *Batterij vermogen* (som, positief = ontladen, zoals in Home Assistant) en *Batterij laadniveau*.
 
-Het vermogen komt uit het vermogensveld van de batterij in het Energiedashboard. Het laadniveau zoekt de integratie in dezelfde batterijbron: een sensor met eenheid % telt als laadniveau, ongeacht de veldnaam. Stel je in het Energiedashboard geen vermogen of laadniveau in, dan ontbreekt die sensor en die meter. Een batterij erbij of eraf wordt binnen tien minuten opgepikt.
+Het vermogen komt uit het vermogensveld van de batterij in het Energiedashboard. Het laadniveau en de capaciteit zoekt de integratie in dezelfde batterijbron, op soort en niet op veldnaam: een sensor met eenheid % is het laadniveau, een getal is de handmatig ingevulde capaciteit in kWh en een niet-cumulatieve sensor in Wh, kWh of MWh is de capaciteitssensor. Met de capaciteit van alle batterijen telt een grote batterij zwaarder mee; ontbreekt de capaciteit bij een van de batterijen, dan is het het gewone gemiddelde. Stel je in het Energiedashboard geen vermogen of laadniveau in, dan ontbreekt die sensor en die meter. Een batterij erbij of eraf wordt binnen tien minuten opgepikt.
 
 ## Huisverbruik
 

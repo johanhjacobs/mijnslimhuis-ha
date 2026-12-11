@@ -42,8 +42,7 @@ class MshHub:
             model="Slim Huis hub",
             sw_version=version,
         )
-        self.battery_rates: tuple[str, ...] = ()
-        self.battery_socs: tuple[str, ...] = ()
+        self.batteries: tuple = ()
         self.sources = self.resolve()
 
     # ---- bronnen ----
@@ -58,12 +57,35 @@ class MshHub:
     # ---- batterijen (uit het Energiedashboard) ----
     async def async_load_batteries(self) -> bool:
         """Leest de batterijen; True als ze zijn veranderd."""
-        from .battery import async_battery_sources  # noqa: PLC0415
+        from .battery import async_batteries  # noqa: PLC0415
 
-        found = await async_battery_sources(self.hass)
-        changed = found != (self.battery_rates, self.battery_socs)
-        self.battery_rates, self.battery_socs = found
+        found = await async_batteries(self.hass)
+        changed = found != self.batteries
+        self.batteries = found
         return changed
+
+    @property
+    def battery_rates(self) -> tuple[str, ...]:
+        return tuple(b.rate for b in self.batteries if b.rate)
+
+    @property
+    def battery_socs(self) -> tuple[str, ...]:
+        return tuple(b.soc for b in self.batteries if b.soc)
+
+    @property
+    def battery_watch(self) -> tuple[str, ...]:
+        """Alles wat het laadniveau beïnvloedt: niveaus en capaciteitssensoren."""
+        return (*self.battery_socs, *(b.capacity_sensor for b in self.batteries if b.capacity_sensor))
+
+    def _capacity_kwh(self, battery) -> float | None:
+        if battery.capacity_kwh:
+            return battery.capacity_kwh
+        if battery.capacity_sensor:
+            reading = self.get(battery.capacity_sensor)
+            if reading and reading[0] > 0:
+                factor = {"Wh": 0.001, "kWh": 1.0, "MWh": 1000.0}.get(reading[1])
+                return reading[0] * factor if factor else None
+        return None
 
     @property
     def solar_energy_ids(self) -> tuple[str, ...]:
@@ -148,11 +170,25 @@ class MshHub:
         return None if value is None else round(value, 0)
 
     def battery_soc(self) -> float | None:
-        """Gemiddeld laadniveau (%) van alle batterijen."""
-        values = [r[0] for r in (self.get(i) for i in self.battery_socs) if r is not None]
-        if not self.battery_socs or len(values) != len(self.battery_socs):
+        """Laadniveau (%) van alle batterijen samen.
+
+        Met de capaciteit van elke batterij (kWh) telt een grote batterij zwaarder mee; zonder
+        capaciteit van alle batterijen is het het gewone gemiddelde.
+        """
+        levels: list[tuple[float, float | None]] = []
+        for bat in self.batteries:
+            if not bat.soc:
+                continue
+            reading = self.get(bat.soc)
+            if reading is None:
+                return None
+            levels.append((reading[0], self._capacity_kwh(bat)))
+        if not levels:
             return None
-        return round(sum(values) / len(values), 0)
+        if all(cap for _, cap in levels):
+            total = sum(cap for _, cap in levels)  # type: ignore[misc]
+            return round(sum(v * cap for v, cap in levels) / total, 0)  # type: ignore[operator]
+        return round(sum(v for v, _ in levels) / len(levels), 0)
 
     def forecast_today(self) -> float | None:
         return calc.energy_sum(self.sources.forecast_today, self.get, lenient=True)

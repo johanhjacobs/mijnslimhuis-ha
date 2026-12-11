@@ -94,43 +94,52 @@ def test_net_gauge_shows_current_power_with_energy_colours_and_no_info_icon():
     assert sol["type"] == "gauge" and sol["needle"] is True
 
 
-UNITS = {"sensor.soc1": "%", "sensor.soc2": "%", "sensor.rate1": "W", "sensor.rate2": "kW"}
+INFO = {
+    "sensor.soc1": ("%", "measurement"), "sensor.soc2": ("%", "measurement"),
+    "sensor.cap2": ("kWh", None), "sensor.e1": ("kWh", "total_increasing"), "sensor.flow": ("kWh", "total"),
+}
 SOURCES = [
     {"type": "grid"},
     {"type": "battery", "stat_energy_from": "sensor.e1", "stat_energy_to": "sensor.e2", "stat_rate": "sensor.rate1",
-     "power_config": {"stat_rate": "sensor.rate1"}, "soc": "sensor.soc1"},
+     "power_config": {"stat_rate": "sensor.rate1"}, "soc": "sensor.soc1", "cap": {"mode": "manual", "value": 5.0}},
     {"type": "battery", "stat_energy_from": "sensor.e3", "stat_energy_to": "sensor.e4", "stat_rate": "sensor.rate2",
-     "extra": {"nested": ["sensor.soc2"]}},
+     "extra": {"nested": ["sensor.soc2"]}, "sensor_cap": "sensor.cap2", "flow_from_grid": "sensor.flow"},
 ]
 
 
-def test_batteries_are_found_in_the_energy_sources_by_unit_not_field_name():
-    from custom_components.mijnslimhuis.battery import extract
+def test_batteries_are_found_by_kind_not_field_name():
+    from custom_components.mijnslimhuis.battery import Battery, extract
 
-    assert extract(SOURCES, UNITS.get) == (("sensor.rate1", "sensor.rate2"), ("sensor.soc1", "sensor.soc2"))
-    assert extract([{"type": "grid"}], UNITS.get) == ((), ())
+    assert extract(SOURCES, INFO.get) == (
+        Battery("sensor.rate1", "sensor.soc1", 5.0, None),
+        Battery("sensor.rate2", "sensor.soc2", None, "sensor.cap2"),   # cumulatieve teller telt niet als capaciteit
+    )
+    assert extract([{"type": "grid"}], INFO.get) == ()
+    # onduidelijk (twee getallen): capaciteit telt niet mee
+    amb = [{"type": "battery", "stat_rate": "r", "a": 5, "b": 7, "s": "sensor.soc1"}]
+    assert extract(amb, INFO.get) == (Battery("r", "sensor.soc1", None, None),)
 
 
-async def test_batteries_are_summed_and_soc_averaged(hass, entry, admin):
-    from custom_components.mijnslimhuis.battery import async_battery_sources
-
+async def test_batteries_are_summed_and_soc_is_weighted_by_capacity(hass, entry, admin):
     hass.states.async_set("sensor.rate1", "-800", {"unit_of_measurement": "W"})
     hass.states.async_set("sensor.rate2", "0.3", {"unit_of_measurement": "kW"})
-    hass.states.async_set("sensor.soc1", "40", {"unit_of_measurement": "%"})
-    hass.states.async_set("sensor.soc2", "61", {"unit_of_measurement": "%"})
+    hass.states.async_set("sensor.soc1", "40", {"unit_of_measurement": "%", "state_class": "measurement"})
+    hass.states.async_set("sensor.soc2", "80", {"unit_of_measurement": "%", "state_class": "measurement"})
+    hass.states.async_set("sensor.cap2", "10000", {"unit_of_measurement": "Wh"})
     hass.config.components.add("energy")
     with patch("homeassistant.components.energy.data.async_get_manager",
                AsyncMock(return_value=_manager({"energy_sources": SOURCES}))):
-        assert await async_battery_sources(hass) == (("sensor.rate1", "sensor.rate2"), ("sensor.soc1", "sensor.soc2"))
         await setup(hass, entry)
     hub = entry.runtime_data.hub
     assert hub.battery_power() == -500            # -800 W laden + 300 W ontladen
-    assert hub.battery_soc() == 50                # gemiddelde van 40 en 61 (afgerond)
+    assert hub.battery_soc() == 67                # (40 % x 5 kWh + 80 % x 10 kWh) / 15 kWh
+    hass.states.async_set("sensor.cap2", "unavailable")
+    assert hub.battery_soc() == 60                # capaciteit onbekend: gewoon gemiddelde
+    hass.states.async_set("sensor.soc1", "unavailable")
+    assert hub.battery_soc() is None
     reg = er.async_get(hass)
     assert reg.async_get_entity_id("sensor", "mijnslimhuis", "msh_battery_power")
     assert reg.async_get_entity_id("sensor", "mijnslimhuis", "msh_battery_soc")
-    hass.states.async_set("sensor.rate1", "unavailable")
-    assert hub.battery_power() is None
 
 
 async def test_no_battery_sensors_without_batteries_in_the_energy_dashboard(hass, entry, admin):

@@ -100,7 +100,7 @@ CALC_SENSORS: tuple[CalcDescription, ...] = (
         key="battery_soc", translation_key="battery_soc",
         device_class=SensorDeviceClass.BATTERY, state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=PERCENTAGE, suggested_display_precision=0,
-        value_fn=MshHub.battery_soc, sources_fn=lambda h: h.battery_socs,
+        value_fn=MshHub.battery_soc, sources_fn=lambda h: h.battery_watch,
     ),
     CalcDescription(
         key="forecast_today_remaining", translation_key="forecast_today_remaining", icon="mdi:solar-power",

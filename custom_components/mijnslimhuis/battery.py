@@ -2,48 +2,80 @@
 
 Er wordt niets bijgehouden of ingesteld in deze integratie: alle batterijen die in het
 Energiedashboard staan, worden opgeteld. Per batterij nemen we het vermogen (stat_rate,
-positief = ontladen, negatief = laden) en het laadniveau. Het laadniveau staat bij de
-batterijbron als entiteit met eenheid %; we zoeken die op eenheid, niet op veldnaam.
+positief = ontladen, negatief = laden), het laadniveau en de capaciteit.
+
+De veldnamen voor laadniveau en capaciteit staan niet in de documentatie, dus herkennen we ze
+aan hun soort: een entiteit met eenheid % is het laadniveau, een getal is de handmatig
+ingevulde capaciteit (kWh), en een niet-cumulatieve sensor in Wh/kWh/MWh is de capaciteitssensor.
+Is dat niet eenduidig, dan telt de capaciteit van die batterij niet mee.
 """
 from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Iterable
-from typing import Any
+from typing import Any, NamedTuple
 
 from homeassistant.core import HomeAssistant
 
 _LOGGER = logging.getLogger(__name__)
 
+# velden die we al kennen; alles daarbuiten wordt op soort herkend
+_KNOWN = {"type", "stat_energy_from", "stat_energy_to", "stat_rate", "power_config"}
+_ENERGY_UNITS = {"Wh", "kWh", "MWh"}
+_CUMULATIVE = {"total", "total_increasing"}
 
-def _strings(value: Any) -> Iterable[str]:
-    if isinstance(value, str):
-        yield value
-    elif isinstance(value, dict):
+
+class Battery(NamedTuple):
+    rate: str | None
+    soc: str | None
+    capacity_kwh: float | None
+    capacity_sensor: str | None
+
+
+def _walk(value: Any) -> Iterable[Any]:
+    if isinstance(value, dict):
         for v in value.values():
-            yield from _strings(v)
+            yield from _walk(v)
     elif isinstance(value, list):
         for v in value:
-            yield from _strings(v)
+            yield from _walk(v)
+    else:
+        yield value
 
 
-def extract(sources: Iterable[dict[str, Any]], unit_of: Callable[[str], str | None]) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """(vermogenssensoren, laadniveausensoren) van alle batterijbronnen."""
-    rates: list[str] = []
-    socs: list[str] = []
+def extract(
+    sources: Iterable[dict[str, Any]], info_of: Callable[[str], tuple[str | None, str | None] | None]
+) -> tuple[Battery, ...]:
+    """Alle batterijen uit de energiebronnen. info_of(entity_id) -> (eenheid, state_class) of None."""
+    found: list[Battery] = []
     for src in sources:
         if src.get("type") != "battery":
             continue
-        rate = src.get("stat_rate")
-        if rate and rate not in rates:
-            rates.append(rate)
-        for text in _strings({k: v for k, v in src.items() if k != "type"}):
-            if text.startswith("sensor.") and text != rate and text not in socs and unit_of(text) == "%":
-                socs.append(text)
-    return tuple(rates), tuple(socs)
+        rate = src.get("stat_rate") or None
+        socs: list[str] = []
+        sensors: list[str] = []
+        numbers: list[float] = []
+        for item in _walk({k: v for k, v in src.items() if k not in _KNOWN}):
+            if isinstance(item, bool):
+                continue
+            if isinstance(item, (int, float)) and item > 0:
+                numbers.append(float(item))
+            elif isinstance(item, str) and item.startswith("sensor.") and item != rate:
+                unit, state_class = info_of(item) or (None, None)
+                if unit == "%":
+                    socs.append(item)
+                elif unit in _ENERGY_UNITS and state_class not in _CUMULATIVE:
+                    sensors.append(item)
+        found.append(Battery(
+            rate,
+            socs[0] if len(socs) == 1 else None,
+            numbers[0] if len(numbers) == 1 and not sensors else None,
+            sensors[0] if len(sensors) == 1 and not numbers else None,
+        ))
+    return tuple(found)
 
 
-async def async_battery_sources(hass: HomeAssistant) -> tuple[tuple[str, ...], tuple[str, ...]]:
+async def async_batteries(hass: HomeAssistant) -> tuple[Battery, ...]:
     try:
         from homeassistant.components.energy.data import async_get_manager  # noqa: PLC0415
 
@@ -51,10 +83,12 @@ async def async_battery_sources(hass: HomeAssistant) -> tuple[tuple[str, ...], t
         sources = (manager.data or {}).get("energy_sources", [])
     except Exception:  # noqa: BLE001
         _LOGGER.debug("Energiedashboard niet te lezen", exc_info=True)
-        return (), ()
+        return ()
 
-    def unit_of(entity_id: str) -> str | None:
+    def info_of(entity_id: str) -> tuple[str | None, str | None] | None:
         st = hass.states.get(entity_id)
-        return st.attributes.get("unit_of_measurement") if st else None
+        if st is None:
+            return None
+        return st.attributes.get("unit_of_measurement"), st.attributes.get("state_class")
 
-    return extract(sources, unit_of)
+    return extract(sources, info_of)
