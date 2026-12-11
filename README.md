@@ -3,7 +3,7 @@
 Vervangt de golden machine: één integratie in plaats van `packages/mijnslimhuis.yaml`,
 `msh_systeem.py`, `beheer_toegang.py`, helpers, timer, counter en automations.
 
-**Versie 0.10.1.** Getest in een echte Home Assistant (zie "Tests"), nog niet bij een klant.
+**Versie 0.11.0.** Getest in een echte Home Assistant (zie "Tests"), nog niet bij een klant.
 
 ## Wat zit erin
 
@@ -60,7 +60,7 @@ Het vermogen komt uit het vermogensveld van de batterij in het Energiedashboard.
 
 ## Stroomprijzen
 
-Is de integratie **EnerPrice** (`nl_day_ahead_prices`) ingesteld én staat de HACS-kaart **apexcharts-card** als bron geregistreerd, dan komt op Start een grafiek **Stroomprijs** (all-in, in ct/kWh, 30 uur) met de huidige prijs in de kop en een lijn bij "Nu". De staven zijn gekleurd naar prijsniveau. De niveaus staan als `PRICE_LEVELS` bovenin `dashboards.py` (nu groen vanaf 0, lichtgroen vanaf 30, oranje vanaf 35 en rood vanaf 38 ct/kWh) en zijn daar aan te passen.
+Is de integratie **EnerPrice** (`nl_day_ahead_prices`) ingesteld én staat de HACS-kaart **apexcharts-card** als bron geregistreerd, dan komt op Start een grafiek **Stroomprijs** (all-in, in ct/kWh, 30 uur) met de huidige prijs in de kop en een lijn bij "Nu". De staven zijn gekleurd naar prijsniveau, relatief aan de prijzen die de grafiek toont (van 2 uur geleden tot 28 uur vooruit): de goedkoopste 20% groen, tot de mediaan lichtgroen, tot 80% oranje en de duurste 20% rood. De grenzen worden berekend zodra het dashboard wordt geopend, dus elke dag is bruikbaar, ook als alle prijzen hoog of laag liggen. Kleuren en percentages staan als `PRICE_COLOURS` en `PRICE_PERCENTILES` bovenin `dashboards.py`. Met te weinig prijzen vallen de kleuren terug op vaste grenzen (`PRICE_LEVELS`).
 
 De sensoren worden herkend aan hun attributen, niet aan hun naam: `all_in_prices` voor de all-in prijs en een entiteit die eindigt op `current_all_in_price` voor de huidige prijs. Is er geen all-in sensor, dan toont de grafiek de marktprijs (attribuut `prices`, EUR/kWh). Ontbreekt EnerPrice of de kaart, dan blijft de grafiek weg.
 

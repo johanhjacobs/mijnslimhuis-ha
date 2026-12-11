@@ -120,7 +120,7 @@ def test_all_in_price_chart_is_dutch_with_threshold_colours():
     assert now["name"] == "Nu" and now["transform"] == "return x * 100;" and now["show"] == {"in_chart": False, "in_header": True}
     assert price["name"] == "Prijs" and price["type"] == "column" and price["unit"] == "ct/kWh"
     assert "entity.attributes.all_in_prices" in price["data_generator"] and "* 100" in price["data_generator"]
-    assert [t["value"] for t in price["color_threshold"]] == [0, 30, 35, 38]
+    assert [t["value"] for t in price["color_threshold"]] == [-1000, 30, 35, 38]   # vaste terugval
     # zonder huidige prijs geen kopreeks, wel de grafiek
     (c2,) = _price_cards({"all_in": "sensor.avg_all_in", "now": None, "market": None})
     assert [s["name"] for s in c2["series"]] == ["Prijs"]
@@ -160,3 +160,33 @@ async def test_price_entities_are_found_by_attributes(hass):
         "market": "sensor.nl_day_ahead_prices_average_price_today",
     }
     assert await _has_resource(hass, "apexchartscard") is False
+
+
+def test_price_levels_follow_the_prices_shown():
+    from custom_components.mijnslimhuis.dashboards import PRICE_COLOURS, price_levels
+
+    cheap_day = [10 + i * 0.5 for i in range(30)]               # 10 .. 24,5 ct
+    expensive_day = [x + 20 for x in cheap_day]                 # zelfde vorm, 20 ct duurder
+    a, b = price_levels(cheap_day), price_levels(expensive_day)
+    assert [c for _, c in a] == list(PRICE_COLOURS)
+    assert a[0][0] < -100 and all(round(vb - va, 1) == 20 for (va, _), (vb, _) in zip(a[1:], b[1:]))
+    values = sorted(cheap_day)
+    for (cut, _), share in zip(a[1:], (0.2, 0.5, 0.8)):          # grens ligt op 20 / 50 / 80 procent
+        assert abs(sum(v < cut for v in values) / len(values) - share) < 0.05
+    assert price_levels([5.0] * 30)[0][1] == PRICE_COLOURS[0] and len(price_levels([5.0] * 30)) == 1
+    assert price_levels([1.0, 2.0])[1][0] == 30                  # te weinig prijzen: vaste terugval
+    negatives = price_levels([-5 + i for i in range(30)])
+    assert negatives[0][0] < -100 and negatives[1][0] > negatives[0][0]
+
+
+async def test_window_values_only_use_the_shown_window(hass):
+    from datetime import datetime, timedelta, timezone
+
+    from custom_components.mijnslimhuis.dashboards import _window_values
+
+    now = datetime(2026, 12, 12, 12, 0, tzinfo=timezone.utc)
+    rows = [{"time": (now + timedelta(hours=h)).isoformat(), "price": 0.2 + h / 100} for h in (-5, -2, 0, 28, 29)]
+    rows.append({"time": "kapot", "price": "x"})
+    hass.states.async_set("sensor.ai", "0.2", {"all_in_prices": rows})
+    assert _window_values(hass, "sensor.ai", now) == [18.0, 20.0, 48.0]        # alleen -2 u .. +28 u, in ct
+    assert _window_values(hass, "sensor.weg", now) == [] and _window_values(hass, None, now) == []

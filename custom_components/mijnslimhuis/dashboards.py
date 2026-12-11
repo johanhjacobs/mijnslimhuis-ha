@@ -8,6 +8,7 @@ Ze zijn alleen-lezen voor de klant; Mijn Slim Huis past ze aan via een nieuwe ve
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timedelta
 from collections.abc import Callable
 from typing import Any
 
@@ -16,6 +17,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.json import json_bytes, json_fragment
 from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 
@@ -53,13 +55,56 @@ def _press(entity: str | None, text: str | None = None) -> dict[str, Any]:
     return action
 
 
-# Kleur per prijsniveau in ct/kWh: vanaf deze waarde geldt de kleur. Op één plek, om makkelijk aan te passen.
+# Kleuren van goedkoop naar duur. De grenzen volgen de prijzen die de grafiek toont (zie price_levels):
+# goedkoopste 20% groen, tot de mediaan lichtgroen, tot 80% oranje, duurste 20% rood.
+PRICE_COLOURS = ("#2e7d32", "#9ccc65", "#ffb300", "#e53935")
+PRICE_PERCENTILES = (0.2, 0.5, 0.8)
+# Terugval als er te weinig prijzen zijn: vaste grenzen in ct/kWh.
 PRICE_LEVELS: tuple[tuple[float, str], ...] = (
-    (0, "#2e7d32"), (30, "#9ccc65"), (35, "#ffb300"), (38, "#e53935"),
+    (-1000, "#2e7d32"), (30, "#9ccc65"), (35, "#ffb300"), (38, "#e53935"),
 )
+_LOW = -1000    # onder alle mogelijke prijzen, ook negatieve
 
 
-def _price_card(prices: dict[str, str | None]) -> dict[str, Any] | None:
+def _quantile(sorted_values: list[float], q: float) -> float:
+    pos = q * (len(sorted_values) - 1)
+    lo = int(pos)
+    hi = min(lo + 1, len(sorted_values) - 1)
+    return sorted_values[lo] + (sorted_values[hi] - sorted_values[lo]) * (pos - lo)
+
+
+def price_levels(values: list[float]) -> tuple[tuple[float, str], ...]:
+    """Kleurgrenzen (ct/kWh) uit de getoonde prijzen: relatief, dus elke dag even bruikbaar."""
+    if len(values) < 8:
+        return PRICE_LEVELS
+    ordered = sorted(values)
+    if ordered[-1] - ordered[0] < 0.5:          # vrijwel vlak: geen onderscheid te maken
+        return ((_LOW, PRICE_COLOURS[0]),)
+    cuts = [round(_quantile(ordered, p), 2) for p in PRICE_PERCENTILES]
+    levels = [(_LOW, PRICE_COLOURS[0])]
+    for cut, colour in zip(cuts, PRICE_COLOURS[1:]):
+        if cut > levels[-1][0]:                  # dubbele grenzen overslaan
+            levels.append((cut, colour))
+    return tuple(levels)
+
+
+def _window_values(hass: HomeAssistant, entity_id: str | None, now: datetime) -> list[float]:
+    """Prijzen (ct/kWh) in het getoonde venster: van 2 uur geleden tot 28 uur vooruit."""
+    st = hass.states.get(entity_id) if entity_id else None
+    values: list[float] = []
+    for e in (st.attributes.get("all_in_prices") if st else None) or []:
+        try:
+            t = dt_util.parse_datetime(str(e["time"]))
+            if t and now - timedelta(hours=2) <= t <= now + timedelta(hours=28):
+                values.append(round(float(e["price"]) * 100, 2))
+        except (KeyError, TypeError, ValueError):
+            continue
+    return values
+
+
+def _price_card(
+    prices: dict[str, str | None], levels: tuple[tuple[float, str], ...] = PRICE_LEVELS
+) -> dict[str, Any] | None:
     """Stroomprijskaart (apexcharts-card), alles in het Nederlands."""
     if all_in := prices.get("all_in"):
         series: list[dict[str, Any]] = []
@@ -71,7 +116,7 @@ def _price_card(prices: dict[str, str | None]) -> dict[str, Any] | None:
         series.append({
             "entity": all_in, "name": "Prijs", "unit": "ct/kWh", "type": "column", "float_precision": 1,
             "show": {"in_header": False},
-            "color_threshold": [{"value": v, "color": c} for v, c in PRICE_LEVELS],
+            "color_threshold": [{"value": v, "color": c} for v, c in levels],
             "data_generator": (
                 "const p = entity.attributes.all_in_prices ?? [];\n"
                 "return p.map(e => [new Date(e.time).getTime(), +(e.price * 100).toFixed(2)]);\n"
@@ -107,7 +152,10 @@ def _price_card(prices: dict[str, str | None]) -> dict[str, Any] | None:
 
 
 def build_start(
-    r: Resolver, custom_graph: bool = False, prices: dict[str, str | None] | None = None
+    r: Resolver,
+    custom_graph: bool = False,
+    prices: dict[str, str | None] | None = None,
+    levels: tuple[tuple[float, str], ...] = PRICE_LEVELS,
 ) -> dict[str, Any]:
     cards: list[dict[str, Any]] = []
     if house := r("sensor", "msh_house_power"):
@@ -174,7 +222,7 @@ def build_start(
             })
     if solar:
         cards.append({"type": "energy-solar-graph"})   # ingebouwde kaart; gebruikt het Energiedashboard
-    if prices and (price_card := _price_card(prices)):
+    if prices and (price_card := _price_card(prices, levels)):
         cards.append(price_card)
     rows = [
         {"entity": e, "name": n, "icon": i}
@@ -432,7 +480,11 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
 
         async def build_start_() -> dict[str, Any]:
             prices = _price_entities(hass) if await _has_resource(hass, "apexchartscard") else None
-            return build_start(_resolver(hass), await _has_custom_graph(hass), prices)
+            levels = (
+                price_levels(_window_values(hass, prices.get("all_in"), dt_util.utcnow()))
+                if prices else PRICE_LEVELS
+            )
+            return build_start(_resolver(hass), await _has_custom_graph(hass), prices, levels)
 
         async def build_systeem_() -> dict[str, Any]:
             return build_systeem(_resolver(hass), await admin_user_id())
