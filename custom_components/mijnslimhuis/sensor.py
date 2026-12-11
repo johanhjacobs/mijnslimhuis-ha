@@ -14,6 +14,7 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.const import EntityCategory, UnitOfEnergy, UnitOfInformation, UnitOfPower, UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import (
     TrackStates,
@@ -27,6 +28,7 @@ from homeassistant.util import dt as dt_util
 
 from . import MshConfigEntry, MshData, calc
 from . import updates as upd
+from .const import DOMAIN
 from .coordinator import SystemCoordinator
 from .hub import MshHub
 
@@ -352,8 +354,12 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: MshConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     data = entry.runtime_data
+    if not data.hub.show_house_power:   # uitgezet in de opties: ook uit het register halen
+        reg = er.async_get(hass)
+        if (eid := reg.async_get_entity_id("sensor", DOMAIN, "msh_house_power")) is not None:
+            reg.async_remove(eid)
     async_add_entities(
-        [CalcSensor(data.hub, d) for d in CALC_SENSORS]
+        [CalcSensor(data.hub, d) for d in CALC_SENSORS if d.key != "house_power" or data.hub.show_house_power]
         + [SystemSensor(data.coordinator, data.hub, d) for d in SYSTEM_SENSORS]
         + [DailySolarSensor(data.hub), UpdatesSensor(data.hub, data.updater), AccessUntilSensor(data)]
     )

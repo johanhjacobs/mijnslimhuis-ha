@@ -13,6 +13,7 @@ from homeassistant.loader import async_get_integration
 from .const import DOMAIN
 from .access import AccessManager
 from .coordinator import SystemCoordinator
+from .energy_link import async_link_energy_dashboard
 from .dashboards import async_setup_dashboards
 from .hub import MshHub
 from .sidebar import async_apply_default_sidebar
@@ -56,6 +57,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(await async_setup_dashboards(hass, entry, access.async_admin_user_id))
     await async_apply_default_sidebar(hass)
+    await async_link_energy_dashboard(hass)
     entry.async_on_unload(
         hass.bus.async_listen(
             EVENT_USER_ADDED, lambda _e: entry.async_create_background_task(

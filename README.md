@@ -3,7 +3,7 @@
 Vervangt de golden machine: één integratie in plaats van `packages/mijnslimhuis.yaml`,
 `msh_systeem.py`, `beheer_toegang.py`, helpers, timer, counter en automations.
 
-**Versie 0.5.0.** Getest in een echte Home Assistant (zie "Tests"), nog niet bij een klant.
+**Versie 0.6.0.** Getest in een echte Home Assistant (zie "Tests"), nog niet bij een klant.
 
 ## Wat zit erin
 
@@ -46,9 +46,17 @@ Controleer na het installeren: Apparaten > Mijn Slim Huis > **Diagnostische gege
 - Uitgesloten: ESPHome-firmware (per apparaat), de Supervisor (gaat vanzelf) en een verse Core x.y.0 (wacht op x.y.1).
 - Herstarten en uitzetten worden geweigerd zolang er bijgewerkt wordt.
 
+## Energiedashboard
+
+Staat er in het Energiedashboard van Home Assistant nog niets ingesteld, dan koppelt de integratie het eenmalig aan afname, teruglevering en netvermogen van de P1 en aan de zonne-opwek met het zonnevermogen (en Forecast.Solar als dat er is). Wat al is ingesteld of later wordt aangepast, blijft ongemoeid. Daardoor werkt de ingebouwde zonne-opwekgrafiek op Start.
+
+## Batterij
+
+Kies in de opties een of meer sensoren voor het laadniveau (%) van een thuisbatterij. Elke batterij krijgt een meter op Start.
+
 ## Huisverbruik
 
-De sensor **Huisverbruik** (W) is wat het huis nu in totaal gebruikt: afname van het net min teruglevering, plus wat de zonnepanelen op dat moment opwekken. Zonder zonnepanelen is het de afname. Op Start staat hij als meter naast het netvermogen.
+De sensor **Huisverbruik** (W) is in de opties aan of uit te zetten (standaard aan). Uitgezet verdwijnen de sensor en de meter. Hij toont wat het huis nu in totaal gebruikt: afname van het net min teruglevering, plus wat de zonnepanelen op dat moment opwekken. Zonder zonnepanelen is het de afname. Op Start staat hij als meter naast het netvermogen.
 
 ## Supervisor
 
@@ -69,7 +77,6 @@ Dit gebruikt interne onderdelen van Home Assistant (Lovelace). Mislukt de regist
 
 ## Nog niet in de integratie (uit de golden machine v11)
 
-- [ ] **Energiedashboard** automatisch koppelen aan Verbruik, Export en Zonne-opwek.
 - [ ] **Repairs-meldingen** die `controle.sh` vervangen: taal, tijdzone, valuta, locatie nog van de golden machine, geen MFA, backupwachtwoord.
 - Blijft in de golden machine: taal/tijdzone/valuta, de HTTP-instelling voor Cloudflare, de add-ons met hun placeholders, de gebruikers admin en familie, het backupschema.
 

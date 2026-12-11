@@ -11,6 +11,8 @@ from homeassistant.helpers.device_registry import DeviceInfo
 
 from . import calc
 from .const import (
+    CONF_BATTERY_SOC,
+    CONF_SHOW_HOUSE_POWER,
     CONF_SOLAR_ENERGY,
     CONF_SOLAR_POWER,
     DOMAIN,
@@ -47,6 +49,14 @@ class MshHub:
     @property
     def p1(self) -> P1Sources | None:
         return self.sources.p1
+
+    @property
+    def show_house_power(self) -> bool:
+        return bool(self.entry.options.get(CONF_SHOW_HOUSE_POWER, True))
+
+    @property
+    def battery_ids(self) -> tuple[str, ...]:
+        return tuple(self.entry.options.get(CONF_BATTERY_SOC, []))
 
     @property
     def solar_energy_ids(self) -> tuple[str, ...]:

@@ -52,7 +52,9 @@ def _press(entity: str | None, text: str | None = None) -> dict[str, Any]:
     return action
 
 
-def build_start(r: Resolver, custom_graph: bool = False) -> dict[str, Any]:
+def build_start(
+    r: Resolver, custom_graph: bool = False, batteries: list[tuple[str, str]] | None = None
+) -> dict[str, Any]:
     cards: list[dict[str, Any]] = []
     if house := r("sensor", "msh_house_power"):
         cards.append({
@@ -70,6 +72,11 @@ def build_start(r: Resolver, custom_graph: bool = False) -> dict[str, Any]:
         cards.append({
             "type": "gauge", "entity": sol, "name": "☀️ Zonnepanelen", "min": 0, "max": 5000,
             "grid_options": {"columns": 6, "rows": 3},
+        })
+    for bid, bname in batteries or []:
+        cards.append({
+            "type": "gauge", "entity": bid, "name": f"🔋 {bname}", "min": 0, "max": 100,
+            "severity": {"red": 0, "yellow": 20, "green": 50}, "grid_options": {"columns": 6, "rows": 3},
         })
     solar, imp, exp = r("sensor", "msh_solar_energy"), r("sensor", "msh_net_import"), r("sensor", "msh_net_export")
     if custom_graph and solar and imp and exp:
@@ -99,6 +106,8 @@ def build_start(r: Resolver, custom_graph: bool = False) -> dict[str, Any]:
                 "type": "statistics-graph", "title": "Afgelopen 24 uur", "entities": graph,
                 "stat_types": ["change"], "chart_type": "bar", "period": "hour", "days_to_show": 1,
             })
+    if solar:
+        cards.append({"type": "energy-solar-graph"})   # ingebouwde kaart; gebruikt het Energiedashboard
     rows = [
         {"entity": e, "name": n, "icon": i}
         for uid, n, i in (
@@ -307,7 +316,11 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
         cls = _make_class()
 
         async def build_start_() -> dict[str, Any]:
-            return build_start(_resolver(hass), await _has_custom_graph(hass))
+            batteries = [
+                (b, (hass.states.get(b).attributes.get("friendly_name") if hass.states.get(b) else None) or b)
+                for b in entry.options.get("battery_soc", [])
+            ]
+            return build_start(_resolver(hass), await _has_custom_graph(hass), batteries)
 
         async def build_systeem_() -> dict[str, Any]:
             return build_systeem(_resolver(hass), await admin_user_id())

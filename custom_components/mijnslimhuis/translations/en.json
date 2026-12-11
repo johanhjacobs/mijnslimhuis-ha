@@ -7,8 +7,10 @@
         "data": {
           "solar_energy": "Inverter energy (kWh or Wh)",
           "solar_power": "Inverter power (W or kW)",
-          "tunnel_external_check": "Check the tunnel from outside instead of via the add-on log (may be blocked by Cloudflare rules)",
-          "admin_user": "Admin account username"
+          "tunnel_external_check": "Check the tunnel from outside (may be blocked by Cloudflare rules)",
+          "admin_user": "Admin account username",
+          "show_house_power": "Show house consumption (sensor and gauge on Start)",
+          "battery_soc": "Battery level sensor(s) (%)"
         }
       }
     }
@@ -20,8 +22,10 @@
         "data": {
           "solar_energy": "Inverter energy (kWh or Wh)",
           "solar_power": "Inverter power (W or kW)",
-          "tunnel_external_check": "Check the tunnel from outside instead of via the add-on log (may be blocked by Cloudflare rules)",
-          "admin_user": "Admin account username"
+          "tunnel_external_check": "Check the tunnel from outside (may be blocked by Cloudflare rules)",
+          "admin_user": "Admin account username",
+          "show_house_power": "Show house consumption (sensor and gauge on Start)",
+          "battery_soc": "Battery level sensor(s) (%)"
         }
       }
     }

@@ -7,8 +7,10 @@
         "data": {
           "solar_energy": "Opwek omvormer(s) (kWh of Wh)",
           "solar_power": "Vermogen omvormer(s) (W of kW)",
-          "tunnel_external_check": "Tunnel van buitenaf controleren in plaats van via het add-on-log (kan door Cloudflare-regels geblokkeerd worden)",
-          "admin_user": "Gebruikersnaam beheer-account"
+          "tunnel_external_check": "Tunnel van buitenaf controleren (kan door Cloudflare-regels geblokkeerd worden)",
+          "admin_user": "Gebruikersnaam beheer-account",
+          "show_house_power": "Huisverbruik tonen (sensor en meter op Start)",
+          "battery_soc": "Batterij(en): laadniveau (%)"
         }
       }
     }
@@ -20,8 +22,10 @@
         "data": {
           "solar_energy": "Opwek omvormer(s) (kWh of Wh)",
           "solar_power": "Vermogen omvormer(s) (W of kW)",
-          "tunnel_external_check": "Tunnel van buitenaf controleren in plaats van via het add-on-log (kan door Cloudflare-regels geblokkeerd worden)",
-          "admin_user": "Gebruikersnaam beheer-account"
+          "tunnel_external_check": "Tunnel van buitenaf controleren (kan door Cloudflare-regels geblokkeerd worden)",
+          "admin_user": "Gebruikersnaam beheer-account",
+          "show_house_power": "Huisverbruik tonen (sensor en meter op Start)",
+          "battery_soc": "Batterij(en): laadniveau (%)"
         }
       }
     }
