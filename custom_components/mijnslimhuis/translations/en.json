@@ -5,8 +5,6 @@
         "title": "Mijn Slim Huis",
         "description": "Pick the solar sensors. Leaving them empty uses the labels zon_opwek and zon_vermogen. The P1 meter is detected automatically.",
         "data": {
-          "solar_energy": "Inverter energy (kWh or Wh)",
-          "solar_power": "Inverter power (W or kW)",
           "tunnel_external_check": "Check the tunnel from outside (may be blocked by Cloudflare rules)",
           "admin_user": "Admin account username",
           "show_house_power": "Show house consumption (sensor and gauge on Start)"
@@ -17,10 +15,8 @@
   "options": {
     "step": {
       "init": {
-        "title": "Solar panels",
+        "title": "Mijn Slim Huis",
         "data": {
-          "solar_energy": "Inverter energy (kWh or Wh)",
-          "solar_power": "Inverter power (W or kW)",
           "tunnel_external_check": "Check the tunnel from outside (may be blocked by Cloudflare rules)",
           "admin_user": "Admin account username",
           "show_house_power": "Show house consumption (sensor and gauge on Start)"

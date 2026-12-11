@@ -75,16 +75,33 @@ def extract(
     return tuple(found)
 
 
-async def async_batteries(hass: HomeAssistant) -> tuple[Battery, ...]:
+def extract_solar(sources: Iterable[dict[str, Any]]) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """(opwek-sensoren, vermogenssensoren) van alle zonnepanelen in het Energiedashboard."""
+    energy: list[str] = []
+    power: list[str] = []
+    for src in sources:
+        if src.get("type") != "solar":
+            continue
+        for key, bucket in (("stat_energy_from", energy), ("stat_rate", power)):
+            value = src.get(key)
+            if isinstance(value, str) and value.startswith("sensor.") and value not in bucket:
+                bucket.append(value)
+    return tuple(energy), tuple(power)
+
+
+async def async_energy_sources(hass: HomeAssistant) -> list[dict[str, Any]] | None:
+    """De bronnen uit het Energiedashboard; None als ze niet te lezen zijn."""
     try:
         from homeassistant.components.energy.data import async_get_manager  # noqa: PLC0415
 
         manager = await async_get_manager(hass)
-        sources = (manager.data or {}).get("energy_sources", [])
+        return list((manager.data or {}).get("energy_sources", []))
     except Exception:  # noqa: BLE001
         _LOGGER.debug("Energiedashboard niet te lezen", exc_info=True)
-        return ()
+        return None
 
+
+def batteries_from(hass: HomeAssistant, sources: list[dict[str, Any]]) -> tuple[Battery, ...]:
     def info_of(entity_id: str) -> tuple[str | None, str | None] | None:
         st = hass.states.get(entity_id)
         if st is None:

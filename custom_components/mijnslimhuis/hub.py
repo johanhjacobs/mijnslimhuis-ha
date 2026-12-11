@@ -12,8 +12,6 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from . import calc
 from .const import (
     CONF_SHOW_HOUSE_POWER,
-    CONF_SOLAR_ENERGY,
-    CONF_SOLAR_POWER,
     DOMAIN,
     LABEL_SOLAR_ENERGY,
     LABEL_SOLAR_POWER,
@@ -43,6 +41,7 @@ class MshHub:
             sw_version=version,
         )
         self.batteries: tuple = ()
+        self.energy_solar: tuple[tuple[str, ...], tuple[str, ...]] = ((), ())
         self.sources = self.resolve()
 
     # ---- bronnen ----
@@ -55,13 +54,18 @@ class MshHub:
         return bool(self.entry.options.get(CONF_SHOW_HOUSE_POWER, True))
 
     # ---- batterijen (uit het Energiedashboard) ----
-    async def async_load_batteries(self) -> bool:
-        """Leest de batterijen; True als ze zijn veranderd."""
-        from .battery import async_batteries  # noqa: PLC0415
+    async def async_load_energy(self) -> bool:
+        """Leest batterijen en zonnepanelen uit het Energiedashboard; True als ze zijn veranderd."""
+        from .battery import async_energy_sources, batteries_from, extract_solar  # noqa: PLC0415
 
-        found = await async_batteries(self.hass)
-        changed = found != self.batteries
-        self.batteries = found
+        sources = await async_energy_sources(self.hass)
+        if sources is None:
+            return False
+        batteries = batteries_from(self.hass, sources)
+        solar = extract_solar(sources)
+        changed = (batteries, solar) != (self.batteries, self.energy_solar)
+        self.batteries, self.energy_solar = batteries, solar
+        self.sources = self.resolve()
         return changed
 
     @property
@@ -95,11 +99,20 @@ class MshHub:
     def solar_power_ids(self) -> tuple[str, ...]:
         return self.sources.solar_power
 
-    def _solar_ids(self, conf_key: str, label_id: str) -> tuple[str, ...]:
-        ids = list(self.entry.options.get(conf_key, []))
+    def _solar_ids(self, from_energy: tuple[str, ...], legacy_key: str, label_id: str) -> tuple[str, ...]:
+        """Zonnesensoren: uit het Energiedashboard, de losse sensoren van onze eigen som uitgezonderd.
+
+        Alleen als daar niets staat, gelden de oude opties van vóór 0.9 (installaties die al draaien).
+        """
         reg = er.async_get(self.hass)
+
+        def own(entity_id: str) -> bool:
+            entry = reg.async_get(entity_id)
+            return entry is not None and entry.platform == DOMAIN
+
+        ids = [i for i in from_energy if not own(i)] or list(self.entry.options.get(legacy_key, []))
         ids += [e.entity_id for e in er.async_entries_for_label(reg, label_id)]
-        return tuple(dict.fromkeys(i for i in ids if not i.startswith(f"sensor.{DOMAIN}")))
+        return tuple(dict.fromkeys(i for i in ids if not own(i)))
 
     def _forecast_ids(self, translation_key: str) -> tuple[str, ...]:
         reg = er.async_get(self.hass)
@@ -117,8 +130,8 @@ class MshHub:
     def resolve(self) -> Sources:
         return Sources(
             discover_p1(self.hass),
-            self._solar_ids(CONF_SOLAR_ENERGY, LABEL_SOLAR_ENERGY),
-            self._solar_ids(CONF_SOLAR_POWER, LABEL_SOLAR_POWER),
+            self._solar_ids(self.energy_solar[0], "solar_energy", LABEL_SOLAR_ENERGY),
+            self._solar_ids(self.energy_solar[1], "solar_power", LABEL_SOLAR_POWER),
             self._forecast_ids("energy_production_today_remaining"),
             self._forecast_ids("energy_production_tomorrow"),
         )

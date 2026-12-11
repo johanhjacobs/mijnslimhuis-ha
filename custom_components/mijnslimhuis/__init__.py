@@ -38,7 +38,7 @@ type MshConfigEntry = ConfigEntry[MshData]
 async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
     integration = await async_get_integration(hass, DOMAIN)
     hub = MshHub(hass, entry, str(integration.version))
-    await hub.async_load_batteries()
+    await hub.async_load_energy()
     coordinator = SystemCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
     access = AccessManager(hass, entry)
@@ -58,8 +58,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
 
     entry.async_on_unload(hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, _registry_changed))
     async def _check_batteries(_now: datetime) -> None:
-        """Batterij erbij of weg in het Energiedashboard: opnieuw laden."""
-        if await hub.async_load_batteries():
+        """Batterij of zonnepaneel erbij of weg in het Energiedashboard: opnieuw laden."""
+        if await hub.async_load_energy():
             hass.config_entries.async_schedule_reload(entry.entry_id)
 
     entry.async_on_unload(async_track_time_interval(hass, _check_batteries, timedelta(minutes=10)))

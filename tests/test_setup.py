@@ -66,12 +66,13 @@ async def test_homewizard_values_flow_through(hass, entry, admin):
     assert state("msh_solar_self_use") == "3000.0"
 
 
-async def test_options_flow_saves_solar_sources_and_admin_user(hass, entry, admin):
+async def test_options_flow_saves_admin_user_and_has_no_solar_fields(hass, entry, admin):
     await setup(hass, entry)
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["step_id"] == "init"
+    assert not {"solar_energy", "solar_power"} & {str(k) for k in result["data_schema"].schema}
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], user_input={"solar_energy": [], "solar_power": [], "admin_user": "beheer"}
+        result["flow_id"], user_input={"admin_user": "beheer"}
     )
     assert result["type"] == "create_entry"
     assert entry.options["admin_user"] == "beheer"

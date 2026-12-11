@@ -2,8 +2,8 @@
 
 Alleen als er nog niets is ingesteld, en maar één keer: wat iemand zelf instelt of later
 aanpast, laten we met rust. Zo komen de ingebouwde energiekaarten (zoals de zonne-opwekgrafiek)
-zonder handwerk aan de gang. Zelfde keuzes als in de golden machine: afname en teruglevering van
-de P1, met het netvermogen, en de zonne-opwek met het zonnevermogen.
+zonder handwerk aan de gang. Alleen het net: afname en teruglevering van de P1, met het netvermogen. Zonnepanelen en
+batterijen zet je zelf in het Energiedashboard; de integratie leest ze daar.
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from .const import DOMAIN, STORAGE_VERSION
 _LOGGER = logging.getLogger(__name__)
 
 
-def build_sources(r, forecast_entries: list[str]) -> list[dict[str, Any]]:
+def build_sources(r) -> list[dict[str, Any]]:
     """De energiebronnen; leeg als er niets te koppelen valt."""
     sources: list[dict[str, Any]] = []
     imp, exp, power = r("sensor", "msh_net_import"), r("sensor", "msh_net_export"), r("sensor", "msh_net_power")
@@ -35,13 +35,6 @@ def build_sources(r, forecast_entries: list[str]) -> list[dict[str, Any]]:
         if power:
             grid["power"] = [{"stat_rate": power}]
         sources.append(grid)
-    solar, solar_power = r("sensor", "msh_solar_energy"), r("sensor", "msh_solar_power")
-    if solar:
-        src: dict[str, Any] = {"type": "solar", "stat_energy_from": solar,
-                               "config_entry_solar_forecast": forecast_entries or None}
-        if solar_power:
-            src["stat_rate"] = solar_power
-        sources.append(src)
     return sources
 
 
@@ -61,7 +54,6 @@ async def async_link_energy_dashboard(hass: HomeAssistant) -> None:
         reg = er.async_get(hass)
         sources = build_sources(
             lambda domain, uid: reg.async_get_entity_id(domain, DOMAIN, uid),
-            [e.entry_id for e in hass.config_entries.async_entries("forecast_solar")],
         )
         if not sources:
             return                                           # nog niets te koppelen: later opnieuw proberen

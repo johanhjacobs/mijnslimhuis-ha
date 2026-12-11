@@ -3,7 +3,7 @@
 Vervangt de golden machine: één integratie in plaats van `packages/mijnslimhuis.yaml`,
 `msh_systeem.py`, `beheer_toegang.py`, helpers, timer, counter en automations.
 
-**Versie 0.8.2.** Getest in een echte Home Assistant (zie "Tests"), nog niet bij een klant.
+**Versie 0.9.0.** Getest in een echte Home Assistant (zie "Tests"), nog niet bij een klant.
 
 ## Wat zit erin
 
@@ -12,7 +12,7 @@ Alles hangt onder één apparaat "Mijn Slim Huis".
 | Entiteit | Bron |
 |---|---|
 | Verbruik, Export (kWh), Netvermogen (W) | P1-meter, automatisch herkend (HomeWizard HWE-P1 of DSMR) |
-| Zonne-opwek (kWh), Zonvermogen (W), Zonverbruik nu (W), Zonne-opwek vandaag | omvormers: gekozen bij het instellen, of via de labels `zon_opwek` / `zon_vermogen` |
+| Zonne-opwek (kWh), Zonvermogen (W), Zonverbruik nu (W), Zonne-opwek vandaag | zonnepanelen in het Energiedashboard (opwek en vermogen), of via de labels `zon_opwek` / `zon_vermogen` |
 | Zon verwacht rest vandaag / morgen | alle Forecast.Solar-vlakken opgeteld |
 | CPU-temperatuur, Schijfruimte vrij, Draait sinds, Laatste backup | systeem / Supervisor |
 | P1-meter online, Herstart nodig, Cloudflare-tunnel | idem |
@@ -48,7 +48,9 @@ Controleer na het installeren: Apparaten > Mijn Slim Huis > **Diagnostische gege
 
 ## Energiedashboard
 
-Staat er in het Energiedashboard van Home Assistant nog niets ingesteld, dan koppelt de integratie het eenmalig aan afname, teruglevering en netvermogen van de P1 en aan de zonne-opwek met het zonnevermogen (en Forecast.Solar als dat er is). Wat al is ingesteld of later wordt aangepast, blijft ongemoeid. Daardoor werkt de ingebouwde zonne-opwekgrafiek op Start.
+Zonnepanelen en batterijen stel je in het Energiedashboard van Home Assistant in; de integratie leest ze daar en heeft er geen eigen instelling voor. Meerdere omvormers kan: ze worden opgeteld. Een zonnepaneel of batterij erbij of eraf wordt binnen tien minuten opgepikt. Staat er in het Energiedashboard nog helemaal niets, dan koppelt de integratie eenmalig alleen het net (afname, teruglevering en netvermogen van de P1). Wat al is ingesteld of later wordt aangepast, blijft ongemoeid. De ingebouwde zonne-opwekgrafiek op Start gebruikt de zonnepanelen uit het Energiedashboard.
+
+Installaties van vóór versie 0.9 die hun omvormers in de opties hadden gekozen, blijven werken zolang er in het Energiedashboard geen zonnepanelen staan.
 
 ## Batterij
 

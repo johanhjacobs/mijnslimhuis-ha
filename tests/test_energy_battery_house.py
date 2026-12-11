@@ -13,15 +13,14 @@ IDS = {"msh_net_import": "sensor.i", "msh_net_export": "sensor.e", "msh_net_powe
        "msh_solar_energy": "sensor.z", "msh_solar_power": "sensor.zp"}
 
 
-def test_energy_sources_follow_the_golden_machine():
-    src = build_sources(lambda d, u: IDS.get(u), ["fc1"])
-    grid, solar = src
+def test_only_the_grid_is_linked_automatically():
+    src = build_sources(lambda d, u: IDS.get(u))
+    assert [s["type"] for s in src] == ["grid"]                  # zon en batterij stel je zelf in
+    grid = src[0]
     assert grid["flow_from"][0]["stat_energy_from"] == "sensor.i"
     assert grid["flow_to"][0]["stat_energy_to"] == "sensor.e"
     assert grid["power"] == [{"stat_rate": "sensor.p"}]
-    assert solar["stat_energy_from"] == "sensor.z" and solar["stat_rate"] == "sensor.zp"
-    assert solar["config_entry_solar_forecast"] == ["fc1"]
-    assert build_sources(lambda d, u: None, []) == []
+    assert build_sources(lambda d, u: None) == []
 
 
 def _manager(data):
@@ -158,3 +157,45 @@ def test_start_has_summed_battery_gauges_in_energy_colours():
     assert power["tap_action"] == {"action": "none"}
     soc = next(c for c in cards if c.get("entity") == "sensor.bs")
     assert soc["type"] == "gauge" and soc["max"] == 100
+
+
+def test_solar_is_read_from_the_energy_dashboard():
+    from custom_components.mijnslimhuis.battery import extract_solar
+
+    sources = [
+        {"type": "solar", "stat_energy_from": "sensor.pv1_energy", "stat_rate": "sensor.pv1_power"},
+        {"type": "solar", "stat_energy_from": "sensor.pv2_energy"},
+        {"type": "solar", "stat_energy_from": "external:stat"},          # geen entiteit: negeren
+        {"type": "grid"},
+    ]
+    assert extract_solar(sources) == (("sensor.pv1_energy", "sensor.pv2_energy"), ("sensor.pv1_power",))
+
+
+async def test_hub_uses_solar_from_the_energy_dashboard_and_ignores_own_sensors(hass, entry, admin):
+    hass.config.components.add("energy")
+    own = {"type": "solar", "stat_energy_from": "sensor.mijn_slim_huis_solar_energy"}
+    real = [
+        {"type": "solar", "stat_energy_from": "sensor.pv1_energy", "stat_rate": "sensor.pv1_power"},
+        {"type": "solar", "stat_energy_from": "sensor.pv2_energy", "stat_rate": "sensor.pv2_power"},
+    ]
+    with patch("homeassistant.components.energy.data.async_get_manager",
+               AsyncMock(return_value=_manager({"energy_sources": real}))):
+        await setup(hass, entry)
+    hub = entry.runtime_data.hub
+    assert hub.solar_energy_ids == ("sensor.pv1_energy", "sensor.pv2_energy")
+    assert hub.solar_power_ids == ("sensor.pv1_power", "sensor.pv2_power")
+
+    # zelf aangemaakte som in het Energiedashboard (zoals eerdere versies instelden): niet meetellen
+    reg = er.async_get(hass)
+    own_id = reg.async_get_entity_id("sensor", "mijnslimhuis", "msh_solar_energy")
+    own["stat_energy_from"] = own_id
+    with patch("homeassistant.components.energy.data.async_get_manager",
+               AsyncMock(return_value=_manager({"energy_sources": [own]}))):
+        assert await hub.async_load_energy() is True
+    assert own_id not in hub.solar_energy_ids
+
+
+async def test_legacy_solar_options_still_work_until_the_energy_dashboard_has_solar(hass, entry, admin):
+    hass.config_entries.async_update_entry(entry, options={"solar_energy": ["sensor.old_energy"]})
+    await setup(hass, entry)
+    assert entry.runtime_data.hub.solar_energy_ids == ("sensor.old_energy",)

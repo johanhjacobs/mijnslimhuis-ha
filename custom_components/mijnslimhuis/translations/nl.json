@@ -5,8 +5,6 @@
         "title": "Mijn Slim Huis",
         "description": "Kies de zonnepaneel-sensoren. Leeg laten mag: dan worden de labels zon_opwek en zon_vermogen gebruikt. De P1-meter wordt vanzelf herkend.",
         "data": {
-          "solar_energy": "Opwek omvormer(s) (kWh of Wh)",
-          "solar_power": "Vermogen omvormer(s) (W of kW)",
           "tunnel_external_check": "Tunnel van buitenaf controleren (kan door Cloudflare-regels geblokkeerd worden)",
           "admin_user": "Gebruikersnaam beheer-account",
           "show_house_power": "Huisverbruik tonen (sensor en meter op Start)"
@@ -17,10 +15,8 @@
   "options": {
     "step": {
       "init": {
-        "title": "Zonnepanelen",
+        "title": "Mijn Slim Huis",
         "data": {
-          "solar_energy": "Opwek omvormer(s) (kWh of Wh)",
-          "solar_power": "Vermogen omvormer(s) (W of kW)",
           "tunnel_external_check": "Tunnel van buitenaf controleren (kan door Cloudflare-regels geblokkeerd worden)",
           "admin_user": "Gebruikersnaam beheer-account",
           "show_house_power": "Huisverbruik tonen (sensor en meter op Start)"

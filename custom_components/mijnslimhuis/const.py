@@ -3,8 +3,6 @@ from datetime import timedelta
 
 DOMAIN = "mijnslimhuis"
 
-CONF_SOLAR_ENERGY = "solar_energy"
-CONF_SOLAR_POWER = "solar_power"
 CONF_ADMIN_USER = "admin_user"
 CONF_TUNNEL_EXTERNAL_CHECK = "tunnel_external_check"
 CONF_SHOW_HOUSE_POWER = "show_house_power"
