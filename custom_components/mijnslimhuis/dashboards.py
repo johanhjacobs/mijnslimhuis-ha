@@ -66,7 +66,7 @@ def build_start(
     if net := r("sensor", "msh_net_power"):
         # huidig vermogen in W met wijzer; kleuren van het Energiedashboard: blauw = afname, paars = teruglevering
         cards.append({
-            "type": "gauge", "entity": net, "name": "⚡ Van / naar het net", "min": -5000, "max": 5000,
+            "type": "gauge", "entity": net, "name": "⚡ Naar / van het net", "min": -5000, "max": 5000,
             "needle": True,
             "segments": [{"from": -5000, "color": "#a280db"}, {"from": 0, "color": "#488fc2"}],
             "tap_action": {"action": "none"},          # geen i-tje
