@@ -72,6 +72,9 @@
       },
       "forecast_tomorrow": {
         "name": "Solar forecast tomorrow"
+      },
+      "house_power": {
+        "name": "House consumption"
       }
     },
     "binary_sensor": {

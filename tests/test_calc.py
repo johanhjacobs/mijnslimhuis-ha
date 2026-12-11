@@ -74,3 +74,13 @@ def test_looks_daily():
     assert looks_daily("sensor.solar_boven_energy_today")
     assert looks_daily("sensor.zon_opbrengst_vandaag")
     assert not looks_daily("sensor.inverter_total_energy")
+
+
+def test_house_power():
+    from custom_components.mijnslimhuis.calc import house_power
+
+    assert house_power(-1500, 4000) == 2500      # 1,5 kW terug naar het net, 4 kW zon: 2,5 kW in huis
+    assert house_power(800, 0) == 800            # 's nachts: alles van het net
+    assert house_power(300, None) == 300         # zonder zonnepanelen
+    assert house_power(-4100, 4000) == 0         # meetruis zakt niet onder nul
+    assert house_power(None, 4000) is None

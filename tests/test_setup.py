@@ -11,7 +11,7 @@ def _entity_id(hass, domain, unique_id):
 async def test_loads_and_creates_all_entities(hass, entry, admin):
     await setup(hass, entry)
     expected = {
-        "sensor": ["net_import", "net_export", "net_power", "solar_energy", "solar_power", "solar_self_use",
+        "sensor": ["net_import", "net_export", "net_power", "solar_energy", "solar_power", "solar_self_use", "house_power",
                    "forecast_today_remaining", "forecast_tomorrow", "cpu_temp", "disk_free", "booted", "last_backup",
                    "solar_today", "updates_available", "temp_access_until"],
         "binary_sensor": ["p1_online", "restart_required", "cloudflare_tunnel"],

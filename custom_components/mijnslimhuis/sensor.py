@@ -83,6 +83,12 @@ CALC_SENSORS: tuple[CalcDescription, ...] = (
         value_fn=MshHub.solar_self_use, sources_fn=_watch_all,
     ),
     CalcDescription(
+        key="house_power", translation_key="house_power", icon="mdi:home-lightning-bolt-outline",
+        device_class=SensorDeviceClass.POWER, state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfPower.WATT, suggested_display_precision=0,
+        value_fn=MshHub.house_power, sources_fn=_watch_all,
+    ),
+    CalcDescription(
         key="forecast_today_remaining", translation_key="forecast_today_remaining", icon="mdi:solar-power",
         device_class=SensorDeviceClass.ENERGY, native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         suggested_display_precision=1,

@@ -72,6 +72,9 @@
       },
       "forecast_tomorrow": {
         "name": "Zon verwacht morgen"
+      },
+      "house_power": {
+        "name": "Huisverbruik"
       }
     },
     "binary_sensor": {

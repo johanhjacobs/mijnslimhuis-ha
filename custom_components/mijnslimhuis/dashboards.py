@@ -54,9 +54,15 @@ def _press(entity: str | None, text: str | None = None) -> dict[str, Any]:
 
 def build_start(r: Resolver, custom_graph: bool = False) -> dict[str, Any]:
     cards: list[dict[str, Any]] = []
+    if house := r("sensor", "msh_house_power"):
+        cards.append({
+            "type": "gauge", "entity": house, "name": "🏠 Huisverbruik", "min": 0, "max": 5000, "needle": True,
+            "severity": {"green": 0, "yellow": 2500, "red": 4000},
+            "grid_options": {"columns": 6, "rows": 3},
+        })
     if net := r("sensor", "msh_net_power"):
         cards.append({
-            "type": "gauge", "entity": net, "name": "⚡ Huidig verbruik", "min": -5000, "max": 5000,
+            "type": "gauge", "entity": net, "name": "🔌 Van / naar het net", "min": -5000, "max": 5000,
             "needle": True, "severity": {"green": -5000, "yellow": 2000, "red": 4000},
             "grid_options": {"columns": 6, "rows": 3},
         })

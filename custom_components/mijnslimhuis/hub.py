@@ -122,6 +122,9 @@ class MshHub:
     def solar_self_use(self) -> float | None:
         return calc.solar_self_use(self.solar_power(), self.net_power())
 
+    def house_power(self) -> float | None:
+        return calc.house_power(self.net_power(), self.solar_power())
+
     def forecast_today(self) -> float | None:
         return calc.energy_sum(self.sources.forecast_today, self.get, lenient=True)
 

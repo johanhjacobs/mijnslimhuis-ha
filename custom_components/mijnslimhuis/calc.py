@@ -112,3 +112,13 @@ def looks_daily(entity_id: str) -> bool:
     """Heuristiek: de naam wijst op een daghoeveelheid (gaat 's nachts naar 0)."""
     name = entity_id.lower()
     return any(w in name for w in ("today", "vandaag", "daily", "dag_", "_dag"))
+
+
+def house_power(net: float | None, solar: float | None) -> float | None:
+    """Wat het huis nu in totaal gebruikt (W): afname van het net min teruglevering, plus eigen zonneopwek.
+
+    Zonder zonnepanelen is het gewoon de afname. Nooit onder 0 (meetruis).
+    """
+    if net is None:
+        return None
+    return round(max(net + (solar or 0.0), 0.0), 0)

@@ -3,7 +3,7 @@
 Vervangt de golden machine: één integratie in plaats van `packages/mijnslimhuis.yaml`,
 `msh_systeem.py`, `beheer_toegang.py`, helpers, timer, counter en automations.
 
-**Versie 0.4.2.** Getest in een echte Home Assistant (zie "Tests"), nog niet bij een klant.
+**Versie 0.5.0.** Getest in een echte Home Assistant (zie "Tests"), nog niet bij een klant.
 
 ## Wat zit erin
 
@@ -46,6 +46,10 @@ Controleer na het installeren: Apparaten > Mijn Slim Huis > **Diagnostische gege
 - Uitgesloten: ESPHome-firmware (per apparaat), de Supervisor (gaat vanzelf) en een verse Core x.y.0 (wacht op x.y.1).
 - Herstarten en uitzetten worden geweigerd zolang er bijgewerkt wordt.
 
+## Huisverbruik
+
+De sensor **Huisverbruik** (W) is wat het huis nu in totaal gebruikt: afname van het net min teruglevering, plus wat de zonnepanelen op dat moment opwekken. Zonder zonnepanelen is het de afname. Op Start staat hij als meter naast het netvermogen.
+
 ## Supervisor
 
 De integratie praat met de Supervisor via de client die Home Assistant zelf levert (`aiohasupervisor`, via de socket). Er wordt nergens meer `SUPERVISOR_TOKEN` gebruikt: dat netwerkgebruik stopt in Home Assistant 2027.6.0 en geeft nu al de melding "Verouderd gebruik van het Supervisor API-token". De sensor Cloudflare-tunnel toont of de Cloudflared-add-on draait; de verbinding zelf controleren kan optioneel van buitenaf (zie opties), maar kan door Cloudflare-regels geblokkeerd worden.
@@ -56,7 +60,7 @@ Voor een gebruiker die nog geen zijbalk heeft ingesteld, zet de integratie eenma
 
 ## Dashboards
 
-De integratie voegt twee dashboards toe in de zijbalk: **Start** (`/slimhuis-start`: verbruik, zon, 24-uurs grafiek, verwachting) en **Systeem** (`/slimhuis-systeem`: toegang op afstand, updates, computerstatus, knoppen voor backup, herstarten en uitzetten).
+De integratie voegt twee dashboards toe in de zijbalk: **Start** (`/slimhuis-start`: huisverbruik, netvermogen, zon, 24-uurs grafiek, verwachting) en **Systeem** (`/slimhuis-systeem`: toegang op afstand, updates, computerstatus, knoppen voor backup, herstarten en uitzetten).
 Ze worden bij het openen samengesteld uit de entiteiten van die installatie (via het entiteitenregister) en zijn alleen-lezen voor de klant. Een nieuwe versie van de integratie werkt ze dus bij elke klant vanzelf bij.
 De velden voor beheer op afstand en updates zijn alleen zichtbaar voor het beheer-account (instelling `admin_user`), of voor iedereen als de schakelaar "Beheervelden ook voor familie tonen" aan staat.
 Is de HACS-kaart `energy-custom-graph` als dashboardbron geregistreerd, dan gebruikt Start die voor de 24-uurs grafiek (zoals in de golden machine); anders de ingebouwde statistiekenkaart.
