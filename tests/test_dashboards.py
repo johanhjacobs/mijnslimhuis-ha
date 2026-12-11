@@ -104,3 +104,40 @@ async def test_custom_graph_detected_from_resource_storage_when_api_fails(hass):
     assert await _has_custom_graph(hass) is True
     with patch("homeassistant.helpers.storage.Store.async_load", return_value={"items": []}):
         assert await _has_custom_graph(hass) is False
+
+
+def test_price_chart_is_dutch_and_only_with_a_price_entity():
+    cards = build_start(lambda d, u: None, price_entity="sensor.nl_day_ahead_prices_average_price_today")[
+        "views"][0]["sections"][0]["cards"]
+    c = next(c for c in cards if c["type"] == "custom:apexcharts-card")
+    assert c["now"] == {"show": True, "label": "Nu"}
+    assert c["header"]["title"] == "Stroomprijs (EUR/kWh)"
+    s = c["series"][0]
+    assert s["name"] == "Marktprijs" and s["type"] == "column" and s["float_precision"] == 4
+    assert s["entity"] == "sensor.nl_day_ahead_prices_average_price_today"
+    assert "entity.attributes.prices.map" in s["data_generator"] and "new Date(entry.time)" in s["data_generator"]
+    assert c["graph_span"] == "48h" and c["span"] == {"start": "day"} and c["yaxis"] == [{"decimals": 3}]
+    assert not any(c["type"] == "custom:apexcharts-card" for c in
+                   build_start(lambda d, u: None)["views"][0]["sections"][0]["cards"])
+
+
+async def test_price_entity_is_found_by_the_prices_attribute(hass):
+    from homeassistant.helpers import entity_registry as er
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    from custom_components.mijnslimhuis.dashboards import _has_resource, _price_entity
+
+    reg = er.async_get(hass)
+    cfg = MockConfigEntry(domain="nl_day_ahead_prices")
+    cfg.add_to_hass(hass)
+    good = [{"time": "2026-12-11T00:00:00+01:00", "price": 0.1}]
+    for name, attrs in (("sensor.other_price", {"prices": []}), ("sensor.zz_market", {"prices": good}),
+                        ("sensor.nl_day_ahead_prices_average_price_today", {"prices": good}),
+                        ("sensor.no_prices", {})):
+        reg.async_get_or_create("sensor", "nl_day_ahead_prices", name, suggested_object_id=name[7:], config_entry=cfg)
+        hass.states.async_set(name, "0.1", attrs)
+    # een sensor van een andere integratie met hetzelfde attribuut telt niet
+    reg.async_get_or_create("sensor", "entsoe", "x", suggested_object_id="entsoe_avg")
+    hass.states.async_set("sensor.entsoe_avg", "0.1", {"prices": good})
+    assert _price_entity(hass) == "sensor.nl_day_ahead_prices_average_price_today"
+    assert await _has_resource(hass, "apexchartscard") is False

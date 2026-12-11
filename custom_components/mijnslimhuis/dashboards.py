@@ -54,7 +54,7 @@ def _press(entity: str | None, text: str | None = None) -> dict[str, Any]:
 
 
 def build_start(
-    r: Resolver, custom_graph: bool = False
+    r: Resolver, custom_graph: bool = False, price_entity: str | None = None
 ) -> dict[str, Any]:
     cards: list[dict[str, Any]] = []
     if house := r("sensor", "msh_house_power"):
@@ -121,6 +121,24 @@ def build_start(
             })
     if solar:
         cards.append({"type": "energy-solar-graph"})   # ingebouwde kaart; gebruikt het Energiedashboard
+    if price_entity:
+        # stroomprijzen van EnerPrice (kaart apexcharts-card), alles in het Nederlands
+        cards.append({
+            "type": "custom:apexcharts-card", "graph_span": "48h", "span": {"start": "day"},
+            "now": {"show": True, "label": "Nu"},
+            "header": {"show": True, "title": "Stroomprijs (EUR/kWh)"},
+            "yaxis": [{"decimals": 3}],
+            "series": [{
+                "entity": price_entity, "name": "Marktprijs", "stroke_width": 2, "float_precision": 4,
+                "type": "column", "opacity": 1,
+                "data_generator": (
+                    "return entity.attributes.prices.map((entry) => {\n"
+                    "  return [new Date(entry.time), entry.price];\n"
+                    "});\n"
+                ),
+            }],
+            "grid_options": {"columns": 24},
+        })
     rows = [
         {"entity": e, "name": n, "icon": i}
         for uid, n, i in (
@@ -295,16 +313,15 @@ def _make_class() -> type:
     return MshDashboard
 
 
-def _is_graph_url(url: Any) -> bool:
-    return "energycustomgraph" in str(url).replace("-", "").lower()
+def _is_resource(url: Any, needle: str) -> bool:
+    return needle in str(url).replace("-", "").lower()
 
 
-async def _has_custom_graph(hass: HomeAssistant) -> bool:
-    """Is de HACS-kaart energy-custom-graph als dashboardbron geregistreerd?
+async def _has_resource(hass: HomeAssistant, needle: str) -> bool:
+    """Is een HACS-kaart als dashboardbron geregistreerd (naam zonder streepjes, kleine letters)?
 
-    Drie wegen, want een mislukte detectie betekent stilletjes een andere grafiek:
-    de lovelace-resources zelf, de opslag daarvan (.storage/lovelace_resources) en,
-    voor wie ze in YAML beheert, de configuratie.
+    Twee wegen, want een mislukte detectie betekent stilletjes een andere kaart: de
+    lovelace-resources zelf en de opslag daarvan (.storage/lovelace_resources).
     """
     try:
         from homeassistant.components.lovelace.const import LOVELACE_DATA  # noqa: PLC0415
@@ -313,17 +330,38 @@ async def _has_custom_graph(hass: HomeAssistant) -> bool:
         if not getattr(resources, "loaded", True):
             await resources.async_load()
             resources.loaded = True
-        if any(_is_graph_url(i.get("url", "")) for i in resources.async_items()):
+        if any(_is_resource(i.get("url", ""), needle) for i in resources.async_items()):
             return True
     except Exception:  # noqa: BLE001
         _LOGGER.debug("Lovelace-resources niet te lezen via de API", exc_info=True)
     try:
         stored = await Store(hass, 1, "lovelace_resources").async_load() or {}
-        if any(_is_graph_url(i.get("url", "")) for i in stored.get("items", [])):
+        if any(_is_resource(i.get("url", ""), needle) for i in stored.get("items", [])):
             return True
     except Exception:  # noqa: BLE001
         _LOGGER.debug("Lovelace-resources niet te lezen uit de opslag", exc_info=True)
     return False
+
+
+async def _has_custom_graph(hass: HomeAssistant) -> bool:
+    """energy-custom-graph (HACS) beschikbaar?"""
+    return await _has_resource(hass, "energycustomgraph")
+
+
+def _price_entity(hass: HomeAssistant) -> str | None:
+    """De marktprijssensor van EnerPrice (domein nl_day_ahead_prices), herkend aan het attribuut prices."""
+    reg = er.async_get(hass)
+    found: list[str] = []
+    for e in reg.entities.values():
+        if e.platform != "nl_day_ahead_prices" or e.domain != "sensor" or e.disabled_by:
+            continue
+        st = hass.states.get(e.entity_id)
+        prices = st.attributes.get("prices") if st else None
+        if isinstance(prices, list) and prices and isinstance(prices[0], dict) and {"time", "price"} <= set(prices[0]):
+            found.append(e.entity_id)
+    if not found:
+        return None
+    return next((i for i in sorted(found) if "average_price_today" in i), sorted(found)[0])
 
 
 def _resolver(hass: HomeAssistant) -> Resolver:
@@ -343,7 +381,8 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
         cls = _make_class()
 
         async def build_start_() -> dict[str, Any]:
-            return build_start(_resolver(hass), await _has_custom_graph(hass))
+            price = _price_entity(hass) if await _has_resource(hass, "apexchartscard") else None
+            return build_start(_resolver(hass), await _has_custom_graph(hass), price)
 
         async def build_systeem_() -> dict[str, Any]:
             return build_systeem(_resolver(hass), await admin_user_id())
