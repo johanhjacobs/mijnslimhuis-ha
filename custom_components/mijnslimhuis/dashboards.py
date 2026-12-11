@@ -110,11 +110,11 @@ def _price_card(
         series: list[dict[str, Any]] = []
         if now := prices.get("now"):
             series.append({
-                "entity": now, "name": "Nu", "unit": "ct/kWh", "float_precision": 1,
+                "entity": now, "name": "Nu", "unit": " ct/kWh", "float_precision": 1,
                 "transform": "return x * 100;", "show": {"in_chart": False, "in_header": True},
             })
         series.append({
-            "entity": all_in, "name": "Prijs", "unit": "ct/kWh", "type": "column", "float_precision": 1,
+            "entity": all_in, "name": "Prijs", "unit": " ct/kWh", "type": "column", "float_precision": 1,
             "show": {"in_header": False},
             "color_threshold": [{"value": v, "color": c} for v, c in levels],
             "data_generator": (

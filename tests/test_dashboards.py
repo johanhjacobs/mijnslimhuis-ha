@@ -118,7 +118,7 @@ def test_all_in_price_chart_is_dutch_with_threshold_colours():
     assert c["now"] == {"show": True, "label": "Nu"} and c["experimental"] == {"color_threshold": True}
     now, price = c["series"]
     assert now["name"] == "Nu" and now["transform"] == "return x * 100;" and now["show"] == {"in_chart": False, "in_header": True}
-    assert price["name"] == "Prijs" and price["type"] == "column" and price["unit"] == "ct/kWh"
+    assert price["name"] == "Prijs" and price["type"] == "column" and price["unit"] == " ct/kWh"
     assert "entity.attributes.all_in_prices" in price["data_generator"] and "* 100" in price["data_generator"]
     assert [t["value"] for t in price["color_threshold"]] == [-1000, 30, 35, 38]   # vaste terugval
     # zonder huidige prijs geen kopreeks, wel de grafiek
