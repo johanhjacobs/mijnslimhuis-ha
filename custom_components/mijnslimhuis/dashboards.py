@@ -7,14 +7,15 @@ Ze zijn alleen-lezen voor de klant; Mijn Slim Huis past ze aan via een nieuwe ve
 """
 from __future__ import annotations
 
-from collections.abc import Callable
 import logging
+from collections.abc import Callable
 from typing import Any
 
 from homeassistant.components import frontend
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.json import json_bytes, json_fragment
+from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
 
@@ -286,8 +287,17 @@ def _make_class() -> type:
     return MshDashboard
 
 
+def _is_graph_url(url: Any) -> bool:
+    return "energycustomgraph" in str(url).replace("-", "").lower()
+
+
 async def _has_custom_graph(hass: HomeAssistant) -> bool:
-    """Is de HACS-kaart energy-custom-graph als dashboardbron geregistreerd?"""
+    """Is de HACS-kaart energy-custom-graph als dashboardbron geregistreerd?
+
+    Drie wegen, want een mislukte detectie betekent stilletjes een andere grafiek:
+    de lovelace-resources zelf, de opslag daarvan (.storage/lovelace_resources) en,
+    voor wie ze in YAML beheert, de configuratie.
+    """
     try:
         from homeassistant.components.lovelace.const import LOVELACE_DATA  # noqa: PLC0415
 
@@ -295,12 +305,17 @@ async def _has_custom_graph(hass: HomeAssistant) -> bool:
         if not getattr(resources, "loaded", True):
             await resources.async_load()
             resources.loaded = True
-        return any(
-            "energycustomgraph" in str(i.get("url", "")).replace("-", "").lower()
-            for i in resources.async_items()
-        )
+        if any(_is_graph_url(i.get("url", "")) for i in resources.async_items()):
+            return True
     except Exception:  # noqa: BLE001
-        return False
+        _LOGGER.debug("Lovelace-resources niet te lezen via de API", exc_info=True)
+    try:
+        stored = await Store(hass, 1, "lovelace_resources").async_load() or {}
+        if any(_is_graph_url(i.get("url", "")) for i in stored.get("items", [])):
+            return True
+    except Exception:  # noqa: BLE001
+        _LOGGER.debug("Lovelace-resources niet te lezen uit de opslag", exc_info=True)
+    return False
 
 
 def _resolver(hass: HomeAssistant) -> Resolver:

@@ -88,3 +88,19 @@ async def test_dashboards_are_registered_served_and_removed(hass, entry, admin):
     await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
     assert URL_START not in boards and URL_SYSTEEM not in boards
+
+
+async def test_custom_graph_detected_from_resource_storage_when_api_fails(hass):
+    from unittest.mock import patch
+
+    from homeassistant.helpers.storage import Store
+
+    from custom_components.mijnslimhuis.dashboards import _has_custom_graph
+
+    await Store(hass, 1, "lovelace_resources").async_save(
+        {"items": [{"id": "x", "type": "module",
+                    "url": "/local/community/energy-custom-graph/energycustomgraph.js?v=1.3.1"}]})
+    # geen lovelace geladen: de API-weg faalt, de opslag moet het dan overnemen
+    assert await _has_custom_graph(hass) is True
+    with patch("homeassistant.helpers.storage.Store.async_load", return_value={"items": []}):
+        assert await _has_custom_graph(hass) is False
