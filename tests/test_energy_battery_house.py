@@ -98,10 +98,12 @@ async def test_battery_option_reaches_the_start_dashboard(hass, entry, admin):
     assert any(c.get("entity") == "sensor.venus_soc" and c["name"] == "🔋 Venus E laadniveau" for c in cards)
 
 
-def test_net_gauge_is_the_builtin_pointer_and_solar_is_a_needle_gauge():
+def test_net_gauge_shows_current_power_with_energy_colours_and_no_info_icon():
     cards = build_start(lambda d, u: IDS.get(u))["views"][0]["sections"][0]["cards"]
-    assert any(c["type"] == "energy-grid-neutrality-gauge" for c in cards)
+    assert not any(c["type"] == "energy-grid-neutrality-gauge" for c in cards)
+    net = next(c for c in cards if c.get("entity") == "sensor.p")
+    assert net["type"] == "gauge" and net["needle"] is True and net["min"] == -5000
+    assert net["segments"][0]["from"] == -5000 and net["segments"][1]["from"] == 0   # paars export, blauw import
+    assert net["tap_action"] == {"action": "none"}
     sol = next(c for c in cards if c.get("entity") == "sensor.zp")
     assert sol["type"] == "gauge" and sol["needle"] is True
-    only_power = build_start(lambda d, u: IDS.get(u) if u == "msh_net_power" else None)["views"][0]["sections"][0]["cards"]
-    assert only_power[0]["type"] == "gauge"        # zonder import/export: gewone meter als terugval
