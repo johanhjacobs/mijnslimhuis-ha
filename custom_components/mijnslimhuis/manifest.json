@@ -4,6 +4,7 @@
   "after_dependencies": [
     "backup",
     "dsmr",
+    "energy",
     "forecast_solar",
     "frontend",
     "hassio",
