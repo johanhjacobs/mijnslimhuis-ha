@@ -29,6 +29,7 @@ from .const import (
     DEFAULT_PRICE_VAT,
     DEFAULT_PRICE_VAT_SELL,
     DOMAIN,
+    STROOMTARIEVEN_PAGE,
     SUPPLIER_OWN,
 )
 from .prices import local_today
@@ -126,5 +127,6 @@ class MijnSlimHuisOptionsFlow(OptionsFlowWithReload):
         if user_input is not None:
             return self.async_create_entry(data={**self._options, **user_input})
         return self.async_show_form(
-            step_id="prices", data_schema=_price_schema(self._options, await self._catalog()), last_step=True
+            step_id="prices", data_schema=_price_schema(self._options, await self._catalog()), last_step=True,
+            description_placeholders={"tarieven_url": STROOMTARIEVEN_PAGE},
         )
