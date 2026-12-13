@@ -189,6 +189,8 @@ def chart_view(hass: HomeAssistant, prices: dict[str, Any], now: datetime, windo
 # apexcharts-card 3.x: de klassieke opmaak en de tooltip van ApexCharts zelf, zoals we de grafieken hebben
 # afgesteld (rasterlijnen, hoverpunten). Code in apex_config als [[[ return ...; ]]] (EVAL: is verouderd).
 # section_mode: false: zo hoog als de grafiek, niet de vaste 6 rijen die 3.x in een sectie vraagt.
+# Vaste hoogte: zonder section_mode volgt ApexCharts anders de breedte (brede kaart = veel te hoog).
+PRICE_CHART_HEIGHT = 280
 _APEX_BASE: dict[str, Any] = {"layout": "classic", "modern_tooltip": {"enabled": False}, "section_mode": False}
 
 SELL_COLOUR = "#a280db"      # paars, zoals teruglevering in het Energiedashboard en op de netmeter
@@ -251,7 +253,7 @@ def _price_card(
             "graph_span": f"{prices.get('span_h', 30)}h", "span": {"start": "hour", "offset": "-2h"},
             "now": {"show": True, "label": "Nu"},
             "yaxis": [_yaxis(prices)],
-            "apex_config": {"legend": {"show": False}, "xaxis": _XAXIS, "annotations": _ZERO, "plotOptions": _bars(levels),
+            "apex_config": {"chart": {"height": PRICE_CHART_HEIGHT}, "legend": {"show": False}, "xaxis": _XAXIS, "annotations": _ZERO, "plotOptions": _bars(levels),
                             **(_SELL_APEX([BUY_COLOUR]) if sell else {}),
                             "tooltip": {
                 "x": _TOOLTIP_X,
@@ -266,7 +268,8 @@ def _price_card(
             "now": {"show": True, "label": "Nu"},
             "header": {"show": True, "title": "Stroomprijs"},
             "yaxis": [{"decimals": 0}],
-            "apex_config": {"xaxis": _XAXIS, "annotations": _ZERO, "plotOptions": _bars()},
+            "apex_config": {"chart": {"height": PRICE_CHART_HEIGHT}, "xaxis": _XAXIS, "annotations": _ZERO,
+                            "plotOptions": _bars()},
             "series": [{
                 "entity": market, "name": "Marktprijs", "unit": " ct/kWh", "stroke_width": BAR_STROKE, "float_precision": 1,
                 "type": "column", "opacity": BAR_OPACITY, "color": BUY_COLOUR,
@@ -310,6 +313,7 @@ def _sell_card(sell: str, prices: dict[str, Any]) -> dict[str, Any]:
         "now": {"show": True, "label": "Nu"},
         "yaxis": [_yaxis(prices)],
         "apex_config": {
+            "chart": {"height": PRICE_CHART_HEIGHT},
             "legend": {"show": False}, "xaxis": _XAXIS, "annotations": _ZERO, **_SELL_APEX([]),
             "tooltip": {"x": _TOOLTIP_X, "enabledOnSeries": [1]},
         },
