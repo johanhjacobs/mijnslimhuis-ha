@@ -7,6 +7,7 @@ Ze zijn alleen-lezen voor de klant; Mijn Slim Huis past ze aan via een nieuwe ve
 """
 from __future__ import annotations
 
+import json
 import logging
 import math
 from datetime import datetime, timedelta
@@ -491,9 +492,13 @@ def _blocks_card(r: Resolver, view: dict[str, Any] | None = None) -> dict[str, A
     rows = len(_BLOCK_HOURS)
     series: list[dict[str, Any]] = []
     labels: dict[int, str] = {}
+    pairs: list[tuple[int, str, str]] = []             # (rij, groen, rood) voor het percentage
     for i, h in enumerate(_BLOCK_HOURS):
         y = rows - i                                   # 1 uur bovenaan
         labels[y] = f"{h} uur"
+        green, red = r("sensor", f"msh_block_goedkoop_{h}h"), r("sensor", f"msh_block_duur_{h}h")
+        if green and red:
+            pairs.append((y, green, red))
         for kind, name, colour in (("goedkoop", "Goedkoopste", BLOCK_CHEAP_COLOUR),
                                    ("duur", "Duurste", BLOCK_EXPENSIVE_COLOUR)):
             entity = r("sensor", f"msh_block_{kind}_{h}h")
@@ -520,6 +525,23 @@ def _blocks_card(r: Resolver, view: dict[str, Any] | None = None) -> dict[str, A
     back = view.get("blocks_back_h", 1)
     formatter = ("[[[ return (v) => ({" + ", ".join(f"{y}: '{t}'" for y, t in labels.items())
                  + "})[Math.round(v)] || ''; ]]]")
+    # In het latere blok van elke rij het verschil met het eerdere, op de gemiddelde inkoopprijs:
+    # rood na groen "+xx %" (zoveel duurder dan groen), groen na rood "−xx %" (zoveel goedkoper dan rood).
+    # De code loopt opnieuw zodra een blok-sensor verandert.
+    percent = (
+        "[[[ const rows = " + json.dumps([[y, g, d] for y, g, d in pairs]) + "; const out = [];"
+        " for (const [y, g, d] of rows) { const G = states[g], D = states[d]; if (!G || !D) continue;"
+        " const gs = Date.parse(G.state), ds = Date.parse(D.state);"
+        " const ga = G.attributes.gemiddelde_prijs, da = D.attributes.gemiddelde_prijs;"
+        " if (isNaN(gs) || isNaN(ds) || typeof ga !== 'number' || typeof da !== 'number') continue;"
+        " const late = ds > gs ? D : G, base = ds > gs ? ga : da; if (base <= 0) continue;"
+        " const pct = Math.round(Math.abs(da - ga) / base * 100);"
+        " const s = Date.parse(late.state), e = Date.parse(late.attributes.eind);"
+        " out.push({x: s + (e - s) / 2, y: y, marker: {size: 0}, label: {text: (ds > gs ? '+' : '\u2212') + pct + ' %',"
+        " borderWidth: 0, offsetY: 9, textAnchor: 'middle', style: {background: ds > gs ? '" + BLOCK_EXPENSIVE_COLOUR
+        + "' : '" + BLOCK_CHEAP_COLOUR + "', color: '#ffffff', fontSize: '11px', padding: {left: 3, right: 3, top: 1, bottom: 1}}}}); }"
+        " return out; ]]]"
+    )
     return {
         "type": "custom:apexcharts-card", **_APEX_BASE,
         "header": {"show": True, "title": "Goedkoopste en duurste uren"},
@@ -534,6 +556,7 @@ def _blocks_card(r: Resolver, view: dict[str, Any] | None = None) -> dict[str, A
             "xaxis": _XAXIS,
             "grid": {"yaxis": {"lines": {"show": False}}},
             "markers": {"size": 0, "hover": {"size": 0, "sizeOffset": 0}},   # geen hoverpunten op de blokken
+            **({"annotations": {"points": percent}} if pairs else {}),
             "tooltip": {"shared": True, "intersect": False, "custom": _BLOCK_TOOLTIP},
         },
         "series": series,
