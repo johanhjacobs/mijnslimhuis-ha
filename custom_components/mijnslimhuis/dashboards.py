@@ -163,7 +163,9 @@ def chart_view(hass: HomeAssistant, prices: dict[str, Any], now: datetime, windo
     values = [v for _, v in pts]
     view: dict[str, Any] = {"ymin": math.floor(min(values)) - 2, "ymax": math.ceil(max(values)) + 2}
     if window:
-        last = max(t for t, _ in pts) + timedelta(minutes=15)
+        times = sorted({t for t, _ in pts})
+        slot = min((b - a for a, b in zip(times, times[1:])), default=timedelta(hours=1))
+        last = times[-1] + slot                                    # tot het eind van de laatste balk
         view["span_h"] = max(6, min(30, math.ceil((last - start).total_seconds() / 3600)))
     return view
 
@@ -171,12 +173,23 @@ def chart_view(hass: HomeAssistant, prices: dict[str, Any], now: datetime, windo
 SELL_COLOUR = "#a280db"      # paars, zoals teruglevering in het Energiedashboard en op de netmeter
 SELL_BAND_COLOUR = "#ffffff"
 BUY_COLOUR = "#ff9800"        # oranje, zoals "Inkoop nu" in de kop (HA-accentkleur)  # witte band onder de paarse lijn
+# Elke prijs staat midden in zijn uur (of kwartier): een balk loopt dan van 15:00 tot 16:00 en de
+# Nu-lijn valt altijd in de balk van het lopende uur. Filteren op het begin: niets buiten de grafiek,
+# en 00:00 van morgen hoort niet bij vandaag.
 _ALL_IN_GENERATOR = (
     "const p = entity.attributes.all_in_prices ?? [];\n"
-    "const a = new Date(start).getTime(), b = new Date(end).getTime();\n"   # niets buiten de grafiek
+    "const a = new Date(start).getTime(), b = new Date(end).getTime();\n"
+    "const d = p.length > 1 ? new Date(p[1].time).getTime() - new Date(p[0].time).getTime() : 3600000;\n"
     "return p.map(e => [new Date(e.time).getTime(), +(e.price * 100).toFixed(2)])\n"
-    "        .filter(([t]) => t >= a && t < b);\n"   # eind exclusief: 00:00 morgen hoort niet bij vandaag
+    "        .filter(([t]) => t >= a && t < b).map(([t, v]) => [t + d / 2, v]);\n"
 )
+# Tooltip: het blok van de balk (zo 15:00–16:00), niet het midden ervan.
+_TOOLTIP_X = {"formatter": (
+    "EVAL:(v, o) => { const xs = ((o && o.w && o.w.globals.seriesX) || []).find(x => x && x.length > 1);"
+    " const h = xs ? (xs[1] - xs[0]) / 2 : 1800000; const s = new Date(v - h), e = new Date(v + h);"
+    " const f = d => d.toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'});"
+    " return s.toLocaleDateString('nl-NL', {weekday: 'short'}) + ' ' + f(s) + '–' + f(e); }"
+)}
 
 
 def _price_card(
@@ -218,7 +231,7 @@ def _price_card(
             "yaxis": [_yaxis(prices)],
             "apex_config": {"legend": {"show": False}, "xaxis": _XAXIS, "annotations": _ZERO, **(_SELL_APEX(["transparent"]) if sell else {}),
                             "tooltip": {
-                "x": {"format": "ddd HH:mm"},
+                "x": _TOOLTIP_X,
                 # de witte rand (serie 1 in de grafiek) niet in de tooltip
                 **({"enabledOnSeries": [0, 2]} if sell else {}),
             }},
@@ -275,7 +288,7 @@ def _sell_card(sell: str, prices: dict[str, Any]) -> dict[str, Any]:
         "yaxis": [_yaxis(prices)],
         "apex_config": {
             "legend": {"show": False}, "xaxis": _XAXIS, "annotations": _ZERO, **_SELL_APEX([]),
-            "tooltip": {"x": {"format": "ddd HH:mm"}, "enabledOnSeries": [1]},
+            "tooltip": {"x": _TOOLTIP_X, "enabledOnSeries": [1]},
         },
         "series": [
             {"entity": sell, "name": "Verkoop nu", "unit": " ct/kWh", "float_precision": 1, "color": SELL_COLOUR,
