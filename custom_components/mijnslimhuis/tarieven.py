@@ -228,6 +228,12 @@ def catalog_values(catalog: Catalog, supplier_id: str | None, day: date) -> dict
     }
 
 
+def supplier_resolution(catalog: Catalog, supplier_id: str | None, day: date) -> str:
+    """Uur of kwartier zoals de leverancier afrekent (veld resolutie), anders de standaard."""
+    s = catalog.supplier(supplier_id, day) if supplier_id and supplier_id != SUPPLIER_OWN else None
+    return (s.resolutie if s else None) or catalog.default("resolutie", DEFAULT_PRICE_RESOLUTION)
+
+
 def resolve(options: dict[str, Any], catalog: Catalog, day: date) -> Tariffs:
     """Tarieven voor die dag. Wat de klant heeft ingevuld (of de knop/keuze heeft overgenomen)
     gaat voor; ontbreekt een waarde, dan die van de gekozen leverancier, anders de standaard."""
@@ -236,8 +242,8 @@ def resolve(options: dict[str, Any], catalog: Catalog, day: date) -> Tariffs:
     chosen = options.get(CONF_PRICE_SUPPLIER, SUPPLIER_OWN)
     s = catalog.supplier(chosen, day) if chosen != SUPPLIER_OWN else None
     res = options.get(CONF_PRICE_RESOLUTION, RES_SUPPLIER)
-    if res not in (RES_HOUR, RES_QUARTER):            # volgens de leverancier, anders de standaard
-        res = (s.resolutie if s else None) or catalog.default("resolutie", DEFAULT_PRICE_RESOLUTION)
+    if res not in (RES_HOUR, RES_QUARTER):            # oude keuze "leverancier" of nog niets: volgens de leverancier
+        res = supplier_resolution(catalog, chosen, day)
     base = catalog_values(catalog, chosen, day)
     v = {k: options.get(k, base[k]) for k in base}
     name = s.naam if s else (catalog.choices().get(chosen) if chosen != SUPPLIER_OWN else None)

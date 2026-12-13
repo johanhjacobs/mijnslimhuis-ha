@@ -16,7 +16,7 @@ CONF_PRICE_MARKUP_SELL = "price_markup_sell"  # terugleveropslag, EUR/kWh incl. 
 CONF_PRICE_VAT = "price_vat"                  # procent
 CONF_PRICE_VAT_SELL = "price_vat_sell"        # btw ook over teruglevering?
 CONF_PRICE_START_CHART = "price_start_chart"  # inkoop, verkoop of beide
-CONF_PRICE_RESOLUTION = "price_resolution"    # leverancier (volgens stroomtarieven.json), uur of kwartier
+CONF_PRICE_RESOLUTION = "price_resolution"    # uur of kwartier ("leverancier" = oude waarde, wordt omgezet)
 SUPPLIER_OWN = "eigen"
 CONF_PRICE_SAVED = "price_saved"              # per leverancier de laatst ingevulde opslagen (terugschakelen)
 CONF_PRICE_AUTO = "price_auto"                # per leverancier de laatst van mijnslimhuis.nl overgenomen waarden

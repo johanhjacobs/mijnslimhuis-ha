@@ -41,10 +41,10 @@ from .const import (
     DOMAIN,
     PRICE_SCAN_INTERVAL,
     RES_HOUR,
-    RES_SUPPLIER,
+    RES_QUARTER,
     SUPPLIER_OWN,
 )
-from .tarieven import CatalogManager, Tariffs, buy_price, catalog_values, resolve, sell_price
+from .tarieven import CatalogManager, Tariffs, buy_price, catalog_values, resolve, sell_price, supplier_resolution
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -126,6 +126,13 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
     async def async_setup(self) -> None:
         await self.catalog.async_load()
 
+    def _fix_resolution(self) -> None:
+        """De keuze "zoals de leverancier afrekent" bestaat niet meer: vastleggen als uur of kwartier."""
+        opts = self.config_entry.options
+        if opts.get(CONF_PRICE_RESOLUTION) not in (RES_HOUR, RES_QUARTER):
+            self.hass.config_entries.async_update_entry(self.config_entry, options={
+                **opts, CONF_PRICE_RESOLUTION: self.tariffs().resolution})
+
     def _fill_once(self) -> None:
         """Oudere versies namen de opslagen van een gekozen leverancier niet over in de opties: één keer doen."""
         opts = self.config_entry.options
@@ -141,13 +148,14 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
 
     def apply_catalog(self, everything: bool = False) -> None:
         """Opslagen van de gekozen leverancier (of de standaard) invullen; de klant kan ze daarna aanpassen.
-        everything: ook het btw-percentage (standaard uit het bestand) en uur/kwartier terug naar
-        "zoals de leverancier afrekent" (de knoppen "invullen" en "ophalen")."""
+        everything: ook het btw-percentage (standaard uit het bestand) en uur/kwartier zoals de
+        leverancier afrekent (de knoppen "invullen" en "ophalen")."""
         entry = self.config_entry
         supplier = entry.options.get(CONF_PRICE_SUPPLIER, SUPPLIER_OWN)
         values = catalog_values(self.catalog.catalog, supplier, local_today())
         extra = {CONF_PRICE_VAT: float(self.catalog.catalog.default("btw", DEFAULT_PRICE_VAT)),
-                 CONF_PRICE_RESOLUTION: RES_SUPPLIER} if everything else {}
+                 CONF_PRICE_RESOLUTION: supplier_resolution(self.catalog.catalog, supplier, local_today())
+                 } if everything else {}
         self.hass.config_entries.async_update_entry(entry, options={
             **entry.options, **values, **extra, CONF_PRICE_FILLED: True,
             CONF_PRICE_AUTO: self._auto(dict(entry.options), supplier, values),
@@ -184,13 +192,14 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
         current = self.tariffs()
         saved = {k: dict(v) for k, v in (opts.get(CONF_PRICE_SAVED) or {}).items() if isinstance(v, dict)}
         saved[old] = {CONF_PRICE_MARKUP: current.markup_buy, CONF_PRICE_MARKUP_SELL: current.markup_sell,
-                      CONF_PRICE_VAT_SELL: current.vat_sell}
+                      CONF_PRICE_VAT_SELL: current.vat_sell, CONF_PRICE_RESOLUTION: current.resolution}
         auto = opts.get(CONF_PRICE_AUTO) or {}
         if supplier in saved:
             values = saved[supplier]
         elif supplier != SUPPLIER_OWN:
             values = catalog_values(self.catalog.catalog, supplier, local_today())
             auto = self._auto(opts, supplier, values)
+            values = {**values, CONF_PRICE_RESOLUTION: supplier_resolution(self.catalog.catalog, supplier, local_today())}
         else:
             values = {}                                  # eigen opslag voor het eerst: huidige getallen houden
         self.hass.config_entries.async_update_entry(entry, options={
@@ -215,6 +224,7 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
         today = local_today(now)
         await self.catalog.async_refresh(today)
         self._fill_once()
+        self._fix_resolution()
         self._follow_catalog()
         np_entry = nordpool_entry(self.hass)
         if np_entry is None:

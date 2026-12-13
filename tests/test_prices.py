@@ -427,7 +427,8 @@ async def test_hourly_resolution_averages_quarters_and_follows_the_supplier(hass
     assert len(buy.attributes["vandaag"]) == 24 and buy.attributes["afrekening"] == "per uur"
 
     res = er.async_get(hass).async_get_entity_id("select", DOMAIN, "msh_select_price_resolution")
-    assert hass.states.get(res).state == "leverancier"
+    assert hass.states.get(res).state == "uur"          # geen "zoals de leverancier" meer: vastgelegd
+    assert entry.options["price_resolution"] == "uur" and "leverancier" not in hass.states.get(res).attributes["options"]
     sup = er.async_get(hass).async_get_entity_id("select", DOMAIN, "msh_select_price_supplier")
     await hass.services.async_call("select", "select_option", {"entity_id": sup, "option": "Groen Stroom"}, blocking=True)
     await hass.async_block_till_done()
@@ -565,7 +566,7 @@ async def test_new_tariffs_from_the_website_follow_unless_the_customer_edited(ha
     await hass.services.async_call("button", "press", {"entity_id": fill}, blocking=True)
     await hass.async_block_till_done()
     assert entry.options["price_markup"] == 0.021 and entry.options["price_markup_sell"] == -0.025
-    assert entry.options["price_vat"] == 21.0 and entry.options["price_resolution"] == "leverancier"
+    assert entry.options["price_vat"] == 21.0 and entry.options["price_resolution"] == "uur"   # zoals Groen afrekent
     assert entry.options["price_vat_sell"] is CATALOG["leveranciers"][0].get("btw_teruglevering", True)
     await hass.services.async_call("select", "select_option", {"entity_id": sup, "option": "Eigen opslag"}, blocking=True)
     with pytest.raises(ServiceValidationError):

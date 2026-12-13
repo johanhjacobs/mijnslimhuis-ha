@@ -18,7 +18,6 @@ from .const import (
     DOMAIN,
     RES_HOUR,
     RES_QUARTER,
-    RES_SUPPLIER,
     SUPPLIER_OWN,
 )
 from .prices import PriceCoordinator
@@ -97,13 +96,14 @@ class StartChartSelect(SelectEntity):
 
 
 class ResolutionSelect(SelectEntity):
-    """Prijs per uur (uurgemiddelde) of per kwartier; standaard zoals de leverancier afrekent."""
+    """Prijs per uur (uurgemiddelde) of per kwartier. Een leverancier kiezen of de tarieven invullen
+    zet hem zoals die leverancier afrekent; daarna kiest de klant zelf."""
 
     _attr_has_entity_name = True
     _attr_translation_key = "price_resolution"
     _attr_icon = "mdi:clock-time-four-outline"
     _attr_should_poll = False
-    _attr_options = [RES_SUPPLIER, RES_HOUR, RES_QUARTER]
+    _attr_options = [RES_HOUR, RES_QUARTER]
 
     def __init__(self, entry: ConfigEntry, data: MshData, prices: PriceCoordinator) -> None:
         self._entry = entry
@@ -113,7 +113,11 @@ class ResolutionSelect(SelectEntity):
 
     @property
     def current_option(self) -> str | None:
-        return self._entry.options.get(CONF_PRICE_RESOLUTION, RES_SUPPLIER)
+        return self._prices.tariffs().resolution
+
+    async def async_added_to_hass(self) -> None:
+        # leverancier gewisseld of tarieven ingevuld: keuze kan meeveranderen
+        self.async_on_remove(self._prices.async_add_listener(self.async_write_ha_state))
 
     async def async_select_option(self, option: str) -> None:
         _set_option(self.hass, self._entry, CONF_PRICE_RESOLUTION, option)

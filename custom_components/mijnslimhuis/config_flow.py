@@ -34,12 +34,11 @@ from .const import (
     DOMAIN,
     RES_HOUR,
     RES_QUARTER,
-    RES_SUPPLIER,
     STROOMTARIEVEN_PAGE,
     SUPPLIER_OWN,
 )
 from .prices import local_today
-from .tarieven import Catalog, CatalogManager, catalog_values
+from .tarieven import Catalog, CatalogManager, catalog_values, supplier_resolution
 
 
 def _schema(defaults: dict[str, Any]) -> vol.Schema:
@@ -78,9 +77,10 @@ def _price_schema(defaults: dict[str, Any], catalog: Catalog) -> vol.Schema:
                     mode=selector.SelectSelectorMode.LIST)),
             vol.Optional(CONF_PRICE_SUPPLIER, default=chosen): selector.SelectSelector(
                 selector.SelectSelectorConfig(options=suppliers, mode=selector.SelectSelectorMode.DROPDOWN)),
-            vol.Optional(CONF_PRICE_RESOLUTION, default=defaults.get(CONF_PRICE_RESOLUTION, RES_SUPPLIER)):
+            vol.Optional(CONF_PRICE_RESOLUTION, default=defaults.get(CONF_PRICE_RESOLUTION) if defaults.get(
+                CONF_PRICE_RESOLUTION) in (RES_HOUR, RES_QUARTER) else supplier_resolution(catalog, chosen, local_today())):
                 selector.SelectSelector(selector.SelectSelectorConfig(
-                    options=[RES_SUPPLIER, RES_HOUR, RES_QUARTER], translation_key=CONF_PRICE_RESOLUTION,
+                    options=[RES_HOUR, RES_QUARTER], translation_key=CONF_PRICE_RESOLUTION,
                     mode=selector.SelectSelectorMode.LIST)),
             vol.Optional(CONF_PRICE_MARKUP, default=defaults.get(
                 CONF_PRICE_MARKUP, catalog.default("inkoopopslag", DEFAULT_PRICE_MARKUP))): _eur(-1),
