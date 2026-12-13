@@ -111,6 +111,7 @@ def _window_values(hass: HomeAssistant, entity_id: str | None, now: datetime) ->
 
 
 SELL_COLOUR = "#a280db"      # paars, zoals teruglevering in het Energiedashboard en op de netmeter
+SELL_BAND_COLOUR = "#ffffff"  # witte band onder de paarse lijn
 _ALL_IN_GENERATOR = (
     "const p = entity.attributes.all_in_prices ?? [];\n"
     "return p.map(e => [new Date(e.time).getTime(), +(e.price * 100).toFixed(2)]);\n"
@@ -141,11 +142,12 @@ def _price_card(
             "data_generator": _ALL_IN_GENERATOR,
         })
         if sell:
-            series.append({
-                "entity": sell, "name": "Verkoop", "unit": " ct/kWh", "type": "line", "curve": "stepline",
-                "stroke_width": 2, "float_precision": 1, "color": SELL_COLOUR, "show": {"in_header": False},
-                "data_generator": _ALL_IN_GENERATOR,
-            })
+            # dikke witte lijn met een dunnere paarse erover: leesbaar boven de gekleurde staven.
+            # extend_to: false = niet doortrekken waar nog geen prijzen zijn (morgen voor ~13:00).
+            line = {"entity": sell, "unit": " ct/kWh", "type": "line", "curve": "stepline", "float_precision": 1,
+                    "extend_to": False, "show": {"in_header": False}, "data_generator": _ALL_IN_GENERATOR}
+            series.append({**line, "name": "Verkoop (rand)", "stroke_width": 6, "color": SELL_BAND_COLOUR})
+            series.append({**line, "name": "Verkoop", "stroke_width": 2, "color": SELL_COLOUR})
         return {
             "type": "custom:apexcharts-card", "experimental": {"color_threshold": True},
             "header": {"show": True, "title": prices.get("title") or "Stroomprijs", "show_states": True,
@@ -154,7 +156,11 @@ def _price_card(
             "now": {"show": True, "label": "Nu"},
             # verkoop kan negatief zijn: dan geen ondergrens van 0
             "yaxis": [{"decimals": 0} if sell else {"decimals": 0, "min": 0}],
-            "apex_config": {"legend": {"show": False}, "tooltip": {"x": {"format": "ddd HH:mm"}}},
+            "apex_config": {"legend": {"show": False}, "tooltip": {
+                "x": {"format": "ddd HH:mm"},
+                # de witte rand (serie 1 in de grafiek) niet in de tooltip
+                **({"enabledOnSeries": [0, 2]} if sell else {}),
+            }},
             "series": series, "grid_options": {"columns": 24},
         }
     if market := prices.get("market"):                     # zonder all-in: de marktprijs
