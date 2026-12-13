@@ -6,11 +6,13 @@ from typing import Any
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import MshConfigEntry, MshData
-from .const import CONF_DYNAMIC_PRICE, CONF_SHOW_HOUSE_POWER
+from .const import CONF_DYNAMIC_PRICE, CONF_PRICE_VAT_SELL, CONF_SHOW_HOUSE_POWER, DEFAULT_PRICE_VAT_SELL, DOMAIN
+from .prices import PriceCoordinator
 
 
 class RemoteAccessSwitch(SwitchEntity):
@@ -131,6 +133,40 @@ class OptionSwitch(SwitchEntity):
         await self._set(False)
 
 
+class VatSellSwitch(SwitchEntity):
+    """Btw ook over de beursprijs bij teruglevering (bij eigen opslag). Geen herladen nodig."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "price_vat_sell"
+    _attr_icon = "mdi:percent-circle"
+    _attr_should_poll = False
+
+    def __init__(self, entry: ConfigEntry, data: MshData, prices: PriceCoordinator) -> None:
+        self._entry = entry
+        self._prices = prices
+        self._attr_unique_id = "msh_switch_price_vat_sell"
+        self._attr_device_info = data.hub.device_info
+
+    @property
+    def is_on(self) -> bool:
+        default = self._prices.catalog.catalog.default("btw_teruglevering", DEFAULT_PRICE_VAT_SELL)
+        return bool(self._entry.options.get(CONF_PRICE_VAT_SELL, default))
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(self._prices.async_add_listener(self.async_write_ha_state))
+
+    async def _set(self, on: bool) -> None:
+        self.hass.config_entries.async_update_entry(self._entry, options={**self._entry.options, CONF_PRICE_VAT_SELL: on})
+        self._prices.async_update_listeners()
+        self.async_write_ha_state()
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._set(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._set(False)
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: MshConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
@@ -139,3 +175,8 @@ async def async_setup_entry(
          OptionSwitch(entry, entry.runtime_data, CONF_SHOW_HOUSE_POWER, True, "mdi:home-lightning-bolt"),
          OptionSwitch(entry, entry.runtime_data, CONF_DYNAMIC_PRICE, False, "mdi:cash-clock")]
     )
+    data = entry.runtime_data
+    if data.prices is not None:
+        async_add_entities([VatSellSwitch(entry, data, data.prices)])
+    elif (eid := er.async_get(hass).async_get_entity_id("switch", DOMAIN, "msh_switch_price_vat_sell")) is not None:
+        er.async_get(hass).async_remove(eid)

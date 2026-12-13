@@ -512,9 +512,27 @@ def build_systeem(r: Resolver, admin_id: str | None) -> dict[str, Any]:
                 s3.append({"type": "tile", "entity": sel, "name": name, "visibility": on,
                            "features_position": "bottom", "features": [{"type": "select-options"}],
                            "grid_options": {"columns": "full"}})
-        s3.append({"type": "markdown", "text_only": True, "visibility": on,
-                   "content": "Staat je leverancier er niet tussen? Kies **Eigen opslag** en vul opslag en btw in bij "
-                              "Instellingen > Apparaten en diensten > Mijn Slim Huis > Configureren."})
+        if vat := r("number", "msh_number_price_vat"):
+            s3.append({"type": "tile", "entity": vat, "name": "Btw-percentage", "visibility": on,
+                       "grid_options": {"columns": "full"}, "features_position": "inline",
+                       "features": [{"type": "numeric-input", "style": "buttons"}]})
+        if sup := r("select", "msh_select_price_supplier"):
+            # eigen opslag en btw: alleen zichtbaar bij "Eigen opslag"
+            own = [*on, {"condition": "state", "entity": sup, "state": "Eigen opslag"}]
+            s3.append({"type": "markdown", "text_only": True, "visibility": on,
+                       "content": "Staat je leverancier er niet tussen? Kies **Eigen opslag** en vul hieronder je "
+                                  "opslagen in, inclusief btw, zoals op je contract."})
+            for domain, uid, name in (
+                ("number", "msh_number_price_markup", "Inkoopopslag (incl. btw)"),
+                ("number", "msh_number_price_markup_sell", "Terugleveropslag (incl. btw, min = kosten)"),
+                ("switch", "msh_switch_price_vat_sell", "Btw ook over teruglevering"),
+            ):
+                if e := r(domain, uid):
+                    card: dict[str, Any] = {"type": "tile", "entity": e, "name": name, "visibility": own,
+                                            "grid_options": {"columns": "full"}}
+                    card |= ({"features_position": "bottom", "features": [{"type": "toggle"}]} if domain == "switch"
+                             else {"features_position": "inline", "features": [{"type": "numeric-input", "style": "buttons"}]})
+                    s3.append(card)
 
     def clean(cards: list[dict[str, Any] | None]) -> list[dict[str, Any]]:
         return [c for c in cards if c]

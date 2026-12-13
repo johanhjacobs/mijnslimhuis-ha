@@ -160,6 +160,9 @@
       },
       "show_house_power": {
         "name": "Huisverbruik tonen"
+      },
+      "price_vat_sell": {
+        "name": "Btw over teruglevering"
       }
     },
     "select": {
@@ -181,6 +184,17 @@
           "uur": "Per uur (uurgemiddelde)",
           "kwartier": "Per kwartier"
         }
+      }
+    },
+    "number": {
+      "price_markup": {
+        "name": "Inkoopopslag"
+      },
+      "price_markup_sell": {
+        "name": "Terugleveropslag"
+      },
+      "price_vat": {
+        "name": "Btw stroomprijs"
       }
     }
   },
