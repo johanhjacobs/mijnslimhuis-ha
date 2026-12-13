@@ -72,7 +72,8 @@ class PriceNumber(NumberEntity):
     @property
     def native_value(self) -> float:
         d = self.entity_description
-        value = self._entry.options.get(d.option, self._prices.catalog.catalog.default(d.catalog_key, d.fallback))
+        t = self._prices.tariffs()
+        value = {CONF_PRICE_MARKUP: t.markup_buy, CONF_PRICE_MARKUP_SELL: t.markup_sell, CONF_PRICE_VAT: t.vat}[d.option]
         return round(float(value) * d.factor, 4)
 
     async def async_added_to_hass(self) -> None:

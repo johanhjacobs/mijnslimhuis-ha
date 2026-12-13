@@ -96,8 +96,10 @@ def test_resolve_supplier_own_values_and_defaults():
     assert (own.markup_buy, own.markup_sell, own.vat, own.vat_sell, own.supplier) == (0.025, -0.01, 21, True, None)
     mine = resolve({"price_markup": 0.04, "price_markup_sell": 0.0, "price_vat": 9, "price_vat_sell": False}, cat, day)
     assert (mine.markup_buy, mine.markup_sell, mine.vat, mine.vat_sell) == (0.04, 0.0, 9, False)
-    sup = resolve({"price_supplier": "groen", "price_markup": 0.5}, cat, day)
+    sup = resolve({"price_supplier": "groen"}, cat, day)              # niets ingevuld: van de leverancier
     assert (sup.markup_buy, sup.markup_sell, sup.vat_sell, sup.supplier) == (0.018, -0.02, False, "Groen Stroom")
+    edited = resolve({"price_supplier": "groen", "price_markup": 0.5}, cat, day)   # klant past aan: dat gaat voor
+    assert (edited.markup_buy, edited.markup_sell, edited.supplier) == (0.5, -0.02, "Groen Stroom")
     gone = resolve({"price_supplier": "bestaat_niet", "price_markup": 0.04}, cat, day)
     assert gone.markup_buy == 0.04 and gone.supplier is None      # leverancier verdwenen: eigen waarden
 
@@ -456,3 +458,33 @@ async def test_own_markup_and_vat_can_be_set_on_the_dashboard(hass, admin, aiocl
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
     assert _eid(hass, "number", "msh_number_price_markup") is None and _eid(hass, "switch", "msh_switch_price_vat_sell") is None
+
+
+async def test_supplier_fills_markups_customer_edits_and_button_fetches_again(hass, admin, aioclient_mock, freezer):
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    freezer.move_to("2026-12-13T13:20:00+01:00")
+    aioclient_mock.get(STROOMTARIEVEN_URL, json=CATALOG)
+    _nordpool(hass, {"2026-12-13": _rows(date(2026, 12, 13), 80.0)})
+    # oude installatie: leverancier gekozen, opslagen nog niet overgenomen -> bij het starten één keer invullen
+    entry = _entry(hass, dynamic_price=True, price_supplier="groen", price_markup=0.02)
+    await setup(hass, entry)
+    assert entry.options["price_markup"] == 0.018 and entry.options["price_filled"] is True
+    markup = _eid(hass, "number", "msh_number_price_markup")
+    assert float(hass.states.get(markup).state) == 1.8
+
+    await hass.services.async_call("number", "set_value", {"entity_id": markup, "value": 2.4}, blocking=True)
+    await hass.async_block_till_done()
+    buy = _state(hass, "msh_dynamic_price")
+    assert entry.options["price_markup"] == 0.024 and buy.attributes["opslag"] == 0.024
+    assert buy.attributes["leverancier"] == "Groen Stroom"
+
+    # herstarten houdt de aanpassing
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.options["price_markup"] == 0.024
+
+    # knop: opnieuw ophalen en de opslagen van de leverancier invullen
+    await hass.services.async_call("button", "press", {"entity_id": "button.mijn_slim_huis_stroomtarieven_ophalen"},
+                                   blocking=True)
+    await hass.async_block_till_done()
+    assert entry.options["price_markup"] == 0.018 and _state(hass, "msh_dynamic_price").attributes["opslag"] == 0.018
