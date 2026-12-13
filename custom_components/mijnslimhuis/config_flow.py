@@ -15,6 +15,7 @@ from .const import (
     CHART_SELL,
     CONF_ADMIN_USER,
     CONF_DYNAMIC_PRICE,
+    CONF_PRICE_FILLED,
     CONF_PRICE_MARKUP,
     CONF_PRICE_MARKUP_SELL,
     CONF_PRICE_RESOLUTION,
@@ -37,7 +38,7 @@ from .const import (
     SUPPLIER_OWN,
 )
 from .prices import local_today
-from .tarieven import Catalog, CatalogManager
+from .tarieven import Catalog, CatalogManager, catalog_values
 
 
 def _schema(defaults: dict[str, Any]) -> vol.Schema:
@@ -133,7 +134,12 @@ class MijnSlimHuisOptionsFlow(OptionsFlowWithReload):
 
     async def async_step_prices(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
-            return self.async_create_entry(data={**self._options, **user_input})
+            options = {**self._options, **user_input}
+            if options.get(CONF_PRICE_SUPPLIER, SUPPLIER_OWN) != SUPPLIER_OWN:
+                # leverancier gekozen: diens opslagen overnemen (aanpassen kan daarna op Systeem)
+                options |= {**catalog_values(await self._catalog(), options[CONF_PRICE_SUPPLIER], local_today()),
+                            CONF_PRICE_FILLED: True}
+            return self.async_create_entry(data=options)
         return self.async_show_form(
             step_id="prices", data_schema=_price_schema(self._options, await self._catalog()), last_step=True,
             description_placeholders={"tarieven_url": STROOMTARIEVEN_PAGE},

@@ -215,8 +215,22 @@ class Tariffs:
     resolution: str = RES_QUARTER   # "uur": uurgemiddelde van de beursprijs, "kwartier": per kwartier
 
 
+def catalog_values(catalog: Catalog, supplier_id: str | None, day: date) -> dict[str, Any]:
+    """Opslagen en btw-keuze van de leverancier (of de standaard), als opties om in te vullen."""
+    s = catalog.supplier(supplier_id, day) if supplier_id and supplier_id != SUPPLIER_OWN else None
+    if s:
+        return {CONF_PRICE_MARKUP: s.inkoopopslag, CONF_PRICE_MARKUP_SELL: s.terugleveropslag,
+                CONF_PRICE_VAT_SELL: s.btw_teruglevering}
+    return {
+        CONF_PRICE_MARKUP: catalog.default("inkoopopslag", DEFAULT_PRICE_MARKUP),
+        CONF_PRICE_MARKUP_SELL: catalog.default("terugleveropslag", DEFAULT_PRICE_MARKUP_SELL),
+        CONF_PRICE_VAT_SELL: catalog.default("btw_teruglevering", DEFAULT_PRICE_VAT_SELL),
+    }
+
+
 def resolve(options: dict[str, Any], catalog: Catalog, day: date) -> Tariffs:
-    """Tarieven voor die dag: van de gekozen leverancier, anders wat de klant invulde."""
+    """Tarieven voor die dag. Wat de klant heeft ingevuld (of de knop/keuze heeft overgenomen)
+    gaat voor; ontbreekt een waarde, dan die van de gekozen leverancier, anders de standaard."""
     vat = float(options.get(CONF_PRICE_VAT, catalog.default("btw", DEFAULT_PRICE_VAT)))
     tax = catalog.energy_tax_for(day)
     chosen = options.get(CONF_PRICE_SUPPLIER, SUPPLIER_OWN)
@@ -224,15 +238,16 @@ def resolve(options: dict[str, Any], catalog: Catalog, day: date) -> Tariffs:
     res = options.get(CONF_PRICE_RESOLUTION, RES_SUPPLIER)
     if res not in (RES_HOUR, RES_QUARTER):            # volgens de leverancier, anders de standaard
         res = (s.resolutie if s else None) or catalog.default("resolutie", DEFAULT_PRICE_RESOLUTION)
-    if s:
-        return Tariffs(s.inkoopopslag, s.terugleveropslag, tax, vat, s.btw_teruglevering, s.naam, res)
+    base = catalog_values(catalog, chosen, day)
+    v = {k: options.get(k, base[k]) for k in base}
+    name = s.naam if s else (catalog.choices().get(chosen) if chosen != SUPPLIER_OWN else None)
     return Tariffs(
-        markup_buy=float(options.get(CONF_PRICE_MARKUP, catalog.default("inkoopopslag", DEFAULT_PRICE_MARKUP))),
-        markup_sell=float(options.get(CONF_PRICE_MARKUP_SELL, catalog.default("terugleveropslag", DEFAULT_PRICE_MARKUP_SELL))),
+        markup_buy=float(v[CONF_PRICE_MARKUP]),
+        markup_sell=float(v[CONF_PRICE_MARKUP_SELL]),
         energy_tax=tax,
         vat=vat,
-        vat_sell=bool(options.get(CONF_PRICE_VAT_SELL, catalog.default("btw_teruglevering", DEFAULT_PRICE_VAT_SELL))),
-        supplier=None,
+        vat_sell=bool(v[CONF_PRICE_VAT_SELL]),
+        supplier=name,
         resolution=res,
     )
 

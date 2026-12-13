@@ -204,7 +204,7 @@ def test_systeem_has_dynamic_price_section_for_everyone():
     assert sel["features"] == [{"type": "select-options"}]
     assert sel["visibility"] == [{"condition": "state", "entity": "switch.dyn", "state": "on"}]
     op = next(c for c in cards if c.get("entity") == "number.op")
-    assert {"condition": "state", "entity": "select.lev", "state": "Eigen opslag"} in op["visibility"]
+    assert op["visibility"] == [{"condition": "state", "entity": "switch.dyn", "state": "on"}]   # altijd invulbaar
     assert op["features"][0]["type"] == "numeric-input"
     btw = next(c for c in cards if c.get("entity") == "number.btw")
     assert btw["visibility"] == [{"condition": "state", "entity": "switch.dyn", "state": "on"}]

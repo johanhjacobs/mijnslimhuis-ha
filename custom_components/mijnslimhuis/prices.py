@@ -27,8 +27,8 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, PRICE_SCAN_INTERVAL, RES_HOUR
-from .tarieven import CatalogManager, Tariffs, buy_price, resolve, sell_price
+from .const import CONF_PRICE_FILLED, CONF_PRICE_SUPPLIER, DOMAIN, PRICE_SCAN_INTERVAL, RES_HOUR, SUPPLIER_OWN
+from .tarieven import CatalogManager, Tariffs, buy_price, catalog_values, resolve, sell_price
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -110,6 +110,22 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
     async def async_setup(self) -> None:
         await self.catalog.async_load()
 
+    def _fill_once(self) -> None:
+        """Oudere versies namen de opslagen van een gekozen leverancier niet over in de opties: één keer doen."""
+        opts = self.config_entry.options
+        if opts.get(CONF_PRICE_SUPPLIER, SUPPLIER_OWN) != SUPPLIER_OWN and not opts.get(CONF_PRICE_FILLED) \
+                and self.catalog.catalog.supplier(opts[CONF_PRICE_SUPPLIER], local_today()):
+            self.apply_catalog()
+
+    def apply_catalog(self) -> None:
+        """Opslagen van de gekozen leverancier (of de standaard) invullen; de klant kan ze daarna aanpassen."""
+        entry = self.config_entry
+        values = catalog_values(self.catalog.catalog, entry.options.get(CONF_PRICE_SUPPLIER), local_today())
+        self.hass.config_entries.async_update_entry(
+            entry, options={**entry.options, **values, CONF_PRICE_FILLED: True}
+        )
+        self.async_update_listeners()
+
     def tariffs(self, day: date | None = None) -> Tariffs:
         return resolve(dict(self.config_entry.options), self.catalog.catalog, day or local_today())
 
@@ -125,6 +141,7 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
         now = dt_util.utcnow()
         today = local_today(now)
         await self.catalog.async_refresh(today)
+        self._fill_once()
         np_entry = nordpool_entry(self.hass)
         if np_entry is None:
             ir.async_create_issue(

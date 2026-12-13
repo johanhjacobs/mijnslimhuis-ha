@@ -11,7 +11,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import MshConfigEntry, MshData
-from .const import CONF_DYNAMIC_PRICE, CONF_PRICE_VAT_SELL, CONF_SHOW_HOUSE_POWER, DEFAULT_PRICE_VAT_SELL, DOMAIN
+from .const import CONF_DYNAMIC_PRICE, CONF_PRICE_VAT_SELL, CONF_SHOW_HOUSE_POWER, DOMAIN
 from .prices import PriceCoordinator
 
 
@@ -149,8 +149,7 @@ class VatSellSwitch(SwitchEntity):
 
     @property
     def is_on(self) -> bool:
-        default = self._prices.catalog.catalog.default("btw_teruglevering", DEFAULT_PRICE_VAT_SELL)
-        return bool(self._entry.options.get(CONF_PRICE_VAT_SELL, default))
+        return self._prices.tariffs().vat_sell
 
     async def async_added_to_hass(self) -> None:
         self.async_on_remove(self._prices.async_add_listener(self.async_write_ha_state))

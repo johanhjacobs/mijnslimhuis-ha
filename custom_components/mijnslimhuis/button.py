@@ -136,12 +136,13 @@ class TariffsButton(ButtonEntity):
     async def async_press(self) -> None:
         if not await self._prices.catalog.async_refresh(local_today(), force=True):
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="tariffs_unreachable")
+        self._prices.apply_catalog()                    # opslagen van de gekozen leverancier invullen
         await self._prices.async_refresh()
         self.async_write_ha_state()
         peil = self._prices.catalog.catalog.peildatum
         persistent_notification.async_create(
             self.hass,
-            "De stroomtarieven van Mijn Slim Huis zijn opgehaald"
+            "De stroomtarieven van Mijn Slim Huis zijn opgehaald en de opslagen zijn ingevuld"
             + (f" (peildatum {peil.strftime('%d-%m-%Y')})." if peil else "."),
             "Stroomprijzen", NOTIFY_TARIFFS,
         )
