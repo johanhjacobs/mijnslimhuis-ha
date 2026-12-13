@@ -28,6 +28,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_PRICE_AUTO,
     CONF_PRICE_FILLED,
     CONF_PRICE_MARKUP,
     CONF_PRICE_MARKUP_SELL,
@@ -128,14 +129,41 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
                 and self.catalog.catalog.supplier(opts[CONF_PRICE_SUPPLIER], local_today()):
             self.apply_catalog()
 
+    def _auto(self, opts: dict[str, Any], supplier: str, values: dict[str, Any]) -> dict[str, Any]:
+        """Onthoud welke waarden van mijnslimhuis.nl komen: die mogen later automatisch mee veranderen."""
+        auto = {k: dict(v) for k, v in (opts.get(CONF_PRICE_AUTO) or {}).items() if isinstance(v, dict)}
+        auto[supplier] = dict(values)
+        return auto
+
     def apply_catalog(self) -> None:
         """Opslagen van de gekozen leverancier (of de standaard) invullen; de klant kan ze daarna aanpassen."""
         entry = self.config_entry
-        values = catalog_values(self.catalog.catalog, entry.options.get(CONF_PRICE_SUPPLIER), local_today())
-        self.hass.config_entries.async_update_entry(
-            entry, options={**entry.options, **values, CONF_PRICE_FILLED: True}
-        )
+        supplier = entry.options.get(CONF_PRICE_SUPPLIER, SUPPLIER_OWN)
+        values = catalog_values(self.catalog.catalog, supplier, local_today())
+        self.hass.config_entries.async_update_entry(entry, options={
+            **entry.options, **values, CONF_PRICE_FILLED: True,
+            CONF_PRICE_AUTO: self._auto(dict(entry.options), supplier, values),
+        })
         self.async_update_listeners()
+
+    def _follow_catalog(self) -> None:
+        """Nieuwe tarieven van mijnslimhuis.nl (kwartaalupdate, of een nieuw tarief per 1 januari)
+        doorvoeren, maar alleen voor waarden die de klant niet zelf heeft aangepast."""
+        entry = self.config_entry
+        opts = dict(entry.options)
+        supplier = opts.get(CONF_PRICE_SUPPLIER, SUPPLIER_OWN)
+        if supplier == SUPPLIER_OWN or not self.catalog.catalog.supplier(supplier, local_today()):
+            return
+        last = (opts.get(CONF_PRICE_AUTO) or {}).get(supplier)
+        if not isinstance(last, dict):
+            return                                       # herkomst onbekend: niets aanraken
+        new = catalog_values(self.catalog.catalog, supplier, local_today())
+        if new == last:
+            return
+        changed = {k: v for k, v in new.items() if k in last and opts.get(k) == last[k]}
+        self.hass.config_entries.async_update_entry(entry, options={
+            **opts, **changed, CONF_PRICE_AUTO: self._auto(opts, supplier, new),
+        })
 
     def switch_supplier(self, supplier: str) -> None:
         """Andere leverancier kiezen. De opslagen van de vorige worden bewaard; is deze al eens
@@ -149,14 +177,17 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
         saved = {k: dict(v) for k, v in (opts.get(CONF_PRICE_SAVED) or {}).items() if isinstance(v, dict)}
         saved[old] = {CONF_PRICE_MARKUP: current.markup_buy, CONF_PRICE_MARKUP_SELL: current.markup_sell,
                       CONF_PRICE_VAT_SELL: current.vat_sell}
+        auto = opts.get(CONF_PRICE_AUTO) or {}
         if supplier in saved:
             values = saved[supplier]
         elif supplier != SUPPLIER_OWN:
             values = catalog_values(self.catalog.catalog, supplier, local_today())
+            auto = self._auto(opts, supplier, values)
         else:
             values = {}                                  # eigen opslag voor het eerst: huidige getallen houden
         self.hass.config_entries.async_update_entry(entry, options={
             **opts, **values, CONF_PRICE_SUPPLIER: supplier, CONF_PRICE_SAVED: saved, CONF_PRICE_FILLED: True,
+            CONF_PRICE_AUTO: auto,
         })
         self.async_update_listeners()
 
@@ -176,6 +207,7 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
         today = local_today(now)
         await self.catalog.async_refresh(today)
         self._fill_once()
+        self._follow_catalog()
         np_entry = nordpool_entry(self.hass)
         if np_entry is None:
             ir.async_create_issue(

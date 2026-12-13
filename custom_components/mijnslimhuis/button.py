@@ -7,6 +7,7 @@ import logging
 
 from homeassistant.components import persistent_notification
 from homeassistant.components.button import ButtonEntity, ButtonEntityDescription
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
@@ -112,6 +113,8 @@ class TariffsButton(ButtonEntity):
 
     _attr_has_entity_name = True
     _attr_icon = "mdi:cloud-download-outline"
+    # Alleen voor beheer (apparaatpagina van de integratie), niet op de klantdashboards.
+    _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(self, data: MshData, prices: PriceCoordinator) -> None:
         self._prices = prices

@@ -195,7 +195,8 @@ async def test_window_values_only_use_the_shown_window(hass):
 def test_systeem_has_dynamic_price_section_for_everyone():
     ids = {"msh_switch_dynamic_price": "switch.dyn", "msh_select_price_supplier": "select.lev",
            "msh_select_price_start_chart": "select.graf", "msh_number_price_markup": "number.op",
-           "msh_number_price_vat": "number.btw", "msh_switch_price_vat_sell": "switch.btwt"}
+           "msh_number_price_vat": "number.btw", "msh_switch_price_vat_sell": "switch.btwt",
+           "msh_button_tariffs_refresh": "button.ophalen"}
     cfg = build_systeem(lambda d, u: ids.get(u), "abc123")
     cards = cfg["views"][0]["sections"][2]["cards"]
     tile = next(c for c in cards if c.get("entity") == "switch.dyn")
@@ -209,6 +210,7 @@ def test_systeem_has_dynamic_price_section_for_everyone():
     btw = next(c for c in cards if c.get("entity") == "number.btw")
     assert btw["visibility"] == [{"condition": "state", "entity": "switch.dyn", "state": "on"}]
     assert not any("Configureren" in c.get("content", "") for c in cards)
+    assert "button.ophalen" not in json.dumps(cfg)               # ophaalknop alleen voor beheer
     assert len(build_systeem(lambda d, u: None, None)["views"][0]["sections"]) == 2
     json.dumps(cfg)
 
