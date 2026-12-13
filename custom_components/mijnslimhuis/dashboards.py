@@ -186,6 +186,10 @@ def chart_view(hass: HomeAssistant, prices: dict[str, Any], now: datetime, windo
     return view
 
 
+# apexcharts-card 3.x: de klassieke opmaak en de tooltip van ApexCharts zelf, zoals we de grafieken hebben
+# afgesteld (rasterlijnen, hoverpunten). Code in apex_config als [[[ return ...; ]]] (EVAL: is verouderd).
+_APEX_BASE: dict[str, Any] = {"layout": "classic", "modern_tooltip": {"enabled": False}}
+
 SELL_COLOUR = "#a280db"      # paars, zoals teruglevering in het Energiedashboard en op de netmeter
 # band onder de paarse lijn en rand van het hoverpunt: kaartachtergrond (wit, in donkere modus donkergrijs)
 SELL_BAND_COLOUR = "var(--card-background-color, #ffffff)"
@@ -203,10 +207,10 @@ _ALL_IN_GENERATOR = (
 )
 # Tooltip: het blok van de balk (zo 15:00–16:00), niet het midden ervan.
 _TOOLTIP_X = {"formatter": (
-    "EVAL:(v, o) => { const xs = ((o && o.w && o.w.globals.seriesX) || []).find(x => x && x.length > 1);"
+    "[[[ return (v, o) => { const xs = ((o && o.w && o.w.globals.seriesX) || []).find(x => x && x.length > 1);"
     " const h = xs ? (xs[1] - xs[0]) / 2 : 1800000; const s = new Date(v - h), e = new Date(v + h);"
     " const f = d => d.toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'});"
-    " return s.toLocaleDateString('nl-NL', {weekday: 'short'}) + ' ' + f(s) + '–' + f(e); }"
+    " return s.toLocaleDateString('nl-NL', {weekday: 'short'}) + ' ' + f(s) + '–' + f(e); }; ]]]"
 )}
 
 
@@ -240,7 +244,7 @@ def _price_card(
         if sell:
             series += _sell_lines(sell)
         return {
-            "type": "custom:apexcharts-card",
+            "type": "custom:apexcharts-card", **_APEX_BASE,
             "header": {"show": True, "title": prices.get("title") or "Stroomprijs", "show_states": True,
                        "colorize_states": True},
             "graph_span": f"{prices.get('span_h', 30)}h", "span": {"start": "hour", "offset": "-2h"},
@@ -257,7 +261,7 @@ def _price_card(
         }
     if market := prices.get("market"):                     # zonder all-in: de marktprijs
         return {
-            "type": "custom:apexcharts-card", "graph_span": "48h", "span": {"start": "day"},
+            "type": "custom:apexcharts-card", **_APEX_BASE, "graph_span": "48h", "span": {"start": "day"},
             "now": {"show": True, "label": "Nu"},
             "header": {"show": True, "title": "Stroomprijs"},
             "yaxis": [{"decimals": 0}],
@@ -298,7 +302,7 @@ def _sell_lines(sell: str) -> list[dict[str, Any]]:
 def _sell_card(sell: str, prices: dict[str, Any]) -> dict[str, Any]:
     """Alleen de verkoopprijs (teruglevering): paarse lijn op witte band, paarse waarde in de kop."""
     return {
-        "type": "custom:apexcharts-card",
+        "type": "custom:apexcharts-card", **_APEX_BASE,
         "header": {"show": True, "title": prices.get("title") or "Stroomprijs verkoop", "show_states": True,
                    "colorize_states": True},
         "graph_span": f"{prices.get('span_h', 30)}h", "span": {"start": "hour", "offset": "-2h"},
@@ -431,6 +435,8 @@ def build_prijzen(
                 card["header"] = {"show": True, "title": title}
                 card["now"] = {"show": span == "today", "label": "Nu"}
                 charts.append(card)
+        if card := _blocks_card(r, view):
+            charts.append(card)
     else:
         charts.append({"type": "markdown", "content": _table_md(buy, sell)})
     charts.append({"type": "markdown", "content": _explain_md(buy, sell)})
@@ -440,6 +446,105 @@ def build_prijzen(
         "tap_action": {"action": "url", "url_path": STROOMTARIEVEN_PAGE},
     })
     return _prijzen_view(cards, charts)
+
+
+BLOCK_CHEAP_COLOUR, BLOCK_EXPENSIVE_COLOUR = "#2e7d32", "#e53935"   # donkergroen en rood, zoals de prijsbalken
+_BLOCK_HOURS = (1, 2, 3, 4, 6)
+# Tooltip van de blokkenkaart (die van ApexCharts zelf: de nieuwe tooltip zet punten op de blokken): de blokken op de tijd van de muis,
+# met hun tijden. Geen bedragen.
+_BLOCK_TOOLTIP = (
+    "[[[ return ({seriesIndex, dataPointIndex, w}) => {"
+    " const t = w.globals.seriesX[seriesIndex][dataPointIndex];"
+    " const x = p => (p && p.x !== undefined) ? p.x : p[0];"
+    " const f = v => new Date(v).toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'});"
+    " const day = new Date(t).toLocaleDateString('nl-NL', {weekday: 'short'});"
+    " const colours = (w.globals && w.globals.colors) || [];"
+    " const lines = (w.config.series || []).flatMap((s, i) => {"
+    " const d = s.data || []; if (d.length < 2) return [];"
+    " const a = x(d[0]), b = x(d[d.length - 1]); if (t < a || t > b) return [];"
+    " return ['<div style=\"display:flex;align-items:center;gap:6px;margin-top:4px\">"
+    "<span style=\"width:10px;height:10px;border-radius:50%;background:' + colours[i] + '\"></span>'"
+    " + s.name + ': <b>' + f(a) + '\u2013' + f(b) + '</b></div>']; });"
+    " return '<div style=\"padding:6px 10px\"><div style=\"opacity:.7\">' + day + ' ' + f(t) + '</div>'"
+    " + (lines.length ? lines.join('') : '<div style=\"margin-top:4px\">Geen goedkoopste of duurste blok</div>')"
+    " + '</div>'; }; ]]]"
+)
+
+
+def _blocks_card(r: Resolver, view: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    """Goedkoopste (groen) en duurste (rood) aaneengesloten blok van 1, 2, 3, 4 en 6 uur, op inkoopprijs.
+
+    Eén rij per blokduur, geen bedragen. Een lopend blok blijft staan tot het einde (zie PriceCoordinator.block).
+    """
+    rows = len(_BLOCK_HOURS)
+    series: list[dict[str, Any]] = []
+    labels: dict[int, str] = {}
+    for i, h in enumerate(_BLOCK_HOURS):
+        y = rows - i                                   # 1 uur bovenaan
+        labels[y] = f"{h} uur"
+        for kind, name, colour in (("goedkoop", "Goedkoopste", BLOCK_CHEAP_COLOUR),
+                                   ("duur", "Duurste", BLOCK_EXPENSIVE_COLOUR)):
+            entity = r("sensor", f"msh_block_{kind}_{h}h")
+            if not entity:
+                continue
+            lo, hi = y - 0.35, y + 0.35
+            series.append({
+                "entity": entity, "name": f"{name} {h} uur", "type": "rangeArea", "color": colour,
+                "opacity": 1, "stroke_width": 0, "curve": "straight", "extend_to": False,
+                "show": {"in_header": False, "legend_value": False},
+                "data_generator": (
+                    "const s = new Date(entity.state).getTime(), e = new Date(entity.attributes.eind).getTime();\n"
+                    "if (isNaN(s) || isNaN(e)) return [];\n"
+                    # een punt per kwartier: dan vindt de tooltip het blok over de hele lengte
+                    "const p = [];\n"
+                    f"for (let t = s; t <= e; t += 900000) p.push([t, [{lo}, {hi}]]);\n"
+                    "return p;\n"
+                ),
+            })
+    if not series:
+        return None
+    view = view or {}
+    back = view.get("blocks_back_h", 1)
+    formatter = ("[[[ return (v) => ({" + ", ".join(f"{y}: '{t}'" for y, t in labels.items())
+                 + "})[Math.round(v)] || ''; ]]]")
+    return {
+        "type": "custom:apexcharts-card", **_APEX_BASE,
+        "header": {"show": True, "title": "Goedkoopste en duurste uren"},
+        "graph_span": f"{view.get('blocks_span_h', 30)}h",
+        "span": {"start": "hour", "offset": f"-{back}h"},
+        "now": {"show": True, "label": "Nu"},
+        "yaxis": [{"min": 0, "max": rows + 1, "apex_config": {
+            "tickAmount": rows + 1, "labels": {"formatter": formatter}}}],
+        "apex_config": {
+            "chart": {"height": 220},
+            "legend": {"show": False},
+            "xaxis": _XAXIS,
+            "grid": {"yaxis": {"lines": {"show": False}}},
+            "markers": {"size": 0, "hover": {"size": 0, "sizeOffset": 0}},   # geen hoverpunten op de blokken
+            "tooltip": {"shared": True, "intersect": False, "custom": _BLOCK_TOOLTIP},
+        },
+        "series": series,
+    }
+
+
+def blocks_view(hass: HomeAssistant, r: Resolver, now: datetime) -> dict[str, Any]:
+    """Hoe ver de blokkenkaart terug en vooruit kijkt: terug tot het begin van het vroegste lopende blok,
+    vooruit tot het eind van het laatste blok of de laatst bekende prijs."""
+    hour = now.replace(minute=0, second=0, microsecond=0)
+    first, last = hour - timedelta(hours=1), hour + timedelta(hours=6)
+    for kind in ("goedkoop", "duur"):
+        for h in _BLOCK_HOURS:
+            st = hass.states.get(r("sensor", f"msh_block_{kind}_{h}h") or "")
+            s = dt_util.parse_datetime(st.state) if st else None
+            e = dt_util.parse_datetime(str(st.attributes.get("eind"))) if st else None
+            if s and e:
+                first, last = min(first, s), max(last, e)
+    times = [t for t, _ in _points(hass, r("sensor", "msh_dynamic_price"))]
+    if times:
+        last = max(last, max(times) + timedelta(hours=1))
+    back = max(1, min(6, math.ceil((hour - first).total_seconds() / 3600)))
+    span = math.ceil((last - (hour - timedelta(hours=back))).total_seconds() / 3600)
+    return {"blocks_back_h": back, "blocks_span_h": max(6, min(42, span))}
 
 
 def _prijzen_view(left: list[dict[str, Any]], right: list[dict[str, Any]]) -> dict[str, Any]:
@@ -895,6 +1000,7 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
             levels = price_levels(_window_values(hass, r("sensor", "msh_dynamic_price"), dt_util.utcnow()))
             view = chart_view(hass, {"all_in": r("sensor", "msh_dynamic_price"),
                                      "sell": r("sensor", "msh_dynamic_price_sell")}, dt_util.utcnow(), window=False)
+            view |= blocks_view(hass, r, dt_util.utcnow())
             return build_prijzen(r, apex, levels, view)
 
         boards = [
