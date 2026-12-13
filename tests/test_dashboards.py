@@ -196,9 +196,14 @@ def test_systeem_has_dynamic_price_section_for_everyone():
     ids = {"msh_switch_dynamic_price": "switch.dyn", "msh_select_price_supplier": "select.lev",
            "msh_select_price_start_chart": "select.graf", "msh_number_price_markup": "number.op",
            "msh_number_price_vat": "number.btw", "msh_switch_price_vat_sell": "switch.btwt",
-           "msh_button_tariffs_refresh": "button.ophalen"}
+           "msh_button_tariffs_refresh": "button.ophalen", "msh_button_tariffs_fill": "button.invullen"}
     cfg = build_systeem(lambda d, u: ids.get(u), "abc123")
-    cards = cfg["views"][0]["sections"][2]["cards"]
+    cards = cfg["views"][0]["sections"][1]["cards"]
+    last = cfg["views"][0]["sections"][-1]["cards"]
+    assert any(c.get("heading") == "Computer" for c in last)          # updates en computer als laatste
+    fill = next(c for c in cards if c.get("entity") == "button.invullen")
+    assert "overschreven" in fill["tap_action"]["confirmation"]["text"]
+    assert fill["visibility"] == [{"condition": "state", "entity": "switch.dyn", "state": "on"}]
     tile = next(c for c in cards if c.get("entity") == "switch.dyn")
     assert "visibility" not in tile and tile["features"] == [{"type": "toggle"}]
     sel = next(c for c in cards if c.get("entity") == "select.lev")

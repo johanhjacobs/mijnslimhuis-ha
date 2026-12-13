@@ -217,6 +217,9 @@
     },
     "tariffs_unreachable": {
       "message": "De stroomtarieven konden niet worden opgehaald bij mijnslimhuis.nl. De laatst bekende tarieven blijven gelden."
+    },
+    "tariffs_no_supplier": {
+      "message": "Kies eerst je leverancier. Bij Eigen opslag vul je de opslagen zelf in."
     }
   },
   "selector": {

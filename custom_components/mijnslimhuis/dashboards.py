@@ -671,6 +671,13 @@ def build_systeem(r: Resolver, admin_id: str | None) -> dict[str, Any]:
                               "mijnslimhuis.nl/stroomtarieven, en bijgewerkt als die tarieven veranderen. Kloppen ze niet "
                               "met je contract, pas ze dan hieronder aan (inclusief btw); jouw getallen blijven dan staan. "
                               "Staat je leverancier er niet tussen? Kies **Eigen opslag** en vul ze zelf in."})
+        if fill := r("button", "msh_button_tariffs_fill"):
+            s3.append({
+                "type": "button", "entity": fill, "name": "Tarieven van Mijn Slim Huis invullen", "icon": "mdi:auto-fix",
+                "show_state": False, "visibility": on, "grid_options": {"columns": "full"},
+                "tap_action": _press(fill, "De opslagen voor je leverancier opnieuw invullen met de tarieven van "
+                                           "Mijn Slim Huis? Getallen die je zelf hebt aangepast worden overschreven."),
+            })
         for domain, uid, name in (
             ("number", "msh_number_price_markup", "Inkoopopslag (incl. btw)"),
             ("number", "msh_number_price_markup_sell", "Terugleveropslag (incl. btw, min = kosten)"),
@@ -689,9 +696,11 @@ def build_systeem(r: Resolver, admin_id: str | None) -> dict[str, Any]:
     def clean(cards: list[dict[str, Any] | None]) -> list[dict[str, Any]]:
         return [c for c in cards if c]
 
-    sections = [{"type": "grid", "cards": clean(s1)}, {"type": "grid", "cards": clean(s2)}]
+    # instellingen van de klant eerst, updates en computer als laatste
+    sections = [{"type": "grid", "cards": clean(s1)}]
     if s3:
         sections.append({"type": "grid", "cards": clean(s3)})
+    sections.append({"type": "grid", "cards": clean(s2)})
     return {
         "title": "Systeem",
         "views": [{
