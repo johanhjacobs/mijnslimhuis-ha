@@ -351,16 +351,18 @@ def _explain_md(buy: str, sell: str | None) -> str:
     text = (
         "### Zo is de prijs opgebouwd\n"
         "Leverancier: **{{ " + a(buy, "leverancier") + " }}**\n\n"
-        "**Inkoop** = (beursprijs + opslag " + _CT % a(buy, "opslag") + " + energiebelasting "
-        + _CT % a(buy, "energiebelasting") + ") + {{ " + a(buy, "btw") + " | round(1) }}% btw\n\n"
+        "**Inkoop** = beursprijs + {{ " + a(buy, "btw") + " | round(1) }}% btw + opslag " + _CT % a(buy, "opslag")
+        + " + energiebelasting " + _CT % a(buy, "energiebelasting") + "\n\n"
     )
     if sell:
         text += (
-            "**Verkoop** = beursprijs + opslag " + _CT % a(sell, "opslag")
-            + "{% if " + a(sell, "btw") + " %} + {{ " + a(sell, "btw") + " | round(1) }}% btw{% endif %}\n\n"
+            "**Verkoop** = beursprijs"
+            + "{% if " + a(sell, "btw") + " %} + {{ " + a(sell, "btw") + " | round(1) }}% btw{% endif %}"
+            + " + opslag " + _CT % a(sell, "opslag") + "\n\n"
         )
     return text + (
-        "De beursprijs is de day-ahead-prijs van Nord Pool voor Nederland, per kwartier. "
+        "De beursprijs is de day-ahead-prijs van Nord Pool voor Nederland, per kwartier, zonder btw. "
+        "Opslag en energiebelasting zijn inclusief btw. "
         "Vaste kosten (netbeheer, vastrecht) en de vermindering energiebelasting zitten er niet in."
     )
 

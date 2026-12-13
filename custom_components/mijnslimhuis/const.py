@@ -11,8 +11,8 @@ DEFAULT_ADMIN_USER = "admin"
 # Dynamische stroomprijs (Nord Pool, NL)
 CONF_DYNAMIC_PRICE = "dynamic_price"
 CONF_PRICE_SUPPLIER = "price_supplier"        # id uit stroomtarieven.json, of SUPPLIER_OWN
-CONF_PRICE_MARKUP = "price_markup"            # inkoopopslag leverancier, EUR/kWh excl. btw
-CONF_PRICE_MARKUP_SELL = "price_markup_sell"  # terugleveropslag, EUR/kWh excl. btw (negatief = kosten)
+CONF_PRICE_MARKUP = "price_markup"            # inkoopopslag leverancier, EUR/kWh incl. btw
+CONF_PRICE_MARKUP_SELL = "price_markup_sell"  # terugleveropslag, EUR/kWh incl. btw (negatief = kosten)
 CONF_PRICE_VAT = "price_vat"                  # procent
 CONF_PRICE_VAT_SELL = "price_vat_sell"        # btw ook over teruglevering?
 CONF_PRICE_START_CHART = "price_start_chart"  # inkoop, verkoop of beide
@@ -23,7 +23,7 @@ DEFAULT_PRICE_MARKUP = 0.02
 DEFAULT_PRICE_MARKUP_SELL = 0.0
 DEFAULT_PRICE_VAT = 21.0
 DEFAULT_PRICE_VAT_SELL = False          # na salderen (2027) betalen leveranciers de kale prijs
-DEFAULT_ENERGY_TAX = {2026: 0.0916}          # energiebelasting per kWh excl. btw, per jaar
+DEFAULT_ENERGY_TAX = {2026: 0.11085}         # energiebelasting per kWh incl. btw, per jaar
 STROOMTARIEVEN_URL = "https://mijnslimhuis.nl/data/stroomtarieven.json"
 PRICE_SCAN_INTERVAL = timedelta(minutes=30)
 

@@ -8,8 +8,10 @@ het kwartierprijzen; uurprijzen werken net zo.
 De opslagen, de energiebelasting en de standaard-btw komen uit stroomtarieven.json op
 mijnslimhuis.nl (zie tarieven.py), of uit wat de klant zelf invult:
 
-    inkoop  = (beursprijs + inkoopopslag + energiebelasting) x (1 + btw/100)
-    verkoop = (beursprijs + terugleveropslag) x (1 + btw/100)    btw alleen als de leverancier die betaalt
+    inkoop  = beursprijs x (1 + btw/100) + inkoopopslag + energiebelasting
+    verkoop = beursprijs x (1 + btw/100) + terugleveropslag    btw alleen als de leverancier die betaalt
+
+De beursprijs is zonder btw; opslagen en energiebelasting zijn inclusief btw.
 """
 from __future__ import annotations
 

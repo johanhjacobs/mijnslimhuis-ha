@@ -32,19 +32,19 @@
       },
       "prices": {
         "title": "Stroomprijzen",
-        "description": "Kies de leverancier van de klant: dan komen de opslagen van Mijn Slim Huis en worden ze vanzelf bijgewerkt. Staat de leverancier er niet bij, kies dan Zelf invullen. Alle bedragen per kWh en zonder btw. De energiebelasting rekent Mijn Slim Huis er zelf bij.",
+        "description": "Kies de leverancier van de klant: dan komen de opslagen van Mijn Slim Huis en worden ze vanzelf bijgewerkt. Staat de leverancier er niet bij, kies dan Zelf invullen. De beursprijs is zonder btw; de btw hieronder komt erbij. Opslagen per kWh inclusief btw. De energiebelasting rekent Mijn Slim Huis er zelf bij.",
         "data": {
           "price_start_chart": "Grafiek op Start",
           "price_supplier": "Leverancier",
           "price_markup": "Inkoopopslag (zelf invullen)",
           "price_markup_sell": "Terugleveropslag (zelf invullen)",
-          "price_vat_sell": "Btw ook over teruglevering (zelf invullen)",
+          "price_vat_sell": "Btw over de beursprijs bij teruglevering (zelf invullen)",
           "price_vat": "Btw"
         },
         "data_description": {
-          "price_markup": "Wat de leverancier per kWh bovenop de beursprijs rekent (inkoopvergoeding), zonder btw en zonder energiebelasting.",
-          "price_markup_sell": "Wat je per teruggeleverde kWh bovenop de beursprijs krijgt. Negatief als de leverancier kosten rekent.",
-          "price_vat": "Meestal 21%."
+          "price_markup": "Wat de leverancier per kWh bovenop de beursprijs rekent (inkoopvergoeding), inclusief btw en zonder energiebelasting.",
+          "price_markup_sell": "Wat je per teruggeleverde kWh bovenop de beursprijs krijgt, inclusief btw. Negatief als de leverancier kosten rekent.",
+          "price_vat": "Btw over de beursprijs, meestal 21%."
         }
       }
     }

@@ -32,19 +32,19 @@
       },
       "prices": {
         "title": "Electricity prices",
-        "description": "Choose the customer's supplier to use the markups published by Mijn Slim Huis (kept up to date). Otherwise choose Enter yourself. All amounts per kWh, excluding VAT. Energy tax is added automatically.",
+        "description": "Choose the customer's supplier to use the markups published by Mijn Slim Huis (kept up to date). Otherwise choose Enter yourself. The market price excludes VAT; the VAT below is added. Markups per kWh include VAT. Energy tax is added automatically.",
         "data": {
           "price_start_chart": "Chart on Start",
           "price_supplier": "Supplier",
           "price_markup": "Purchase markup (own)",
           "price_markup_sell": "Feed-in markup (own)",
-          "price_vat_sell": "VAT on feed-in too (own)",
+          "price_vat_sell": "VAT on the market price for feed-in (own)",
           "price_vat": "VAT"
         },
         "data_description": {
-          "price_markup": "What the supplier adds per kWh on top of the market price, excluding VAT and energy tax.",
-          "price_markup_sell": "Added per kWh fed in; negative when the supplier charges a fee.",
-          "price_vat": "Usually 21%."
+          "price_markup": "What the supplier adds per kWh on top of the market price, including VAT, excluding energy tax.",
+          "price_markup_sell": "Added per kWh fed in, including VAT; negative when the supplier charges a fee.",
+          "price_vat": "VAT on the market price, usually 21%."
         }
       }
     }

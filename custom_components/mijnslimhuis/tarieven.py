@@ -6,17 +6,17 @@ contract. De integratie haalt het één keer per dag op en bewaart de laatste ve
 zodat alles ook zonder internet of na een herstart blijft werken. Lukt ophalen nooit,
 dan gelden de waarden uit const.py.
 
-Formaat (alle bedragen in EUR per kWh, exclusief btw):
+Formaat (alle bedragen in EUR per kWh, inclusief btw; alleen de beursprijs is zonder btw):
 
     {
       "versie": 1,
       "bijgewerkt": "2026-12-13",
       "peildatum": "2026-12-13",          # datum waarop Mijn Slim Huis de tarieven heeft gecontroleerd
-      "energiebelasting": {"2026": 0.0916, "2027": 0.0...},
+      "energiebelasting": {"2026": 0.11085, "2027": 0.1...},
       "standaard": {"inkoopopslag": 0.02, "terugleveropslag": 0.0, "btw": 21, "btw_teruglevering": true},
       "leveranciers": [
-        {"id": "voorbeeld", "naam": "Voorbeeld Energie", "inkoopopslag": 0.0182,
-         "terugleveropslag": -0.0115, "btw_teruglevering": true,
+        {"id": "voorbeeld", "naam": "Voorbeeld Energie", "inkoopopslag": 0.0218,
+         "terugleveropslag": -0.0139, "btw_teruglevering": true,
          "geldig_vanaf": "2026-01-01", "bron": "https://..."}
       ]
     }
@@ -188,7 +188,7 @@ class CatalogManager:
 
 @dataclass(frozen=True)
 class Tariffs:
-    """Alles wat nodig is om van marktprijs naar eindprijs te gaan (EUR/kWh, excl. btw)."""
+    """Alles wat nodig is om van beursprijs naar eindprijs te gaan (opslagen en energiebelasting in EUR/kWh incl. btw)."""
 
     markup_buy: float
     markup_sell: float
@@ -216,10 +216,11 @@ def resolve(options: dict[str, Any], catalog: Catalog, day: date) -> Tariffs:
 
 
 def buy_price(market: float, t: Tariffs) -> float:
-    """Wat de klant per kWh betaalt (EUR, incl. btw)."""
-    return round((market + t.markup_buy + t.energy_tax) * (1 + t.vat / 100), 5)
+    """Wat de klant per kWh betaalt (EUR, incl. btw): btw over de beursprijs, opslagen zijn al incl. btw."""
+    return round(market * (1 + t.vat / 100) + t.markup_buy + t.energy_tax, 5)
 
 
 def sell_price(market: float, t: Tariffs) -> float:
-    """Wat de klant per teruggeleverde kWh krijgt (EUR); zonder salderen, zonder energiebelasting."""
-    return round((market + t.markup_sell) * ((1 + t.vat / 100) if t.vat_sell else 1), 5)
+    """Wat de klant per teruggeleverde kWh krijgt (EUR); zonder salderen, zonder energiebelasting.
+    Btw alleen over de beursprijs, en alleen als de leverancier die betaalt."""
+    return round(market * ((1 + t.vat / 100) if t.vat_sell else 1) + t.markup_sell, 5)

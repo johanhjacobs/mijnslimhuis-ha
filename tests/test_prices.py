@@ -15,7 +15,7 @@ TZ = timezone(timedelta(hours=1))      # december: CET
 
 CATALOG = {
     "versie": 1, "bijgewerkt": "2026-12-13",
-    "energiebelasting": {"2026": 0.0916, "2027": 0.08},
+    "energiebelasting": {"2026": 0.11085, "2027": 0.1},
     "standaard": {"inkoopopslag": 0.025, "terugleveropslag": -0.01, "btw": 21, "btw_teruglevering": True},
     "leveranciers": [
         {"id": "groen", "naam": "Groen Stroom", "inkoopopslag": 0.018, "terugleveropslag": -0.02,
@@ -69,12 +69,14 @@ def _state(hass, uid: str):
 
 # ---- rekenen en het bestand van mijnslimhuis.nl ----
 def test_buy_and_sell_formula():
-    t = Tariffs(markup_buy=0.02, markup_sell=-0.01, energy_tax=0.0916, vat=21, vat_sell=True, supplier=None)
-    assert buy_price(0.10, t) == round((0.10 + 0.02 + 0.0916) * 1.21, 5)
-    assert sell_price(0.10, t) == round(0.09 * 1.21, 5)
-    no_vat = Tariffs(0.02, -0.01, 0.0916, 21, False, None)
+    # beursprijs zonder btw, btw-percentage erover; opslagen en energiebelasting al incl. btw
+    t = Tariffs(markup_buy=0.02, markup_sell=-0.01, energy_tax=0.11085, vat=21, vat_sell=True, supplier=None)
+    assert buy_price(0.10, t) == round(0.10 * 1.21 + 0.02 + 0.11085, 5)
+    assert sell_price(0.10, t) == round(0.10 * 1.21 - 0.01, 5)
+    no_vat = Tariffs(0.02, -0.01, 0.11085, 21, False, None)
     assert sell_price(0.10, no_vat) == 0.09
     assert sell_price(-0.05, no_vat) == -0.06                    # negatieve beursprijs: je betaalt
+    assert buy_price(0.10, Tariffs(0.02, 0, 0.11085, 9, False, None)) == round(0.10 * 1.09 + 0.02 + 0.11085, 5)
 
 
 def test_catalog_is_parsed_leniently_and_picks_the_valid_tariff():
@@ -82,8 +84,8 @@ def test_catalog_is_parsed_leniently_and_picks_the_valid_tariff():
     assert cat.choices() == {"groen": "Groen Stroom"}             # kapotte regels overgeslagen
     assert cat.supplier("groen", date(2026, 12, 31)).inkoopopslag == 0.018
     assert cat.supplier("groen", date(2027, 1, 1)).inkoopopslag == 0.03     # wijziging per 1 januari
-    assert cat.energy_tax_for(date(2026, 6, 1)) == 0.0916 and cat.energy_tax_for(date(2028, 1, 1)) == 0.08
-    assert parse_catalog(None).energy_tax_for(date(2026, 1, 1)) == 0.0916   # ingebouwde terugval
+    assert cat.energy_tax_for(date(2026, 6, 1)) == 0.11085 and cat.energy_tax_for(date(2028, 1, 1)) == 0.1
+    assert parse_catalog(None).energy_tax_for(date(2026, 1, 1)) == 0.11085   # ingebouwde terugval
     assert parse_catalog({"energiebelasting": {"x": "y"}, "leveranciers": "nee"}).suppliers == []
 
 
@@ -110,12 +112,12 @@ async def test_sensors_show_buy_and_sell_today_and_tomorrow(hass, admin, aioclie
     entry = _entry(hass, dynamic_price=True, price_supplier="groen", price_vat=21)
     await setup(hass, entry)
 
-    t = Tariffs(0.018, -0.02, 0.0916, 21, False, "Groen Stroom")
+    t = Tariffs(0.018, -0.02, 0.11085, 21, False, "Groen Stroom")
     buy, sell = _state(hass, "msh_dynamic_price"), _state(hass, "msh_dynamic_price_sell")
     # 13:15-13:30 is kwartier 53: 80 + 53 = 133 EUR/MWh
     assert float(buy.state) == buy_price(0.133, t) and float(sell.state) == sell_price(0.133, t)
     a = buy.attributes
-    assert a["beursprijs"] == 0.133 and a["opslag"] == 0.018 and a["energiebelasting"] == 0.0916 and a["btw"] == 21
+    assert a["beursprijs"] == 0.133 and a["opslag"] == 0.018 and a["energiebelasting"] == 0.11085 and a["btw"] == 21
     assert a["leverancier"] == "Groen Stroom" and sell.attributes["btw"] == 0.0
     assert len(a["vandaag"]) == 96 and len(a["morgen"]) == 96 and a["morgen_bekend"] is True
     assert set(a["vandaag"][0]) == {"start", "eind", "prijs"} and len(a["all_in_prices"]) == 192
@@ -303,7 +305,7 @@ def test_example_file_in_docs_parses():
     raw = json.loads((Path(__file__).parent.parent / "docs" / "stroomtarieven-voorbeeld.json").read_text())
     cat = parse_catalog(raw)
     assert cat.choices() == {"voorbeeld-energie": "Voorbeeld Energie"}
-    assert cat.supplier("voorbeeld-energie", date(2027, 1, 1)).inkoopopslag == 0.02
+    assert cat.supplier("voorbeeld-energie", date(2027, 1, 1)).inkoopopslag == 0.0242
 
 
 async def test_refresh_button_shows_the_peildatum_and_fetches_again(hass, admin, aioclient_mock, freezer):

@@ -72,13 +72,13 @@ In de opties staat **Dynamische stroomprijzen tonen** (standaard uit). Aangevink
 |---|---|
 | Grafiek op Start | inkoop, verkoop of beide (standaard beide: inkoop als gekleurde staven, verkoop als paarse lijn) |
 | Leverancier | uit de lijst van mijnslimhuis.nl, of **Zelf invullen** |
-| Inkoopopslag | wat de leverancier per kWh op de beursprijs zet, excl. btw en excl. energiebelasting (alleen bij Zelf invullen) |
-| Terugleveropslag | wat je per teruggeleverde kWh bovenop de beursprijs krijgt; negatief bij kosten (alleen bij Zelf invullen) |
-| Btw ook over teruglevering | of de leverancier btw over teruglevering betaalt (alleen bij Zelf invullen) |
-| Btw | standaard 21% |
+| Inkoopopslag | wat de leverancier per kWh op de beursprijs zet, incl. btw en zonder energiebelasting (alleen bij Zelf invullen) |
+| Terugleveropslag | wat je per teruggeleverde kWh bovenop de beursprijs krijgt, incl. btw; negatief bij kosten (alleen bij Zelf invullen) |
+| Btw over de beursprijs bij teruglevering | of de leverancier btw over de teruggeleverde beursprijs betaalt (alleen bij Zelf invullen) |
+| Btw | over de beursprijs, standaard 21% |
 
 - **Beursprijs**: van de ingebouwde integratie **Nord Pool** (gebied NL, valuta EUR), via de actie `nordpool.get_prices_for_date`. Die integratie moet zijn ingesteld; anders komt er een reparatiemelding en zijn de prijssensoren niet beschikbaar. Vandaag wordt één keer gevraagd, morgen vanaf 12:00 elk half uur tot hij er is.
-- **Inkoop** = (beursprijs + inkoopopslag + energiebelasting) × (1 + btw). **Verkoop** = (beursprijs + terugleveropslag), met btw als de leverancier die betaalt. Zonder salderen (dat stopt op 1 januari 2027) en zonder vaste kosten.
+- **Inkoop** = beursprijs × (1 + btw) + inkoopopslag + energiebelasting. **Verkoop** = beursprijs (× (1 + btw) als de leverancier btw betaalt) + terugleveropslag. De beursprijs is zonder btw; opslagen en energiebelasting zijn **inclusief btw**, zoals leveranciers ze noemen. Zonder salderen (dat stopt op 1 januari 2027) en zonder vaste kosten.
 - Sensoren **Stroomprijs inkoop** en **Stroomprijs verkoop** (EUR/kWh, per kwartier) met attributen `beursprijs`, `opslag`, `energiebelasting` (inkoop), `btw`, `leverancier`, `laagste/hoogste/gemiddelde_vandaag`, `goedkoopste_uur_vandaag/morgen`, `duurste_uur_vandaag/morgen`, `morgen_bekend`, `vandaag` en `morgen` (`start`, `eind`, `prijs`) en `all_in_prices` (`time`, `price`, zelfde vorm als EnerPrice). De lijsten komen niet in de database.
 - **Dashboard Stroomprijzen** (`/slimhuis-stroomprijzen`, alleen als de optie aan staat): inkoop en verkoop nu, overzicht van vandaag en morgen (laagste, gemiddelde, hoogste, goedkoopste en duurste uur), grafieken vandaag en morgen (apexcharts-card; zonder die kaart een tabel van de komende uren) en hoe de prijs is opgebouwd. Hier komen later meer statistieken.
 - Uitgezet verdwijnen de sensoren en het dashboard weer.
@@ -87,7 +87,7 @@ In de opties staat **Dynamische stroomprijzen tonen** (standaard uit). Aangevink
 
 De opslagen, de energiebelasting en de standaard-btw komen uit `https://mijnslimhuis.nl/data/stroomtarieven.json` (in de site: `public/data/stroomtarieven.json`). De integratie haalt dat één keer per dag op en bewaart de laatste versie in `.storage`, dus het werkt ook offline. Lukt het nooit, dan gelden de waarden in `const.py`. Alleen opslag- en btw-getallen komen hiervandaan; de beursprijs altijd van Nord Pool. Voorbeeld met alle velden: [`docs/stroomtarieven-voorbeeld.json`](docs/stroomtarieven-voorbeeld.json).
 
-- Alle bedragen in EUR per kWh, **exclusief btw**.
+- Alle bedragen in EUR per kWh, **inclusief btw** (alleen de beursprijs van Nord Pool is zonder btw; het btw-percentage vult de klant in).
 - `peildatum`: de datum waarop Mijn Slim Huis de tarieven heeft gecontroleerd. Die staat in de naam van de knop **Dynamische prijzen ophalen bij mijnslimhuis.nl, peildatum dd-mm-jjjj** (dashboard Stroomprijzen). De knop haalt het bestand meteen opnieuw op, zonder te wachten op de dagelijkse ronde.
 - `energiebelasting`: per jaar; ontbreekt het jaar, dan geldt het laatst bekende.
 - `standaard`: wat een klant krijgt die zelf invult en niets verandert.

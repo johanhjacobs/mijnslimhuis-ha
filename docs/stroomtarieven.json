@@ -2,12 +2,12 @@
   "versie": 1,
   "bijgewerkt": "2026-12-13",
   "peildatum": "2026-12-13",
-  "toelichting": "Bedragen in EUR per kWh, exclusief btw. Opslagen van vergelijkingssites (incl. btw) gedeeld door 1,21. Teruglevering zoals vanaf 1 januari 2027 (zonder salderen, zonder btw). Bonussen in procenten zijn niet meegerekend.",
+  "toelichting": "Opslagen en energiebelasting in EUR per kWh, inclusief btw. De beursprijs (Nord Pool) is zonder btw; de klant vult het btw-tarief in. Teruglevering zoals vanaf 1 januari 2027 (zonder salderen, geen btw over de beursprijs). Bonussen in procenten zijn niet meegerekend.",
   "energiebelasting": {
-    "2026": 0.0916
+    "2026": 0.11085
   },
   "standaard": {
-    "inkoopopslag": 0.0165,
+    "inkoopopslag": 0.02,
     "terugleveropslag": 0.0,
     "btw": 21,
     "btw_teruglevering": false
@@ -16,7 +16,7 @@
     {
       "id": "anwb",
       "naam": "ANWB Energie",
-      "inkoopopslag": 0.01488,
+      "inkoopopslag": 0.018,
       "terugleveropslag": 0.0,
       "btw_teruglevering": false,
       "bron": "https://stroomvoorspeller.nl/kennisbank/dynamisch-contract-vergelijken",
@@ -25,26 +25,26 @@
     {
       "id": "eneco",
       "naam": "Eneco",
-      "inkoopopslag": 0.02413,
-      "terugleveropslag": -0.02413,
+      "inkoopopslag": 0.0292,
+      "terugleveropslag": -0.0292,
       "btw_teruglevering": false,
       "bron": "https://www.keuze.nl/nieuws/zo-anders-gaan-dynamische-leveranciers-om-met-terugleveren-bij-zonnepanelen",
-      "opmerking": "Teruglevering buiten saldering: marktprijs min 2,92 ct (incl. btw)."
+      "opmerking": "Teruglevering buiten saldering: marktprijs min 2,92 ct."
     },
     {
       "id": "essent",
       "naam": "Essent",
-      "inkoopopslag": 0.02091,
-      "terugleveropslag": -0.02091,
+      "inkoopopslag": 0.0253,
+      "terugleveropslag": -0.0253,
       "btw_teruglevering": false,
       "bron": "https://www.keuze.nl/nieuws/zo-anders-gaan-dynamische-leveranciers-om-met-terugleveren-bij-zonnepanelen",
-      "opmerking": "Teruglevering buiten saldering: marktprijs min 2,53 ct (incl. btw)."
+      "opmerking": "Teruglevering buiten saldering: marktprijs min 2,53 ct."
     },
     {
       "id": "frank",
       "naam": "Frank Energie",
-      "inkoopopslag": 0.01504,
-      "terugleveropslag": -0.0105,
+      "inkoopopslag": 0.0182,
+      "terugleveropslag": -0.0127,
       "btw_teruglevering": false,
       "bron": "https://selectra.nl/energie/energieleverancier/frank-energie/tarieven/dynamisch",
       "opmerking": "Teruglevering zonder Slim Terugleveren: min 1,27 ct. Met Slim Terugleveren plus 1,82 ct en ongeveer 15% bonus overdag (niet meegerekend)."
@@ -52,25 +52,25 @@
     {
       "id": "nextenergy",
       "naam": "NextEnergy",
-      "inkoopopslag": 0.0174,
+      "inkoopopslag": 0.02105,
       "terugleveropslag": 0.0,
       "btw_teruglevering": false,
       "bron": "https://www.salderingswijzer.nl/dynamische-energie/inkoopvergoeding",
-      "opmerking": "Teruglevering: marktprijs, plus 50% zonnebonus tot 6.000 kWh per jaar (niet meegerekend)."
+      "opmerking": "Inkoopopslag 0,0174 excl. btw volgens de bron, hier incl. btw. Teruglevering: marktprijs, plus 50% zonnebonus tot 6.000 kWh per jaar (niet meegerekend)."
     },
     {
       "id": "pure",
       "naam": "Pure Energie",
-      "inkoopopslag": 0.01645,
-      "terugleveropslag": -0.02537,
+      "inkoopopslag": 0.0199,
+      "terugleveropslag": -0.0307,
       "btw_teruglevering": false,
       "bron": "https://www.keuze.nl/nieuws/zo-anders-gaan-dynamische-leveranciers-om-met-terugleveren-bij-zonnepanelen",
-      "opmerking": "Teruglevering buiten saldering: marktprijs min 3,07 ct (incl. btw)."
+      "opmerking": "Teruglevering buiten saldering: marktprijs min 3,07 ct."
     },
     {
       "id": "tibber",
       "naam": "Tibber",
-      "inkoopopslag": 0.01488,
+      "inkoopopslag": 0.018,
       "terugleveropslag": 0.0,
       "btw_teruglevering": false,
       "bron": "https://www.gaslicht.com/stroom-vergelijken/tibber/nederlandse-groene-stroom-dynamisch-5093",
@@ -79,16 +79,16 @@
     {
       "id": "vandebron",
       "naam": "Vandebron",
-      "inkoopopslag": 0.0181,
-      "terugleveropslag": -0.01124,
+      "inkoopopslag": 0.0219,
+      "terugleveropslag": -0.0136,
       "btw_teruglevering": false,
       "bron": "https://www.keuze.nl/nieuws/zo-anders-gaan-dynamische-leveranciers-om-met-terugleveren-bij-zonnepanelen",
-      "opmerking": "Teruglevering buiten saldering: marktprijs min 1,36 ct (incl. btw)."
+      "opmerking": "Teruglevering buiten saldering: marktprijs min 1,36 ct."
     },
     {
       "id": "vattenfall",
       "naam": "Vattenfall",
-      "inkoopopslag": 0.02107,
+      "inkoopopslag": 0.0255,
       "terugleveropslag": 0.0,
       "btw_teruglevering": false,
       "bron": "https://www.keuze.nl/nieuws/zo-anders-gaan-dynamische-leveranciers-om-met-terugleveren-bij-zonnepanelen",
@@ -97,11 +97,11 @@
     {
       "id": "zonneplan",
       "naam": "Zonneplan",
-      "inkoopopslag": 0.01653,
-      "terugleveropslag": 0.01653,
+      "inkoopopslag": 0.02,
+      "terugleveropslag": 0.02,
       "btw_teruglevering": false,
       "bron": "https://www.zonneplan.nl/energie/dynamisch-energiecontract/",
-      "opmerking": "Teruglevering: marktprijs plus 2 ct (incl. btw), plus 10% zonnebonus overdag (niet meegerekend)."
+      "opmerking": "Teruglevering: marktprijs plus 2 ct, plus 10% zonnebonus overdag (niet meegerekend)."
     }
   ]
 }
