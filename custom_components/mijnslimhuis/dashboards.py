@@ -140,10 +140,21 @@ def _yaxis(prices: dict[str, Any]) -> dict[str, Any]:
     return {"decimals": 0, "min": "|-2|", "max": "|+2|", **nice}
 
 
-# Balken zoals de Energie-grafieken van HA: tegen elkaar, dunne donkere rand, afgeronde bovenkant
-# ("end": bij een negatieve balk de onderkant).
-BAR_BORDER = "rgba(0,0,0,0.45)"
-_BARS = {"bar": {"columnWidth": "100%", "borderRadius": 3, "borderRadiusApplication": "end"}}
+# Balken zoals de Energie-grafieken van HA: tegen elkaar, afgeronde bovenkant ("end": bij een negatieve
+# balk de onderkant), rand in de kleur van de balk en de vulling iets lichter (BAR_OPACITY).
+# De kleur per prijs komt uit plotOptions.bar.colors.ranges (niet color_threshold van de kaart: dat is een
+# verloop over de hele serie en dan kan de rand niet meekleuren).
+BAR_OPACITY = 0.8
+BAR_STROKE = 1.5
+
+
+def _bars(levels: tuple[tuple[float, str], ...] = ()) -> dict[str, Any]:
+    bar: dict[str, Any] = {"columnWidth": "100%", "borderRadius": 4, "borderRadiusApplication": "end"}
+    if levels:
+        bar["colors"] = {"ranges": [
+            {"from": lo, "to": (levels[i + 1][0] - 0.001) if i + 1 < len(levels) else 100000, "color": colour}
+            for i, (lo, colour) in enumerate(levels)]}
+    return {"bar": bar}
 
 # nul-lijn: alleen zichtbaar als de as onder 0 komt (negatieve prijzen)
 _ZERO = {"yaxis": [{"y": 0, "borderColor": "#616161", "borderWidth": 1, "strokeDashArray": 0}]}
@@ -221,21 +232,20 @@ def _price_card(
             "entity": all_in, "name": "Inkoop" if sell else "Prijs", "unit": " ct/kWh", "type": "column",
             "float_precision": 1, "show": {"in_header": False},
             # vaste kleur: zonder kiest de kaart er zelf een (rood of blauw) voor de stip in de tooltip
-            "color": BUY_COLOUR, "stroke_width": 1,
-            "color_threshold": [{"value": v, "color": c} for v, c in levels],
+            "color": BUY_COLOUR, "stroke_width": BAR_STROKE, "opacity": BAR_OPACITY,
             "data_generator": _ALL_IN_GENERATOR,
         })
         if sell:
             series += _sell_lines(sell)
         return {
-            "type": "custom:apexcharts-card", "experimental": {"color_threshold": True},
+            "type": "custom:apexcharts-card",
             "header": {"show": True, "title": prices.get("title") or "Stroomprijs", "show_states": True,
                        "colorize_states": True},
             "graph_span": f"{prices.get('span_h', 30)}h", "span": {"start": "hour", "offset": "-2h"},
             "now": {"show": True, "label": "Nu"},
             "yaxis": [_yaxis(prices)],
-            "apex_config": {"legend": {"show": False}, "xaxis": _XAXIS, "annotations": _ZERO, "plotOptions": _BARS,
-                            **(_SELL_APEX([BAR_BORDER]) if sell else {"stroke": {"colors": [BAR_BORDER]}}),
+            "apex_config": {"legend": {"show": False}, "xaxis": _XAXIS, "annotations": _ZERO, "plotOptions": _bars(levels),
+                            **(_SELL_APEX([BUY_COLOUR]) if sell else {}),
                             "tooltip": {
                 "x": _TOOLTIP_X,
                 # de witte rand (serie 1 in de grafiek) niet in de tooltip
@@ -249,11 +259,10 @@ def _price_card(
             "now": {"show": True, "label": "Nu"},
             "header": {"show": True, "title": "Stroomprijs"},
             "yaxis": [{"decimals": 0}],
-            "apex_config": {"xaxis": _XAXIS, "annotations": _ZERO, "plotOptions": _BARS,
-                            "stroke": {"colors": [BAR_BORDER]}},
+            "apex_config": {"xaxis": _XAXIS, "annotations": _ZERO, "plotOptions": _bars()},
             "series": [{
-                "entity": market, "name": "Marktprijs", "unit": " ct/kWh", "stroke_width": 1, "float_precision": 1,
-                "type": "column", "opacity": 1, "color": BUY_COLOUR,
+                "entity": market, "name": "Marktprijs", "unit": " ct/kWh", "stroke_width": BAR_STROKE, "float_precision": 1,
+                "type": "column", "opacity": BAR_OPACITY, "color": BUY_COLOUR,
                 "data_generator": (
                     "return entity.attributes.prices.map((entry) => {\n"
                     "  return [new Date(entry.time), +(entry.price * 100).toFixed(2)];\n"

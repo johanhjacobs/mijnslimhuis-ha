@@ -115,12 +115,14 @@ def test_all_in_price_chart_is_dutch_with_threshold_colours():
     (c,) = _price_cards({"all_in": "sensor.avg_all_in", "now": "sensor.cur_all_in", "market": "sensor.m"})
     assert c["header"] == {"show": True, "title": "Stroomprijs", "show_states": True, "colorize_states": True}
     assert c["graph_span"] == "30h" and c["span"] == {"start": "hour", "offset": "-2h"}
-    assert c["now"] == {"show": True, "label": "Nu"} and c["experimental"] == {"color_threshold": True}
+    assert c["now"] == {"show": True, "label": "Nu"} and "experimental" not in c
     now, price = c["series"]
     assert now["name"] == "Nu" and now["transform"] == "return x * 100;" and now["show"] == {"in_chart": False, "in_header": True}
     assert price["name"] == "Prijs" and price["type"] == "column" and price["unit"] == " ct/kWh"
     assert "entity.attributes.all_in_prices" in price["data_generator"] and "* 100" in price["data_generator"]
-    assert [t["value"] for t in price["color_threshold"]] == [-1000, 30, 35, 38]   # vaste terugval
+    ranges = c["apex_config"]["plotOptions"]["bar"]["colors"]["ranges"]
+    assert [r["from"] for r in ranges] == [-1000, 30, 35, 38]                    # vaste terugval
+    assert ranges[0]["to"] == 29.999 and ranges[-1]["to"] == 100000
     # zonder huidige prijs geen kopreeks, wel de grafiek
     (c2,) = _price_cards({"all_in": "sensor.avg_all_in", "now": None, "market": None})
     assert [s["name"] for s in c2["series"]] == ["Prijs"]
@@ -224,7 +226,7 @@ def test_sell_line_is_purple_on_a_white_band_and_not_extended():
     lines = [s for s in card["series"] if s.get("type") == "line"]
     # beide paars (hover-punt paars met witte rand); de band wordt via stroke.colors wit getekend
     assert [(s["color"], s["stroke_width"]) for s in lines] == [(SELL_COLOUR, 6), (SELL_COLOUR, 2)]
-    assert card["apex_config"]["stroke"]["colors"] == ["rgba(0,0,0,0.45)", "#ffffff", SELL_COLOUR]
+    assert card["apex_config"]["stroke"]["colors"] == ["#ff9800", "#ffffff", SELL_COLOUR]
     assert card["apex_config"]["markers"] == {"strokeColors": "#ffffff", "strokeWidth": 2}
     # inkoop heeft een vaste oranje kleur (stip in de tooltip), ook als "Inkoop nu"
     assert {s["color"] for s in card["series"] if s["entity"] == "sensor.in"} == {"#ff9800"}
@@ -235,13 +237,14 @@ def test_sell_line_is_purple_on_a_white_band_and_not_extended():
     assert "enabledOnSeries" not in buy_only["apex_config"]["tooltip"]
 
 
-def test_bars_touch_with_a_dark_border_and_rounded_top():
+def test_bars_touch_with_a_border_in_their_own_colour_and_rounded_top():
     from custom_components.mijnslimhuis.dashboards import _price_card
     card = _price_card({"all_in": "sensor.in", "now": None})
-    assert card["apex_config"]["plotOptions"]["bar"] == {
-        "columnWidth": "100%", "borderRadius": 3, "borderRadiusApplication": "end"}
+    bar = card["apex_config"]["plotOptions"]["bar"]
+    assert bar["columnWidth"] == "100%" and bar["borderRadius"] == 4 and bar["borderRadiusApplication"] == "end"
+    assert bar["colors"]["ranges"]                    # rand en vulling per prijs in dezelfde kleur
     col = next(x for x in card["series"] if x.get("type") == "column")
-    assert col["stroke_width"] == 1 and card["apex_config"]["stroke"]["colors"] == ["rgba(0,0,0,0.45)"]
+    assert col["stroke_width"] == 1.5 and col["opacity"] == 0.8 and "color_threshold" not in col
 
 
 def test_price_chart_axes_cover_buy_and_sell_and_stop_at_the_last_known_price(hass):
