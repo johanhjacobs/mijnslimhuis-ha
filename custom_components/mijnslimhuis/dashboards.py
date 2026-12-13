@@ -136,7 +136,11 @@ def _yaxis(prices: dict[str, Any]) -> dict[str, Any]:
     # forceNiceScale: ronde stappen (10, 20, ...) en 0 als streep zodra prijzen negatief worden
     nice = {"apex_config": {"forceNiceScale": True}}
     if "ymin" in prices:
-        return {"decimals": 0, "min": f"~{prices['ymin']}", "max": f"~{prices['ymax']}", **nice}
+        # stappen van 5 ct (bij een groot bereik 10), zodat de as niet naar een ronder getal uitloopt
+        span = prices["ymax"] - prices["ymin"]
+        ticks = span // 10 if span > 40 and span % 10 == 0 else span // 5
+        return {"decimals": 0, "min": f"~{prices['ymin']}", "max": f"~{prices['ymax']}",
+                "apex_config": {"tickAmount": max(1, int(ticks))}}
     return {"decimals": 0, "min": "|-2|", "max": "|+2|", **nice}
 
 
@@ -177,7 +181,10 @@ def chart_view(hass: HomeAssistant, prices: dict[str, Any], now: datetime, windo
     if not pts:
         return {}
     values = [v for _, v in pts]
-    view: dict[str, Any] = {"ymin": math.floor(min(values)) - 2, "ymax": math.ceil(max(values)) + 2}
+    if window:
+        view: dict[str, Any] = {"ymin": math.floor(min(values)) - 2, "ymax": math.ceil(max(values)) + 2}
+    else:   # Stroomprijzen: één schaal voor vandaag en morgen, strak op 5 ct boven en onder de prijzen
+        view = {"ymin": math.floor(min(values) / 5) * 5, "ymax": math.ceil(max(values) / 5) * 5}
     if window:
         times = sorted({t for t, _ in pts})
         slot = min((b - a for a, b in zip(times, times[1:])), default=timedelta(hours=1))
