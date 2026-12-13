@@ -19,12 +19,20 @@ from homeassistant.helpers.json import json_bytes, json_fragment
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN
+from .const import (
+    CHART_BOTH,
+    CHART_SELL,
+    CONF_DYNAMIC_PRICE,
+    CONF_PRICE_START_CHART,
+    DOMAIN,
+    STROOMTARIEVEN_PAGE,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
 URL_START = "slimhuis-start"
 URL_SYSTEEM = "slimhuis-systeem"
+URL_PRIJZEN = "slimhuis-stroomprijzen"
 LOGO_URL = "https://mijnslimhuis.nl/images/logo-mijnslimhuis-wit.png"
 HELP_MAIL = "mailto:info@mijnslimhuis.nl?subject=Hulp%20nodig%20met%20Home%20Assistant"
 
@@ -102,32 +110,50 @@ def _window_values(hass: HomeAssistant, entity_id: str | None, now: datetime) ->
     return values
 
 
+SELL_COLOUR = "#a280db"      # paars, zoals teruglevering in het Energiedashboard en op de netmeter
+_ALL_IN_GENERATOR = (
+    "const p = entity.attributes.all_in_prices ?? [];\n"
+    "return p.map(e => [new Date(e.time).getTime(), +(e.price * 100).toFixed(2)]);\n"
+)
+
+
 def _price_card(
     prices: dict[str, str | None], levels: tuple[tuple[float, str], ...] = PRICE_LEVELS
 ) -> dict[str, Any] | None:
     """Stroomprijskaart (apexcharts-card), alles in het Nederlands."""
     if all_in := prices.get("all_in"):
+        sell = prices.get("sell")
         series: list[dict[str, Any]] = []
         if now := prices.get("now"):
             series.append({
-                "entity": now, "name": "Nu", "unit": " ct/kWh", "float_precision": 1,
+                "entity": now, "name": "Inkoop nu" if sell else "Nu", "unit": " ct/kWh", "float_precision": 1,
+                "transform": "return x * 100;", "show": {"in_chart": False, "in_header": True},
+            })
+        if sell:
+            series.append({
+                "entity": sell, "name": "Verkoop nu", "unit": " ct/kWh", "float_precision": 1, "color": SELL_COLOUR,
                 "transform": "return x * 100;", "show": {"in_chart": False, "in_header": True},
             })
         series.append({
-            "entity": all_in, "name": "Prijs", "unit": " ct/kWh", "type": "column", "float_precision": 1,
-            "show": {"in_header": False},
+            "entity": all_in, "name": "Inkoop" if sell else "Prijs", "unit": " ct/kWh", "type": "column",
+            "float_precision": 1, "show": {"in_header": False},
             "color_threshold": [{"value": v, "color": c} for v, c in levels],
-            "data_generator": (
-                "const p = entity.attributes.all_in_prices ?? [];\n"
-                "return p.map(e => [new Date(e.time).getTime(), +(e.price * 100).toFixed(2)]);\n"
-            ),
+            "data_generator": _ALL_IN_GENERATOR,
         })
+        if sell:
+            series.append({
+                "entity": sell, "name": "Verkoop", "unit": " ct/kWh", "type": "line", "curve": "stepline",
+                "stroke_width": 2, "float_precision": 1, "color": SELL_COLOUR, "show": {"in_header": False},
+                "data_generator": _ALL_IN_GENERATOR,
+            })
         return {
             "type": "custom:apexcharts-card", "experimental": {"color_threshold": True},
-            "header": {"show": True, "title": "Stroomprijs", "show_states": True, "colorize_states": True},
+            "header": {"show": True, "title": prices.get("title") or "Stroomprijs", "show_states": True,
+                       "colorize_states": True},
             "graph_span": "30h", "span": {"start": "hour", "offset": "-2h"},
             "now": {"show": True, "label": "Nu"},
-            "yaxis": [{"decimals": 0, "min": 0}],
+            # verkoop kan negatief zijn: dan geen ondergrens van 0
+            "yaxis": [{"decimals": 0} if sell else {"decimals": 0, "min": 0}],
             "apex_config": {"legend": {"show": False}, "tooltip": {"x": {"format": "ddd HH:mm"}}},
             "series": series, "grid_options": {"columns": 24},
         }
@@ -242,6 +268,115 @@ def build_start(
             "max_columns": 4, "sections": [{"type": "grid", "cards": cards}],
         }],
     }
+
+
+def build_prijzen(
+    r: Resolver, apex: bool = False, levels: tuple[tuple[float, str], ...] = PRICE_LEVELS
+) -> dict[str, Any]:
+    """Dashboard Stroomprijzen: inkoop en verkoop nu, vandaag en morgen, en hoe de prijs is opgebouwd."""
+    buy, sell = r("sensor", "msh_dynamic_price"), r("sensor", "msh_dynamic_price_sell")
+    cards: list[dict[str, Any]] = []
+    if not buy:
+        cards.append({"type": "markdown", "content": "De dynamische stroomprijzen staan uit."})
+        return _prijzen_view(cards, [])
+    cards.append({"type": "heading", "heading": "Nu", "icon": "mdi:clock-outline"})
+    for e, name in ((buy, "Inkoop"), (sell, "Verkoop")):
+        if e:
+            cards.append({"type": "tile", "entity": e, "name": name, "grid_options": {"columns": 6}})
+    cards.append({"type": "markdown", "content": _summary_md(buy, sell)})
+    charts: list[dict[str, Any]] = []
+    if apex:
+        for title, offset, span in (("Vandaag", "", "today"), ("Morgen", "+1d", "tomorrow")):
+            card = _price_card({"all_in": buy, "now": None, "sell": sell, "title": title}, levels)
+            if card:
+                card |= {"graph_span": "24h", "span": {"start": "day", **({"offset": offset} if offset else {})}}
+                card["header"] = {"show": True, "title": title}
+                card["now"] = {"show": span == "today", "label": "Nu"}
+                charts.append(card)
+    else:
+        charts.append({"type": "markdown", "content": _table_md(buy, sell)})
+    charts.append({"type": "markdown", "content": _explain_md(buy, sell)})
+    charts.append({
+        "type": "button", "name": "Alle stroomtarieven bekijken op mijnslimhuis.nl", "icon": "mdi:open-in-new",
+        "show_state": False, "grid_options": {"columns": "full"},
+        "tap_action": {"action": "url", "url_path": STROOMTARIEVEN_PAGE},
+    })
+    if refresh := r("button", "msh_button_tariffs_refresh"):
+        charts.append({
+            "type": "button", "entity": refresh, "show_state": False, "icon": "mdi:cloud-download-outline",
+            "grid_options": {"columns": "full"}, "tap_action": _press(refresh),
+        })
+    return _prijzen_view(cards, charts)
+
+
+def _prijzen_view(left: list[dict[str, Any]], right: list[dict[str, Any]]) -> dict[str, Any]:
+    sections = [{"type": "grid", "cards": left}]
+    if right:
+        sections.append({"type": "grid", "cards": right, "column_span": 2})
+    return {
+        "title": "Stroomprijzen",
+        "views": [{"title": "Stroomprijzen", "path": "stroomprijzen", "icon": "mdi:chart-bar", "type": "sections",
+                   "max_columns": 3, "sections": sections}],
+    }
+
+
+# Templates (Jinja) voor de markdownkaarten: alles in ct/kWh, tijden lokaal.
+_CT = "{{ '%%.1f' | format(%s * 100) }} ct"
+_HOUR = "{{ as_timestamp(%s) | timestamp_custom('%%H:%%M') if %s else 'nog niet bekend' }}"
+
+
+def _summary_md(buy: str, sell: str | None) -> str:
+    a = lambda attr: "state_attr('%s', '%s')" % (buy, attr)  # noqa: E731
+    lines = [
+        "### Vandaag (inkoop)",
+        "| | |", "|---|---|",
+        "| Laagste | " + _CT % a("laagste_vandaag") + " |",
+        "| Gemiddeld | " + _CT % a("gemiddelde_vandaag") + " |",
+        "| Hoogste | " + _CT % a("hoogste_vandaag") + " |",
+        "| Goedkoopste uur | " + _HOUR % (a("goedkoopste_uur_vandaag"), a("goedkoopste_uur_vandaag")) + " |",
+        "| Duurste uur | " + _HOUR % (a("duurste_uur_vandaag"), a("duurste_uur_vandaag")) + " |",
+        "",
+        "### Morgen",
+        "{% if " + a("morgen_bekend") + " %}Goedkoopste uur: **" + _HOUR % (a("goedkoopste_uur_morgen"), a("goedkoopste_uur_morgen"))
+        + "**, duurste uur: **" + _HOUR % (a("duurste_uur_morgen"), a("duurste_uur_morgen"))
+        + "**{% else %}De prijzen voor morgen komen rond 13:00.{% endif %}",
+    ]
+    return "\n".join(lines)
+
+
+def _table_md(buy: str, sell: str | None) -> str:
+    """Zonder apexcharts-card: de komende uren als tabel."""
+    head = "| Tijd | Inkoop |" + (" Verkoop |" if sell else "") + "\n|---|---|" + ("---|" if sell else "")
+    row = (
+        "{% set v = state_attr('" + (sell or buy) + "', 'all_in_prices') or [] %}"
+        "{% for p in state_attr('" + buy + "', 'all_in_prices') or [] %}"
+        "{% if as_timestamp(p.time) >= now().timestamp() - 3600 and as_timestamp(p.time) | timestamp_custom('%M') == '00' %}"
+        "| {{ as_timestamp(p.time) | timestamp_custom('%a %H:%M') }} | {{ '%.1f' | format(p.price * 100) }} |"
+        + ("{{ '%.1f' | format(v[loop.index0].price * 100) if v | count > loop.index0 else '' }} |" if sell else "")
+        + "\n{% endif %}{% endfor %}"
+    )
+    return "### Komende uren (ct/kWh)\n" + head + "\n" + row
+
+
+def _explain_md(buy: str, sell: str | None) -> str:
+    a = lambda e, attr: "state_attr('%s', '%s')" % (e, attr)  # noqa: E731
+    text = (
+        "### Zo is de prijs opgebouwd\n"
+        "Leverancier: **{{ " + a(buy, "leverancier") + " }}**\n\n"
+        "**Inkoop** = beursprijs + {{ " + a(buy, "btw") + " | round(1) }}% btw + opslag " + _CT % a(buy, "opslag")
+        + " + energiebelasting " + _CT % a(buy, "energiebelasting") + "\n\n"
+    )
+    if sell:
+        text += (
+            "**Verkoop** = beursprijs"
+            + "{% if " + a(sell, "btw") + " %} + {{ " + a(sell, "btw") + " | round(1) }}% btw{% endif %}"
+            + " + opslag " + _CT % a(sell, "opslag") + "\n\n"
+        )
+    return text + (
+        "De beursprijs is de day-ahead-prijs van Nord Pool voor Nederland, per kwartier, zonder btw. "
+        "Opslag en energiebelasting zijn inclusief btw. "
+        "Vaste kosten (netbeheer, vastrecht) en de vermindering energiebelasting zitten er niet in."
+    )
 
 
 def build_systeem(r: Resolver, admin_id: str | None) -> dict[str, Any]:
@@ -462,6 +597,24 @@ def _price_entities(hass: HomeAssistant) -> dict[str, str | None]:
     }
 
 
+def chart_prices(r: Resolver, mode: str = CHART_BOTH) -> dict[str, str | None] | None:
+    """De eigen dynamische prijzen voor de grafiek op Start: inkoop, verkoop of beide."""
+    buy, sell = r("sensor", "msh_dynamic_price"), r("sensor", "msh_dynamic_price_sell")
+    if mode == CHART_SELL and sell:
+        return {"all_in": sell, "now": sell, "market": None, "title": "Stroomprijs verkoop"}
+    if mode == CHART_BOTH and buy and sell:
+        return {"all_in": buy, "now": buy, "market": None, "sell": sell}
+    if buy:
+        return {"all_in": buy, "now": buy, "market": None}
+    return None
+
+
+def _chart_prices(hass: HomeAssistant, mode: str = CHART_BOTH) -> dict[str, str | None]:
+    """Welke prijssensoren de grafiek gebruikt: de eigen dynamische prijzen (Nord Pool met
+    opslag en btw, als die in de opties aan staan) gaan voor EnerPrice."""
+    return chart_prices(_resolver(hass), mode) or _price_entities(hass)
+
+
 def _resolver(hass: HomeAssistant) -> Resolver:
     reg = er.async_get(hass)
     return lambda domain, uid: reg.async_get_entity_id(domain, DOMAIN, uid)
@@ -479,7 +632,8 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
         cls = _make_class()
 
         async def build_start_() -> dict[str, Any]:
-            prices = _price_entities(hass) if await _has_resource(hass, "apexchartscard") else None
+            mode = entry.options.get(CONF_PRICE_START_CHART, CHART_BOTH)
+            prices = _chart_prices(hass, mode) if await _has_resource(hass, "apexchartscard") else None
             levels = (
                 price_levels(_window_values(hass, prices.get("all_in"), dt_util.utcnow()))
                 if prices else PRICE_LEVELS
@@ -489,11 +643,20 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
         async def build_systeem_() -> dict[str, Any]:
             return build_systeem(_resolver(hass), await admin_user_id())
 
-        added: list[str] = []
-        for url, title, icon, build in (
+        async def build_prijzen_() -> dict[str, Any]:
+            apex = await _has_resource(hass, "apexchartscard")
+            r = _resolver(hass)
+            levels = price_levels(_window_values(hass, r("sensor", "msh_dynamic_price"), dt_util.utcnow()))
+            return build_prijzen(r, apex, levels)
+
+        boards = [
             (URL_START, "Start", "mdi:home-circle", build_start_),
             (URL_SYSTEEM, "Systeem", "mdi:cog-outline", build_systeem_),
-        ):
+        ]
+        if entry.options.get(CONF_DYNAMIC_PRICE):
+            boards.append((URL_PRIJZEN, "Stroomprijzen", "mdi:chart-bar", build_prijzen_))
+        added: list[str] = []
+        for url, title, icon, build in boards:
             if url in lovelace.dashboards:
                 _LOGGER.warning("Dashboard %s bestaat al, overgeslagen", url)
                 continue

@@ -1,0 +1,162 @@
+"""Dynamische stroomprijs: beursprijs uit de Nord Pool-integratie, opslag en btw erbij.
+
+De beursprijzen (day-ahead, Nederland) komen van de ingebouwde Nord Pool-integratie van
+Home Assistant, via haar actie nordpool.get_prices_for_date. Die integratie moet dus
+zijn ingesteld; ontbreekt ze, dan komt er een reparatiemelding. Sinds oktober 2025 zijn
+het kwartierprijzen; uurprijzen werken net zo.
+
+De opslagen, de energiebelasting en de standaard-btw komen uit stroomtarieven.json op
+mijnslimhuis.nl (zie tarieven.py), of uit wat de klant zelf invult:
+
+    inkoop  = beursprijs x (1 + btw/100) + inkoopopslag + energiebelasting
+    verkoop = beursprijs x (1 + btw/100) + terugleveropslag    btw alleen als de leverancier die betaalt
+
+De beursprijs is zonder btw; opslagen en energiebelasting zijn inclusief btw.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+import logging
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
+
+from .const import DOMAIN, PRICE_SCAN_INTERVAL
+from .tarieven import CatalogManager, Tariffs, buy_price, resolve, sell_price
+
+_LOGGER = logging.getLogger(__name__)
+
+NORDPOOL = "nordpool"
+AREA = "NL"
+TIMEZONE = "Europe/Amsterdam"     # Nord Pool levert per leverdag in CET/CEST
+TOMORROW_FROM_HOUR = 12           # de prijzen voor morgen komen rond 13:00
+ISSUE_NO_NORDPOOL = "nordpool_missing"
+
+
+@dataclass(frozen=True)
+class Slot:
+    """Eén prijsperiode (kwartier of uur), beursprijs in EUR/kWh exclusief btw."""
+
+    start: datetime
+    end: datetime
+    market: float
+
+
+def parse(rows: Any) -> list[Slot]:
+    """Antwoord van nordpool.get_prices_for_date voor één gebied (EUR/MWh) naar EUR/kWh."""
+    slots: list[Slot] = []
+    for e in rows or []:
+        try:
+            start = dt_util.parse_datetime(str(e["start"]))
+            end = dt_util.parse_datetime(str(e["end"]))
+            value = e["price"]
+        except (KeyError, TypeError):
+            continue
+        if start is None or end is None or value is None:
+            continue
+        slots.append(Slot(dt_util.as_utc(start), dt_util.as_utc(end), round(float(value) / 1000, 6)))
+    return sorted(slots, key=lambda s: s.start)
+
+
+def local_today(now: datetime | None = None) -> date:
+    return (now or dt_util.utcnow()).astimezone(dt_util.get_time_zone(TIMEZONE)).date()
+
+
+def nordpool_entry(hass: HomeAssistant) -> ConfigEntry | None:
+    """De geladen Nord Pool-integratie, bij voorkeur een met gebied NL."""
+    loaded = [e for e in hass.config_entries.async_entries(NORDPOOL) if e.state is ConfigEntryState.LOADED]
+    return next((e for e in loaded if AREA in (e.data.get("areas") or [])), loaded[0] if loaded else None)
+
+
+def hourly(slots: list[Slot], price: Any) -> list[tuple[datetime, float]]:
+    """Gemiddelde prijs per heel uur (voor 'goedkoopste uur')."""
+    hours: dict[datetime, list[float]] = {}
+    for s in slots:
+        hours.setdefault(s.start.replace(minute=0, second=0, microsecond=0), []).append(price(s))
+    return [(h, round(sum(v) / len(v), 5)) for h, v in sorted(hours.items())]
+
+
+class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
+    """Haalt de beursprijzen van vandaag en (vanaf de middag) morgen op en onthoudt ze.
+
+    Een dag die al binnen is wordt niet opnieuw gevraagd; morgen wordt elk half uur
+    opnieuw geprobeerd tot hij er is. stroomtarieven.json wordt één keer per dag ververst.
+    """
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        super().__init__(
+            hass, _LOGGER, name=f"{DOMAIN}_prices", update_interval=PRICE_SCAN_INTERVAL, config_entry=entry
+        )
+        self.catalog = CatalogManager(hass)
+        self._cache: dict[date, list[Slot]] = {}
+
+    async def async_setup(self) -> None:
+        await self.catalog.async_load()
+
+    def tariffs(self, day: date | None = None) -> Tariffs:
+        return resolve(dict(self.config_entry.options), self.catalog.catalog, day or local_today())
+
+    async def _fetch(self, np_entry: ConfigEntry, day: date) -> list[Slot]:
+        response = await self.hass.services.async_call(
+            NORDPOOL, "get_prices_for_date",
+            {"config_entry": np_entry.entry_id, "date": day.isoformat(), "areas": [AREA], "currency": "EUR"},
+            blocking=True, return_response=True,
+        )
+        return parse((response or {}).get(AREA))
+
+    async def _async_update_data(self) -> dict[date, list[Slot]]:
+        now = dt_util.utcnow()
+        today = local_today(now)
+        await self.catalog.async_refresh(today)
+        np_entry = nordpool_entry(self.hass)
+        if np_entry is None:
+            ir.async_create_issue(
+                self.hass, DOMAIN, ISSUE_NO_NORDPOOL, is_fixable=False,
+                severity=ir.IssueSeverity.WARNING, translation_key=ISSUE_NO_NORDPOOL,
+            )
+            raise UpdateFailed("De Nord Pool-integratie is niet ingesteld")
+        ir.async_delete_issue(self.hass, DOMAIN, ISSUE_NO_NORDPOOL)
+
+        self._cache = {d: s for d, s in self._cache.items() if d >= today}
+        wanted = [today]
+        if now.astimezone(dt_util.get_time_zone(TIMEZONE)).hour >= TOMORROW_FROM_HOUR:
+            wanted.append(today + timedelta(days=1))
+        for day in wanted:
+            if self._cache.get(day):
+                continue
+            try:
+                slots = await self._fetch(np_entry, day)
+            except HomeAssistantError as err:
+                if day == today:
+                    raise UpdateFailed(f"Nord Pool-prijzen niet op te halen: {err}") from err
+                _LOGGER.debug("Prijzen voor %s nog niet op te halen: %s", day, err)
+                continue
+            if slots:
+                self._cache[day] = slots
+        if not self._cache.get(today):
+            raise UpdateFailed("Nord Pool heeft nog geen prijzen voor vandaag")
+        return dict(self._cache)
+
+    # ---- voor de sensoren ----
+    def current(self, now: datetime | None = None) -> Slot | None:
+        now = now or dt_util.utcnow()
+        for slots in (self.data or {}).values():
+            for s in slots:
+                if s.start <= now < s.end:
+                    return s
+        return None
+
+    def day(self, which: date) -> list[Slot]:
+        return (self.data or {}).get(which, [])
+
+    def buy(self, slot: Slot) -> float:
+        return buy_price(slot.market, self.tariffs(local_today(slot.start)))
+
+    def sell(self, slot: Slot) -> float:
+        return sell_price(slot.market, self.tariffs(local_today(slot.start)))

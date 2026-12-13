@@ -9,7 +9,8 @@
     "frontend",
     "hassio",
     "homewizard",
-    "lovelace"
+    "lovelace",
+    "nordpool"
   ],
   "categories": [
     "energy"
@@ -25,5 +26,5 @@
   "issue_tracker": "https://github.com/johanhjacobs/mijnslimhuis-ha/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.11.1"
+  "version": "0.12.0"
 }

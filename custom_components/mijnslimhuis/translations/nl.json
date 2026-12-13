@@ -7,7 +7,11 @@
         "data": {
           "tunnel_external_check": "Tunnel van buitenaf controleren (kan door Cloudflare-regels geblokkeerd worden)",
           "admin_user": "Gebruikersnaam beheer-account",
-          "show_house_power": "Huisverbruik tonen (sensor en meter op Start)"
+          "show_house_power": "Huisverbruik tonen (sensor en meter op Start)",
+          "dynamic_price": "Dynamische stroomprijzen tonen"
+        },
+        "data_description": {
+          "dynamic_price": "Inkoop- en verkoopprijs per kwartier op Start en in een eigen dashboard Stroomprijzen. De beursprijs komt van de Nord Pool-integratie (gebied NL, euro); stel die in als dat nog niet is gebeurd. Opslag en btw stel je daarna in bij de opties van de integratie."
         }
       }
     }
@@ -19,7 +23,28 @@
         "data": {
           "tunnel_external_check": "Tunnel van buitenaf controleren (kan door Cloudflare-regels geblokkeerd worden)",
           "admin_user": "Gebruikersnaam beheer-account",
-          "show_house_power": "Huisverbruik tonen (sensor en meter op Start)"
+          "show_house_power": "Huisverbruik tonen (sensor en meter op Start)",
+          "dynamic_price": "Dynamische stroomprijzen tonen"
+        },
+        "data_description": {
+          "dynamic_price": "Inkoop- en verkoopprijs per kwartier op Start en in een eigen dashboard Stroomprijzen. De beursprijs komt van de Nord Pool-integratie (gebied NL, euro); stel die in als dat nog niet is gebeurd. Opslag en btw kies je in de volgende stap."
+        }
+      },
+      "prices": {
+        "title": "Stroomprijzen",
+        "description": "Kies de leverancier van de klant: dan komen de opslagen van Mijn Slim Huis en worden ze vanzelf bijgewerkt. Staat de leverancier er niet bij, kies dan Zelf invullen. De beursprijs is zonder btw; de btw hieronder komt erbij. Opslagen per kWh inclusief btw. De energiebelasting rekent Mijn Slim Huis er zelf bij. Alle leveranciers en opslagen staan op {tarieven_url}.",
+        "data": {
+          "price_start_chart": "Grafiek op Start",
+          "price_supplier": "Leverancier",
+          "price_markup": "Inkoopopslag (zelf invullen)",
+          "price_markup_sell": "Terugleveropslag (zelf invullen)",
+          "price_vat_sell": "Btw over de beursprijs bij teruglevering (zelf invullen)",
+          "price_vat": "Btw"
+        },
+        "data_description": {
+          "price_markup": "Wat de leverancier per kWh bovenop de beursprijs rekent (inkoopvergoeding), inclusief btw en zonder energiebelasting.",
+          "price_markup_sell": "Wat je per teruggeleverde kWh bovenop de beursprijs krijgt, inclusief btw. Positief = je krijgt extra (bijvoorbeeld 0,02 bij Zonneplan), negatief = de leverancier houdt kosten in.",
+          "price_vat": "Btw over de beursprijs, meestal 21%."
         }
       }
     }
@@ -79,6 +104,12 @@
       },
       "battery_soc": {
         "name": "Batterij laadniveau"
+      },
+      "dynamic_price": {
+        "name": "Stroomprijs inkoop"
+      },
+      "dynamic_price_sell": {
+        "name": "Stroomprijs verkoop"
       }
     },
     "binary_sensor": {
@@ -128,6 +159,10 @@
     "admin_user_missing": {
       "title": "Beheer-account niet gevonden",
       "description": "Mijn Slim Huis kan het account {user} niet vinden, dus beheer op afstand kan niet worden aan- of uitgezet. Controleer de gebruikersnaam bij de instellingen van de integratie."
+    },
+    "nordpool_missing": {
+      "title": "Nord Pool-integratie ontbreekt",
+      "description": "Voor de dynamische stroomprijzen van Mijn Slim Huis is de integratie Nord Pool nodig. Voeg die toe onder Apparaten & services, met gebied NL en valuta EUR."
     }
   },
   "exceptions": {
@@ -136,6 +171,18 @@
     },
     "admin_user_missing": {
       "message": "Het beheer-account {user} is niet gevonden."
+    },
+    "tariffs_unreachable": {
+      "message": "De stroomtarieven konden niet worden opgehaald bij mijnslimhuis.nl. De laatst bekende tarieven blijven gelden."
+    }
+  },
+  "selector": {
+    "price_start_chart": {
+      "options": {
+        "inkoop": "Inkoopprijs",
+        "verkoop": "Verkoopprijs (teruglevering)",
+        "beide": "Beide"
+      }
     }
   }
 }

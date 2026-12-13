@@ -3,7 +3,7 @@
 Vervangt de golden machine: één integratie in plaats van `packages/mijnslimhuis.yaml`,
 `msh_systeem.py`, `beheer_toegang.py`, helpers, timer, counter en automations.
 
-**Versie 0.11.1.** Getest in een echte Home Assistant (zie "Tests"), nog niet bij een klant.
+**Versie 0.12.0.** Getest in een echte Home Assistant (zie "Tests"), nog niet bij een klant.
 
 ## Wat zit erin
 
@@ -60,9 +60,40 @@ Het vermogen komt uit het vermogensveld van de batterij in het Energiedashboard.
 
 ## Stroomprijzen
 
-Is de integratie **EnerPrice** (`nl_day_ahead_prices`) ingesteld én staat de HACS-kaart **apexcharts-card** als bron geregistreerd, dan komt op Start een grafiek **Stroomprijs** (all-in, in ct/kWh, 30 uur) met de huidige prijs in de kop en een lijn bij "Nu". De staven zijn gekleurd naar prijsniveau, relatief aan de prijzen die de grafiek toont (van 2 uur geleden tot 28 uur vooruit): de goedkoopste 20% groen, tot de mediaan lichtgroen, tot 80% oranje en de duurste 20% rood. De grenzen worden berekend zodra het dashboard wordt geopend, dus elke dag is bruikbaar, ook als alle prijzen hoog of laag liggen. Kleuren en percentages staan als `PRICE_COLOURS` en `PRICE_PERCENTILES` bovenin `dashboards.py`. Met te weinig prijzen vallen de kleuren terug op vaste grenzen (`PRICE_LEVELS`).
+Staan de eigen **dynamische stroomprijzen** aan (zie hieronder), dan gebruikt de grafiek die (inkoop, verkoop of beide); ook dan is apexcharts-card nodig. Anders: is de integratie **EnerPrice** (`nl_day_ahead_prices`) ingesteld én staat de HACS-kaart **apexcharts-card** als bron geregistreerd, dan komt op Start een grafiek **Stroomprijs** (all-in, in ct/kWh, 30 uur) met de huidige prijs in de kop en een lijn bij "Nu". De staven zijn gekleurd naar prijsniveau, relatief aan de prijzen die de grafiek toont (van 2 uur geleden tot 28 uur vooruit): de goedkoopste 20% groen, tot de mediaan lichtgroen, tot 80% oranje en de duurste 20% rood. De grenzen worden berekend zodra het dashboard wordt geopend, dus elke dag is bruikbaar, ook als alle prijzen hoog of laag liggen. Kleuren en percentages staan als `PRICE_COLOURS` en `PRICE_PERCENTILES` bovenin `dashboards.py`. Met te weinig prijzen vallen de kleuren terug op vaste grenzen (`PRICE_LEVELS`).
 
 De sensoren worden herkend aan hun attributen, niet aan hun naam: `all_in_prices` voor de all-in prijs en een entiteit die eindigt op `current_all_in_price` voor de huidige prijs. Is er geen all-in sensor, dan toont de grafiek de marktprijs (attribuut `prices`, EUR/kWh). Ontbreekt EnerPrice of de kaart, dan blijft de grafiek weg.
+
+### Dynamische stroomprijzen (Nord Pool)
+
+In de opties staat **Dynamische stroomprijzen tonen** (standaard uit). Aangevinkt volgt een tweede stap:
+
+| Veld | Betekenis |
+|---|---|
+| Grafiek op Start | inkoop, verkoop of beide (standaard beide: inkoop als gekleurde staven, verkoop als paarse lijn) |
+| Leverancier | uit de lijst van mijnslimhuis.nl, of **Zelf invullen** |
+| Inkoopopslag | wat de leverancier per kWh op de beursprijs zet, incl. btw en zonder energiebelasting (alleen bij Zelf invullen) |
+| Terugleveropslag | wat je per teruggeleverde kWh bovenop de beursprijs krijgt, incl. btw; negatief bij kosten (alleen bij Zelf invullen) |
+| Btw over de beursprijs bij teruglevering | of de leverancier btw over de teruggeleverde beursprijs betaalt (alleen bij Zelf invullen) |
+| Btw | over de beursprijs, standaard 21% |
+
+- **Beursprijs**: van de ingebouwde integratie **Nord Pool** (gebied NL, valuta EUR), via de actie `nordpool.get_prices_for_date`. Die integratie moet zijn ingesteld; anders komt er een reparatiemelding en zijn de prijssensoren niet beschikbaar. Vandaag wordt één keer gevraagd, morgen vanaf 12:00 elk half uur tot hij er is.
+- **Inkoop** = beursprijs × (1 + btw) + inkoopopslag + energiebelasting. **Verkoop** = beursprijs (× (1 + btw) als de leverancier btw betaalt) + terugleveropslag. De beursprijs is zonder btw; opslagen en energiebelasting zijn **inclusief btw**, zoals leveranciers ze noemen. Zonder salderen (dat stopt op 1 januari 2027) en zonder vaste kosten.
+- Sensoren **Stroomprijs inkoop** en **Stroomprijs verkoop** (EUR/kWh, per kwartier) met attributen `beursprijs`, `opslag`, `energiebelasting` (inkoop), `btw`, `leverancier`, `laagste/hoogste/gemiddelde_vandaag`, `goedkoopste_uur_vandaag/morgen`, `duurste_uur_vandaag/morgen`, `morgen_bekend`, `vandaag` en `morgen` (`start`, `eind`, `prijs`) en `all_in_prices` (`time`, `price`, zelfde vorm als EnerPrice). De lijsten komen niet in de database.
+- **Dashboard Stroomprijzen** (`/slimhuis-stroomprijzen`, alleen als de optie aan staat): inkoop en verkoop nu, overzicht van vandaag en morgen (laagste, gemiddelde, hoogste, goedkoopste en duurste uur), grafieken vandaag en morgen (apexcharts-card; zonder die kaart een tabel van de komende uren) en hoe de prijs is opgebouwd, met een knop naar https://mijnslimhuis.nl/stroomtarieven (alle leveranciers en opslagen, leesbaar). Hier komen later meer statistieken.
+- Uitgezet verdwijnen de sensoren en het dashboard weer.
+
+#### stroomtarieven.json op mijnslimhuis.nl
+
+De opslagen, de energiebelasting en de standaard-btw komen uit `https://mijnslimhuis.nl/stroomtarieven.json` (in de site: `public/stroomtarieven.json`). De integratie haalt dat één keer per dag op en bewaart de laatste versie in `.storage`, dus het werkt ook offline. Lukt het nooit, dan gelden de waarden in `const.py`. Alleen opslag- en btw-getallen komen hiervandaan; de beursprijs altijd van Nord Pool. Voorbeeld met alle velden: [`docs/stroomtarieven-voorbeeld.json`](docs/stroomtarieven-voorbeeld.json).
+
+- Alle bedragen in EUR per kWh, **inclusief btw** (alleen de beursprijs van Nord Pool is zonder btw; het btw-percentage vult de klant in).
+- `peildatum`: de datum waarop Mijn Slim Huis de tarieven heeft gecontroleerd. Die staat in de naam van de knop **Dynamische prijzen ophalen bij mijnslimhuis.nl, peildatum dd-mm-jjjj** (dashboard Stroomprijzen). De knop haalt het bestand meteen opnieuw op, zonder te wachten op de dagelijkse ronde.
+- `energiebelasting`: per jaar; ontbreekt het jaar, dan geldt het laatst bekende.
+- `standaard`: wat een klant krijgt die zelf invult en niets verandert.
+- `leveranciers`: `id` (vast, kleine letters), `naam`, `inkoopopslag`, `terugleveropslag`, `btw_teruglevering`, optioneel `geldig_vanaf` en `bron`. Een leverancier mag vaker voorkomen met een ander `geldig_vanaf`: dan geldt de nieuwste die al is ingegaan, zodat een wijziging per 1 januari vooraf klaar kan staan. Onvolledige regels worden overgeslagen. Extra velden zoals `opmerking`, `toelichting` en `werkwijze` worden door de integratie genegeerd en staan alleen op de leesbare pagina. `werkwijze` legt vast hoe de tarieven zijn verzameld (met AI), `verzameld_op`, of ze al `gecontroleerd` zijn, een tekst in het Nederlands en Engels en de `referenties` (naam, url). Zet `gecontroleerd` op `true` en `peildatum` op de dag dat je de tarieven zelf hebt nagelopen.
+- Het echte bestand staat in de site-repo (`public/stroomtarieven.json`) en is leesbaar als tabel op https://mijnslimhuis.nl/stroomtarieven. Werk het elk kwartaal bij en zet de peildatum op de dag van controle. [`docs/stroomtarieven.json`](docs/stroomtarieven.json) is een kopie waarmee de tests controleren dat het formaat klopt.
+- Haal je een leverancier weg, dan valt een klant die hem gekozen had terug op zijn eigen ingevulde waarden.
 
 ## Huisverbruik
 

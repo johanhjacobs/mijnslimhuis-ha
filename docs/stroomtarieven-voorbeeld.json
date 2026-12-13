@@ -1,0 +1,35 @@
+{
+  "versie": 1,
+  "bijgewerkt": "2026-12-13",
+  "energiebelasting": {
+    "2026": 0.11085,
+    "2027": 0.109
+  },
+  "standaard": {
+    "inkoopopslag": 0.02,
+    "terugleveropslag": 0.0,
+    "btw": 21,
+    "btw_teruglevering": true
+  },
+  "leveranciers": [
+    {
+      "id": "voorbeeld-energie",
+      "naam": "Voorbeeld Energie",
+      "inkoopopslag": 0.0218,
+      "terugleveropslag": -0.0182,
+      "btw_teruglevering": true,
+      "geldig_vanaf": "2026-01-01",
+      "bron": "https://www.voorbeeld-energie.nl/tarieven"
+    },
+    {
+      "id": "voorbeeld-energie",
+      "naam": "Voorbeeld Energie",
+      "inkoopopslag": 0.0242,
+      "terugleveropslag": -0.0242,
+      "btw_teruglevering": true,
+      "geldig_vanaf": "2027-01-01",
+      "bron": "https://www.voorbeeld-energie.nl/tarieven"
+    }
+  ],
+  "peildatum": "2026-12-13"
+}

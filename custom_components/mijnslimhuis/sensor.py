@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -31,6 +31,7 @@ from . import updates as upd
 from .const import DOMAIN
 from .coordinator import SystemCoordinator
 from .hub import MshHub
+from .prices import PriceCoordinator, Slot, hourly, local_today
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -362,6 +363,89 @@ class AccessUntilSensor(SensorEntity):
         self.async_on_remove(self._access.async_add_listener(self.async_write_ha_state))
 
 
+class DynamicPriceSensor(CoordinatorEntity[PriceCoordinator], SensorEntity):
+    """Stroomprijs nu (EUR/kWh, inkoop of verkoop), met de prijzen van vandaag en morgen."""
+
+    _attr_has_entity_name = True
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = "EUR/kWh"
+    _attr_suggested_display_precision = 3
+    # De lijsten zijn groot en veranderen elke dag: niet in de database.
+    _unrecorded_attributes = frozenset({"vandaag", "morgen", "all_in_prices"})
+
+    def __init__(self, coordinator: PriceCoordinator, hub: MshHub, sell: bool) -> None:
+        super().__init__(coordinator)
+        self._sell = sell
+        key = "dynamic_price_sell" if sell else "dynamic_price"
+        self._attr_translation_key = key
+        self._attr_unique_id = f"msh_{key}"
+        self._attr_icon = "mdi:transmission-tower-export" if sell else "mdi:transmission-tower-import"
+        self._attr_device_info = hub.device_info
+
+    def _price(self, slot: Slot) -> float:
+        return self.coordinator.sell(slot) if self._sell else self.coordinator.buy(slot)
+
+    @property
+    def native_value(self) -> float | None:
+        slot = self.coordinator.current()
+        return self._price(slot) if slot else None
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.current() is not None
+
+    def _list(self, slots: list[Slot]) -> list[dict[str, Any]]:
+        return [{"start": s.start.isoformat(), "eind": s.end.isoformat(), "prijs": self._price(s)} for s in slots]
+
+    def _extremes(self, slots: list[Slot], prefix: str) -> dict[str, Any]:
+        hours = hourly(slots, self._price)
+        if not hours:
+            return {f"goedkoopste_uur_{prefix}": None, f"duurste_uur_{prefix}": None}
+        cheap, dear = min(hours, key=lambda h: h[1]), max(hours, key=lambda h: h[1])
+        return {f"goedkoopste_uur_{prefix}": cheap[0].isoformat(), f"duurste_uur_{prefix}": dear[0].isoformat()}
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        c = self.coordinator
+        today = local_today()
+        vandaag = c.day(today)
+        morgen = c.day(today + timedelta(days=1))
+        now = c.current()
+        t = c.tariffs(today)
+        prices = [self._price(s) for s in vandaag]
+        attrs: dict[str, Any] = {
+            "beursprijs": now.market if now else None,
+            "leverancier": t.supplier or "zelf ingevuld",
+        }
+        if self._sell:
+            attrs |= {"opslag": t.markup_sell, "btw": t.vat if t.vat_sell else 0.0}
+        else:
+            attrs |= {"opslag": t.markup_buy, "energiebelasting": t.energy_tax, "btw": t.vat}
+        return attrs | {
+            "laagste_vandaag": min(prices) if prices else None,
+            "hoogste_vandaag": max(prices) if prices else None,
+            "gemiddelde_vandaag": round(sum(prices) / len(prices), 5) if prices else None,
+            **self._extremes(vandaag, "vandaag"),
+            **self._extremes(morgen, "morgen"),
+            "morgen_bekend": bool(morgen),
+            "vandaag": self._list(vandaag),
+            "morgen": self._list(morgen),
+            # zelfde vorm als EnerPrice, voor de grafieken
+            "all_in_prices": [{"time": s.start.isoformat(), "price": self._price(s)} for s in (*vandaag, *morgen)],
+        }
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        # elk kwartier een nieuwe prijs
+        self.async_on_remove(
+            async_track_time_change(self.hass, self._tick, minute=(0, 15, 30, 45), second=1)
+        )
+
+    @callback
+    def _tick(self, _now: Any) -> None:
+        self.async_write_ha_state()
+
+
 def _wanted(hub: MshHub, key: str) -> bool:
     if key == "house_power":
         return hub.show_house_power
@@ -380,6 +464,13 @@ async def async_setup_entry(
         reg = er.async_get(hass)
         if (eid := reg.async_get_entity_id("sensor", DOMAIN, "msh_house_power")) is not None:
             reg.async_remove(eid)
+    if data.prices is None:             # dynamische prijs uit: sensoren ook weghalen
+        reg = er.async_get(hass)
+        for uid in ("msh_dynamic_price", "msh_dynamic_price_sell"):
+            if (eid := reg.async_get_entity_id("sensor", DOMAIN, uid)) is not None:
+                reg.async_remove(eid)
+    else:
+        async_add_entities([DynamicPriceSensor(data.prices, data.hub, sell) for sell in (False, True)])
     async_add_entities(
         [CalcSensor(data.hub, d) for d in CALC_SENSORS if _wanted(data.hub, d.key)]
         + [SystemSensor(data.coordinator, data.hub, d) for d in SYSTEM_SENSORS]

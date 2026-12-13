@@ -7,7 +7,11 @@
         "data": {
           "tunnel_external_check": "Check the tunnel from outside (may be blocked by Cloudflare rules)",
           "admin_user": "Admin account username",
-          "show_house_power": "Show house consumption (sensor and gauge on Start)"
+          "show_house_power": "Show house consumption (sensor and gauge on Start)",
+          "dynamic_price": "Show dynamic electricity prices"
+        },
+        "data_description": {
+          "dynamic_price": "Buy and sell price per quarter hour on Start and in a separate Electricity prices dashboard. Market prices come from the Nord Pool integration (area NL, EUR). Markup and VAT are set afterwards in the integration options."
         }
       }
     }
@@ -19,7 +23,28 @@
         "data": {
           "tunnel_external_check": "Check the tunnel from outside (may be blocked by Cloudflare rules)",
           "admin_user": "Admin account username",
-          "show_house_power": "Show house consumption (sensor and gauge on Start)"
+          "show_house_power": "Show house consumption (sensor and gauge on Start)",
+          "dynamic_price": "Show dynamic electricity prices"
+        },
+        "data_description": {
+          "dynamic_price": "Buy and sell price per quarter hour on Start and in a separate Electricity prices dashboard. Market prices come from the Nord Pool integration (area NL, EUR). Markup and VAT are set in the next step."
+        }
+      },
+      "prices": {
+        "title": "Electricity prices",
+        "description": "Choose the customer's supplier to use the markups published by Mijn Slim Huis (kept up to date). Otherwise choose Enter yourself. The market price excludes VAT; the VAT below is added. Markups per kWh include VAT. Energy tax is added automatically. All suppliers and markups are listed at {tarieven_url}.",
+        "data": {
+          "price_start_chart": "Chart on Start",
+          "price_supplier": "Supplier",
+          "price_markup": "Purchase markup (own)",
+          "price_markup_sell": "Feed-in markup (own)",
+          "price_vat_sell": "VAT on the market price for feed-in (own)",
+          "price_vat": "VAT"
+        },
+        "data_description": {
+          "price_markup": "What the supplier adds per kWh on top of the market price, including VAT, excluding energy tax.",
+          "price_markup_sell": "Added per kWh fed in, including VAT. Positive = you get extra, negative = the supplier deducts a fee.",
+          "price_vat": "VAT on the market price, usually 21%."
         }
       }
     }
@@ -79,6 +104,12 @@
       },
       "battery_soc": {
         "name": "Battery level"
+      },
+      "dynamic_price": {
+        "name": "Electricity purchase price"
+      },
+      "dynamic_price_sell": {
+        "name": "Electricity sell price"
       }
     },
     "binary_sensor": {
@@ -128,6 +159,10 @@
     "admin_user_missing": {
       "title": "Admin account not found",
       "description": "Mijn Slim Huis cannot find the account {user}, so remote access cannot be switched. Check the username in the integration options."
+    },
+    "nordpool_missing": {
+      "title": "Nord Pool integration missing",
+      "description": "Mijn Slim Huis dynamic prices need the Nord Pool integration. Add it under Devices & services with area NL and currency EUR."
     }
   },
   "exceptions": {
@@ -136,6 +171,18 @@
     },
     "admin_user_missing": {
       "message": "The admin account {user} was not found."
+    },
+    "tariffs_unreachable": {
+      "message": "Could not fetch the electricity tariffs from mijnslimhuis.nl. The last known tariffs stay in use."
+    }
+  },
+  "selector": {
+    "price_start_chart": {
+      "options": {
+        "inkoop": "Purchase price",
+        "verkoop": "Sell price (feed-in)",
+        "beide": "Both"
+      }
     }
   }
 }
