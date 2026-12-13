@@ -226,10 +226,10 @@ def test_sell_line_is_purple_on_a_white_band_and_not_extended():
     lines = [s for s in card["series"] if s.get("type") == "line"]
     # beide paars (hover-punt paars met witte rand); de band wordt via stroke.colors wit getekend
     assert [(s["color"], s["stroke_width"]) for s in lines] == [(SELL_COLOUR, 6), (SELL_COLOUR, 2)]
-    assert card["apex_config"]["stroke"]["colors"] == ["#ff9800", "#ffffff", SELL_COLOUR]
+    assert card["apex_config"]["stroke"]["colors"] == ["#488fc2", "#ffffff", SELL_COLOUR]
     assert card["apex_config"]["markers"] == {"strokeColors": "#ffffff", "strokeWidth": 2}
     # inkoop heeft een vaste oranje kleur (stip in de tooltip), ook als "Inkoop nu"
-    assert sorted(s["color"] for s in card["series"] if s["entity"] == "sensor.in") == ["#488fc2", "#ff9800"]
+    assert sorted(s["color"] for s in card["series"] if s["entity"] == "sensor.in") == ["#488fc2", "#488fc2"]
     assert all(s["extend_to"] is False and s["curve"] == "straight" for s in lines)
     in_chart = [s for s in card["series"] if s.get("show", {}).get("in_chart", True)]
     assert in_chart.index(lines[0]) == 1 and card["apex_config"]["tooltip"]["enabledOnSeries"] == [0, 2]
