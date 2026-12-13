@@ -2,7 +2,7 @@
   "versie": 1,
   "bijgewerkt": "2026-12-13",
   "peildatum": "2026-12-13",
-  "toelichting": "Opslagen en energiebelasting in euro per kWh, inclusief btw. De beursprijs van Nord Pool is zonder btw; daar komt het btw-tarief over. Teruglevering zoals vanaf 1 januari 2027, zonder salderen en zonder btw over de beursprijs. Bonussen in procenten zijn niet meegerekend. Energiebelasting 2027: 8,80 ct zonder btw volgens de Fiscale sleuteltabel 2027. Terugleveropslag: positief = je krijgt extra bovenop de beursprijs, negatief = de leverancier houdt het in.",
+  "toelichting": "Opslagen en energiebelasting in euro per kWh, inclusief btw. De beursprijs van Nord Pool is zonder btw; daar komt het btw-tarief over. Teruglevering zoals vanaf 1 januari 2027, zonder salderen en zonder btw over de beursprijs. Bonussen in procenten zijn niet meegerekend. Energiebelasting 2027: 8,80 ct zonder btw volgens de Fiscale sleuteltabel 2027. Terugleveropslag: positief = je krijgt extra bovenop de beursprijs, negatief = de leverancier houdt het in. Let op: bij teruglevering krijg je altijd de beursprijs plus of min die opslag. Is de beursprijs negatief (vaak op zonnige middagen), dan betaal je voor teruglevering, ook bij een leverancier zonder aftrek.",
   "werkwijze": {
     "tekst": "Deze tarieven zijn op de peildatum verzameld met AI (Claude van Anthropic) uit openbare bronnen: vergelijkingssites, tariefpagina's van leveranciers en de overheid. Per leverancier zijn de inkoopopslag en de teruglevering overgenomen; waar bronnen elkaar tegenspreken, is de leverancier zelf gevolgd en staat dat in de opmerking. Bedragen die een bron zonder btw noemt, zijn omgerekend met 21% btw. Per leverancier staat of die per kwartier rekent of het uurgemiddelde van de kwartierprijzen (resolutie). Bonussen in procenten (zoals een zonnebonus) zijn niet meegerekend. De tarieven worden elk kwartaal opnieuw verzameld. Ze zijn een zo goed mogelijke benadering: je eigen contract en jaarnota gaan altijd voor.",
     "tekst_en": "These tariffs were collected with AI (Claude by Anthropic) on the reference date from public sources: comparison sites, supplier tariff pages and the government. For each supplier the purchase markup and feed-in terms were taken; where sources disagree, the supplier itself was followed and this is noted. Amounts a source gives without VAT were converted with 21% VAT. For each supplier it states whether it bills per quarter hour or the hourly average of the quarter-hour prices (resolutie). Percentage bonuses (such as a solar bonus) are not included. The tariffs are collected again every quarter. They are a best estimate: your own contract and annual statement always take precedence.",
@@ -54,6 +54,18 @@
       {
         "naam": "bright.nl: Voortaan kwartier- in plaats van uurprijzen voor dynamische energie",
         "url": "https://www.bright.nl/nieuws/1697021/voortaan-kwartier-in-plaats-van-uurprijzen-voor-dynamische-energie-zo-werkt-het.html"
+      },
+      {
+        "naam": "gaslicht.com: Oxxio Nederlandse Windstroom Dynamisch",
+        "url": "https://www.gaslicht.com/stroom-vergelijken/oxxio/oxxio-nederlandse-windstroom-dynamisch-5437?positionType=package"
+      },
+      {
+        "naam": "jeroen.nl: Alle dynamische contracten vergelijken",
+        "url": "https://jeroen.nl/dynamische-energie/aanbieders/vergelijken"
+      },
+      {
+        "naam": "salderingswijzer.nl: Oxxio dynamisch contract",
+        "url": "https://www.salderingswijzer.nl/dynamische-energie/oxxio"
       }
     ]
   },
@@ -76,7 +88,7 @@
       "terugleveropslag": 0.0,
       "btw_teruglevering": false,
       "bron": "https://stroomvoorspeller.nl/kennisbank/dynamisch-contract-vergelijken",
-      "opmerking": "Teruglevering: kale marktprijs, geen terugleverkosten.",
+      "opmerking": "Teruglevering: kale marktprijs, zonder opslag of aftrek per kWh. Is de marktprijs negatief, dan betaal je voor wat je teruglevert.",
       "resolutie": "uur"
     },
     {
@@ -120,6 +132,16 @@
       "resolutie": "uur"
     },
     {
+      "id": "oxxio",
+      "naam": "Oxxio",
+      "inkoopopslag": 0.0189,
+      "terugleveropslag": -0.023,
+      "btw_teruglevering": false,
+      "resolutie": "uur",
+      "bron": "https://www.gaslicht.com/stroom-vergelijken/oxxio/oxxio-nederlandse-windstroom-dynamisch-5437?positionType=package",
+      "opmerking": "Inkoopopslag 1,89 ct (gaslicht.com, prijswijziging 9-12-2026). Teruglevering: marktprijs min 2,30 ct (jeroen.nl); Oxxio publiceert dit bedrag zelf niet, dus onzeker. Prijs per uur."
+    },
+    {
       "id": "pure",
       "naam": "Pure Energie",
       "inkoopopslag": 0.0199,
@@ -136,7 +158,7 @@
       "terugleveropslag": 0.0,
       "btw_teruglevering": false,
       "bron": "https://tibber.com/nl/magazine/power-hacks/einde-salderingsregeling",
-      "opmerking": "Teruglevering vanaf 2027: kale beursprijs, geen terugleverkosten; de verkoopvergoeding vervalt.",
+      "opmerking": "Teruglevering vanaf 2027: kale beursprijs, zonder opslag of aftrek per kWh; de verkoopvergoeding vervalt. Is de marktprijs negatief, dan betaal je voor wat je teruglevert.",
       "resolutie": "kwartier"
     },
     {
@@ -156,7 +178,7 @@
       "terugleveropslag": 0.0,
       "btw_teruglevering": false,
       "bron": "https://www.keuze.nl/nieuws/zo-anders-gaan-dynamische-leveranciers-om-met-terugleveren-bij-zonnepanelen",
-      "opmerking": "Teruglevering buiten saldering: kale marktprijs.",
+      "opmerking": "Teruglevering buiten saldering: kale marktprijs, zonder opslag of aftrek per kWh. Is de marktprijs negatief, dan betaal je voor wat je teruglevert.",
       "resolutie": "uur"
     },
     {
