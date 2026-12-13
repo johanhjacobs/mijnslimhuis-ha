@@ -2,10 +2,10 @@
   "versie": 1,
   "bijgewerkt": "2026-12-13",
   "peildatum": "2026-12-13",
-  "toelichting": "Opslagen en energiebelasting in euro per kWh, inclusief btw. De beursprijs van Nord Pool is zonder btw; daar komt het btw-tarief over. Teruglevering zoals vanaf 1 januari 2027, zonder salderen en zonder btw over de beursprijs. Bonussen in procenten zijn niet meegerekend. Energiebelasting 2027: 8,80 ct zonder btw volgens de Fiscale sleuteltabel 2027. Terugleveropslag: positief = je krijgt extra bovenop de beursprijs, negatief = de leverancier houdt het in. Let op: bij teruglevering krijg je altijd de beursprijs plus of min die opslag. Is de beursprijs negatief (vaak op zonnige middagen), dan betaal je voor teruglevering, ook bij een leverancier zonder aftrek.",
+  "toelichting": "Opslagen en energiebelasting in euro per kWh, inclusief btw. De beursprijs van Nord Pool is zonder btw; daar komt het btw-tarief over. Teruglevering zoals vanaf 1 januari 2027, zonder salderen en zonder btw over de beursprijs. Bonussen in procenten zijn niet meegerekend. Energiebelasting 2027: 8,80 ct zonder btw volgens de Fiscale sleuteltabel 2027. Terugleveropslag: positief = je krijgt extra bovenop de beursprijs, negatief = de leverancier houdt het in. Let op: bij teruglevering krijg je altijd de beursprijs plus of min die opslag. Is de beursprijs negatief (vaak op zonnige middagen), dan betaal je voor teruglevering, ook bij een leverancier zonder aftrek. Vaste kosten per maand: vaste leveringskosten van de leverancier voor stroom, inclusief btw, zonder netbeheerkosten en zonder de vermindering energiebelasting. Ze tellen niet mee in de prijs per kWh.",
   "werkwijze": {
-    "tekst": "Deze tarieven zijn op de peildatum verzameld met AI (Claude van Anthropic) uit openbare bronnen: vergelijkingssites, tariefpagina's van leveranciers en de overheid. Per leverancier zijn de inkoopopslag en de teruglevering overgenomen; waar bronnen elkaar tegenspreken, is de leverancier zelf gevolgd en staat dat in de opmerking. Bedragen die een bron zonder btw noemt, zijn omgerekend met 21% btw. Per leverancier staat of die per kwartier rekent of het uurgemiddelde van de kwartierprijzen (resolutie). Bonussen in procenten (zoals een zonnebonus) zijn niet meegerekend. De tarieven worden elk kwartaal opnieuw verzameld. Ze zijn een zo goed mogelijke benadering: je eigen contract en jaarnota gaan altijd voor.",
-    "tekst_en": "These tariffs were collected with AI (Claude by Anthropic) on the reference date from public sources: comparison sites, supplier tariff pages and the government. For each supplier the purchase markup and feed-in terms were taken; where sources disagree, the supplier itself was followed and this is noted. Amounts a source gives without VAT were converted with 21% VAT. For each supplier it states whether it bills per quarter hour or the hourly average of the quarter-hour prices (resolutie). Percentage bonuses (such as a solar bonus) are not included. The tariffs are collected again every quarter. They are a best estimate: your own contract and annual statement always take precedence.",
+    "tekst": "Deze tarieven zijn op de peildatum verzameld met AI (Claude van Anthropic) uit openbare bronnen: vergelijkingssites, tariefpagina's van leveranciers en de overheid. Per leverancier zijn de inkoopopslag en de teruglevering overgenomen; waar bronnen elkaar tegenspreken, is de leverancier zelf gevolgd en staat dat in de opmerking. Bedragen die een bron zonder btw noemt, zijn omgerekend met 21% btw. Per leverancier staat of die per kwartier rekent of het uurgemiddelde van de kwartierprijzen (resolutie). Vaste leveringskosten per maand komen van jeroen.nl (december 2026); waar andere bronnen iets anders noemen, staat dat in de opmerking. Bonussen in procenten (zoals een zonnebonus) zijn niet meegerekend. De tarieven worden elk kwartaal opnieuw verzameld. Ze zijn een zo goed mogelijke benadering: je eigen contract en jaarnota gaan altijd voor.",
+    "tekst_en": "These tariffs were collected with AI (Claude by Anthropic) on the reference date from public sources: comparison sites, supplier tariff pages and the government. For each supplier the purchase markup and feed-in terms were taken; where sources disagree, the supplier itself was followed and this is noted. Amounts a source gives without VAT were converted with 21% VAT. For each supplier it states whether it bills per quarter hour or the hourly average of the quarter-hour prices (resolutie). Fixed supply costs per month come from jeroen.nl (December 2026); where other sources differ, the remark says so. Percentage bonuses (such as a solar bonus) are not included. The tariffs are collected again every quarter. They are a best estimate: your own contract and annual statement always take precedence.",
     "referenties": [
       {
         "naam": "keuze.nl: Zo verschillend gaan dynamische energieleveranciers om met terugleveren",
@@ -66,6 +66,10 @@
       {
         "naam": "salderingswijzer.nl: Oxxio dynamisch contract",
         "url": "https://www.salderingswijzer.nl/dynamische-energie/oxxio"
+      },
+      {
+        "naam": "stroomperuur.nl: Vergelijk leveranciers met dynamisch energiecontract",
+        "url": "https://www.stroomperuur.nl/energieleveranciers"
       }
     ]
   },
@@ -89,7 +93,8 @@
       "btw_teruglevering": false,
       "bron": "https://stroomvoorspeller.nl/kennisbank/dynamisch-contract-vergelijken",
       "opmerking": "Teruglevering: kale marktprijs, zonder opslag of aftrek per kWh. Is de marktprijs negatief, dan betaal je voor wat je teruglevert.",
-      "resolutie": "uur"
+      "resolutie": "uur",
+      "vaste_kosten_maand": 8.5
     },
     {
       "id": "eneco",
@@ -98,8 +103,9 @@
       "terugleveropslag": -0.0292,
       "btw_teruglevering": false,
       "bron": "https://www.keuze.nl/nieuws/zo-anders-gaan-dynamische-leveranciers-om-met-terugleveren-bij-zonnepanelen",
-      "opmerking": "Teruglevering buiten saldering: marktprijs min 2,92 ct.",
-      "resolutie": "uur"
+      "opmerking": "Teruglevering buiten saldering: marktprijs min 2,92 ct. Vaste kosten: bronnen verschillen (stroomperuur.nl noemt € 8,99 per maand).",
+      "resolutie": "uur",
+      "vaste_kosten_maand": 7.0
     },
     {
       "id": "essent",
@@ -109,7 +115,8 @@
       "btw_teruglevering": false,
       "bron": "https://www.keuze.nl/nieuws/zo-anders-gaan-dynamische-leveranciers-om-met-terugleveren-bij-zonnepanelen",
       "opmerking": "Teruglevering buiten saldering: marktprijs min 2,53 ct.",
-      "resolutie": "uur"
+      "resolutie": "uur",
+      "vaste_kosten_maand": 7.5
     },
     {
       "id": "frank",
@@ -119,7 +126,8 @@
       "btw_teruglevering": false,
       "bron": "https://selectra.nl/energie/energieleverancier/frank-energie/tarieven/dynamisch",
       "opmerking": "Teruglevering zonder Slim Terugleveren: min 1,27 ct. Met Slim Terugleveren plus 1,82 ct en ongeveer 15% bonus overdag (niet meegerekend). Standaard per uur; per kwartier is in de app te kiezen.",
-      "resolutie": "uur"
+      "resolutie": "uur",
+      "vaste_kosten_maand": 7.25
     },
     {
       "id": "nextenergy",
@@ -128,8 +136,9 @@
       "terugleveropslag": 0.0,
       "btw_teruglevering": false,
       "bron": "https://www.salderingswijzer.nl/dynamische-energie/inkoopvergoeding",
-      "opmerking": "Teruglevering: marktprijs, plus 50% zonnebonus tot 6.000 kWh per jaar (niet meegerekend).",
-      "resolutie": "uur"
+      "opmerking": "Teruglevering: marktprijs, plus 50% zonnebonus tot 6.000 kWh per jaar (niet meegerekend). Vaste kosten: bronnen verschillen (stroomperuur.nl noemt € 5,99 per maand).",
+      "resolutie": "uur",
+      "vaste_kosten_maand": 7.99
     },
     {
       "id": "oxxio",
@@ -139,7 +148,8 @@
       "btw_teruglevering": false,
       "resolutie": "uur",
       "bron": "https://www.gaslicht.com/stroom-vergelijken/oxxio/oxxio-nederlandse-windstroom-dynamisch-5437?positionType=package",
-      "opmerking": "Inkoopopslag 1,89 ct (gaslicht.com, prijswijziging 9-12-2026). Teruglevering: marktprijs min 2,30 ct (jeroen.nl); Oxxio publiceert dit bedrag zelf niet, dus onzeker. Prijs per uur."
+      "opmerking": "Inkoopopslag 1,89 ct (gaslicht.com, prijswijziging 9-12-2026). Teruglevering: marktprijs min 2,30 ct (jeroen.nl); Oxxio publiceert dit bedrag zelf niet, dus onzeker. Prijs per uur. Vaste kosten: bronnen verschillen (stroomperuur.nl noemt € 8,49 per maand).",
+      "vaste_kosten_maand": 6.49
     },
     {
       "id": "pure",
@@ -149,7 +159,8 @@
       "btw_teruglevering": false,
       "bron": "https://www.keuze.nl/nieuws/zo-anders-gaan-dynamische-leveranciers-om-met-terugleveren-bij-zonnepanelen",
       "opmerking": "Teruglevering buiten saldering: marktprijs min 3,07 ct.",
-      "resolutie": "uur"
+      "resolutie": "uur",
+      "vaste_kosten_maand": 6.05
     },
     {
       "id": "tibber",
@@ -159,7 +170,8 @@
       "btw_teruglevering": false,
       "bron": "https://tibber.com/nl/magazine/power-hacks/einde-salderingsregeling",
       "opmerking": "Teruglevering vanaf 2027: kale beursprijs, zonder opslag of aftrek per kWh; de verkoopvergoeding vervalt. Is de marktprijs negatief, dan betaal je voor wat je teruglevert.",
-      "resolutie": "kwartier"
+      "resolutie": "kwartier",
+      "vaste_kosten_maand": 6.99
     },
     {
       "id": "vandebron",
@@ -169,7 +181,8 @@
       "btw_teruglevering": false,
       "bron": "https://www.keuze.nl/nieuws/zo-anders-gaan-dynamische-leveranciers-om-met-terugleveren-bij-zonnepanelen",
       "opmerking": "Teruglevering buiten saldering: marktprijs min 1,36 ct.",
-      "resolutie": "uur"
+      "resolutie": "uur",
+      "vaste_kosten_maand": 6.25
     },
     {
       "id": "vattenfall",
@@ -178,8 +191,9 @@
       "terugleveropslag": 0.0,
       "btw_teruglevering": false,
       "bron": "https://www.keuze.nl/nieuws/zo-anders-gaan-dynamische-leveranciers-om-met-terugleveren-bij-zonnepanelen",
-      "opmerking": "Teruglevering buiten saldering: kale marktprijs, zonder opslag of aftrek per kWh. Is de marktprijs negatief, dan betaal je voor wat je teruglevert.",
-      "resolutie": "uur"
+      "opmerking": "Teruglevering buiten saldering: kale marktprijs, zonder opslag of aftrek per kWh. Is de marktprijs negatief, dan betaal je voor wat je teruglevert. Vaste kosten: bronnen verschillen (stroomperuur.nl noemt € 7,95 per maand).",
+      "resolutie": "uur",
+      "vaste_kosten_maand": 5.99
     },
     {
       "id": "zonneplan",
@@ -189,7 +203,8 @@
       "btw_teruglevering": false,
       "bron": "https://www.zonneplan.nl/energie/dynamisch-energiecontract/",
       "opmerking": "Teruglevering: marktprijs plus 2 ct, plus 10% zonnebonus overdag (niet meegerekend). Rekent sinds 1 augustus 2026 per kwartier. Zonneplan noemt dit 'geen terugleverkosten', maar in een kwartier met een negatieve prijs kost terugleveren wel geld. Vanaf 1 januari 2027 is de terugleververgoeding over een hele kalendermaand volgens Zonneplan nooit negatief (klantenservice, 13-12-2026).",
-      "resolutie": "kwartier"
+      "resolutie": "kwartier",
+      "vaste_kosten_maand": 6.25
     }
   ]
 }
