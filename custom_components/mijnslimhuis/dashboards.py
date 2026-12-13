@@ -133,9 +133,15 @@ def _yaxis(prices: dict[str, Any]) -> dict[str, Any]:
     grenzen (Start) rekent de kaart ze zelf uit de getoonde data, met 2 ct marge; de pagina wordt
     niet opnieuw opgebouwd als morgen binnenkomt, dus vaste getallen zouden daar verouderen.
     """
+    # forceNiceScale: ronde stappen (10, 20, ...) en 0 als streep zodra prijzen negatief worden
+    nice = {"apex_config": {"forceNiceScale": True}}
     if "ymin" in prices:
-        return {"decimals": 0, "min": f"~{prices['ymin']}", "max": f"~{prices['ymax']}"}
-    return {"decimals": 0, "min": "|-2|", "max": "|+2|"}
+        return {"decimals": 0, "min": f"~{prices['ymin']}", "max": f"~{prices['ymax']}", **nice}
+    return {"decimals": 0, "min": "|-2|", "max": "|+2|", **nice}
+
+
+# nul-lijn: alleen zichtbaar als de as onder 0 komt (negatieve prijzen)
+_ZERO = {"yaxis": [{"y": 0, "borderColor": "#616161", "borderWidth": 1, "strokeDashArray": 0}]}
 
 
 # streepjes bij de datums: donkerder dan de standaard (#e0e0e0) en onder de balken
@@ -210,7 +216,7 @@ def _price_card(
             "graph_span": f"{prices.get('span_h', 30)}h", "span": {"start": "hour", "offset": "-2h"},
             "now": {"show": True, "label": "Nu"},
             "yaxis": [_yaxis(prices)],
-            "apex_config": {"legend": {"show": False}, "xaxis": _XAXIS, **(_SELL_APEX(["transparent"]) if sell else {}),
+            "apex_config": {"legend": {"show": False}, "xaxis": _XAXIS, "annotations": _ZERO, **(_SELL_APEX(["transparent"]) if sell else {}),
                             "tooltip": {
                 "x": {"format": "ddd HH:mm"},
                 # de witte rand (serie 1 in de grafiek) niet in de tooltip
@@ -224,7 +230,7 @@ def _price_card(
             "now": {"show": True, "label": "Nu"},
             "header": {"show": True, "title": "Stroomprijs"},
             "yaxis": [{"decimals": 0}],
-            "apex_config": {"xaxis": _XAXIS},
+            "apex_config": {"xaxis": _XAXIS, "annotations": _ZERO},
             "series": [{
                 "entity": market, "name": "Marktprijs", "unit": " ct/kWh", "stroke_width": 2, "float_precision": 1,
                 "type": "column", "opacity": 1, "color": BUY_COLOUR,
@@ -268,7 +274,7 @@ def _sell_card(sell: str, prices: dict[str, Any]) -> dict[str, Any]:
         "now": {"show": True, "label": "Nu"},
         "yaxis": [_yaxis(prices)],
         "apex_config": {
-            "legend": {"show": False}, "xaxis": _XAXIS, **_SELL_APEX([]),
+            "legend": {"show": False}, "xaxis": _XAXIS, "annotations": _ZERO, **_SELL_APEX([]),
             "tooltip": {"x": {"format": "ddd HH:mm"}, "enabledOnSeries": [1]},
         },
         "series": [
@@ -353,6 +359,7 @@ def build_start(
         cards.append({"type": "energy-solar-graph"})   # ingebouwde kaart; gebruikt het Energiedashboard
     if prices and (price_card := _price_card(prices, levels)):
         cards.append(price_card)
+        cards += _negative_cards(prices.get("now") or prices.get("all_in"), prices.get("sell"))
     rows = [
         {"entity": e, "name": n, "icon": i}
         for uid, n, i in (
@@ -433,6 +440,37 @@ def _block(expr: str) -> str:
             "((t + 3600) | timestamp_custom('%H:%M')) if t else '–' }}")
 
 
+_SELL_NEGATIVE = ("**Terugleveren kost nu geld.** De verkoopprijs is negatief (%s/kWh): voor elke kWh die je nu "
+                  "teruglevert, betaal je. Gebruik de stroom nu liever zelf, bijvoorbeeld voor de wasmachine, "
+                  "de auto of de batterij.")
+_BUY_NEGATIVE = ("**Stroom gebruiken levert nu geld op.** De inkoopprijs is negatief (%s/kWh), inclusief "
+                 "energiebelasting.")
+
+
+def _negative_cards(buy: str | None, sell: str | None) -> list[dict[str, Any]]:
+    """Start: een duidelijke melding zolang de prijs onder nul is (verdwijnt vanzelf)."""
+    out = []
+    for e, text in ((sell, _SELL_NEGATIVE), (buy, _BUY_NEGATIVE)):
+        if e:
+            out.append({
+                "type": "conditional",
+                "conditions": [{"condition": "numeric_state", "entity": e, "below": 0}],
+                "card": {"type": "markdown", "content": "⚠️ " + text % _ct(f"states('{e}') | float(none)")},
+                "grid_options": {"columns": "full"},
+            })
+    return out
+
+
+def _negative_md(buy: str, sell: str | None) -> str:
+    """Stroomprijzen: dezelfde meldingen boven de tabel, alleen als de prijs nu onder nul is."""
+    lines = []
+    for e, text in ((sell, _SELL_NEGATIVE), (buy, _BUY_NEGATIVE)):
+        if e:
+            lines.append("{% if (states('" + e + "') | float(0)) < 0 %}⚠️ "
+                         + text % _ct(f"states('{e}') | float(none)") + "\n\n{% endif %}")
+    return "".join(lines)
+
+
 def _summary_md(buy: str, sell: str | None) -> str:
     """Vandaag en morgen naast elkaar, inkoop en verkoop gelijk opgebouwd, alles in ct/kWh."""
     def a(e: str, attr: str) -> str:
@@ -450,7 +488,7 @@ def _summary_md(buy: str, sell: str | None) -> str:
             rows.append(f"| {label} | " + _block(a(e, key + "_vandaag")) + " | " + _block(a(e, key + "_morgen")) + " |")
         return rows
 
-    lines = table(buy, "Inkoop", (("Goedkoopste uur", "goedkoopste_uur"), ("Duurste uur", "duurste_uur")))
+    lines = [_negative_md(buy, sell)] + table(buy, "Inkoop", (("Goedkoopste uur", "goedkoopste_uur"), ("Duurste uur", "duurste_uur")))
     if sell:
         lines += [""] + table(sell, "Verkoop", (("Beste uur om terug te leveren", "duurste_uur"),))
     lines += ["", "{% if not " + a(buy, "morgen_bekend") + " %}De prijzen voor morgen komen rond 13:00.{% endif %}"]
