@@ -139,7 +139,7 @@ class TariffsButton(ButtonEntity):
     async def async_press(self) -> None:
         if not await self._prices.catalog.async_refresh(local_today(), force=True):
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="tariffs_unreachable")
-        self._prices.apply_catalog()                    # opslagen van de gekozen leverancier invullen
+        self._prices.apply_catalog(everything=True)                    # opslagen van de gekozen leverancier invullen
         await self._prices.async_refresh()
         self.async_write_ha_state()
         peil = self._prices.catalog.catalog.peildatum
@@ -170,7 +170,7 @@ class TariffsFillButton(ButtonEntity):
         supplier = entry.options.get(CONF_PRICE_SUPPLIER, SUPPLIER_OWN)
         if supplier == SUPPLIER_OWN or not self._prices.catalog.catalog.supplier(supplier, local_today()):
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="tariffs_no_supplier")
-        self._prices.apply_catalog()
+        self._prices.apply_catalog(everything=True)
         await self._prices.async_refresh()
 
 

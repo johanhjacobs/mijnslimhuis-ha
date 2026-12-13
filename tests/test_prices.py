@@ -560,9 +560,13 @@ async def test_new_tariffs_from_the_website_follow_unless_the_customer_edited(ha
     # klantknop: alles weer volgens mijnslimhuis.nl, ook wat de klant zelf had aangepast
     fill = reg.async_get_entity_id("button", DOMAIN, "msh_button_tariffs_fill")
     assert reg.async_get(fill).entity_category is None
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "price_vat": 9.0,
+                                                          "price_vat_sell": False, "price_resolution": "kwartier"})
     await hass.services.async_call("button", "press", {"entity_id": fill}, blocking=True)
     await hass.async_block_till_done()
     assert entry.options["price_markup"] == 0.021 and entry.options["price_markup_sell"] == -0.025
+    assert entry.options["price_vat"] == 21.0 and entry.options["price_resolution"] == "leverancier"
+    assert entry.options["price_vat_sell"] is CATALOG["leveranciers"][0].get("btw_teruglevering", True)
     await hass.services.async_call("select", "select_option", {"entity_id": sup, "option": "Eigen opslag"}, blocking=True)
     with pytest.raises(ServiceValidationError):
         await hass.services.async_call("button", "press", {"entity_id": fill}, blocking=True)
