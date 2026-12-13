@@ -32,12 +32,16 @@ from .const import (
     CONF_PRICE_FILLED,
     CONF_PRICE_MARKUP,
     CONF_PRICE_MARKUP_SELL,
+    CONF_PRICE_RESOLUTION,
     CONF_PRICE_SAVED,
     CONF_PRICE_SUPPLIER,
+    CONF_PRICE_VAT,
     CONF_PRICE_VAT_SELL,
+    DEFAULT_PRICE_VAT,
     DOMAIN,
     PRICE_SCAN_INTERVAL,
     RES_HOUR,
+    RES_SUPPLIER,
     SUPPLIER_OWN,
 )
 from .tarieven import CatalogManager, Tariffs, buy_price, catalog_values, resolve, sell_price
@@ -135,13 +139,17 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
         auto[supplier] = dict(values)
         return auto
 
-    def apply_catalog(self) -> None:
-        """Opslagen van de gekozen leverancier (of de standaard) invullen; de klant kan ze daarna aanpassen."""
+    def apply_catalog(self, everything: bool = False) -> None:
+        """Opslagen van de gekozen leverancier (of de standaard) invullen; de klant kan ze daarna aanpassen.
+        everything: ook het btw-percentage (standaard uit het bestand) en uur/kwartier terug naar
+        "zoals de leverancier afrekent" (de knoppen "invullen" en "ophalen")."""
         entry = self.config_entry
         supplier = entry.options.get(CONF_PRICE_SUPPLIER, SUPPLIER_OWN)
         values = catalog_values(self.catalog.catalog, supplier, local_today())
+        extra = {CONF_PRICE_VAT: float(self.catalog.catalog.default("btw", DEFAULT_PRICE_VAT)),
+                 CONF_PRICE_RESOLUTION: RES_SUPPLIER} if everything else {}
         self.hass.config_entries.async_update_entry(entry, options={
-            **entry.options, **values, CONF_PRICE_FILLED: True,
+            **entry.options, **values, **extra, CONF_PRICE_FILLED: True,
             CONF_PRICE_AUTO: self._auto(dict(entry.options), supplier, values),
         })
         self.async_update_listeners()
