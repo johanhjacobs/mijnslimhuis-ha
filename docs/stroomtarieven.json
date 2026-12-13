@@ -188,7 +188,7 @@
       "terugleveropslag": 0.02,
       "btw_teruglevering": false,
       "bron": "https://www.zonneplan.nl/energie/dynamisch-energiecontract/",
-      "opmerking": "Teruglevering: marktprijs plus 2 ct, plus 10% zonnebonus overdag (niet meegerekend). Rekent sinds 1 augustus 2026 per kwartier.",
+      "opmerking": "Teruglevering: marktprijs plus 2 ct, plus 10% zonnebonus overdag (niet meegerekend). Rekent sinds 1 augustus 2026 per kwartier. Zonneplan noemt dit 'geen terugleverkosten', maar in een kwartier met een negatieve prijs kost terugleveren wel geld. Vanaf 1 januari 2027 is de terugleververgoeding over een hele kalendermaand volgens Zonneplan nooit negatief (klantenservice, 13-12-2026).",
       "resolutie": "kwartier"
     }
   ]
