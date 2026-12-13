@@ -237,7 +237,7 @@ def test_start_chart_buy_sell_or_both():
     # alleen verkoop: paarse waarde en paarse lijn op witte band, geen gekleurde inkoopbalken
     assert [(s["name"], s.get("type"), s.get("color")) for s in sell["series"]] == [
         ("Verkoop nu", None, "#a280db"), ("Verkoop (rand)", "line", "#a280db"), ("Verkoop", "line", "#a280db")]
-    assert sell["apex_config"]["stroke"]["colors"] == ["#ffffff", "#a280db"]
+    assert sell["apex_config"]["stroke"]["colors"] == ["var(--card-background-color, #ffffff)", "#a280db"]
     assert "color_threshold" not in str(sell) and sell["apex_config"]["tooltip"]["enabledOnSeries"] == [1]
     assert chart_prices(lambda d, u: None) is None
 

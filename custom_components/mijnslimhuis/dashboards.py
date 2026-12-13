@@ -187,7 +187,8 @@ def chart_view(hass: HomeAssistant, prices: dict[str, Any], now: datetime, windo
 
 
 SELL_COLOUR = "#a280db"      # paars, zoals teruglevering in het Energiedashboard en op de netmeter
-SELL_BAND_COLOUR = "#ffffff"
+# band onder de paarse lijn en rand van het hoverpunt: kaartachtergrond (wit, in donkere modus donkergrijs)
+SELL_BAND_COLOUR = "var(--card-background-color, #ffffff)"
 # Inkoop overal blauw zoals netafname in het Energiedashboard van HA ("Inkoop nu", tooltip); verkoop paars.
 BUY_COLOUR = "#488fc2"
 # Elke prijs staat midden in zijn uur (of kwartier): een balk loopt dan van 15:00 tot 16:00 en de
@@ -281,7 +282,7 @@ def _SELL_APEX(before: list[str]) -> dict[str, Any]:  # noqa: N802
     before: lijnkleuren van de series in de grafiek vóór de band (bijv. de inkoopbalken)."""
     return {
         "stroke": {"colors": [*before, SELL_BAND_COLOUR, SELL_COLOUR]},
-        "markers": {"strokeColors": "#ffffff", "strokeWidth": 2},
+        "markers": {"strokeColors": SELL_BAND_COLOUR, "strokeWidth": 2},
     }
 
 
