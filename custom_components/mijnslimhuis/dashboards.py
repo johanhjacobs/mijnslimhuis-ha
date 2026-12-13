@@ -362,7 +362,7 @@ def _explain_md(buy: str, sell: str | None) -> str:
     a = lambda e, attr: "state_attr('%s', '%s')" % (e, attr)  # noqa: E731
     text = (
         "### Zo is de prijs opgebouwd\n"
-        "Leverancier: **{{ " + a(buy, "leverancier") + " }}**\n\n"
+        "Leverancier: **{{ " + a(buy, "leverancier") + " }}**, afrekening **{{ " + a(buy, "afrekening") + " }}**\n\n"
         "**Inkoop** = beursprijs + {{ " + a(buy, "btw") + " | round(1) }}% btw + opslag " + _CT % a(buy, "opslag")
         + " + energiebelasting " + _CT % a(buy, "energiebelasting") + "\n\n"
     )
@@ -373,7 +373,8 @@ def _explain_md(buy: str, sell: str | None) -> str:
             + " + opslag " + _CT % a(sell, "opslag") + "\n\n"
         )
     return text + (
-        "De beursprijs is de day-ahead-prijs van Nord Pool voor Nederland, per kwartier, zonder btw. "
+        "De beursprijs is de day-ahead-prijs van Nord Pool voor Nederland, zonder btw. Nord Pool rekent per kwartier; "
+        "bij afrekening per uur geldt het gemiddelde van de vier kwartieren. "
         "Opslag en energiebelasting zijn inclusief btw. "
         "Vaste kosten (netbeheer, vastrecht) en de vermindering energiebelasting zitten er niet in."
     )
@@ -502,10 +503,11 @@ def build_systeem(r: Resolver, admin_id: str | None) -> dict[str, Any]:
             {"type": "tile", "entity": dyn, "name": "Dynamische stroomprijzen tonen",
              "features_position": "bottom", "features": [{"type": "toggle"}], "grid_options": {"columns": "full"}},
             {"type": "markdown", "text_only": True, "visibility": [{"condition": "state", "entity": dyn, "state": "off"}],
-             "content": "Heb je een dynamisch contract? Zet dit aan voor de prijs per kwartier op Start "
+             "content": "Heb je een dynamisch contract? Zet dit aan voor de actuele stroomprijs op Start "
                         "en een eigen dashboard Stroomprijzen."},
         ]
-        for uid, name in (("msh_select_price_supplier", "Leverancier"), ("msh_select_price_start_chart", "Grafiek op Start")):
+        for uid, name in (("msh_select_price_supplier", "Leverancier"), ("msh_select_price_resolution", "Prijs per uur of kwartier"),
+                          ("msh_select_price_start_chart", "Grafiek op Start")):
             if sel := r("select", uid):
                 s3.append({"type": "tile", "entity": sel, "name": name, "visibility": on,
                            "features_position": "bottom", "features": [{"type": "select-options"}],

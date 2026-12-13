@@ -13,13 +13,17 @@ Formaat (alle bedragen in EUR per kWh, inclusief btw; alleen de beursprijs is zo
       "bijgewerkt": "2026-12-13",
       "peildatum": "2026-12-13",          # datum waarop Mijn Slim Huis de tarieven heeft gecontroleerd
       "energiebelasting": {"2026": 0.11085, "2027": 0.1...},
-      "standaard": {"inkoopopslag": 0.02, "terugleveropslag": 0.0, "btw": 21, "btw_teruglevering": true},
+      "standaard": {"inkoopopslag": 0.02, "terugleveropslag": 0.0, "btw": 21, "btw_teruglevering": true,
+                    "resolutie": "uur"},
       "leveranciers": [
         {"id": "voorbeeld", "naam": "Voorbeeld Energie", "inkoopopslag": 0.0218,
-         "terugleveropslag": -0.0139, "btw_teruglevering": true,
+         "terugleveropslag": -0.0139, "btw_teruglevering": true, "resolutie": "kwartier",
          "geldig_vanaf": "2026-01-01", "bron": "https://..."}
       ]
     }
+
+"resolutie" is "uur" (de leverancier rekent het uurgemiddelde van de kwartierprijzen) of
+"kwartier" (elk kwartier een eigen prijs).
 
 Een leverancier mag vaker voorkomen met een ander "geldig_vanaf": dan geldt de nieuwste
 die al is ingegaan. Zo kan een tariefwijziging per 1 januari vooraf klaarstaan.
@@ -40,15 +44,20 @@ from homeassistant.helpers.storage import Store
 from .const import (
     CONF_PRICE_MARKUP,
     CONF_PRICE_MARKUP_SELL,
+    CONF_PRICE_RESOLUTION,
     CONF_PRICE_SUPPLIER,
     CONF_PRICE_VAT,
     CONF_PRICE_VAT_SELL,
     DEFAULT_ENERGY_TAX,
     DEFAULT_PRICE_MARKUP,
     DEFAULT_PRICE_MARKUP_SELL,
+    DEFAULT_PRICE_RESOLUTION,
     DEFAULT_PRICE_VAT,
     DEFAULT_PRICE_VAT_SELL,
     DOMAIN,
+    RES_HOUR,
+    RES_QUARTER,
+    RES_SUPPLIER,
     STROOMTARIEVEN_URL,
     SUPPLIER_OWN,
 )
@@ -67,6 +76,7 @@ class Supplier:
     btw_teruglevering: bool
     geldig_vanaf: date | None = None
     bron: str | None = None
+    resolutie: str | None = None    # "uur" of "kwartier"; None = onbekend
 
 
 @dataclass
@@ -108,6 +118,10 @@ def _num(value: Any) -> float | None:
         return None
 
 
+def _resolution(value: Any) -> str | None:
+    return value if value in (RES_HOUR, RES_QUARTER) else None
+
+
 def parse_catalog(raw: Any) -> Catalog:
     """Leest stroomtarieven.json; onbruikbare delen worden overgeslagen, nooit een fout."""
     cat = Catalog()
@@ -123,6 +137,8 @@ def parse_catalog(raw: Any) -> Catalog:
                 cat.defaults[key] = v
         if isinstance(std.get("btw_teruglevering"), bool):
             cat.defaults["btw_teruglevering"] = std["btw_teruglevering"]
+        if (res := _resolution(std.get("resolutie"))) is not None:
+            cat.defaults["resolutie"] = res
     for e in raw.get("leveranciers") or []:
         if not isinstance(e, dict) or not e.get("id") or not e.get("naam"):
             continue
@@ -137,7 +153,7 @@ def parse_catalog(raw: Any) -> Catalog:
             id=str(e["id"]), naam=str(e["naam"]), inkoopopslag=buy,
             terugleveropslag=_num(e.get("terugleveropslag")) or 0.0,
             btw_teruglevering=bool(e.get("btw_teruglevering", True)),
-            geldig_vanaf=since, bron=e.get("bron"),
+            geldig_vanaf=since, bron=e.get("bron"), resolutie=_resolution(e.get("resolutie")),
         ))
     cat.bijgewerkt = raw.get("bijgewerkt")
     try:
@@ -196,6 +212,7 @@ class Tariffs:
     vat: float
     vat_sell: bool
     supplier: str | None   # naam, of None bij zelf ingevuld
+    resolution: str = RES_QUARTER   # "uur": uurgemiddelde van de beursprijs, "kwartier": per kwartier
 
 
 def resolve(options: dict[str, Any], catalog: Catalog, day: date) -> Tariffs:
@@ -203,8 +220,12 @@ def resolve(options: dict[str, Any], catalog: Catalog, day: date) -> Tariffs:
     vat = float(options.get(CONF_PRICE_VAT, catalog.default("btw", DEFAULT_PRICE_VAT)))
     tax = catalog.energy_tax_for(day)
     chosen = options.get(CONF_PRICE_SUPPLIER, SUPPLIER_OWN)
-    if chosen != SUPPLIER_OWN and (s := catalog.supplier(chosen, day)):
-        return Tariffs(s.inkoopopslag, s.terugleveropslag, tax, vat, s.btw_teruglevering, s.naam)
+    s = catalog.supplier(chosen, day) if chosen != SUPPLIER_OWN else None
+    res = options.get(CONF_PRICE_RESOLUTION, RES_SUPPLIER)
+    if res not in (RES_HOUR, RES_QUARTER):            # volgens de leverancier, anders de standaard
+        res = (s.resolutie if s else None) or catalog.default("resolutie", DEFAULT_PRICE_RESOLUTION)
+    if s:
+        return Tariffs(s.inkoopopslag, s.terugleveropslag, tax, vat, s.btw_teruglevering, s.naam, res)
     return Tariffs(
         markup_buy=float(options.get(CONF_PRICE_MARKUP, catalog.default("inkoopopslag", DEFAULT_PRICE_MARKUP))),
         markup_sell=float(options.get(CONF_PRICE_MARKUP_SELL, catalog.default("terugleveropslag", DEFAULT_PRICE_MARKUP_SELL))),
@@ -212,6 +233,7 @@ def resolve(options: dict[str, Any], catalog: Catalog, day: date) -> Tariffs:
         vat=vat,
         vat_sell=bool(options.get(CONF_PRICE_VAT_SELL, catalog.default("btw_teruglevering", DEFAULT_PRICE_VAT_SELL))),
         supplier=None,
+        resolution=res,
     )
 
 

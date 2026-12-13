@@ -28,7 +28,7 @@ from homeassistant.util import dt as dt_util
 
 from . import MshConfigEntry, MshData, calc
 from . import updates as upd
-from .const import DOMAIN
+from .const import DOMAIN, RES_HOUR
 from .coordinator import SystemCoordinator
 from .hub import MshHub
 from .prices import PriceCoordinator, Slot, hourly, local_today
@@ -416,6 +416,7 @@ class DynamicPriceSensor(CoordinatorEntity[PriceCoordinator], SensorEntity):
         attrs: dict[str, Any] = {
             "beursprijs": now.market if now else None,
             "leverancier": t.supplier or "zelf ingevuld",
+            "afrekening": "per uur" if t.resolution == RES_HOUR else "per kwartier",
         }
         if self._sell:
             attrs |= {"opslag": t.markup_sell, "btw": t.vat if t.vat_sell else 0.0}

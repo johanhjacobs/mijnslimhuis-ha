@@ -27,7 +27,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, PRICE_SCAN_INTERVAL
+from .const import DOMAIN, PRICE_SCAN_INTERVAL, RES_HOUR
 from .tarieven import CatalogManager, Tariffs, buy_price, resolve, sell_price
 
 _LOGGER = logging.getLogger(__name__)
@@ -80,6 +80,17 @@ def hourly(slots: list[Slot], price: Any) -> list[tuple[datetime, float]]:
     for s in slots:
         hours.setdefault(s.start.replace(minute=0, second=0, microsecond=0), []).append(price(s))
     return [(h, round(sum(v) / len(v), 5)) for h, v in sorted(hours.items())]
+
+
+def per_hour(slots: list[Slot]) -> list[Slot]:
+    """Kwartieren samengevoegd tot uren met de gemiddelde beursprijs (zoals uur-leveranciers afrekenen)."""
+    hours: dict[datetime, list[Slot]] = {}
+    for s in slots:
+        hours.setdefault(s.start.replace(minute=0, second=0, microsecond=0), []).append(s)
+    return [
+        Slot(h, max(q.end for q in qs), round(sum(q.market for q in qs) / len(qs), 6))
+        for h, qs in sorted(hours.items())
+    ]
 
 
 class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
@@ -146,14 +157,18 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
     # ---- voor de sensoren ----
     def current(self, now: datetime | None = None) -> Slot | None:
         now = now or dt_util.utcnow()
-        for slots in (self.data or {}).values():
-            for s in slots:
+        for which in (self.data or {}):
+            for s in self.day(which):
                 if s.start <= now < s.end:
                     return s
         return None
 
     def day(self, which: date) -> list[Slot]:
-        return (self.data or {}).get(which, [])
+        """De prijsperiodes van die dag: per kwartier, of per uur als de klant zo afrekent."""
+        slots = (self.data or {}).get(which, [])
+        if slots and self.tariffs(which).resolution == RES_HOUR:
+            return per_hour(slots)
+        return slots
 
     def buy(self, slot: Slot) -> float:
         return buy_price(slot.market, self.tariffs(local_today(slot.start)))

@@ -17,6 +17,7 @@ from .const import (
     CONF_DYNAMIC_PRICE,
     CONF_PRICE_MARKUP,
     CONF_PRICE_MARKUP_SELL,
+    CONF_PRICE_RESOLUTION,
     CONF_PRICE_START_CHART,
     CONF_PRICE_SUPPLIER,
     CONF_PRICE_VAT,
@@ -29,6 +30,9 @@ from .const import (
     DEFAULT_PRICE_VAT,
     DEFAULT_PRICE_VAT_SELL,
     DOMAIN,
+    RES_HOUR,
+    RES_QUARTER,
+    RES_SUPPLIER,
     STROOMTARIEVEN_PAGE,
     SUPPLIER_OWN,
 )
@@ -72,6 +76,10 @@ def _price_schema(defaults: dict[str, Any], catalog: Catalog) -> vol.Schema:
                     mode=selector.SelectSelectorMode.LIST)),
             vol.Optional(CONF_PRICE_SUPPLIER, default=chosen): selector.SelectSelector(
                 selector.SelectSelectorConfig(options=suppliers, mode=selector.SelectSelectorMode.DROPDOWN)),
+            vol.Optional(CONF_PRICE_RESOLUTION, default=defaults.get(CONF_PRICE_RESOLUTION, RES_SUPPLIER)):
+                selector.SelectSelector(selector.SelectSelectorConfig(
+                    options=[RES_SUPPLIER, RES_HOUR, RES_QUARTER], translation_key=CONF_PRICE_RESOLUTION,
+                    mode=selector.SelectSelectorMode.LIST)),
             vol.Optional(CONF_PRICE_MARKUP, default=defaults.get(
                 CONF_PRICE_MARKUP, catalog.default("inkoopopslag", DEFAULT_PRICE_MARKUP))): _eur(-1),
             vol.Optional(CONF_PRICE_MARKUP_SELL, default=defaults.get(

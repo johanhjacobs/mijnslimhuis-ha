@@ -39,12 +39,14 @@
           "price_markup": "Inkoopopslag (zelf invullen)",
           "price_markup_sell": "Terugleveropslag (zelf invullen)",
           "price_vat_sell": "Btw over de beursprijs bij teruglevering (zelf invullen)",
-          "price_vat": "Btw"
+          "price_vat": "Btw",
+          "price_resolution": "Prijs per uur of per kwartier"
         },
         "data_description": {
           "price_markup": "Wat de leverancier per kWh bovenop de beursprijs rekent (inkoopvergoeding), inclusief btw en zonder energiebelasting.",
           "price_markup_sell": "Wat je per teruggeleverde kWh bovenop de beursprijs krijgt, inclusief btw. Positief = je krijgt extra (bijvoorbeeld 0,02 bij Zonneplan), negatief = de leverancier houdt kosten in.",
-          "price_vat": "Btw over de beursprijs, meestal 21%."
+          "price_vat": "Btw over de beursprijs, meestal 21%.",
+          "price_resolution": "Sinds oktober 2025 is de beursprijs per kwartier. De meeste leveranciers rekenen nog het uurgemiddelde. 'Zoals de leverancier afrekent' volgt mijnslimhuis.nl."
         }
       }
     }
@@ -171,6 +173,14 @@
           "verkoop": "Verkoopprijs (teruglevering)",
           "beide": "Beide"
         }
+      },
+      "price_resolution": {
+        "name": "Prijs per uur of kwartier",
+        "state": {
+          "leverancier": "Zoals de leverancier afrekent",
+          "uur": "Per uur (uurgemiddelde)",
+          "kwartier": "Per kwartier"
+        }
       }
     }
   },
@@ -201,6 +211,13 @@
         "inkoop": "Inkoopprijs",
         "verkoop": "Verkoopprijs (teruglevering)",
         "beide": "Beide"
+      }
+    },
+    "price_resolution": {
+      "options": {
+        "leverancier": "Zoals de leverancier afrekent",
+        "uur": "Per uur (uurgemiddelde)",
+        "kwartier": "Per kwartier"
       }
     }
   }

@@ -109,7 +109,7 @@ async def test_sensors_show_buy_and_sell_today_and_tomorrow(hass, admin, aioclie
     aioclient_mock.get(STROOMTARIEVEN_URL, json=CATALOG)
     asked = _nordpool(hass, {"2026-12-13": _rows(date(2026, 12, 13), 80.0),
                              "2026-12-14": _rows(date(2026, 12, 14), 50.0)})
-    entry = _entry(hass, dynamic_price=True, price_supplier="groen", price_vat=21)
+    entry = _entry(hass, dynamic_price=True, price_supplier="groen", price_vat=21, price_resolution="kwartier")
     await setup(hass, entry)
 
     t = Tariffs(0.018, -0.02, 0.11085, 21, False, "Groen Stroom")
@@ -397,3 +397,31 @@ async def test_selects_change_supplier_and_start_chart(hass, admin, aioclient_mo
 
     await hass.services.async_call("select", "select_option", {"entity_id": chart, "option": "verkoop"}, blocking=True)
     assert entry.options["price_start_chart"] == "verkoop" and entry.options["dynamic_price"] is True
+
+
+async def test_hourly_resolution_averages_quarters_and_follows_the_supplier(hass, admin, aioclient_mock, freezer):
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    freezer.move_to("2026-12-13T13:20:00+01:00")
+    catalog = {**CATALOG, "standaard": {**CATALOG["standaard"], "resolutie": "uur"}}
+    catalog["leveranciers"] = [{**CATALOG["leveranciers"][0], "resolutie": "kwartier"}]
+    aioclient_mock.get(STROOMTARIEVEN_URL, json=catalog)
+    _nordpool(hass, {"2026-12-13": _rows(date(2026, 12, 13), 80.0)})
+    entry = _entry(hass, dynamic_price=True)            # eigen opslag: standaard = per uur
+    await setup(hass, entry)
+    own = Tariffs(0.025, -0.01, 0.11085, 21, True, None)
+    buy = _state(hass, "msh_dynamic_price")
+    # 13:00-14:00 = kwartieren 52..55: gemiddeld 80 + 53,5 = 133,5 EUR/MWh
+    assert buy.attributes["beursprijs"] == 0.1335 and float(buy.state) == buy_price(0.1335, own)
+    assert len(buy.attributes["vandaag"]) == 24 and buy.attributes["afrekening"] == "per uur"
+
+    res = er.async_get(hass).async_get_entity_id("select", DOMAIN, "msh_select_price_resolution")
+    assert hass.states.get(res).state == "leverancier"
+    sup = er.async_get(hass).async_get_entity_id("select", DOMAIN, "msh_select_price_supplier")
+    await hass.services.async_call("select", "select_option", {"entity_id": sup, "option": "Groen Stroom"}, blocking=True)
+    await hass.async_block_till_done()
+    assert len(_state(hass, "msh_dynamic_price").attributes["vandaag"]) == 96   # Groen rekent per kwartier
+
+    await hass.services.async_call("select", "select_option", {"entity_id": res, "option": "uur"}, blocking=True)
+    await hass.async_block_till_done()
+    buy = _state(hass, "msh_dynamic_price")
+    assert len(buy.attributes["vandaag"]) == 24 and buy.attributes["beursprijs"] == 0.1335
