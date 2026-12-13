@@ -144,7 +144,7 @@ def _price_card(
         if sell:
             # dikke witte lijn met een dunnere paarse erover: leesbaar boven de gekleurde staven.
             # extend_to: false = niet doortrekken waar nog geen prijzen zijn (morgen voor ~13:00).
-            line = {"entity": sell, "unit": " ct/kWh", "type": "line", "curve": "stepline", "float_precision": 1,
+            line = {"entity": sell, "unit": " ct/kWh", "type": "line", "curve": "straight", "float_precision": 1,
                     "extend_to": False, "show": {"in_header": False}, "data_generator": _ALL_IN_GENERATOR}
             series.append({**line, "name": "Verkoop (rand)", "stroke_width": 6, "color": SELL_BAND_COLOUR})
             series.append({**line, "name": "Verkoop", "stroke_width": 2, "color": SELL_COLOUR})
