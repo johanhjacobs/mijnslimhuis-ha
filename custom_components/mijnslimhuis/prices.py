@@ -27,7 +27,18 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_PRICE_FILLED, CONF_PRICE_SUPPLIER, DOMAIN, PRICE_SCAN_INTERVAL, RES_HOUR, SUPPLIER_OWN
+from .const import (
+    CONF_PRICE_FILLED,
+    CONF_PRICE_MARKUP,
+    CONF_PRICE_MARKUP_SELL,
+    CONF_PRICE_SAVED,
+    CONF_PRICE_SUPPLIER,
+    CONF_PRICE_VAT_SELL,
+    DOMAIN,
+    PRICE_SCAN_INTERVAL,
+    RES_HOUR,
+    SUPPLIER_OWN,
+)
 from .tarieven import CatalogManager, Tariffs, buy_price, catalog_values, resolve, sell_price
 
 _LOGGER = logging.getLogger(__name__)
@@ -124,6 +135,29 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
         self.hass.config_entries.async_update_entry(
             entry, options={**entry.options, **values, CONF_PRICE_FILLED: True}
         )
+        self.async_update_listeners()
+
+    def switch_supplier(self, supplier: str) -> None:
+        """Andere leverancier kiezen. De opslagen van de vorige worden bewaard; is deze al eens
+        gekozen, dan komen diens eerder ingevulde opslagen terug, anders die van mijnslimhuis.nl."""
+        entry = self.config_entry
+        opts = dict(entry.options)
+        old = opts.get(CONF_PRICE_SUPPLIER, SUPPLIER_OWN)
+        if supplier == old:
+            return
+        current = self.tariffs()
+        saved = {k: dict(v) for k, v in (opts.get(CONF_PRICE_SAVED) or {}).items() if isinstance(v, dict)}
+        saved[old] = {CONF_PRICE_MARKUP: current.markup_buy, CONF_PRICE_MARKUP_SELL: current.markup_sell,
+                      CONF_PRICE_VAT_SELL: current.vat_sell}
+        if supplier in saved:
+            values = saved[supplier]
+        elif supplier != SUPPLIER_OWN:
+            values = catalog_values(self.catalog.catalog, supplier, local_today())
+        else:
+            values = {}                                  # eigen opslag voor het eerst: huidige getallen houden
+        self.hass.config_entries.async_update_entry(entry, options={
+            **opts, **values, CONF_PRICE_SUPPLIER: supplier, CONF_PRICE_SAVED: saved, CONF_PRICE_FILLED: True,
+        })
         self.async_update_listeners()
 
     def tariffs(self, day: date | None = None) -> Tariffs:

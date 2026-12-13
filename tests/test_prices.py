@@ -488,3 +488,32 @@ async def test_supplier_fills_markups_customer_edits_and_button_fetches_again(ha
                                    blocking=True)
     await hass.async_block_till_done()
     assert entry.options["price_markup"] == 0.018 and _state(hass, "msh_dynamic_price").attributes["opslag"] == 0.018
+
+
+async def test_switching_supplier_back_restores_what_the_customer_filled_in(hass, admin, aioclient_mock, freezer):
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    freezer.move_to("2026-12-13T13:20:00+01:00")
+    aioclient_mock.get(STROOMTARIEVEN_URL, json=CATALOG)
+    _nordpool(hass, {"2026-12-13": _rows(date(2026, 12, 13), 80.0)})
+    entry = _entry(hass, dynamic_price=True)
+    await setup(hass, entry)
+    sup = _eid(hass, "select", "msh_select_price_supplier")
+    markup = _eid(hass, "number", "msh_number_price_markup")
+
+    async def pick(option):
+        await hass.services.async_call("select", "select_option", {"entity_id": sup, "option": option}, blocking=True)
+        await hass.async_block_till_done()
+
+    async def set_markup(ct):
+        await hass.services.async_call("number", "set_value", {"entity_id": markup, "value": ct}, blocking=True)
+        await hass.async_block_till_done()
+
+    await set_markup(3.3)                         # eigen opslag
+    await pick("Groen Stroom")                    # nog nooit gekozen: waarden van de website
+    assert float(hass.states.get(markup).state) == 1.8
+    await set_markup(1.9)                         # aangepast voor Groen
+    await pick("Eigen opslag")                    # terug: eigen getal komt terug
+    assert float(hass.states.get(markup).state) == 3.3
+    await pick("Groen Stroom")                    # en Groen houdt de aanpassing
+    assert float(hass.states.get(markup).state) == 1.9
+    assert _state(hass, "msh_dynamic_price").attributes["opslag"] == 0.019
