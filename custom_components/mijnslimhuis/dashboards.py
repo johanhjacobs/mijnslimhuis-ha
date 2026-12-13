@@ -188,7 +188,8 @@ def chart_view(hass: HomeAssistant, prices: dict[str, Any], now: datetime, windo
 
 # apexcharts-card 3.x: de klassieke opmaak en de tooltip van ApexCharts zelf, zoals we de grafieken hebben
 # afgesteld (rasterlijnen, hoverpunten). Code in apex_config als [[[ return ...; ]]] (EVAL: is verouderd).
-_APEX_BASE: dict[str, Any] = {"layout": "classic", "modern_tooltip": {"enabled": False}}
+# section_mode: false: zo hoog als de grafiek, niet de vaste 6 rijen die 3.x in een sectie vraagt.
+_APEX_BASE: dict[str, Any] = {"layout": "classic", "modern_tooltip": {"enabled": False}, "section_mode": False}
 
 SELL_COLOUR = "#a280db"      # paars, zoals teruglevering in het Energiedashboard en op de netmeter
 # band onder de paarse lijn en rand van het hoverpunt: kaartachtergrond (wit, in donkere modus donkergrijs)
@@ -432,7 +433,7 @@ def build_prijzen(
             card = _price_card({"all_in": buy, "now": None, "sell": sell, "title": title, **view_}, levels)
             if card:
                 card |= {"graph_span": "24h", "span": {"start": "day", **({"offset": offset} if offset else {})}}
-                card["header"] = {"show": True, "title": title}
+                card["header"] = {"show": True, "title": title, "show_states": False}   # geen "Verkoop nu" in de kop
                 card["now"] = {"show": span == "today", "label": "Nu"}
                 charts.append(card)
         if card := _blocks_card(r, view):
@@ -626,8 +627,6 @@ def _summary_md(buy: str, sell: str | None) -> str:
     lines = [_negative_md(buy, sell), "### Vandaag", *table("vandaag"), "", "### Morgen",
              "{% if " + a(buy, "morgen_bekend") + " %}", *table("morgen"),
              "{% else %}De prijzen voor morgen komen rond 13:00.{% endif %}"]
-    if sell:
-        lines += ["", "Terugleveren levert het meeste op in het duurste uur van de verkoopprijs."]
     return "\n".join(lines)
 
 
