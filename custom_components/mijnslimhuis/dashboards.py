@@ -455,6 +455,7 @@ def _explain_md(buy: str, sell: str | None) -> str:
     return text + (
         "De beursprijs is de day-ahead-prijs van Nord Pool voor Nederland, zonder btw. Nord Pool rekent per kwartier; "
         "bij afrekening per uur geldt het gemiddelde van de vier kwartieren. "
+        "Is de beursprijs negatief, dan is de verkoopprijs dat meestal ook: dan betaal je voor teruglevering. "
         "Opslag en energiebelasting zijn inclusief btw. "
         "Vaste kosten (netbeheer, vastrecht) en de vermindering energiebelasting zitten er niet in."
     )
