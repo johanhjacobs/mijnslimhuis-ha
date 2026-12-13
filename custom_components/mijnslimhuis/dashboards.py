@@ -472,26 +472,27 @@ def _negative_md(buy: str, sell: str | None) -> str:
 
 
 def _summary_md(buy: str, sell: str | None) -> str:
-    """Vandaag en morgen naast elkaar, inkoop en verkoop gelijk opgebouwd, alles in ct/kWh."""
+    """Een sectie Vandaag en een sectie Morgen, met inkoop en verkoop naast elkaar, alles in ct/kWh."""
     def a(e: str, attr: str) -> str:
         return "state_attr('%s', '%s')" % (e, attr)
 
-    def table(e: str, title: str, hour_rows: tuple[tuple[str, str], ...]) -> list[str]:
-        rows = [
-            f"### {title}",
-            "| | Vandaag | Morgen |", "|:---|---:|---:|",
-            "| Nu | " + _ct(f"states('{e}') | float(none)") + " | |",
-        ]
+    cols = [buy] + ([sell] if sell else [])
+
+    def table(day: str) -> list[str]:
+        rows = ["| | Inkoop |" + (" Verkoop |" if sell else ""), "|:---|" + "---:|" * len(cols)]
+        if day == "vandaag":
+            rows.append("| Nu | " + " | ".join(_ct(f"states('{e}') | float(none)") for e in cols) + " |")
         for label, key in (("Laagste", "laagste"), ("Gemiddeld", "gemiddelde"), ("Hoogste", "hoogste")):
-            rows.append(f"| {label} | " + _ct(a(e, key + "_vandaag")) + " | " + _ct(a(e, key + "_morgen")) + " |")
-        for label, key in hour_rows:
-            rows.append(f"| {label} | " + _block(a(e, key + "_vandaag")) + " | " + _block(a(e, key + "_morgen")) + " |")
+            rows.append(f"| {label} | " + " | ".join(_ct(a(e, f"{key}_{day}")) for e in cols) + " |")
+        for label, key in (("Goedkoopste uur", "goedkoopste_uur"), ("Duurste uur", "duurste_uur")):
+            rows.append(f"| {label} | " + " | ".join(_block(a(e, f"{key}_{day}")) for e in cols) + " |")
         return rows
 
-    lines = [_negative_md(buy, sell)] + table(buy, "Inkoop", (("Goedkoopste uur", "goedkoopste_uur"), ("Duurste uur", "duurste_uur")))
+    lines = [_negative_md(buy, sell), "### Vandaag", *table("vandaag"), "", "### Morgen",
+             "{% if " + a(buy, "morgen_bekend") + " %}", *table("morgen"),
+             "{% else %}De prijzen voor morgen komen rond 13:00.{% endif %}"]
     if sell:
-        lines += [""] + table(sell, "Verkoop", (("Beste uur om terug te leveren", "duurste_uur"),))
-    lines += ["", "{% if not " + a(buy, "morgen_bekend") + " %}De prijzen voor morgen komen rond 13:00.{% endif %}"]
+        lines += ["", "Terugleveren levert het meeste op in het duurste uur van de verkoopprijs."]
     return "\n".join(lines)
 
 
