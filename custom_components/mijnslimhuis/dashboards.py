@@ -698,18 +698,19 @@ def build_systeem(r: Resolver, admin_id: str | None) -> dict[str, Any]:
                 "tap_action": _press(fill, "De opslagen voor je leverancier opnieuw invullen met de tarieven van "
                                            "Mijn Slim Huis? Getallen die je zelf hebt aangepast worden overschreven."),
             })
-        for domain, uid, name in (
-            ("number", "msh_number_price_markup", "Inkoopopslag (incl. btw)"),
-            ("number", "msh_number_price_markup_sell", "Terugleveropslag (incl. btw, min = kosten)"),
-            ("number", "msh_number_price_vat", "Btw-percentage"),
-            ("switch", "msh_switch_price_vat_sell", "Btw ook over teruglevering"),
-        ):
-            if e := r(domain, uid):
-                card: dict[str, Any] = {"type": "tile", "entity": e, "name": name, "visibility": on,
-                                        "grid_options": {"columns": "full"}}
-                card |= ({"features_position": "bottom", "features": [{"type": "toggle"}]} if domain == "switch"
-                         else {"features_position": "inline", "features": [{"type": "numeric-input", "style": "buttons"}]})
-                s3.append(card)
+        # Getallen in een entities-kaart: de velden (mode box) zijn daar gewoon in te typen, ook op de
+        # telefoon met het cijfertoetsenbord. Met +/- knoppen kost 2,00 naar 0,00 ct 200 tikken.
+        rows = [{"entity": e, "name": name} for uid, name in (
+            ("msh_number_price_markup", "Inkoopopslag (ct/kWh incl. btw)"),
+            ("msh_number_price_markup_sell", "Terugleveropslag (ct/kWh incl. btw, min = kosten)"),
+            ("msh_number_price_vat", "Btw-percentage"),
+        ) if (e := r("number", uid))]
+        if rows:
+            s3.append({"type": "entities", "entities": rows, "visibility": on, "grid_options": {"columns": "full"}})
+        if e := r("switch", "msh_switch_price_vat_sell"):
+            s3.append({"type": "tile", "entity": e, "name": "Btw ook over teruglevering", "visibility": on,
+                       "grid_options": {"columns": "full"}, "features_position": "bottom",
+                       "features": [{"type": "toggle"}]})
         select("msh_select_price_resolution", "Prijs per uur of kwartier")
         select("msh_select_price_start_chart", "Grafiek op Start")
 

@@ -209,11 +209,9 @@ def test_systeem_has_dynamic_price_section_for_everyone():
     sel = next(c for c in cards if c.get("entity") == "select.lev")
     assert sel["features"] == [{"type": "select-options"}]
     assert sel["visibility"] == [{"condition": "state", "entity": "switch.dyn", "state": "on"}]
-    op = next(c for c in cards if c.get("entity") == "number.op")
-    assert op["visibility"] == [{"condition": "state", "entity": "switch.dyn", "state": "on"}]   # altijd invulbaar
-    assert op["features"][0]["type"] == "numeric-input"
-    btw = next(c for c in cards if c.get("entity") == "number.btw")
-    assert btw["visibility"] == [{"condition": "state", "entity": "switch.dyn", "state": "on"}]
+    nums = next(c for c in cards if c["type"] == "entities")      # intypen, geen 200 keer +/-
+    assert nums["visibility"] == [{"condition": "state", "entity": "switch.dyn", "state": "on"}]   # altijd invulbaar
+    assert [x["entity"] for x in nums["entities"]] == ["number.op", "number.btw"]
     assert not any("Configureren" in c.get("content", "") for c in cards)
     assert "button.ophalen" not in json.dumps(cfg)               # ophaalknop alleen voor beheer
     assert len(build_systeem(lambda d, u: None, None)["views"][0]["sections"]) == 2
