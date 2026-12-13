@@ -158,6 +158,8 @@ def _price_card(
     prices: dict[str, Any], levels: tuple[tuple[float, str], ...] = PRICE_LEVELS
 ) -> dict[str, Any] | None:
     """Stroomprijskaart (apexcharts-card), alles in het Nederlands."""
+    if prices.get("sell_only") and (sell := prices.get("sell")):
+        return _sell_card(sell, prices)
     if all_in := prices.get("all_in"):
         sell = prices.get("sell")
         series: list[dict[str, Any]] = []
@@ -178,12 +180,7 @@ def _price_card(
             "data_generator": _ALL_IN_GENERATOR,
         })
         if sell:
-            # dikke witte lijn met een dunnere paarse erover: leesbaar boven de gekleurde staven.
-            # extend_to: false = niet doortrekken waar nog geen prijzen zijn (morgen voor ~13:00).
-            line = {"entity": sell, "unit": " ct/kWh", "type": "line", "curve": "straight", "float_precision": 1,
-                    "extend_to": False, "show": {"in_header": False}, "data_generator": _ALL_IN_GENERATOR}
-            series.append({**line, "name": "Verkoop (rand)", "stroke_width": 6, "color": SELL_BAND_COLOUR})
-            series.append({**line, "name": "Verkoop", "stroke_width": 2, "color": SELL_COLOUR})
+            series += _sell_lines(sell)
         return {
             "type": "custom:apexcharts-card", "experimental": {"color_threshold": True},
             "header": {"show": True, "title": prices.get("title") or "Stroomprijs", "show_states": True,
@@ -224,6 +221,38 @@ def _price_card(
             "grid_options": {"columns": 24},
         }
     return None
+
+
+def _sell_lines(sell: str) -> list[dict[str, Any]]:
+    """Verkoopprijs: dikke witte lijn met een dunnere paarse erover, recht van punt naar punt.
+    extend_to: false = niet doortrekken waar nog geen prijzen zijn (morgen voor ~13:00)."""
+    line = {"entity": sell, "unit": " ct/kWh", "type": "line", "curve": "straight", "float_precision": 1,
+            "extend_to": False, "show": {"in_header": False}, "data_generator": _ALL_IN_GENERATOR}
+    return [{**line, "name": "Verkoop (rand)", "stroke_width": 6, "color": SELL_BAND_COLOUR},
+            {**line, "name": "Verkoop", "stroke_width": 2, "color": SELL_COLOUR}]
+
+
+def _sell_card(sell: str, prices: dict[str, Any]) -> dict[str, Any]:
+    """Alleen de verkoopprijs (teruglevering): paarse lijn op witte band, paarse waarde in de kop."""
+    return {
+        "type": "custom:apexcharts-card",
+        "header": {"show": True, "title": prices.get("title") or "Stroomprijs verkoop", "show_states": True,
+                   "colorize_states": True},
+        "graph_span": f"{prices.get('span_h', 30)}h", "span": {"start": "hour", "offset": "-2h"},
+        "now": {"show": True, "label": "Nu"},
+        "yaxis": [{"decimals": 0, **({"min": prices["ymin"], "max": prices["ymax"]} if "ymin" in prices else {})}],
+        "apex_config": {
+            "legend": {"show": False},
+            "markers": {"colors": [SELL_COLOUR, SELL_COLOUR], "strokeColors": "#ffffff", "strokeWidth": 2},
+            "tooltip": {"x": {"format": "ddd HH:mm"}, "enabledOnSeries": [1]},
+        },
+        "series": [
+            {"entity": sell, "name": "Verkoop nu", "unit": " ct/kWh", "float_precision": 1, "color": SELL_COLOUR,
+             "transform": "return x * 100;", "show": {"in_chart": False, "in_header": True}},
+            *_sell_lines(sell),
+        ],
+        "grid_options": {"columns": 24},
+    }
 
 
 def build_start(
@@ -707,7 +736,8 @@ def chart_prices(r: Resolver, mode: str = CHART_BOTH) -> dict[str, str | None] |
     """De eigen dynamische prijzen voor de grafiek op Start: inkoop, verkoop of beide."""
     buy, sell = r("sensor", "msh_dynamic_price"), r("sensor", "msh_dynamic_price_sell")
     if mode == CHART_SELL and sell:
-        return {"all_in": sell, "now": sell, "market": None, "title": "Stroomprijs verkoop"}
+        return {"all_in": None, "now": None, "market": None, "sell": sell, "sell_only": True,
+                "title": "Stroomprijs verkoop"}
     if mode == CHART_BOTH and buy and sell:
         return {"all_in": buy, "now": buy, "market": None, "sell": sell}
     if buy:
