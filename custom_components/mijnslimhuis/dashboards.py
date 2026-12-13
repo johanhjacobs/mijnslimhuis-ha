@@ -460,7 +460,7 @@ def build_prijzen(
     return _prijzen_view(cards, charts)
 
 
-BLOCK_CHEAP_COLOUR, BLOCK_EXPENSIVE_COLOUR = "#2e7d32", "#e53935"   # donkergroen en rood, zoals de prijsbalken
+BLOCK_CHEAP_COLOUR, BLOCK_EXPENSIVE_COLOUR = PRICE_COLOURS[0], PRICE_COLOURS[-1]   # zoals de prijsbalken
 _BLOCK_HOURS = (1, 2, 3, 4, 6)
 # Tooltip van de blokkenkaart (die van ApexCharts zelf: de nieuwe tooltip zet punten op de blokken): de blokken op de tijd van de muis,
 # met hun tijden. Geen bedragen.
@@ -502,7 +502,8 @@ def _blocks_card(r: Resolver, view: dict[str, Any] | None = None) -> dict[str, A
             lo, hi = y - 0.35, y + 0.35
             series.append({
                 "entity": entity, "name": f"{name} {h} uur", "type": "rangeArea", "color": colour,
-                "opacity": 1, "stroke_width": 0, "curve": "straight", "extend_to": False,
+                # vulling en rand zoals de prijsbalken: iets lichter, rand in de eigen kleur
+                "opacity": BAR_OPACITY, "stroke_width": BAR_STROKE, "curve": "straight", "extend_to": False,
                 "show": {"in_header": False, "legend_value": False},
                 "data_generator": (
                     "const s = new Date(entity.state).getTime(), e = new Date(entity.attributes.eind).getTime();\n"

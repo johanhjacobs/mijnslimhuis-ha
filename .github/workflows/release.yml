@@ -3,6 +3,8 @@
 # de tag v<versie> en maakt de volledige GitHub-release (een tag alleen is niet
 # genoeg voor de Marketplace). Bestaat de release al, dan gebeurt er niets.
 # Handmatig een tag pushen (git tag v0.x.y && git push origin v0.x.y) werkt ook nog.
+# Beta (versie met b, bijv. 0.21.4b1): direct bij de push naar main een pre-release, zonder op
+# Validate te wachten. HACS toont die alleen met de schakelaar Pre-release aan; klanten zien hem niet.
 name: Release
 on:
   workflow_run:
@@ -11,6 +13,7 @@ on:
     branches: [main]
   push:
     tags: ["v*"]
+    branches: [main]
 permissions:
   contents: write
 jobs:
@@ -25,18 +28,28 @@ jobs:
         id: v
         run: |
           ver=$(python3 -c "import json;print(json.load(open('custom_components/mijnslimhuis/manifest.json'))['version'])")
-          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+          beta=false; case "$ver" in *b*) beta=true;; esac
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             [ "${GITHUB_REF_NAME#v}" = "$ver" ] || { echo "Tag ${GITHUB_REF_NAME#v} != manifest $ver"; exit 1; }
+          elif [ "${GITHUB_EVENT_NAME}" = "push" ] && [ "$beta" = false ]; then
+            echo "Push naar main zonder beta-versie: de release volgt na een groene Validate."; echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
           echo "tag=v$ver" >> "$GITHUB_OUTPUT"
+          echo "beta=$beta" >> "$GITHUB_OUTPUT"
       - name: Release maken als die nog niet bestaat
+        if: steps.v.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.v.outputs.tag }}
+          BETA: ${{ steps.v.outputs.beta }}
           SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG bestaat al, niets te doen."
           else
-            gh release create "$TAG" --target "$SHA" --title "$TAG" --generate-notes
+            if [ "$BETA" = true ]; then
+              gh release create "$TAG" --target "$SHA" --title "$TAG (beta)" --generate-notes --prerelease
+            else
+              gh release create "$TAG" --target "$SHA" --title "$TAG" --generate-notes
+            fi
           fi
