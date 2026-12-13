@@ -3,6 +3,46 @@
   "bijgewerkt": "2026-12-13",
   "peildatum": "2026-12-13",
   "toelichting": "Opslagen en energiebelasting in euro per kWh, inclusief btw. De beursprijs van Nord Pool is zonder btw; daar komt het btw-tarief over. Teruglevering zoals vanaf 1 januari 2027, zonder salderen en zonder btw over de beursprijs. Bonussen in procenten zijn niet meegerekend.",
+  "werkwijze": {
+    "verzameld_op": "2026-12-13",
+    "gecontroleerd": false,
+    "tekst": "Deze tarieven zijn op de datum hierboven verzameld met AI (Claude van Anthropic). Claude heeft vergelijkingssites en tariefpagina's van leveranciers doorzocht en per leverancier de inkoopopslag en de teruglevering overgenomen. Waar bronnen elkaar tegenspreken, staat dat bij de leverancier. Bedragen die een bron zonder btw noemt, zijn omgerekend met 21% btw. Bonussen in procenten (zoals een zonnebonus) zijn niet meegerekend. Mijn Slim Huis de Kempen controleert de tarieven elk kwartaal; de peildatum is de dag van de laatste controle. Je eigen contract en jaarnota gaan altijd voor.",
+    "tekst_en": "These tariffs were collected with AI (Claude by Anthropic) on the date above. Claude searched comparison sites and supplier tariff pages and took the purchase markup and feed-in terms for each supplier. Where sources disagree, this is noted with the supplier. Amounts a source gives without VAT were converted with 21% VAT. Percentage bonuses (such as a solar bonus) are not included. Mijn Slim Huis de Kempen checks the tariffs every quarter; the reference date is the day of the last check. Your own contract and annual statement always take precedence.",
+    "referenties": [
+      {
+        "naam": "keuze.nl: Zo verschillend gaan dynamische energieleveranciers om met terugleveren",
+        "url": "https://www.keuze.nl/nieuws/zo-anders-gaan-dynamische-leveranciers-om-met-terugleveren-bij-zonnepanelen"
+      },
+      {
+        "naam": "stroomvoorspeller.nl: Dynamisch energiecontract vergelijken 2026",
+        "url": "https://stroomvoorspeller.nl/kennisbank/dynamisch-contract-vergelijken"
+      },
+      {
+        "naam": "salderingswijzer.nl: Inkoopvergoeding dynamische energie 2026",
+        "url": "https://www.salderingswijzer.nl/dynamische-energie/inkoopvergoeding"
+      },
+      {
+        "naam": "energievergelijk.nl: Terugleververgoedingen stijgen in 2027",
+        "url": "https://www.energievergelijk.nl/nieuws/terugleververgoedingen-stijgen-in-2027-deze-5-leveranciers-betalen-het-meest"
+      },
+      {
+        "naam": "Zonneplan: Alles over dynamische energie",
+        "url": "https://www.zonneplan.nl/energie/dynamisch-energiecontract/"
+      },
+      {
+        "naam": "Selectra: Dynamische tarieven van Frank Energie",
+        "url": "https://selectra.nl/energie/energieleverancier/frank-energie/tarieven/dynamisch"
+      },
+      {
+        "naam": "Gaslicht.com: Tibber dynamisch",
+        "url": "https://www.gaslicht.com/stroom-vergelijken/tibber/nederlandse-groene-stroom-dynamisch-5093"
+      },
+      {
+        "naam": "ANWB: Tarieven energiebelasting in 2026",
+        "url": "https://www.anwb.nl/huis/energie/energiebelasting"
+      }
+    ]
+  },
   "energiebelasting": {
     "2026": 0.11085
   },
