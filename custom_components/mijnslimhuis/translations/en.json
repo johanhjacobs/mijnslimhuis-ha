@@ -160,6 +160,9 @@
       },
       "show_house_power": {
         "name": "Show house consumption"
+      },
+      "price_vat_sell": {
+        "name": "VAT on feed-in"
       }
     },
     "select": {
@@ -181,6 +184,17 @@
           "uur": "Per hour (hourly average)",
           "kwartier": "Per quarter hour"
         }
+      }
+    },
+    "number": {
+      "price_markup": {
+        "name": "Purchase markup"
+      },
+      "price_markup_sell": {
+        "name": "Feed-in markup"
+      },
+      "price_vat": {
+        "name": "Electricity price VAT"
       }
     }
   },

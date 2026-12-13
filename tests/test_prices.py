@@ -425,3 +425,34 @@ async def test_hourly_resolution_averages_quarters_and_follows_the_supplier(hass
     await hass.async_block_till_done()
     buy = _state(hass, "msh_dynamic_price")
     assert len(buy.attributes["vandaag"]) == 24 and buy.attributes["beursprijs"] == 0.1335
+
+
+async def test_own_markup_and_vat_can_be_set_on_the_dashboard(hass, admin, aioclient_mock, freezer):
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    freezer.move_to("2026-12-13T13:20:00+01:00")
+    aioclient_mock.get(STROOMTARIEVEN_URL, json=CATALOG)
+    _nordpool(hass, {"2026-12-13": _rows(date(2026, 12, 13), 80.0)})
+    entry = _entry(hass, dynamic_price=True, price_resolution="kwartier")
+    await setup(hass, entry)
+    markup = _eid(hass, "number", "msh_number_price_markup")
+    sell = _eid(hass, "number", "msh_number_price_markup_sell")
+    vat = _eid(hass, "number", "msh_number_price_vat")
+    vat_sell = _eid(hass, "switch", "msh_switch_price_vat_sell")
+    # nog niets ingevuld: de standaard van de website, getoond in ct/kWh
+    assert float(hass.states.get(markup).state) == 2.5 and float(hass.states.get(sell).state) == -1.0
+    assert float(hass.states.get(vat).state) == 21 and hass.states.get(vat_sell).state == "on"
+
+    for eid, value in ((markup, 3.1), (sell, -0.5), (vat, 9)):
+        await hass.services.async_call("number", "set_value", {"entity_id": eid, "value": value}, blocking=True)
+    await hass.services.async_call("switch", "turn_off", {"entity_id": vat_sell}, blocking=True)
+    await hass.async_block_till_done()
+    assert entry.options["price_markup"] == 0.031 and entry.options["price_markup_sell"] == -0.005
+    assert entry.options["price_vat"] == 9 and entry.options["price_vat_sell"] is False
+    t = Tariffs(0.031, -0.005, 0.11085, 9, False, None)
+    buy, sold = _state(hass, "msh_dynamic_price"), _state(hass, "msh_dynamic_price_sell")
+    assert float(buy.state) == buy_price(0.133, t) and float(sold.state) == sell_price(0.133, t)
+
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "dynamic_price": False})
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _eid(hass, "number", "msh_number_price_markup") is None and _eid(hass, "switch", "msh_switch_price_vat_sell") is None
