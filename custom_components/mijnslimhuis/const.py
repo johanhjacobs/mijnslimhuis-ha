@@ -8,6 +8,16 @@ CONF_TUNNEL_EXTERNAL_CHECK = "tunnel_external_check"
 CONF_SHOW_HOUSE_POWER = "show_house_power"
 DEFAULT_ADMIN_USER = "admin"
 
+# Dynamische stroomprijs (Nord Pool, NL)
+CONF_DYNAMIC_PRICE = "dynamic_price"
+CONF_PRICE_MARKUP = "price_markup"   # EUR/kWh, exclusief btw
+CONF_PRICE_VAT = "price_vat"         # procent
+# Standaardopslag: energiebelasting 2026 (EUR 0,0916 excl. btw) plus een gangbare
+# inkoopvergoeding van ongeveer 2 cent. De klant zet hier zijn eigen contract in.
+DEFAULT_PRICE_MARKUP = 0.11
+DEFAULT_PRICE_VAT = 21.0
+PRICE_SCAN_INTERVAL = timedelta(minutes=30)
+
 # Labels die in de oude golden machine werden gebruikt; blijven werken.
 LABEL_SOLAR_ENERGY = "zon_opwek"
 LABEL_SOLAR_POWER = "zon_vermogen"

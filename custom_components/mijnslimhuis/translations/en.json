@@ -7,7 +7,15 @@
         "data": {
           "tunnel_external_check": "Check the tunnel from outside (may be blocked by Cloudflare rules)",
           "admin_user": "Admin account username",
-          "show_house_power": "Show house consumption (sensor and gauge on Start)"
+          "show_house_power": "Show house consumption (sensor and gauge on Start)",
+          "dynamic_price": "Show dynamic electricity price (Nord Pool)",
+          "price_markup": "Markup per kWh, excluding VAT",
+          "price_vat": "VAT"
+        },
+        "data_description": {
+          "dynamic_price": "Shows the quarter-hourly day-ahead price (Nord Pool, Netherlands) with the markup and VAT below. Tomorrow's prices arrive around 13:00.",
+          "price_markup": "Everything added to the market price per kWh, excluding VAT: the supplier's purchase fee plus energy tax (2026: € 0.0916).",
+          "price_vat": "Usually 21%."
         }
       }
     }
@@ -19,7 +27,15 @@
         "data": {
           "tunnel_external_check": "Check the tunnel from outside (may be blocked by Cloudflare rules)",
           "admin_user": "Admin account username",
-          "show_house_power": "Show house consumption (sensor and gauge on Start)"
+          "show_house_power": "Show house consumption (sensor and gauge on Start)",
+          "dynamic_price": "Show dynamic electricity price (Nord Pool)",
+          "price_markup": "Markup per kWh, excluding VAT",
+          "price_vat": "VAT"
+        },
+        "data_description": {
+          "dynamic_price": "Shows the quarter-hourly day-ahead price (Nord Pool, Netherlands) with the markup and VAT below. Tomorrow's prices arrive around 13:00.",
+          "price_markup": "Everything added to the market price per kWh, excluding VAT: the supplier's purchase fee plus energy tax (2026: € 0.0916).",
+          "price_vat": "Usually 21%."
         }
       }
     }
@@ -79,6 +95,9 @@
       },
       "battery_soc": {
         "name": "Battery level"
+      },
+      "dynamic_price": {
+        "name": "Electricity price"
       }
     },
     "binary_sensor": {

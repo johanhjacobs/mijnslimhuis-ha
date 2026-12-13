@@ -462,6 +462,14 @@ def _price_entities(hass: HomeAssistant) -> dict[str, str | None]:
     }
 
 
+def _chart_prices(hass: HomeAssistant) -> dict[str, str | None]:
+    """Welke prijssensoren de grafiek gebruikt: de eigen dynamische prijs (Nord Pool met
+    opslag en btw, als die in de opties aan staat) gaat voor EnerPrice."""
+    if own := _resolver(hass)("sensor", "msh_dynamic_price"):
+        return {"all_in": own, "now": own, "market": None}
+    return _price_entities(hass)
+
+
 def _resolver(hass: HomeAssistant) -> Resolver:
     reg = er.async_get(hass)
     return lambda domain, uid: reg.async_get_entity_id(domain, DOMAIN, uid)
@@ -479,7 +487,7 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
         cls = _make_class()
 
         async def build_start_() -> dict[str, Any]:
-            prices = _price_entities(hass) if await _has_resource(hass, "apexchartscard") else None
+            prices = _chart_prices(hass) if await _has_resource(hass, "apexchartscard") else None
             levels = (
                 price_levels(_window_values(hass, prices.get("all_in"), dt_util.utcnow()))
                 if prices else PRICE_LEVELS

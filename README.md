@@ -3,7 +3,7 @@
 Vervangt de golden machine: één integratie in plaats van `packages/mijnslimhuis.yaml`,
 `msh_systeem.py`, `beheer_toegang.py`, helpers, timer, counter en automations.
 
-**Versie 0.11.1.** Getest in een echte Home Assistant (zie "Tests"), nog niet bij een klant.
+**Versie 0.12.0.** Getest in een echte Home Assistant (zie "Tests"), nog niet bij een klant.
 
 ## Wat zit erin
 
@@ -60,9 +60,20 @@ Het vermogen komt uit het vermogensveld van de batterij in het Energiedashboard.
 
 ## Stroomprijzen
 
-Is de integratie **EnerPrice** (`nl_day_ahead_prices`) ingesteld én staat de HACS-kaart **apexcharts-card** als bron geregistreerd, dan komt op Start een grafiek **Stroomprijs** (all-in, in ct/kWh, 30 uur) met de huidige prijs in de kop en een lijn bij "Nu". De staven zijn gekleurd naar prijsniveau, relatief aan de prijzen die de grafiek toont (van 2 uur geleden tot 28 uur vooruit): de goedkoopste 20% groen, tot de mediaan lichtgroen, tot 80% oranje en de duurste 20% rood. De grenzen worden berekend zodra het dashboard wordt geopend, dus elke dag is bruikbaar, ook als alle prijzen hoog of laag liggen. Kleuren en percentages staan als `PRICE_COLOURS` en `PRICE_PERCENTILES` bovenin `dashboards.py`. Met te weinig prijzen vallen de kleuren terug op vaste grenzen (`PRICE_LEVELS`).
+Staat de eigen **dynamische stroomprijs** aan (zie hieronder), dan gebruikt de grafiek die; ook dan is apexcharts-card nodig. Anders: is de integratie **EnerPrice** (`nl_day_ahead_prices`) ingesteld én staat de HACS-kaart **apexcharts-card** als bron geregistreerd, dan komt op Start een grafiek **Stroomprijs** (all-in, in ct/kWh, 30 uur) met de huidige prijs in de kop en een lijn bij "Nu". De staven zijn gekleurd naar prijsniveau, relatief aan de prijzen die de grafiek toont (van 2 uur geleden tot 28 uur vooruit): de goedkoopste 20% groen, tot de mediaan lichtgroen, tot 80% oranje en de duurste 20% rood. De grenzen worden berekend zodra het dashboard wordt geopend, dus elke dag is bruikbaar, ook als alle prijzen hoog of laag liggen. Kleuren en percentages staan als `PRICE_COLOURS` en `PRICE_PERCENTILES` bovenin `dashboards.py`. Met te weinig prijzen vallen de kleuren terug op vaste grenzen (`PRICE_LEVELS`).
 
 De sensoren worden herkend aan hun attributen, niet aan hun naam: `all_in_prices` voor de all-in prijs en een entiteit die eindigt op `current_all_in_price` voor de huidige prijs. Is er geen all-in sensor, dan toont de grafiek de marktprijs (attribuut `prices`, EUR/kWh). Ontbreekt EnerPrice of de kaart, dan blijft de grafiek weg.
+
+### Dynamische stroomprijs (Nord Pool)
+
+In de opties staat **Dynamische stroomprijs tonen** (standaard uit). Aangezet haalt de integratie zelf de day-ahead-prijzen voor Nederland op bij Nord Pool (openbaar dataportaal, zonder account; dezelfde bron als de Nord Pool-integratie van Home Assistant) en maakt de sensor **Stroomprijs** (EUR/kWh, per kwartier):
+
+- eindprijs = (marktprijs + **opslag**) × (1 + **btw**/100);
+- de opslag is exclusief btw en bevat alles wat per kWh bovenop de marktprijs komt: inkoopvergoeding van de leverancier plus energiebelasting (2026: € 0,0916 excl. btw). Standaard € 0,11; de btw staat standaard op 21%. Beide stelt de klant in bij de opties;
+- attributen: `marktprijs`, `opslag`, `btw`, `laagste_vandaag`, `hoogste_vandaag`, `gemiddelde_vandaag`, `morgen_bekend`, `vandaag` en `morgen` (lijsten met `start`, `eind`, `prijs`) en `all_in_prices` (`time`, `price`, zelfde vorm als EnerPrice). De lijsten komen niet in de database;
+- de prijzen van vandaag worden één keer per dag opgehaald, die van morgen vanaf 12:00 tot ze er zijn (meestal rond 13:00). Is Nord Pool onbereikbaar, dan is alleen de sensor even niet beschikbaar; de rest van de integratie werkt door.
+
+Staat de dynamische prijs aan, dan gebruikt de grafiek **Stroomprijs** op Start deze sensor in plaats van EnerPrice. Uitgezet verdwijnt de sensor weer. Voor de energiekosten in het Energiedashboard kan de sensor als "entiteit met de huidige prijs" worden gekozen.
 
 ## Huisverbruik
 

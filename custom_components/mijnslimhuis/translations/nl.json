@@ -7,7 +7,15 @@
         "data": {
           "tunnel_external_check": "Tunnel van buitenaf controleren (kan door Cloudflare-regels geblokkeerd worden)",
           "admin_user": "Gebruikersnaam beheer-account",
-          "show_house_power": "Huisverbruik tonen (sensor en meter op Start)"
+          "show_house_power": "Huisverbruik tonen (sensor en meter op Start)",
+          "dynamic_price": "Dynamische stroomprijs tonen (Nord Pool)",
+          "price_markup": "Opslag per kWh, exclusief btw",
+          "price_vat": "Btw"
+        },
+        "data_description": {
+          "dynamic_price": "Toont de stroomprijs per kwartier van de day-ahead-markt (Nord Pool, Nederland), met de opslag en btw hieronder. Prijzen voor morgen komen rond 13:00.",
+          "price_markup": "Alles wat bovenop de marktprijs per kWh komt, zonder btw: de inkoopvergoeding van de leverancier plus energiebelasting (2026: € 0,0916). Staat op het contract of de jaarnota.",
+          "price_vat": "Meestal 21%."
         }
       }
     }
@@ -19,7 +27,15 @@
         "data": {
           "tunnel_external_check": "Tunnel van buitenaf controleren (kan door Cloudflare-regels geblokkeerd worden)",
           "admin_user": "Gebruikersnaam beheer-account",
-          "show_house_power": "Huisverbruik tonen (sensor en meter op Start)"
+          "show_house_power": "Huisverbruik tonen (sensor en meter op Start)",
+          "dynamic_price": "Dynamische stroomprijs tonen (Nord Pool)",
+          "price_markup": "Opslag per kWh, exclusief btw",
+          "price_vat": "Btw"
+        },
+        "data_description": {
+          "dynamic_price": "Toont de stroomprijs per kwartier van de day-ahead-markt (Nord Pool, Nederland), met de opslag en btw hieronder. Prijzen voor morgen komen rond 13:00.",
+          "price_markup": "Alles wat bovenop de marktprijs per kWh komt, zonder btw: de inkoopvergoeding van de leverancier plus energiebelasting (2026: € 0,0916). Staat op het contract of de jaarnota.",
+          "price_vat": "Meestal 21%."
         }
       }
     }
@@ -79,6 +95,9 @@
       },
       "battery_soc": {
         "name": "Batterij laadniveau"
+      },
+      "dynamic_price": {
+        "name": "Stroomprijs"
       }
     },
     "binary_sensor": {

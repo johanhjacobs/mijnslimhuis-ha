@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -31,6 +31,7 @@ from . import updates as upd
 from .const import DOMAIN
 from .coordinator import SystemCoordinator
 from .hub import MshHub
+from .prices import PriceCoordinator, Slot, local_today
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -362,6 +363,73 @@ class AccessUntilSensor(SensorEntity):
         self.async_on_remove(self._access.async_add_listener(self.async_write_ha_state))
 
 
+class DynamicPriceSensor(CoordinatorEntity[PriceCoordinator], SensorEntity):
+    """Stroomprijs nu (EUR/kWh, inclusief opslag en btw), met de prijzen van vandaag en morgen."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "dynamic_price"
+    _attr_icon = "mdi:currency-eur"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = "EUR/kWh"
+    _attr_suggested_display_precision = 3
+    # De lijsten zijn groot en veranderen elke dag: niet in de database.
+    _unrecorded_attributes = frozenset({"vandaag", "morgen", "all_in_prices"})
+
+    def __init__(self, coordinator: PriceCoordinator, hub: MshHub) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = "msh_dynamic_price"
+        self._attr_device_info = hub.device_info
+
+    @property
+    def native_value(self) -> float | None:
+        slot = self.coordinator.current()
+        return self.coordinator.price(slot) if slot else None
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.current() is not None
+
+    def _list(self, slots: list[Slot]) -> list[dict[str, Any]]:
+        return [
+            {"start": s.start.isoformat(), "eind": s.end.isoformat(), "prijs": self.coordinator.price(s)}
+            for s in slots
+        ]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        c = self.coordinator
+        today = local_today()
+        vandaag = c.day(today)
+        morgen = c.day(today + timedelta(days=1))
+        now = c.current()
+        prices = [c.price(s) for s in vandaag]
+        return {
+            "marktprijs": now.market if now else None,
+            "opslag": c.markup,
+            "btw": c.vat,
+            "laagste_vandaag": min(prices) if prices else None,
+            "hoogste_vandaag": max(prices) if prices else None,
+            "gemiddelde_vandaag": round(sum(prices) / len(prices), 5) if prices else None,
+            "morgen_bekend": bool(morgen),
+            "vandaag": self._list(vandaag),
+            "morgen": self._list(morgen),
+            # zelfde vorm als EnerPrice, voor de grafiek op Start
+            "all_in_prices": [{"time": s.start.isoformat(), "price": c.price(s)} for s in (*vandaag, *morgen)],
+            "bron": "Nord Pool day-ahead, Nederland",
+        }
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        # elk kwartier een nieuwe prijs
+        self.async_on_remove(
+            async_track_time_change(self.hass, self._tick, minute=(0, 15, 30, 45), second=1)
+        )
+
+    @callback
+    def _tick(self, _now: Any) -> None:
+        self.async_write_ha_state()
+
+
 def _wanted(hub: MshHub, key: str) -> bool:
     if key == "house_power":
         return hub.show_house_power
@@ -380,6 +448,12 @@ async def async_setup_entry(
         reg = er.async_get(hass)
         if (eid := reg.async_get_entity_id("sensor", DOMAIN, "msh_house_power")) is not None:
             reg.async_remove(eid)
+    if data.prices is None:             # dynamische prijs uit: sensor ook weghalen
+        reg = er.async_get(hass)
+        if (eid := reg.async_get_entity_id("sensor", DOMAIN, "msh_dynamic_price")) is not None:
+            reg.async_remove(eid)
+    else:
+        async_add_entities([DynamicPriceSensor(data.prices, data.hub)])
     async_add_entities(
         [CalcSensor(data.hub, d) for d in CALC_SENSORS if _wanted(data.hub, d.key)]
         + [SystemSensor(data.coordinator, data.hub, d) for d in SYSTEM_SENSORS]

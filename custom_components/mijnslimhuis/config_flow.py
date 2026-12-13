@@ -11,9 +11,14 @@ from homeassistant.helpers import selector
 
 from .const import (
     CONF_ADMIN_USER,
+    CONF_DYNAMIC_PRICE,
+    CONF_PRICE_MARKUP,
+    CONF_PRICE_VAT,
     CONF_SHOW_HOUSE_POWER,
     CONF_TUNNEL_EXTERNAL_CHECK,
     DEFAULT_ADMIN_USER,
+    DEFAULT_PRICE_MARKUP,
+    DEFAULT_PRICE_VAT,
     DOMAIN,
 )
 
@@ -26,6 +31,23 @@ def _schema(defaults: dict[str, Any]) -> vol.Schema:
             vol.Optional(
                 CONF_TUNNEL_EXTERNAL_CHECK, default=defaults.get(CONF_TUNNEL_EXTERNAL_CHECK, False)
             ): selector.BooleanSelector(),
+            vol.Optional(
+                CONF_DYNAMIC_PRICE, default=defaults.get(CONF_DYNAMIC_PRICE, False)
+            ): selector.BooleanSelector(),
+            vol.Optional(
+                CONF_PRICE_MARKUP, default=defaults.get(CONF_PRICE_MARKUP, DEFAULT_PRICE_MARKUP)
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=-1, max=1, step="any", mode=selector.NumberSelectorMode.BOX, unit_of_measurement="€/kWh"
+                )
+            ),
+            vol.Optional(
+                CONF_PRICE_VAT, default=defaults.get(CONF_PRICE_VAT, DEFAULT_PRICE_VAT)
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=0, max=100, step=0.1, mode=selector.NumberSelectorMode.BOX, unit_of_measurement="%"
+                )
+            ),
         }
     )
 

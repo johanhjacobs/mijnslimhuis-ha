@@ -12,12 +12,13 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.loader import async_get_integration
 
-from .const import DOMAIN
+from .const import CONF_DYNAMIC_PRICE, DOMAIN
 from .access import AccessManager
 from .coordinator import SystemCoordinator
 from .energy_link import async_link_energy_dashboard
 from .dashboards import async_setup_dashboards
 from .hub import MshHub
+from .prices import PriceCoordinator
 from .sidebar import async_apply_default_sidebar
 from .updater import UpdateManager
 
@@ -30,6 +31,7 @@ class MshData:
     coordinator: SystemCoordinator
     access: AccessManager
     updater: UpdateManager
+    prices: PriceCoordinator | None = None
 
 
 type MshConfigEntry = ConfigEntry[MshData]
@@ -48,7 +50,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
         hass, entry, hub.collect_updates, lambda: bool((coordinator.data or {}).get("restart_required"))
     )
     await updater.async_start()
-    entry.runtime_data = MshData(hub, coordinator, access, updater)
+    prices: PriceCoordinator | None = None
+    if entry.options.get(CONF_DYNAMIC_PRICE):
+        prices = PriceCoordinator(hass, entry)
+        # Geen first_refresh: is Nord Pool even onbereikbaar, dan moet de rest gewoon starten.
+        await prices.async_refresh()
+    entry.runtime_data = MshData(hub, coordinator, access, updater, prices)
 
     @callback
     def _registry_changed(_event: Event) -> None:
