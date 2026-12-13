@@ -525,21 +525,26 @@ def _blocks_card(r: Resolver, view: dict[str, Any] | None = None) -> dict[str, A
     back = view.get("blocks_back_h", 1)
     formatter = ("[[[ return (v) => ({" + ", ".join(f"{y}: '{t}'" for y, t in labels.items())
                  + "})[Math.round(v)] || ''; ]]]")
-    # In het latere blok van elke rij het verschil met het eerdere, op de gemiddelde inkoopprijs:
-    # rood na groen "+xx %" (zoveel duurder dan groen), groen na rood "−xx %" (zoveel goedkoper dan rood).
-    # De code loopt opnieuw zodra een blok-sensor verandert.
+    # Naast het latere blok van elke rij het verschil met het eerdere, op de gemiddelde inkoopprijs, als
+    # gewone tekst: rood na groen "+xx %" (zoveel duurder dan groen), groen na rood "−xx %" (zoveel goedkoper
+    # dan rood). Meer dan 100 % (of groen op 0 ct of lager): "> 100 %" / "< −100 %". Rechts van het blok,
+    # of links als het blok tegen het eind van de grafiek staat. De code loopt opnieuw als een blok verandert.
+    room_h = view.get("blocks_span_h", 30) - back - 3
     percent = (
         "[[[ const rows = " + json.dumps([[y, g, d] for y, g, d in pairs]) + "; const out = [];"
+        " const hour = new Date(); hour.setMinutes(0, 0, 0); const limit = hour.getTime() + " + str(room_h) + " * 3600000;"
         " for (const [y, g, d] of rows) { const G = states[g], D = states[d]; if (!G || !D) continue;"
         " const gs = Date.parse(G.state), ds = Date.parse(D.state);"
         " const ga = G.attributes.gemiddelde_prijs, da = D.attributes.gemiddelde_prijs;"
         " if (isNaN(gs) || isNaN(ds) || typeof ga !== 'number' || typeof da !== 'number') continue;"
-        " const late = ds > gs ? D : G, base = ds > gs ? ga : da; if (base <= 0) continue;"
-        " const pct = Math.round(Math.abs(da - ga) / base * 100);"
-        " const s = Date.parse(late.state), e = Date.parse(late.attributes.eind);"
-        " out.push({x: s + (e - s) / 2, y: y, marker: {size: 0}, label: {text: (ds > gs ? '+' : '\u2212') + pct + ' %',"
-        " borderWidth: 0, offsetY: 9, textAnchor: 'middle', style: {background: ds > gs ? '" + BLOCK_EXPENSIVE_COLOUR
-        + "' : '" + BLOCK_CHEAP_COLOUR + "', color: '#ffffff', fontSize: '11px', padding: {left: 3, right: 3, top: 1, bottom: 1}}}}); }"
+        " const redLate = ds > gs, late = redLate ? D : G; let text;"
+        " if (redLate) { text = ga <= 0 || (da - ga) / ga > 1 ? '> 100 %' : '+' + Math.round((da - ga) / ga * 100) + ' %'; }"
+        " else { if (da <= 0) continue; const p = (da - ga) / da;"
+        " text = p > 1 ? '< \u2212100 %' : '\u2212' + Math.round(p * 100) + ' %'; }"
+        " const s = Date.parse(late.state), e = Date.parse(late.attributes.eind), left = e > limit;"
+        " out.push({x: left ? s : e, y: y, marker: {size: 0}, label: {text: text, borderWidth: 0, offsetY: 9,"
+        " offsetX: left ? -4 : 4, textAnchor: left ? 'end' : 'start', style: {background: 'transparent',"
+        " color: 'var(--primary-text-color, #212121)', fontSize: '11px'}}}); }"
         " return out; ]]]"
     )
     return {
