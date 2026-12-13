@@ -18,6 +18,7 @@ CONF_PRICE_VAT_SELL = "price_vat_sell"        # btw ook over teruglevering?
 CONF_PRICE_START_CHART = "price_start_chart"  # inkoop, verkoop of beide
 CONF_PRICE_RESOLUTION = "price_resolution"    # leverancier (volgens stroomtarieven.json), uur of kwartier
 SUPPLIER_OWN = "eigen"
+CONF_PRICE_SAVED = "price_saved"              # per leverancier de laatst ingevulde opslagen (terugschakelen)
 CONF_PRICE_FILLED = "price_filled"            # opslagen al eens overgenomen van de gekozen leverancier
 CHART_BUY, CHART_SELL, CHART_BOTH = "inkoop", "verkoop", "beide"
 RES_SUPPLIER, RES_HOUR, RES_QUARTER = "leverancier", "uur", "kwartier"

@@ -68,10 +68,7 @@ class SupplierSelect(SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         supplier = next((k for k, v in self._choices().items() if v == option), SUPPLIER_OWN)
-        _set_option(self.hass, self._entry, CONF_PRICE_SUPPLIER, supplier)
-        if supplier != SUPPLIER_OWN:
-            self._prices.apply_catalog()                 # opslagen van die leverancier invullen
-        self._prices.async_update_listeners()           # prijssensoren rekenen meteen opnieuw
+        self._prices.switch_supplier(supplier)          # bewaart en herstelt de ingevulde opslagen
         self.async_write_ha_state()
 
 
