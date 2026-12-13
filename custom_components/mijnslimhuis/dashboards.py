@@ -175,7 +175,7 @@ _ALL_IN_GENERATOR = (
     "const p = entity.attributes.all_in_prices ?? [];\n"
     "const a = new Date(start).getTime(), b = new Date(end).getTime();\n"   # niets buiten de grafiek
     "return p.map(e => [new Date(e.time).getTime(), +(e.price * 100).toFixed(2)])\n"
-    "        .filter(([t]) => t >= a && t <= b);\n"
+    "        .filter(([t]) => t >= a && t < b);\n"   # eind exclusief: 00:00 morgen hoort niet bij vandaag
 )
 
 
