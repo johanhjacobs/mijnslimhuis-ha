@@ -8,6 +8,7 @@ Ze zijn alleen-lezen voor de klant; Mijn Slim Huis past ze aan via een nieuwe ve
 from __future__ import annotations
 
 import logging
+import math
 from datetime import datetime, timedelta
 from collections.abc import Callable
 from typing import Any
@@ -110,16 +111,51 @@ def _window_values(hass: HomeAssistant, entity_id: str | None, now: datetime) ->
     return values
 
 
+def _points(hass: HomeAssistant, entity_id: str | None) -> list[tuple[datetime, float]]:
+    """(tijd, prijs in ct/kWh) uit all_in_prices."""
+    st = hass.states.get(entity_id) if entity_id else None
+    out: list[tuple[datetime, float]] = []
+    for e in (st.attributes.get("all_in_prices") if st else None) or []:
+        try:
+            t = dt_util.parse_datetime(str(e["time"]))
+            if t:
+                out.append((t, round(float(e["price"]) * 100, 2)))
+        except (KeyError, TypeError, ValueError):
+            continue
+    return out
+
+
+def chart_view(hass: HomeAssistant, prices: dict[str, Any], now: datetime, window: bool = True) -> dict[str, Any]:
+    """Asgrenzen (inkoop én verkoop) en, voor Start, hoe ver de grafiek loopt: tot de laatst bekende prijs.
+
+    window=True: venster van Start (2 uur terug tot hooguit 28 uur vooruit); anders alle prijzen.
+    """
+    start = now.replace(minute=0, second=0, microsecond=0) - timedelta(hours=2)
+    pts = [p for e in (prices.get("all_in"), prices.get("sell")) for p in _points(hass, e)]
+    if window:
+        pts = [p for p in pts if start <= p[0] <= start + timedelta(hours=30)]
+    if not pts:
+        return {}
+    values = [v for _, v in pts]
+    view: dict[str, Any] = {"ymin": math.floor(min(values)) - 1, "ymax": math.ceil(max(values)) + 1}
+    if window:
+        last = max(t for t, _ in pts) + timedelta(minutes=15)
+        view["span_h"] = max(6, min(30, math.ceil((last - start).total_seconds() / 3600)))
+    return view
+
+
 SELL_COLOUR = "#a280db"      # paars, zoals teruglevering in het Energiedashboard en op de netmeter
 SELL_BAND_COLOUR = "#ffffff"  # witte band onder de paarse lijn
 _ALL_IN_GENERATOR = (
     "const p = entity.attributes.all_in_prices ?? [];\n"
-    "return p.map(e => [new Date(e.time).getTime(), +(e.price * 100).toFixed(2)]);\n"
+    "const a = new Date(start).getTime(), b = new Date(end).getTime();\n"   # niets buiten de grafiek
+    "return p.map(e => [new Date(e.time).getTime(), +(e.price * 100).toFixed(2)])\n"
+    "        .filter(([t]) => t >= a && t <= b);\n"
 )
 
 
 def _price_card(
-    prices: dict[str, str | None], levels: tuple[tuple[float, str], ...] = PRICE_LEVELS
+    prices: dict[str, Any], levels: tuple[tuple[float, str], ...] = PRICE_LEVELS
 ) -> dict[str, Any] | None:
     """Stroomprijskaart (apexcharts-card), alles in het Nederlands."""
     if all_in := prices.get("all_in"):
@@ -152,11 +188,18 @@ def _price_card(
             "type": "custom:apexcharts-card", "experimental": {"color_threshold": True},
             "header": {"show": True, "title": prices.get("title") or "Stroomprijs", "show_states": True,
                        "colorize_states": True},
-            "graph_span": "30h", "span": {"start": "hour", "offset": "-2h"},
+            "graph_span": f"{prices.get('span_h', 30)}h", "span": {"start": "hour", "offset": "-2h"},
             "now": {"show": True, "label": "Nu"},
             # verkoop kan negatief zijn: dan geen ondergrens van 0
-            "yaxis": [{"decimals": 0} if sell else {"decimals": 0, "min": 0}],
-            "apex_config": {"legend": {"show": False}, "tooltip": {
+            # vaste grenzen om inkoop én verkoop heen, anders valt er data buiten de as
+            "yaxis": [{"decimals": 0, **(
+                {"min": prices["ymin"], "max": prices["ymax"]} if "ymin" in prices
+                else ({} if sell else {"min": 0})
+            )}],
+            "apex_config": {"legend": {"show": False}, **({"markers": {
+                # hover-punt: paars met witte rand, ook op de witte band (die ligt eronder)
+                "colors": [SELL_COLOUR, SELL_COLOUR, SELL_COLOUR], "strokeColors": "#ffffff", "strokeWidth": 2,
+            }} if sell else {}), "tooltip": {
                 "x": {"format": "ddd HH:mm"},
                 # de witte rand (serie 1 in de grafiek) niet in de tooltip
                 **({"enabledOnSeries": [0, 2]} if sell else {}),
@@ -186,7 +229,7 @@ def _price_card(
 def build_start(
     r: Resolver,
     custom_graph: bool = False,
-    prices: dict[str, str | None] | None = None,
+    prices: dict[str, Any] | None = None,
     levels: tuple[tuple[float, str], ...] = PRICE_LEVELS,
 ) -> dict[str, Any]:
     cards: list[dict[str, Any]] = []
@@ -277,7 +320,8 @@ def build_start(
 
 
 def build_prijzen(
-    r: Resolver, apex: bool = False, levels: tuple[tuple[float, str], ...] = PRICE_LEVELS
+    r: Resolver, apex: bool = False, levels: tuple[tuple[float, str], ...] = PRICE_LEVELS,
+    view: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Dashboard Stroomprijzen: inkoop en verkoop nu, vandaag en morgen, en hoe de prijs is opgebouwd."""
     buy, sell = r("sensor", "msh_dynamic_price"), r("sensor", "msh_dynamic_price_sell")
@@ -293,7 +337,8 @@ def build_prijzen(
     charts: list[dict[str, Any]] = []
     if apex:
         for title, offset, span in (("Vandaag", "", "today"), ("Morgen", "+1d", "tomorrow")):
-            card = _price_card({"all_in": buy, "now": None, "sell": sell, "title": title}, levels)
+            view_ = {k: v for k, v in (view or {}).items() if k in ("ymin", "ymax")}   # zelfde as voor beide dagen
+            card = _price_card({"all_in": buy, "now": None, "sell": sell, "title": title, **view_}, levels)
             if card:
                 card |= {"graph_span": "24h", "span": {"start": "day", **({"offset": offset} if offset else {})}}
                 card["header"] = {"show": True, "title": title}
@@ -699,6 +744,8 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
                 price_levels(_window_values(hass, prices.get("all_in"), dt_util.utcnow()))
                 if prices else PRICE_LEVELS
             )
+            if prices:
+                prices = {**prices, **chart_view(hass, prices, dt_util.utcnow())}
             return build_start(_resolver(hass), await _has_custom_graph(hass), prices, levels)
 
         async def build_systeem_() -> dict[str, Any]:
@@ -708,7 +755,9 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
             apex = await _has_resource(hass, "apexchartscard")
             r = _resolver(hass)
             levels = price_levels(_window_values(hass, r("sensor", "msh_dynamic_price"), dt_util.utcnow()))
-            return build_prijzen(r, apex, levels)
+            view = chart_view(hass, {"all_in": r("sensor", "msh_dynamic_price"),
+                                     "sell": r("sensor", "msh_dynamic_price_sell")}, dt_util.utcnow(), window=False)
+            return build_prijzen(r, apex, levels, view)
 
         boards = [
             (URL_START, "Start", "mdi:home-circle", build_start_),

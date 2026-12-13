@@ -223,3 +223,25 @@ def test_sell_line_is_purple_on_a_white_band_and_not_extended():
     assert in_chart.index(lines[0]) == 1 and card["apex_config"]["tooltip"]["enabledOnSeries"] == [0, 2]
     buy_only = _price_card({"all_in": "sensor.in", "now": "sensor.in"})
     assert "enabledOnSeries" not in buy_only["apex_config"]["tooltip"]
+
+
+def test_price_chart_axes_cover_buy_and_sell_and_stop_at_the_last_known_price(hass):
+    from datetime import datetime, timedelta, timezone
+
+    from custom_components.mijnslimhuis.dashboards import SELL_COLOUR, _price_card, chart_view
+    now = datetime(2026, 12, 13, 11, 20, tzinfo=timezone.utc)
+    day = datetime(2026, 12, 13, 0, 0, tzinfo=timezone.utc)
+    hass.states.async_set("sensor.in", "0.3", {"all_in_prices": [
+        {"time": (day + timedelta(minutes=15 * i)).isoformat(), "price": 0.25 + i / 1000} for i in range(96)]})
+    hass.states.async_set("sensor.uit", "0.1", {"all_in_prices": [
+        {"time": (day + timedelta(minutes=15 * i)).isoformat(), "price": 0.095 + i / 1000} for i in range(96)]})
+    view = chart_view(hass, {"all_in": "sensor.in", "sell": "sensor.uit"}, now)
+    # venster vanaf 09:00: verkoop 9,5+3,6 = 13,1 ct laagste, inkoop 25+9,5 = 34,5 ct hoogste
+    assert view["ymin"] == 12 and view["ymax"] == 36
+    assert view["span_h"] == 15                       # 09:00 tot 24:00, morgen nog onbekend
+    card = _price_card({"all_in": "sensor.in", "now": "sensor.in", "sell": "sensor.uit", **view})
+    assert card["yaxis"][0]["min"] == 12 and card["yaxis"][0]["max"] == 36 and card["graph_span"] == "15h"
+    assert card["apex_config"]["markers"]["colors"] == [SELL_COLOUR] * 3
+    assert card["apex_config"]["markers"]["strokeColors"] == "#ffffff"
+    assert "filter" in card["series"][-1]["data_generator"]
+    assert chart_view(hass, {"all_in": "sensor.niets"}, now) == {}
