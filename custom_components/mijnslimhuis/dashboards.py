@@ -188,9 +188,8 @@ def chart_view(hass: HomeAssistant, prices: dict[str, Any], now: datetime, windo
 
 SELL_COLOUR = "#a280db"      # paars, zoals teruglevering in het Energiedashboard en op de netmeter
 SELL_BAND_COLOUR = "#ffffff"
-# bolletje van Inkoop in de tooltip: blauw zoals netafname in het Energiedashboard van HA
-BUY_DOT_COLOUR = "#488fc2"
-BUY_COLOUR = "#ff9800"        # oranje, zoals "Inkoop nu" in de kop (HA-accentkleur)  # witte band onder de paarse lijn
+# Inkoop overal blauw zoals netafname in het Energiedashboard van HA ("Inkoop nu", tooltip); verkoop paars.
+BUY_COLOUR = "#488fc2"
 # Elke prijs staat midden in zijn uur (of kwartier): een balk loopt dan van 15:00 tot 16:00 en de
 # Nu-lijn valt altijd in de balk van het lopende uur. Filteren op het begin: niets buiten de grafiek,
 # en 00:00 van morgen hoort niet bij vandaag.
@@ -234,7 +233,7 @@ def _price_card(
             "entity": all_in, "name": "Inkoop" if sell else "Prijs", "unit": " ct/kWh", "type": "column",
             "float_precision": 1, "show": {"in_header": False},
             # vaste kleur voor het bolletje in de tooltip; de balken zelf kleuren via colors.ranges
-            "color": BUY_DOT_COLOUR, "stroke_width": BAR_STROKE, "opacity": BAR_OPACITY,
+            "color": BUY_COLOUR, "stroke_width": BAR_STROKE, "opacity": BAR_OPACITY,
             "data_generator": _ALL_IN_GENERATOR,
         })
         if sell:
