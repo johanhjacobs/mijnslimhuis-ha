@@ -140,8 +140,8 @@ def _yaxis(prices: dict[str, Any]) -> dict[str, Any]:
     return {"decimals": 0, "min": "|-2|", "max": "|+2|", **nice}
 
 
-# Balken zoals de Energie-grafieken van HA: tegen elkaar, afgeronde bovenkant ("end": bij een negatieve
-# balk de onderkant), rand in de kleur van de balk en de vulling iets lichter (BAR_OPACITY).
+# Balken zoals de Energie-grafieken van HA: tegen elkaar, rechte bovenkant (afgerond oogt bij
+# kwartierprijzen als een kam), rand in de kleur van de balk en de vulling iets lichter (BAR_OPACITY).
 # De kleur per prijs komt uit plotOptions.bar.colors.ranges (niet color_threshold van de kaart: dat is een
 # verloop over de hele serie en dan kan de rand niet meekleuren).
 BAR_OPACITY = 0.8
@@ -149,7 +149,7 @@ BAR_STROKE = 1.5
 
 
 def _bars(levels: tuple[tuple[float, str], ...] = ()) -> dict[str, Any]:
-    bar: dict[str, Any] = {"columnWidth": "100%", "borderRadius": 4, "borderRadiusApplication": "end"}
+    bar: dict[str, Any] = {"columnWidth": "100%", "borderRadius": 0}
     if levels:
         bar["colors"] = {"ranges": [
             {"from": lo, "to": (levels[i + 1][0] - 0.001) if i + 1 < len(levels) else 100000, "color": colour}

@@ -237,11 +237,11 @@ def test_sell_line_is_purple_on_a_white_band_and_not_extended():
     assert "enabledOnSeries" not in buy_only["apex_config"]["tooltip"]
 
 
-def test_bars_touch_with_a_border_in_their_own_colour_and_rounded_top():
+def test_bars_touch_with_a_border_in_their_own_colour_and_square_top():
     from custom_components.mijnslimhuis.dashboards import _price_card
     card = _price_card({"all_in": "sensor.in", "now": None})
     bar = card["apex_config"]["plotOptions"]["bar"]
-    assert bar["columnWidth"] == "100%" and bar["borderRadius"] == 4 and bar["borderRadiusApplication"] == "end"
+    assert bar["columnWidth"] == "100%" and bar["borderRadius"] == 0          # recht, ook bij kwartieren
     assert bar["colors"]["ranges"]                    # rand en vulling per prijs in dezelfde kleur
     col = next(x for x in card["series"] if x.get("type") == "column")
     assert col["stroke_width"] == 1.5 and col["opacity"] == 0.8 and "color_threshold" not in col
