@@ -264,7 +264,7 @@ def test_prices_dashboard():
     assert cfg["title"] == "Stroomprijzen" and view["path"] == "stroomprijzen"
     left, right = (s["cards"] for s in view["sections"])
     summary = next(c["content"] for c in left if c["type"] == "markdown")
-    assert "| | Vandaag | Morgen |" in summary and "### Inkoop" in summary and "### Verkoop" in summary
+    assert "| | Inkoop | Verkoop |" in summary and "### Vandaag" in summary and "### Morgen" in summary
     assert "replace('.', ',')" in summary and "(t + 3600)" in summary          # komma, uurblok
     assert not [c for c in left if c["type"] == "tile"]
     charts = [c for c in right if c["type"] == "custom:apexcharts-card"]
