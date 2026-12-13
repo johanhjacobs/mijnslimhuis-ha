@@ -39,12 +39,14 @@
           "price_markup": "Purchase markup (own)",
           "price_markup_sell": "Feed-in markup (own)",
           "price_vat_sell": "VAT on the market price for feed-in (own)",
-          "price_vat": "VAT"
+          "price_vat": "VAT",
+          "price_resolution": "Price per hour or per quarter"
         },
         "data_description": {
           "price_markup": "What the supplier adds per kWh on top of the market price, including VAT, excluding energy tax.",
           "price_markup_sell": "Added per kWh fed in, including VAT. Positive = you get extra, negative = the supplier deducts a fee.",
-          "price_vat": "VAT on the market price, usually 21%."
+          "price_vat": "VAT on the market price, usually 21%.",
+          "price_resolution": "Since October 2025 the market price is per quarter hour. Most suppliers still bill the hourly average. 'As the supplier bills' follows mijnslimhuis.nl."
         }
       }
     }
@@ -171,6 +173,14 @@
           "verkoop": "Sell price (feed-in)",
           "beide": "Both"
         }
+      },
+      "price_resolution": {
+        "name": "Price per hour or quarter",
+        "state": {
+          "leverancier": "As the supplier bills",
+          "uur": "Per hour (hourly average)",
+          "kwartier": "Per quarter hour"
+        }
       }
     }
   },
@@ -201,6 +211,13 @@
         "inkoop": "Purchase price",
         "verkoop": "Sell price (feed-in)",
         "beide": "Both"
+      }
+    },
+    "price_resolution": {
+      "options": {
+        "leverancier": "As the supplier bills",
+        "uur": "Per hour (hourly average)",
+        "kwartier": "Per quarter hour"
       }
     }
   }

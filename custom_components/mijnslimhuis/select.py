@@ -12,9 +12,13 @@ from .const import (
     CHART_BOTH,
     CHART_BUY,
     CHART_SELL,
+    CONF_PRICE_RESOLUTION,
     CONF_PRICE_START_CHART,
     CONF_PRICE_SUPPLIER,
     DOMAIN,
+    RES_HOUR,
+    RES_QUARTER,
+    RES_SUPPLIER,
     SUPPLIER_OWN,
 )
 from .prices import PriceCoordinator
@@ -22,6 +26,7 @@ from .prices import PriceCoordinator
 OWN_LABEL = "Eigen opslag"
 UNIQUE_SUPPLIER = "msh_select_price_supplier"
 UNIQUE_CHART = "msh_select_price_start_chart"
+UNIQUE_RESOLUTION = "msh_select_price_resolution"
 
 
 def _set_option(hass: HomeAssistant, entry: ConfigEntry, key: str, value: str) -> None:
@@ -92,14 +97,42 @@ class StartChartSelect(SelectEntity):
         self.async_write_ha_state()
 
 
+class ResolutionSelect(SelectEntity):
+    """Prijs per uur (uurgemiddelde) of per kwartier; standaard zoals de leverancier afrekent."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "price_resolution"
+    _attr_icon = "mdi:clock-time-four-outline"
+    _attr_should_poll = False
+    _attr_options = [RES_SUPPLIER, RES_HOUR, RES_QUARTER]
+
+    def __init__(self, entry: ConfigEntry, data: MshData, prices: PriceCoordinator) -> None:
+        self._entry = entry
+        self._prices = prices
+        self._attr_unique_id = UNIQUE_RESOLUTION
+        self._attr_device_info = data.hub.device_info
+
+    @property
+    def current_option(self) -> str | None:
+        return self._entry.options.get(CONF_PRICE_RESOLUTION, RES_SUPPLIER)
+
+    async def async_select_option(self, option: str) -> None:
+        _set_option(self.hass, self._entry, CONF_PRICE_RESOLUTION, option)
+        self._prices.async_update_listeners()
+        self.async_write_ha_state()
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: MshConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     data = entry.runtime_data
     if data.prices is not None:
-        async_add_entities([SupplierSelect(entry, data, data.prices), StartChartSelect(entry, data)])
+        async_add_entities([
+            SupplierSelect(entry, data, data.prices), ResolutionSelect(entry, data, data.prices),
+            StartChartSelect(entry, data),
+        ])
         return
     reg = er.async_get(hass)                        # dynamische prijzen uit: keuzes ook uit het register
-    for uid in (UNIQUE_SUPPLIER, UNIQUE_CHART):
+    for uid in (UNIQUE_SUPPLIER, UNIQUE_RESOLUTION, UNIQUE_CHART):
         if (eid := reg.async_get_entity_id("select", DOMAIN, uid)) is not None:
             reg.async_remove(eid)
