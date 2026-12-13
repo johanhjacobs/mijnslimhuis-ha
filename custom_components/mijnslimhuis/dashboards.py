@@ -188,7 +188,7 @@ def build_start(
         cards.append({
             "type": "gauge", "entity": house, "name": "🏠 Huisverbruik", "min": 0, "max": 5000, "needle": True,
             "severity": {"green": 0, "yellow": 2500, "red": 4000},
-            "grid_options": {"columns": 6, "rows": 3},
+            "grid_options": {"columns": "full", "rows": 3},     # eigen regel; daaronder net + zon, dan batterij
         })
     if net := r("sensor", "msh_net_power"):
         # huidig vermogen in W met wijzer; kleuren van het Energiedashboard: blauw = afname, paars = teruglevering
@@ -487,14 +487,44 @@ def build_systeem(r: Resolver, admin_id: str | None) -> dict[str, Any]:
                 "grid_options": {"columns": 4}, "tap_action": _press(b, text),
             })
 
+    # --- sectie 3: wat de klant zelf aan/uit zet: huisverbruik op Start, dynamische stroomprijzen ---
+    s3: list[dict[str, Any] | None] = []
+    if house := r("switch", "msh_switch_show_house_power"):
+        s3 += [
+            {"type": "heading", "heading": "Start", "icon": "mdi:home-circle"},
+            {"type": "tile", "entity": house, "name": "Huisverbruik tonen",
+             "features_position": "bottom", "features": [{"type": "toggle"}], "grid_options": {"columns": "full"}},
+        ]
+    if dyn := r("switch", "msh_switch_dynamic_price"):
+        on = [{"condition": "state", "entity": dyn, "state": "on"}]
+        s3 += [
+            {"type": "heading", "heading": "Stroomprijzen", "icon": "mdi:cash-clock"},
+            {"type": "tile", "entity": dyn, "name": "Dynamische stroomprijzen tonen",
+             "features_position": "bottom", "features": [{"type": "toggle"}], "grid_options": {"columns": "full"}},
+            {"type": "markdown", "text_only": True, "visibility": [{"condition": "state", "entity": dyn, "state": "off"}],
+             "content": "Heb je een dynamisch contract? Zet dit aan voor de prijs per kwartier op Start "
+                        "en een eigen dashboard Stroomprijzen."},
+        ]
+        for uid, name in (("msh_select_price_supplier", "Leverancier"), ("msh_select_price_start_chart", "Grafiek op Start")):
+            if sel := r("select", uid):
+                s3.append({"type": "tile", "entity": sel, "name": name, "visibility": on,
+                           "features_position": "bottom", "features": [{"type": "select-options"}],
+                           "grid_options": {"columns": "full"}})
+        s3.append({"type": "markdown", "text_only": True, "visibility": on,
+                   "content": "Staat je leverancier er niet tussen? Kies **Eigen opslag** en vul opslag en btw in bij "
+                              "Instellingen > Apparaten en diensten > Mijn Slim Huis > Configureren."})
+
     def clean(cards: list[dict[str, Any] | None]) -> list[dict[str, Any]]:
         return [c for c in cards if c]
 
+    sections = [{"type": "grid", "cards": clean(s1)}, {"type": "grid", "cards": clean(s2)}]
+    if s3:
+        sections.append({"type": "grid", "cards": clean(s3)})
     return {
         "title": "Systeem",
         "views": [{
             "title": "Systeem", "path": "systeem", "icon": "mdi:cog", "type": "sections", "max_columns": 3,
-            "sections": [{"type": "grid", "cards": clean(s1)}, {"type": "grid", "cards": clean(s2)}],
+            "sections": sections,
         }],
     }
 

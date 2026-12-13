@@ -345,3 +345,55 @@ async def test_refresh_button_shows_the_peildatum_and_fetches_again(hass, admin,
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
     assert er.async_get(hass).async_get_entity_id("button", DOMAIN, "msh_button_tariffs_refresh") is None
+
+
+# ---- zelf aan/uit en kiezen op het dashboard Systeem ----
+def _eid(hass, domain: str, uid: str) -> str | None:
+    return er.async_get(hass).async_get_entity_id(domain, DOMAIN, uid)
+
+
+async def test_switch_on_dashboard_turns_dynamic_price_on_and_off(hass, admin, aioclient_mock, freezer):
+    freezer.move_to("2026-12-13T09:00:00+01:00")
+    aioclient_mock.get(STROOMTARIEVEN_URL, json=CATALOG)
+    _nordpool(hass, {"2026-12-13": _rows(date(2026, 12, 13), 80.0)})
+    entry = _entry(hass)
+    await setup(hass, entry)
+    switch = _eid(hass, "switch", "msh_switch_dynamic_price")
+    assert hass.states.get(switch).state == "off"
+    assert _eid(hass, "select", "msh_select_price_supplier") is None
+
+    await hass.services.async_call("switch", "turn_on", {"entity_id": switch}, blocking=True)
+    await hass.async_block_till_done()
+    assert entry.options["dynamic_price"] is True and entry.state is ConfigEntryState.LOADED
+    assert hass.states.get(switch).state == "on" and _state(hass, "msh_dynamic_price") is not None
+    assert _eid(hass, "select", "msh_select_price_supplier") and _eid(hass, "button", "msh_button_tariffs_refresh")
+
+    await hass.services.async_call("switch", "turn_off", {"entity_id": switch}, blocking=True)
+    await hass.async_block_till_done()
+    assert entry.options["dynamic_price"] is False and hass.states.get(switch).state == "off"
+    assert _state(hass, "msh_dynamic_price") is None
+    assert _eid(hass, "select", "msh_select_price_supplier") is None
+    assert _eid(hass, "select", "msh_select_price_start_chart") is None
+
+
+async def test_selects_change_supplier_and_start_chart(hass, admin, aioclient_mock, freezer):
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    freezer.move_to("2026-12-13T09:00:00+01:00")
+    aioclient_mock.get(STROOMTARIEVEN_URL, json=CATALOG)
+    _nordpool(hass, {"2026-12-13": _rows(date(2026, 12, 13), 80.0)})
+    entry = _entry(hass, dynamic_price=True)
+    await setup(hass, entry)
+    sup = _eid(hass, "select", "msh_select_price_supplier")
+    chart = _eid(hass, "select", "msh_select_price_start_chart")
+    st = hass.states.get(sup)
+    assert st.state == "Eigen opslag" and st.attributes["options"] == ["Eigen opslag", "Groen Stroom"]
+    assert hass.states.get(chart).state == "beide"
+
+    await hass.services.async_call("select", "select_option", {"entity_id": sup, "option": "Groen Stroom"}, blocking=True)
+    await hass.async_block_till_done()
+    assert entry.options["price_supplier"] == "groen" and hass.states.get(sup).state == "Groen Stroom"
+    buy = _state(hass, "msh_dynamic_price")
+    assert buy.attributes["leverancier"] == "Groen Stroom" and buy.attributes["opslag"] == 0.018
+
+    await hass.services.async_call("select", "select_option", {"entity_id": chart, "option": "verkoop"}, blocking=True)
+    assert entry.options["price_start_chart"] == "verkoop" and entry.options["dynamic_price"] is True

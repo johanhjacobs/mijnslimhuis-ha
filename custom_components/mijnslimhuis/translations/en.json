@@ -152,6 +152,25 @@
       },
       "auto_updates": {
         "name": "Update automatically at night"
+      },
+      "dynamic_price": {
+        "name": "Show dynamic electricity prices"
+      },
+      "show_house_power": {
+        "name": "Show house consumption"
+      }
+    },
+    "select": {
+      "price_supplier": {
+        "name": "Electricity price supplier"
+      },
+      "price_start_chart": {
+        "name": "Chart on Start",
+        "state": {
+          "inkoop": "Purchase price",
+          "verkoop": "Sell price (feed-in)",
+          "beide": "Both"
+        }
       }
     }
   },

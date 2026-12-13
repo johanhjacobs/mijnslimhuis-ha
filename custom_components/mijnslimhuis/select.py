@@ -1,0 +1,105 @@
+"""Keuzes voor de dynamische stroomprijs, op het dashboard Systeem in te stellen."""
+from __future__ import annotations
+
+from homeassistant.components.select import SelectEntity
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from . import MshConfigEntry, MshData
+from .const import (
+    CHART_BOTH,
+    CHART_BUY,
+    CHART_SELL,
+    CONF_PRICE_START_CHART,
+    CONF_PRICE_SUPPLIER,
+    DOMAIN,
+    SUPPLIER_OWN,
+)
+from .prices import PriceCoordinator
+
+OWN_LABEL = "Eigen opslag"
+UNIQUE_SUPPLIER = "msh_select_price_supplier"
+UNIQUE_CHART = "msh_select_price_start_chart"
+
+
+def _set_option(hass: HomeAssistant, entry: ConfigEntry, key: str, value: str) -> None:
+    """Optie opslaan zonder herladen (de opties-flow herlaadt wel; dit hoeft niet)."""
+    hass.config_entries.async_update_entry(entry, options={**entry.options, key: value})
+
+
+class SupplierSelect(SelectEntity):
+    """Leverancier: opslagen uit stroomtarieven.json, of "Eigen opslag" (in te vullen bij de opties)."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "price_supplier"
+    _attr_icon = "mdi:domain"
+    _attr_should_poll = False
+
+    def __init__(self, entry: ConfigEntry, data: MshData, prices: PriceCoordinator) -> None:
+        self._entry = entry
+        self._prices = prices
+        self._attr_unique_id = UNIQUE_SUPPLIER
+        self._attr_device_info = data.hub.device_info
+
+    def _choices(self) -> dict[str, str]:
+        """id -> naam; een gekozen leverancier die niet meer in de lijst staat blijft zichtbaar."""
+        choices = {SUPPLIER_OWN: OWN_LABEL, **self._prices.catalog.catalog.choices()}
+        chosen = self._entry.options.get(CONF_PRICE_SUPPLIER, SUPPLIER_OWN)
+        choices.setdefault(chosen, chosen)
+        return choices
+
+    @property
+    def options(self) -> list[str]:
+        return list(self._choices().values())
+
+    @property
+    def current_option(self) -> str | None:
+        return self._choices().get(self._entry.options.get(CONF_PRICE_SUPPLIER, SUPPLIER_OWN))
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(self._prices.async_add_listener(self.async_write_ha_state))
+
+    async def async_select_option(self, option: str) -> None:
+        supplier = next((k for k, v in self._choices().items() if v == option), SUPPLIER_OWN)
+        _set_option(self.hass, self._entry, CONF_PRICE_SUPPLIER, supplier)
+        self._prices.async_update_listeners()           # prijssensoren rekenen meteen opnieuw
+        self.async_write_ha_state()
+
+
+class StartChartSelect(SelectEntity):
+    """Welke grafiek op Start staat: inkoop, verkoop of beide."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "price_start_chart"
+    _attr_icon = "mdi:chart-line"
+    _attr_should_poll = False
+    _attr_options = [CHART_BUY, CHART_SELL, CHART_BOTH]
+
+    def __init__(self, entry: ConfigEntry, data: MshData) -> None:
+        self._entry = entry
+        self._attr_unique_id = UNIQUE_CHART
+        self._attr_device_info = data.hub.device_info
+
+    @property
+    def current_option(self) -> str | None:
+        return self._entry.options.get(CONF_PRICE_START_CHART, CHART_BOTH)
+
+    async def async_select_option(self, option: str) -> None:
+        # Start wordt bij elk openen opnieuw opgebouwd en leest dan deze optie.
+        _set_option(self.hass, self._entry, CONF_PRICE_START_CHART, option)
+        self.async_write_ha_state()
+
+
+async def async_setup_entry(
+    hass: HomeAssistant, entry: MshConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
+) -> None:
+    data = entry.runtime_data
+    if data.prices is not None:
+        async_add_entities([SupplierSelect(entry, data, data.prices), StartChartSelect(entry, data)])
+        return
+    reg = er.async_get(hass)                        # dynamische prijzen uit: keuzes ook uit het register
+    for uid in (UNIQUE_SUPPLIER, UNIQUE_CHART):
+        if (eid := reg.async_get_entity_id("select", DOMAIN, uid)) is not None:
+            reg.async_remove(eid)
