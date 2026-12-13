@@ -442,6 +442,8 @@ def build_prijzen(
     if not buy:
         cards.append({"type": "markdown", "content": "De dynamische stroomprijzen staan uit."})
         return _prijzen_view(cards, [])
+    if now_blocks := _now_blocks_md(r):
+        cards.append({"type": "markdown", "content": now_blocks})
     cards.append({"type": "markdown", "content": _summary_md(buy, sell)})
     charts: list[dict[str, Any]] = []
     if apex:
@@ -599,6 +601,24 @@ def blocks_view(hass: HomeAssistant, r: Resolver, now: datetime) -> dict[str, An
     back = max(1, min(6, math.ceil((hour - first).total_seconds() / 3600)))
     span = math.ceil((last - (hour - timedelta(hours=back))).total_seconds() / 3600)
     return {"blocks_back_h": back, "blocks_span_h": max(6, min(42, span))}
+
+
+def _now_blocks_md(r: Resolver) -> str | None:
+    """Kaart "Nu in blok": per blokduur een bolletje, vol groen of rood als we nu in het goedkoopste of
+    duurste blok zitten, anders een grijs randje. Geen eindtijden: elk blok heeft zijn eigen."""
+    on = '<font color="%s"><ha-icon icon="mdi:circle"></ha-icon></font>'
+    off = '<font color="#9e9e9e"><ha-icon icon="mdi:circle-outline"></ha-icon></font>'
+    rows = []
+    for kind, name, colour in (("goedkoop", "Goedkoopste", BLOCK_CHEAP_COLOUR), ("duur", "Duurste", BLOCK_EXPENSIVE_COLOUR)):
+        cells = []
+        for h in _BLOCK_HOURS:
+            entity = r("binary_sensor", f"msh_block_{kind}_{h}h_active")
+            if not entity:
+                return None
+            cells.append("{{ '" + on % colour + "' if is_state('" + entity + "', 'on') else '" + off + "' }}")
+        rows.append(f"| **{name}** | " + " | ".join(cells) + " |")
+    head = "| | " + " | ".join(f"{h} uur" for h in _BLOCK_HOURS) + " |"
+    return "### Nu in blok\n" + head + "\n|:--|" + ":-:|" * len(_BLOCK_HOURS) + "\n" + "\n".join(rows)
 
 
 def _prijzen_view(left: list[dict[str, Any]], right: list[dict[str, Any]]) -> dict[str, Any]:

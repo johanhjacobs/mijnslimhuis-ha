@@ -148,3 +148,14 @@ def test_tomorrow_chart_only_when_known():
     note = next(c for c in right if "komen rond 13:00" in c.get("content", ""))
     assert tomorrow["visibility"] == [{"condition": "state", "entity": "binary_sensor.morgen", "state": "on"}]
     assert note["visibility"][0]["state_not"] == "on"
+
+
+def test_now_in_block_card():
+    from custom_components.mijnslimhuis.dashboards import build_prijzen
+
+    ids = {"msh_dynamic_price": "sensor.in", **{f"msh_block_{k}_{h}h_active": f"binary_sensor.{k}_{h}"
+                                                  for k in ("goedkoop", "duur") for h in (1, 2, 3, 4, 6)}}
+    left = build_prijzen(lambda d, u: ids.get(u), apex=True)["views"][0]["sections"][0]["cards"]
+    card = left[0]["content"]
+    assert card.startswith("### Nu in blok") and "| | 1 uur | 2 uur | 3 uur | 4 uur | 6 uur |" in card
+    assert "is_state('binary_sensor.duur_6', 'on')" in card and "mdi:circle-outline" in card
