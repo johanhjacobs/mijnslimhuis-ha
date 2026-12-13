@@ -152,6 +152,22 @@
       },
       "auto_updates": {
         "name": "'s Nachts automatisch bijwerken"
+      },
+      "dynamic_price": {
+        "name": "Dynamische stroomprijzen tonen"
+      }
+    },
+    "select": {
+      "price_supplier": {
+        "name": "Leverancier stroomprijs"
+      },
+      "price_start_chart": {
+        "name": "Grafiek op Start",
+        "state": {
+          "inkoop": "Inkoopprijs",
+          "verkoop": "Verkoopprijs (teruglevering)",
+          "beide": "Beide"
+        }
       }
     }
   },

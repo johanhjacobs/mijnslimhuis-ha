@@ -22,7 +22,7 @@ from .prices import PriceCoordinator
 from .sidebar import async_apply_default_sidebar
 from .updater import UpdateManager
 
-PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR, Platform.SWITCH]
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SELECT, Platform.SENSOR, Platform.SWITCH]
 
 
 @dataclass

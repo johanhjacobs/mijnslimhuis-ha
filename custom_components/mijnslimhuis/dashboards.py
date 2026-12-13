@@ -487,14 +487,38 @@ def build_systeem(r: Resolver, admin_id: str | None) -> dict[str, Any]:
                 "grid_options": {"columns": 4}, "tap_action": _press(b, text),
             })
 
+    # --- sectie 3: dynamische stroomprijzen (de klant zet ze zelf aan of uit) ---
+    s3: list[dict[str, Any] | None] = []
+    if dyn := r("switch", "msh_switch_dynamic_price"):
+        on = [{"condition": "state", "entity": dyn, "state": "on"}]
+        s3 += [
+            {"type": "heading", "heading": "Stroomprijzen", "icon": "mdi:cash-clock"},
+            {"type": "tile", "entity": dyn, "name": "Dynamische stroomprijzen tonen",
+             "features_position": "bottom", "features": [{"type": "toggle"}], "grid_options": {"columns": "full"}},
+            {"type": "markdown", "text_only": True, "visibility": [{"condition": "state", "entity": dyn, "state": "off"}],
+             "content": "Heb je een dynamisch contract? Zet dit aan voor de prijs per kwartier op Start "
+                        "en een eigen dashboard Stroomprijzen."},
+        ]
+        for uid, name in (("msh_select_price_supplier", "Leverancier"), ("msh_select_price_start_chart", "Grafiek op Start")):
+            if sel := r("select", uid):
+                s3.append({"type": "tile", "entity": sel, "name": name, "visibility": on,
+                           "features_position": "bottom", "features": [{"type": "select-options"}],
+                           "grid_options": {"columns": "full"}})
+        s3.append({"type": "markdown", "text_only": True, "visibility": on,
+                   "content": "Staat je leverancier er niet tussen? Kies **Eigen opslag** en vul opslag en btw in bij "
+                              "Instellingen > Apparaten en diensten > Mijn Slim Huis > Configureren."})
+
     def clean(cards: list[dict[str, Any] | None]) -> list[dict[str, Any]]:
         return [c for c in cards if c]
 
+    sections = [{"type": "grid", "cards": clean(s1)}, {"type": "grid", "cards": clean(s2)}]
+    if s3:
+        sections.append({"type": "grid", "cards": clean(s3)})
     return {
         "title": "Systeem",
         "views": [{
             "title": "Systeem", "path": "systeem", "icon": "mdi:cog", "type": "sections", "max_columns": 3,
-            "sections": [{"type": "grid", "cards": clean(s1)}, {"type": "grid", "cards": clean(s2)}],
+            "sections": sections,
         }],
     }
 

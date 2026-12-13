@@ -1,14 +1,16 @@
-"""Schakelaar: mag Mijn Slim Huis op afstand beheren (vaste toegang)."""
+"""Schakelaars: beheer op afstand, automatisch bijwerken, beheervelden en dynamische stroomprijzen."""
 from __future__ import annotations
 
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import MshConfigEntry, MshData
+from .const import CONF_DYNAMIC_PRICE
 
 
 class RemoteAccessSwitch(SwitchEntity):
@@ -95,9 +97,42 @@ class ShowAdminFieldsSwitch(RestoreEntity, SwitchEntity):
         self.async_write_ha_state()
 
 
+class DynamicPriceSwitch(SwitchEntity):
+    """Dynamische stroomprijzen aan/uit; zet de optie en laadt de integratie opnieuw."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "dynamic_price"
+    _attr_icon = "mdi:cash-clock"
+    _attr_should_poll = False
+
+    def __init__(self, entry: ConfigEntry, data: MshData) -> None:
+        self._entry = entry
+        self._attr_unique_id = "msh_switch_dynamic_price"
+        self._attr_device_info = data.hub.device_info
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self._entry.options.get(CONF_DYNAMIC_PRICE))
+
+    async def _set(self, on: bool) -> None:
+        if on == self.is_on:
+            return
+        self.hass.config_entries.async_update_entry(self._entry, options={**self._entry.options, CONF_DYNAMIC_PRICE: on})
+        self.async_write_ha_state()
+        # Sensoren, knop, keuzes en het dashboard Stroomprijzen komen of gaan bij het herladen.
+        self.hass.config_entries.async_schedule_reload(self._entry.entry_id)
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._set(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._set(False)
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: MshConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     async_add_entities(
-        [RemoteAccessSwitch(entry.runtime_data), AutoUpdateSwitch(entry.runtime_data), ShowAdminFieldsSwitch(entry.runtime_data)]
+        [RemoteAccessSwitch(entry.runtime_data), AutoUpdateSwitch(entry.runtime_data), ShowAdminFieldsSwitch(entry.runtime_data),
+         DynamicPriceSwitch(entry, entry.runtime_data)]
     )

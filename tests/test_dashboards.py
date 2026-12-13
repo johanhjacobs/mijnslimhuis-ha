@@ -190,3 +190,17 @@ async def test_window_values_only_use_the_shown_window(hass):
     hass.states.async_set("sensor.ai", "0.2", {"all_in_prices": rows})
     assert _window_values(hass, "sensor.ai", now) == [18.0, 20.0, 48.0]        # alleen -2 u .. +28 u, in ct
     assert _window_values(hass, "sensor.weg", now) == [] and _window_values(hass, None, now) == []
+
+
+def test_systeem_has_dynamic_price_section_for_everyone():
+    ids = {"msh_switch_dynamic_price": "switch.dyn", "msh_select_price_supplier": "select.lev",
+           "msh_select_price_start_chart": "select.graf"}
+    cfg = build_systeem(lambda d, u: ids.get(u), "abc123")
+    cards = cfg["views"][0]["sections"][2]["cards"]
+    tile = next(c for c in cards if c.get("entity") == "switch.dyn")
+    assert "visibility" not in tile and tile["features"] == [{"type": "toggle"}]
+    sel = next(c for c in cards if c.get("entity") == "select.lev")
+    assert sel["features"] == [{"type": "select-options"}]
+    assert sel["visibility"] == [{"condition": "state", "entity": "switch.dyn", "state": "on"}]
+    assert len(build_systeem(lambda d, u: None, None)["views"][0]["sections"]) == 2
+    json.dumps(cfg)

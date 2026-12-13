@@ -66,7 +66,9 @@ De sensoren worden herkend aan hun attributen, niet aan hun naam: `all_in_prices
 
 ### Dynamische stroomprijzen (Nord Pool)
 
-In de opties staat **Dynamische stroomprijzen tonen** (standaard uit). Aangevinkt volgt een tweede stap:
+De klant zet de dynamische prijzen zelf aan of uit op het dashboard **Systeem** (blok Stroomprijzen, schakelaar `msh_switch_dynamic_price`; de integratie herlaadt dan). Staan ze aan, dan kiest hij daar ook de leverancier (`select` `msh_select_price_supplier`, of "Eigen opslag") en de grafiek op Start (`msh_select_price_start_chart`). Eigen opslag en btw blijven in de opties.
+
+In de opties staat ook **Dynamische stroomprijzen tonen** (standaard uit). Aangevinkt volgt een tweede stap:
 
 | Veld | Betekenis |
 |---|---|
