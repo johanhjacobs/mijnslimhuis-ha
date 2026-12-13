@@ -234,7 +234,8 @@ def test_start_chart_buy_sell_or_both():
     assert sell["header"]["title"] == "Stroomprijs verkoop" and {s["entity"] for s in sell["series"]} == {"sensor.uit"}
     # alleen verkoop: paarse waarde en paarse lijn op witte band, geen gekleurde inkoopbalken
     assert [(s["name"], s.get("type"), s.get("color")) for s in sell["series"]] == [
-        ("Verkoop nu", None, "#a280db"), ("Verkoop (rand)", "line", "#ffffff"), ("Verkoop", "line", "#a280db")]
+        ("Verkoop nu", None, "#a280db"), ("Verkoop (rand)", "line", "#a280db"), ("Verkoop", "line", "#a280db")]
+    assert sell["apex_config"]["stroke"]["colors"] == ["#ffffff", "#a280db"]
     assert "color_threshold" not in str(sell) and sell["apex_config"]["tooltip"]["enabledOnSeries"] == [1]
     assert chart_prices(lambda d, u: None) is None
 
@@ -262,7 +263,10 @@ def test_prices_dashboard():
     view = cfg["views"][0]
     assert cfg["title"] == "Stroomprijzen" and view["path"] == "stroomprijzen"
     left, right = (s["cards"] for s in view["sections"])
-    assert [c["entity"] for c in left if c["type"] == "tile"] == ["sensor.in", "sensor.uit"]
+    summary = next(c["content"] for c in left if c["type"] == "markdown")
+    assert "| | Vandaag | Morgen |" in summary and "### Inkoop" in summary and "### Verkoop" in summary
+    assert "replace('.', ',')" in summary and "(t + 3600)" in summary          # komma, uurblok
+    assert not [c for c in left if c["type"] == "tile"]
     charts = [c for c in right if c["type"] == "custom:apexcharts-card"]
     assert [c["header"]["title"] for c in charts] == ["Vandaag", "Morgen"]
     assert charts[1]["span"] == {"start": "day", "offset": "+1d"} and charts[0]["now"]["show"] is True

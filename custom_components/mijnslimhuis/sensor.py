@@ -397,6 +397,14 @@ class DynamicPriceSensor(CoordinatorEntity[PriceCoordinator], SensorEntity):
     def _list(self, slots: list[Slot]) -> list[dict[str, Any]]:
         return [{"start": s.start.isoformat(), "eind": s.end.isoformat(), "prijs": self._price(s)} for s in slots]
 
+    @staticmethod
+    def _stats(prices: list[float], suffix: str) -> dict[str, float | None]:
+        return {
+            f"laagste_{suffix}": min(prices) if prices else None,
+            f"hoogste_{suffix}": max(prices) if prices else None,
+            f"gemiddelde_{suffix}": round(sum(prices) / len(prices), 5) if prices else None,
+        }
+
     def _extremes(self, slots: list[Slot], prefix: str) -> dict[str, Any]:
         hours = hourly(slots, self._price)
         if not hours:
@@ -423,9 +431,8 @@ class DynamicPriceSensor(CoordinatorEntity[PriceCoordinator], SensorEntity):
         else:
             attrs |= {"opslag": t.markup_buy, "energiebelasting": t.energy_tax, "btw": t.vat}
         return attrs | {
-            "laagste_vandaag": min(prices) if prices else None,
-            "hoogste_vandaag": max(prices) if prices else None,
-            "gemiddelde_vandaag": round(sum(prices) / len(prices), 5) if prices else None,
+            **self._stats(prices, "vandaag"),
+            **self._stats([self._price(s) for s in morgen], "morgen"),
             **self._extremes(vandaag, "vandaag"),
             **self._extremes(morgen, "morgen"),
             "morgen_bekend": bool(morgen),
