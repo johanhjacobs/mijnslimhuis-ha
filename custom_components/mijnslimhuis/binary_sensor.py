@@ -1,4 +1,4 @@
-"""Binaire sensoren: P1 online, herstart nodig, Cloudflare-tunnel."""
+"""Binaire sensoren: P1 online, herstart nodig, Cloudflare-tunnel, nu in goedkoopste/duurste blok."""
 from __future__ import annotations
 
 from datetime import timedelta
@@ -6,15 +6,18 @@ from typing import Any
 
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
 from homeassistant.const import EntityCategory
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from . import MshConfigEntry
-from .const import P1_ONLINE_WINDOW
+from .const import DOMAIN, P1_ONLINE_WINDOW
 from .coordinator import SystemCoordinator
 from .hub import MshHub
+from .prices import BLOCK_HOURS, CHEAP, EXPENSIVE, PriceCoordinator
 
 SCAN_INTERVAL = timedelta(seconds=60)
 
@@ -97,6 +100,40 @@ class TunnelConnected(CoordinatorEntity[SystemCoordinator], BinarySensorEntity):
         return {"add_on": d.get("cloudflared"), "tunnel": d.get("tunnel"), "checked_via": d.get("tunnel_host") or "add-on-log", "detail": d.get("tunnel_detail")}
 
 
+class PriceBlockActive(CoordinatorEntity[PriceCoordinator], BinarySensorEntity):
+    """Aan zolang het goedkoopste of duurste blok van N uur loopt. Een lopend blok ligt vast tot
+    het einde, dus een automatisering wisselt niet halverwege."""
+
+    _attr_has_entity_name = True
+
+    def __init__(self, coordinator: PriceCoordinator, hub: MshHub, kind: str, hours: int) -> None:
+        super().__init__(coordinator)
+        self._kind, self._hours = kind, hours
+        self._attr_name = f"Nu in {'goedkoopste' if kind == CHEAP else 'duurste'} {hours} uur"
+        self._attr_unique_id = f"msh_block_{kind}_{hours}h_active"
+        self._attr_icon = "mdi:arrow-down-bold-circle-outline" if kind == CHEAP else "mdi:arrow-up-bold-circle-outline"
+        self._attr_device_info = hub.device_info
+
+    @property
+    def is_on(self) -> bool:
+        now = dt_util.utcnow()
+        b = self.coordinator.block(self._kind, self._hours, now)
+        return b is not None and b.start <= now < b.end
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_track_time_change(self.hass, self._tick, minute=(0, 15, 30, 45), second=1)
+        )
+
+    @callback
+    def _tick(self, _now: Any) -> None:
+        self.async_write_ha_state()
+
+
+BLOCK_ACTIVE_IDS = tuple(f"msh_block_{k}_{h}h_active" for k in (CHEAP, EXPENSIVE) for h in BLOCK_HOURS)
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: MshConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
@@ -105,3 +142,11 @@ async def async_setup_entry(
         [P1Online(data.hub), RestartRequired(data.coordinator, data.hub), TunnelConnected(data.coordinator, data.hub)],
         update_before_add=True,
     )
+    if data.prices is None:             # dynamische prijs uit: ook uit het register halen
+        reg = er.async_get(hass)
+        for uid in BLOCK_ACTIVE_IDS:
+            if (eid := reg.async_get_entity_id("binary_sensor", DOMAIN, uid)) is not None:
+                reg.async_remove(eid)
+    else:
+        async_add_entities([PriceBlockActive(data.prices, data.hub, k, h)
+                            for k in (CHEAP, EXPENSIVE) for h in BLOCK_HOURS])

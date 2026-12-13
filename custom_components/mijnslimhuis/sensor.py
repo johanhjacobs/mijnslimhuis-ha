@@ -31,7 +31,7 @@ from . import updates as upd
 from .const import DOMAIN, RES_HOUR
 from .coordinator import SystemCoordinator
 from .hub import MshHub
-from .prices import PriceCoordinator, Slot, hourly, local_today
+from .prices import BLOCK_HOURS, CHEAP, EXPENSIVE, PriceCoordinator, Slot, hourly, local_today
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -454,6 +454,50 @@ class DynamicPriceSensor(CoordinatorEntity[PriceCoordinator], SensorEntity):
         self.async_write_ha_state()
 
 
+def block_name(kind: str, hours: int) -> str:
+    return f"{'Goedkoopste' if kind == CHEAP else 'Duurste'} {hours} uur"
+
+
+class PriceBlockSensor(CoordinatorEntity[PriceCoordinator], SensorEntity):
+    """Begin van het goedkoopste of duurste aaneengesloten blok van N uur (inkoopprijs), met eind
+    als attribuut. Voor de kaart op Stroomprijzen en om later batterij of boiler te sturen."""
+
+    _attr_has_entity_name = True
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    def __init__(self, coordinator: PriceCoordinator, hub: MshHub, kind: str, hours: int) -> None:
+        super().__init__(coordinator)
+        self._kind, self._hours = kind, hours
+        self._attr_name = block_name(kind, hours)
+        self._attr_unique_id = f"msh_block_{kind}_{hours}h"
+        self._attr_icon = "mdi:arrow-down-bold-box-outline" if kind == CHEAP else "mdi:arrow-up-bold-box-outline"
+        self._attr_device_info = hub.device_info
+
+    @property
+    def native_value(self) -> Any:
+        b = self.coordinator.block(self._kind, self._hours)
+        return b.start if b else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        b = self.coordinator.block(self._kind, self._hours)
+        return {"eind": b.end.isoformat() if b else None, "uren": self._hours,
+                "gemiddelde_prijs": b.average if b else None}
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_track_time_change(self.hass, self._tick, minute=(0, 15, 30, 45), second=1)
+        )
+
+    @callback
+    def _tick(self, _now: Any) -> None:
+        self.async_write_ha_state()
+
+
+BLOCK_SENSOR_IDS = tuple(f"msh_block_{k}_{h}h" for k in (CHEAP, EXPENSIVE) for h in BLOCK_HOURS)
+
+
 def _wanted(hub: MshHub, key: str) -> bool:
     if key == "house_power":
         return hub.show_house_power
@@ -474,11 +518,13 @@ async def async_setup_entry(
             reg.async_remove(eid)
     if data.prices is None:             # dynamische prijs uit: sensoren ook weghalen
         reg = er.async_get(hass)
-        for uid in ("msh_dynamic_price", "msh_dynamic_price_sell"):
+        for uid in ("msh_dynamic_price", "msh_dynamic_price_sell", *BLOCK_SENSOR_IDS):
             if (eid := reg.async_get_entity_id("sensor", DOMAIN, uid)) is not None:
                 reg.async_remove(eid)
     else:
         async_add_entities([DynamicPriceSensor(data.prices, data.hub, sell) for sell in (False, True)])
+        async_add_entities([PriceBlockSensor(data.prices, data.hub, k, h)
+                            for k in (CHEAP, EXPENSIVE) for h in BLOCK_HOURS])
     async_add_entities(
         [CalcSensor(data.hub, d) for d in CALC_SENSORS if _wanted(data.hub, d.key)]
         + [SystemSensor(data.coordinator, data.hub, d) for d in SYSTEM_SENSORS]

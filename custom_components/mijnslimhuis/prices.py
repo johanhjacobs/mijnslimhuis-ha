@@ -109,6 +109,49 @@ def per_hour(slots: list[Slot]) -> list[Slot]:
     ]
 
 
+BLOCK_HOURS = (1, 2, 3, 4, 6)
+CHEAP, EXPENSIVE = "goedkoop", "duur"
+
+
+@dataclass(frozen=True)
+class Block:
+    """Aaneengesloten blok van een aantal uren; gemiddelde inkoopprijs in EUR/kWh."""
+
+    start: datetime
+    end: datetime
+    average: float
+
+
+def best_block(
+    points: list[tuple[datetime, datetime, float]], hours: int, cheap: bool, now: datetime,
+    not_before: datetime | None = None,
+) -> Block | None:
+    """Goedkoopste (of duurste) aaneengesloten blok van `hours` uur dat nog niet voorbij is.
+
+    points: (begin, eind, prijs) per periode, op volgorde. Een blok mag al begonnen zijn
+    (eind na nu), maar niet vóór not_before (het eind van het vorige blok).
+    Bij gelijke prijs wint het vroegste blok.
+    """
+    span = timedelta(hours=hours)
+    best: Block | None = None
+    for i, (start, _end, _p) in enumerate(points):
+        if not_before is not None and start < not_before:
+            continue
+        total, j, last = 0.0, i, start
+        while j < len(points) and points[j][0] < start + span:
+            if points[j][0] != last:          # gat in de prijzen: geen aaneengesloten blok
+                break
+            total += points[j][2] * (points[j][1] - points[j][0]).total_seconds()
+            last = points[j][1]
+            j += 1
+        if last != start + span or last <= now:
+            continue
+        avg = round(total / span.total_seconds(), 6)
+        if best is None or (avg < best.average if cheap else avg > best.average):
+            best = Block(start, last, avg)
+    return best
+
+
 class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
     """Haalt de beursprijzen van vandaag en (vanaf de middag) morgen op en onthoudt ze.
 
@@ -122,6 +165,9 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
         )
         self.catalog = CatalogManager(hass)
         self._cache: dict[date, list[Slot]] = {}
+        # gekozen blokken per (soort, uren): een lopend blok ligt vast tot het afgelopen is
+        self._blocks: dict[tuple[str, int], Block] = {}
+        self._after: dict[tuple[str, int], datetime] = {}   # eind van het laatst afgelopen blok
 
     async def async_setup(self) -> None:
         await self.catalog.async_load()
@@ -270,6 +316,29 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
         if slots and self.tariffs(which).resolution == RES_HOUR:
             return per_hour(slots)
         return slots
+
+    def block(self, kind: str, hours: int, now: datetime | None = None) -> Block | None:
+        """Goedkoopste of duurste aaneengesloten blok op inkoopprijs, van vandaag en morgen.
+
+        Is het gekozen blok bezig, dan blijft het staan tot het voorbij is, ook als er intussen
+        (prijzen van morgen) een beter blok bij komt: anders gaan automatiseringen halverwege
+        wisselen. Een blok dat nog moet beginnen mag nog wel verschuiven.
+        """
+        now = now or dt_util.utcnow()
+        key = (kind, hours)
+        locked = self._blocks.get(key)
+        if locked and locked.start <= now < locked.end:
+            return locked
+        if locked and locked.end <= now:          # afgelopen: het volgende blok begint pas daarna
+            self._after[key] = locked.end
+        slots = [s for d in sorted(self.data or {}) for s in self.day(d)]
+        points = [(s.start, s.end, self.buy(s)) for s in slots]
+        found = best_block(points, hours, kind == CHEAP, now, not_before=self._after.get(key))
+        if found:
+            self._blocks[key] = found
+        else:
+            self._blocks.pop(key, None)
+        return found
 
     def buy(self, slot: Slot) -> float:
         return buy_price(slot.market, self.tariffs(local_today(slot.start)))
