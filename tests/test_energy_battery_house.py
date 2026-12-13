@@ -106,13 +106,13 @@ def test_start_house_on_own_row_then_net_and_solar_then_battery():
     assert all(g["grid_options"]["columns"] == 6 for g in gauges[1:])
 
 
-def test_net_gauge_shows_current_power_with_energy_colours_and_no_info_icon():
+def test_net_gauge_shows_current_power_with_energy_colours_and_opens_more_info():
     cards = build_start(lambda d, u: IDS.get(u))["views"][0]["sections"][0]["cards"]
     assert not any(c["type"] == "energy-grid-neutrality-gauge" for c in cards)
     net = next(c for c in cards if c.get("entity") == "sensor.p")
     assert net["type"] == "gauge" and net["needle"] is True and net["min"] == -5000
     assert net["segments"][0]["from"] == -5000 and net["segments"][1]["from"] == 0   # paars export, blauw import
-    assert net["tap_action"] == {"action": "none"}
+    assert "tap_action" not in net                      # aanklikbaar zoals de buren
     sol = next(c for c in cards if c.get("entity") == "sensor.zp")
     assert sol["type"] == "gauge" and sol["needle"] is True
 
@@ -178,7 +178,7 @@ def test_start_has_summed_battery_gauges_in_energy_colours():
     power = next(c for c in cards if c.get("entity") == "sensor.bp")
     assert power["needle"] and power["segments"] == [
         {"from": -5000, "color": "#f06292"}, {"from": 0, "color": "#4db6ac"}]      # laden roze, ontladen blauwgroen
-    assert power["tap_action"] == {"action": "none"}
+    assert "tap_action" not in power
     soc = next(c for c in cards if c.get("entity") == "sensor.bs")
     assert soc["type"] == "gauge" and soc["max"] == 100
 

@@ -335,8 +335,7 @@ def build_start(
             "type": "gauge", "entity": net, "name": "⚡ Naar / van het net", "min": -5000, "max": 5000,
             "needle": True,
             "segments": [{"from": -5000, "color": "#a280db"}, {"from": 0, "color": "#488fc2"}],
-            "tap_action": {"action": "none"},          # geen i-tje
-            "grid_options": {"columns": 6, "rows": 3},
+            "grid_options": {"columns": 6, "rows": 3},      # aanklikbaar zoals de buren (meer info)
         })
     if sol := r("sensor", "msh_solar_power"):
         cards.append({
@@ -350,7 +349,7 @@ def build_start(
         cards.append({
             "type": "gauge", "entity": power, "name": "🔋 Batterij", "min": -5000, "max": 5000, "needle": True,
             "segments": [{"from": -5000, "color": "#f06292"}, {"from": 0, "color": "#4db6ac"}],
-            "tap_action": {"action": "none"}, "grid_options": {"columns": 6, "rows": 3},
+            "grid_options": {"columns": 6, "rows": 3},
         })
     if soc := r("sensor", "msh_battery_soc"):
         cards.append({
