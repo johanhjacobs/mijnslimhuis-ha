@@ -125,6 +125,22 @@ def _points(hass: HomeAssistant, entity_id: str | None) -> list[tuple[datetime, 
     return out
 
 
+def _yaxis(prices: dict[str, Any]) -> dict[str, Any]:
+    """Y-as met ruimte onder en boven de data (inkoop én verkoop, ook de witte band).
+
+    Vaste grenzen (ymin/ymax, dashboard Stroomprijzen: zelfde schaal voor vandaag en morgen) zijn
+    zacht (~): komen er later lagere of hogere prijzen bij, dan schuift de as mee. Zonder vaste
+    grenzen (Start) rekent de kaart ze zelf uit de getoonde data, met 2 ct marge; de pagina wordt
+    niet opnieuw opgebouwd als morgen binnenkomt, dus vaste getallen zouden daar verouderen.
+    """
+    if "ymin" in prices:
+        return {"decimals": 0, "min": f"~{prices['ymin']}", "max": f"~{prices['ymax']}"}
+    return {"decimals": 0, "min": "|-2|", "max": "|+2|"}
+
+
+_XAXIS = {"axisTicks": {"show": True}}          # streepjes bij de datums
+
+
 def chart_view(hass: HomeAssistant, prices: dict[str, Any], now: datetime, window: bool = True) -> dict[str, Any]:
     """Asgrenzen (inkoop én verkoop) en, voor Start, hoe ver de grafiek loopt: tot de laatst bekende prijs.
 
@@ -137,7 +153,7 @@ def chart_view(hass: HomeAssistant, prices: dict[str, Any], now: datetime, windo
     if not pts:
         return {}
     values = [v for _, v in pts]
-    view: dict[str, Any] = {"ymin": math.floor(min(values)) - 1, "ymax": math.ceil(max(values)) + 1}
+    view: dict[str, Any] = {"ymin": math.floor(min(values)) - 2, "ymax": math.ceil(max(values)) + 2}
     if window:
         last = max(t for t, _ in pts) + timedelta(minutes=15)
         view["span_h"] = max(6, min(30, math.ceil((last - start).total_seconds() / 3600)))
@@ -189,11 +205,8 @@ def _price_card(
             "now": {"show": True, "label": "Nu"},
             # verkoop kan negatief zijn: dan geen ondergrens van 0
             # vaste grenzen om inkoop én verkoop heen, anders valt er data buiten de as
-            "yaxis": [{"decimals": 0, **(
-                {"min": prices["ymin"], "max": prices["ymax"]} if "ymin" in prices
-                else ({} if sell else {"min": 0})
-            )}],
-            "apex_config": {"legend": {"show": False}, **({"markers": {
+            "yaxis": [_yaxis(prices)],
+            "apex_config": {"legend": {"show": False}, "xaxis": _XAXIS, **({"markers": {
                 # hover-punt: paars met witte rand, ook op de witte band (die ligt eronder)
                 "colors": [SELL_COLOUR, SELL_COLOUR, SELL_COLOUR], "strokeColors": "#ffffff", "strokeWidth": 2,
             }} if sell else {}), "tooltip": {
@@ -240,9 +253,9 @@ def _sell_card(sell: str, prices: dict[str, Any]) -> dict[str, Any]:
                    "colorize_states": True},
         "graph_span": f"{prices.get('span_h', 30)}h", "span": {"start": "hour", "offset": "-2h"},
         "now": {"show": True, "label": "Nu"},
-        "yaxis": [{"decimals": 0, **({"min": prices["ymin"], "max": prices["ymax"]} if "ymin" in prices else {})}],
+        "yaxis": [_yaxis(prices)],
         "apex_config": {
-            "legend": {"show": False},
+            "legend": {"show": False}, "xaxis": _XAXIS,
             "markers": {"colors": [SELL_COLOUR, SELL_COLOUR], "strokeColors": "#ffffff", "strokeWidth": 2},
             "tooltip": {"x": {"format": "ddd HH:mm"}, "enabledOnSeries": [1]},
         },
@@ -765,7 +778,8 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
                 if prices else PRICE_LEVELS
             )
             if prices:
-                prices = {**prices, **chart_view(hass, prices, dt_util.utcnow())}
+                view = chart_view(hass, prices, dt_util.utcnow())
+                prices = {**prices, **({"span_h": view["span_h"]} if "span_h" in view else {})}
             return build_start(_resolver(hass), await _has_custom_graph(hass), prices, levels)
 
         async def build_systeem_() -> dict[str, Any]:

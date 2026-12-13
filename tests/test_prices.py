@@ -227,7 +227,7 @@ def test_start_chart_buy_sell_or_both():
     both = card("beide")
     assert [s["name"] for s in both["series"]] == ["Inkoop nu", "Verkoop nu", "Inkoop", "Verkoop (rand)", "Verkoop"]
     assert both["series"][3]["entity"] == "sensor.uit" and both["series"][3]["type"] == "line"
-    assert "min" not in both["yaxis"][0]                          # verkoop kan negatief zijn
+    assert both["yaxis"][0]["min"] == "|-2|"                      # uit de data: verkoop kan negatief zijn
     buy = card("inkoop")
     assert [s["entity"] for s in buy["series"]] == ["sensor.in", "sensor.in"] and buy["header"]["title"] == "Stroomprijs"
     sell = card("verkoop")

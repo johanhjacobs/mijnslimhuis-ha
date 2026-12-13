@@ -239,10 +239,13 @@ def test_price_chart_axes_cover_buy_and_sell_and_stop_at_the_last_known_price(ha
         {"time": (day + timedelta(minutes=15 * i)).isoformat(), "price": 0.095 + i / 1000} for i in range(96)]})
     view = chart_view(hass, {"all_in": "sensor.in", "sell": "sensor.uit"}, now)
     # venster vanaf 09:00: verkoop 9,5+3,6 = 13,1 ct laagste, inkoop 25+9,5 = 34,5 ct hoogste
-    assert view["ymin"] == 12 and view["ymax"] == 36
+    assert view["ymin"] == 11 and view["ymax"] == 37
     assert view["span_h"] == 15                       # 09:00 tot 24:00, morgen nog onbekend
     card = _price_card({"all_in": "sensor.in", "now": "sensor.in", "sell": "sensor.uit", **view})
-    assert card["yaxis"][0]["min"] == 12 and card["yaxis"][0]["max"] == 36 and card["graph_span"] == "15h"
+    assert card["yaxis"][0]["min"] == "~11" and card["yaxis"][0]["max"] == "~37" and card["graph_span"] == "15h"
+    assert card["apex_config"]["xaxis"]["axisTicks"]["show"] is True
+    start = _price_card({"all_in": "sensor.in", "now": "sensor.in", "sell": "sensor.uit", "span_h": 15})
+    assert start["yaxis"][0]["min"] == "|-2|" and start["yaxis"][0]["max"] == "|+2|"   # Start: uit de data zelf
     assert card["apex_config"]["markers"]["colors"] == [SELL_COLOUR] * 3
     assert card["apex_config"]["markers"]["strokeColors"] == "#ffffff"
     assert "filter" in card["series"][-1]["data_generator"]
