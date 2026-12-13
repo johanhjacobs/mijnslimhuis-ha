@@ -140,6 +140,11 @@ def _yaxis(prices: dict[str, Any]) -> dict[str, Any]:
     return {"decimals": 0, "min": "|-2|", "max": "|+2|", **nice}
 
 
+# Balken zoals de Energie-grafieken van HA: tegen elkaar, dunne donkere rand, afgeronde bovenkant
+# ("end": bij een negatieve balk de onderkant).
+BAR_BORDER = "rgba(0,0,0,0.45)"
+_BARS = {"bar": {"columnWidth": "100%", "borderRadius": 3, "borderRadiusApplication": "end"}}
+
 # nul-lijn: alleen zichtbaar als de as onder 0 komt (negatieve prijzen)
 _ZERO = {"yaxis": [{"y": 0, "borderColor": "#616161", "borderWidth": 1, "strokeDashArray": 0}]}
 
@@ -216,7 +221,7 @@ def _price_card(
             "entity": all_in, "name": "Inkoop" if sell else "Prijs", "unit": " ct/kWh", "type": "column",
             "float_precision": 1, "show": {"in_header": False},
             # vaste kleur: zonder kiest de kaart er zelf een (rood of blauw) voor de stip in de tooltip
-            "color": BUY_COLOUR,
+            "color": BUY_COLOUR, "stroke_width": 1,
             "color_threshold": [{"value": v, "color": c} for v, c in levels],
             "data_generator": _ALL_IN_GENERATOR,
         })
@@ -229,7 +234,8 @@ def _price_card(
             "graph_span": f"{prices.get('span_h', 30)}h", "span": {"start": "hour", "offset": "-2h"},
             "now": {"show": True, "label": "Nu"},
             "yaxis": [_yaxis(prices)],
-            "apex_config": {"legend": {"show": False}, "xaxis": _XAXIS, "annotations": _ZERO, **(_SELL_APEX(["transparent"]) if sell else {}),
+            "apex_config": {"legend": {"show": False}, "xaxis": _XAXIS, "annotations": _ZERO, "plotOptions": _BARS,
+                            **(_SELL_APEX([BAR_BORDER]) if sell else {"stroke": {"colors": [BAR_BORDER]}}),
                             "tooltip": {
                 "x": _TOOLTIP_X,
                 # de witte rand (serie 1 in de grafiek) niet in de tooltip
@@ -243,9 +249,10 @@ def _price_card(
             "now": {"show": True, "label": "Nu"},
             "header": {"show": True, "title": "Stroomprijs"},
             "yaxis": [{"decimals": 0}],
-            "apex_config": {"xaxis": _XAXIS, "annotations": _ZERO},
+            "apex_config": {"xaxis": _XAXIS, "annotations": _ZERO, "plotOptions": _BARS,
+                            "stroke": {"colors": [BAR_BORDER]}},
             "series": [{
-                "entity": market, "name": "Marktprijs", "unit": " ct/kWh", "stroke_width": 2, "float_precision": 1,
+                "entity": market, "name": "Marktprijs", "unit": " ct/kWh", "stroke_width": 1, "float_precision": 1,
                 "type": "column", "opacity": 1, "color": BUY_COLOUR,
                 "data_generator": (
                     "return entity.attributes.prices.map((entry) => {\n"
