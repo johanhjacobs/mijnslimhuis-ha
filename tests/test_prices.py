@@ -1,6 +1,8 @@
 """Dynamische stroomprijzen: beursprijs uit Nord Pool, opslag en btw van mijnslimhuis.nl of de klant."""
 from datetime import date, datetime, timedelta, timezone
 
+import pytest
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import SupportsResponse
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
@@ -554,3 +556,13 @@ async def test_new_tariffs_from_the_website_follow_unless_the_customer_edited(ha
     reg = er.async_get(hass)
     btn = reg.async_get(reg.async_get_entity_id("button", DOMAIN, "msh_button_tariffs_refresh"))
     assert btn.entity_category == "config"                     # alleen voor beheer
+
+    # klantknop: alles weer volgens mijnslimhuis.nl, ook wat de klant zelf had aangepast
+    fill = reg.async_get_entity_id("button", DOMAIN, "msh_button_tariffs_fill")
+    assert reg.async_get(fill).entity_category is None
+    await hass.services.async_call("button", "press", {"entity_id": fill}, blocking=True)
+    await hass.async_block_till_done()
+    assert entry.options["price_markup"] == 0.021 and entry.options["price_markup_sell"] == -0.025
+    await hass.services.async_call("select", "select_option", {"entity_id": sup, "option": "Eigen opslag"}, blocking=True)
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call("button", "press", {"entity_id": fill}, blocking=True)

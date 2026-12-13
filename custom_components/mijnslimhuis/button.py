@@ -15,7 +15,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from . import MshConfigEntry, MshData
-from .const import DOMAIN, NOTIFY_BACKUP
+from .const import CONF_PRICE_SUPPLIER, DOMAIN, NOTIFY_BACKUP, SUPPLIER_OWN
 from .prices import PriceCoordinator, local_today
 from .updates import is_busy
 
@@ -151,14 +151,38 @@ class TariffsButton(ButtonEntity):
         )
 
 
+class TariffsFillButton(ButtonEntity):
+    """Voor de klant: de opslagen van de gekozen leverancier opnieuw invullen met de tarieven van
+    mijnslimhuis.nl (het al opgehaalde bestand). Overschrijft eigen getallen; daarna volgen ze weer
+    automatisch nieuwe tarieven, tot de klant ze opnieuw aanpast."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Tarieven van Mijn Slim Huis invullen"
+    _attr_icon = "mdi:auto-fix"
+
+    def __init__(self, data: MshData, prices: PriceCoordinator) -> None:
+        self._prices = prices
+        self._attr_unique_id = "msh_button_tariffs_fill"
+        self._attr_device_info = data.hub.device_info
+
+    async def async_press(self) -> None:
+        entry = self._prices.config_entry
+        supplier = entry.options.get(CONF_PRICE_SUPPLIER, SUPPLIER_OWN)
+        if supplier == SUPPLIER_OWN or not self._prices.catalog.catalog.supplier(supplier, local_today()):
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="tariffs_no_supplier")
+        self._prices.apply_catalog()
+        await self._prices.async_refresh()
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: MshConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     data = entry.runtime_data
     async_add_entities(MshButton(data, d) for d in BUTTONS)
     if data.prices is not None:
-        async_add_entities([TariffsButton(data, data.prices)])
-    else:                               # dynamische prijzen uit: knop ook uit het register
+        async_add_entities([TariffsButton(data, data.prices), TariffsFillButton(data, data.prices)])
+    else:                               # dynamische prijzen uit: knoppen ook uit het register
         reg = er.async_get(hass)
-        if (eid := reg.async_get_entity_id("button", DOMAIN, "msh_button_tariffs_refresh")) is not None:
-            reg.async_remove(eid)
+        for uid in ("msh_button_tariffs_refresh", "msh_button_tariffs_fill"):
+            if (eid := reg.async_get_entity_id("button", DOMAIN, uid)) is not None:
+                reg.async_remove(eid)

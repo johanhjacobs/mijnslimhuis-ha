@@ -217,6 +217,9 @@
     },
     "tariffs_unreachable": {
       "message": "Could not fetch the electricity tariffs from mijnslimhuis.nl. The last known tariffs stay in use."
+    },
+    "tariffs_no_supplier": {
+      "message": "Choose your supplier first. With your own markup you enter the markups yourself."
     }
   },
   "selector": {
