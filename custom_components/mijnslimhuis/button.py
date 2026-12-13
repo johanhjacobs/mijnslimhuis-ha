@@ -8,12 +8,14 @@ import logging
 from homeassistant.components import persistent_notification
 from homeassistant.components.button import ButtonEntity, ButtonEntityDescription
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from . import MshConfigEntry, MshData
 from .const import DOMAIN, NOTIFY_BACKUP
+from .prices import PriceCoordinator, local_today
 from .updates import is_busy
 
 _LOGGER = logging.getLogger(__name__)
@@ -102,7 +104,57 @@ class MshButton(ButtonEntity):
         await self.entity_description.press_fn(self.hass, self._data)
 
 
+NOTIFY_TARIFFS = "msh_stroomtarieven"
+
+
+class TariffsButton(ButtonEntity):
+    """Stroomtarieven nu ophalen bij mijnslimhuis.nl; de naam toont de peildatum."""
+
+    _attr_has_entity_name = True
+    _attr_icon = "mdi:cloud-download-outline"
+
+    def __init__(self, data: MshData, prices: PriceCoordinator) -> None:
+        self._prices = prices
+        self._attr_unique_id = "msh_button_tariffs_refresh"
+        self._attr_device_info = data.hub.device_info
+        self.entity_id = "button.mijn_slim_huis_stroomtarieven_ophalen"   # vast, los van de wisselende naam
+
+    @property
+    def name(self) -> str:
+        peil = self._prices.catalog.catalog.peildatum
+        when = peil.strftime("%d-%m-%Y") if peil else "nog niet opgehaald"
+        return f"Dynamische prijzen ophalen bij mijnslimhuis.nl, peildatum {when}"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, str | None]:
+        cat = self._prices.catalog.catalog
+        return {"peildatum": cat.peildatum.isoformat() if cat.peildatum else None, "bijgewerkt": cat.bijgewerkt}
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(self._prices.async_add_listener(self.async_write_ha_state))
+
+    async def async_press(self) -> None:
+        if not await self._prices.catalog.async_refresh(local_today(), force=True):
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="tariffs_unreachable")
+        await self._prices.async_refresh()
+        self.async_write_ha_state()
+        peil = self._prices.catalog.catalog.peildatum
+        persistent_notification.async_create(
+            self.hass,
+            "De stroomtarieven van Mijn Slim Huis zijn opgehaald"
+            + (f" (peildatum {peil.strftime('%d-%m-%Y')})." if peil else "."),
+            "Stroomprijzen", NOTIFY_TARIFFS,
+        )
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: MshConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
-    async_add_entities(MshButton(entry.runtime_data, d) for d in BUTTONS)
+    data = entry.runtime_data
+    async_add_entities(MshButton(data, d) for d in BUTTONS)
+    if data.prices is not None:
+        async_add_entities([TariffsButton(data, data.prices)])
+    else:                               # dynamische prijzen uit: knop ook uit het register
+        reg = er.async_get(hass)
+        if (eid := reg.async_get_entity_id("button", DOMAIN, "msh_button_tariffs_refresh")) is not None:
+            reg.async_remove(eid)

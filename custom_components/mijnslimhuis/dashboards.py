@@ -289,6 +289,11 @@ def build_prijzen(
     else:
         charts.append({"type": "markdown", "content": _table_md(buy, sell)})
     charts.append({"type": "markdown", "content": _explain_md(buy, sell)})
+    if refresh := r("button", "msh_button_tariffs_refresh"):
+        charts.append({
+            "type": "button", "entity": refresh, "show_state": False, "icon": "mdi:cloud-download-outline",
+            "grid_options": {"columns": "full"}, "tap_action": _press(refresh),
+        })
     return _prijzen_view(cards, charts)
 
 

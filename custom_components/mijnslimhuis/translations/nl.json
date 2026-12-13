@@ -171,6 +171,9 @@
     },
     "admin_user_missing": {
       "message": "Het beheer-account {user} is niet gevonden."
+    },
+    "tariffs_unreachable": {
+      "message": "De stroomtarieven konden niet worden opgehaald bij mijnslimhuis.nl. De laatst bekende tarieven blijven gelden."
     }
   },
   "selector": {

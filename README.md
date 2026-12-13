@@ -88,9 +88,11 @@ In de opties staat **Dynamische stroomprijzen tonen** (standaard uit). Aangevink
 De opslagen, de energiebelasting en de standaard-btw komen uit `https://mijnslimhuis.nl/data/stroomtarieven.json` (in de site: `public/data/stroomtarieven.json`). De integratie haalt dat één keer per dag op en bewaart de laatste versie in `.storage`, dus het werkt ook offline. Lukt het nooit, dan gelden de waarden in `const.py`. Alleen opslag- en btw-getallen komen hiervandaan; de beursprijs altijd van Nord Pool. Voorbeeld met alle velden: [`docs/stroomtarieven-voorbeeld.json`](docs/stroomtarieven-voorbeeld.json).
 
 - Alle bedragen in EUR per kWh, **exclusief btw**.
+- `peildatum`: de datum waarop Mijn Slim Huis de tarieven heeft gecontroleerd. Die staat in de naam van de knop **Dynamische prijzen ophalen bij mijnslimhuis.nl, peildatum dd-mm-jjjj** (dashboard Stroomprijzen). De knop haalt het bestand meteen opnieuw op, zonder te wachten op de dagelijkse ronde.
 - `energiebelasting`: per jaar; ontbreekt het jaar, dan geldt het laatst bekende.
 - `standaard`: wat een klant krijgt die zelf invult en niets verandert.
-- `leveranciers`: `id` (vast, kleine letters), `naam`, `inkoopopslag`, `terugleveropslag`, `btw_teruglevering`, optioneel `geldig_vanaf` en `bron`. Een leverancier mag vaker voorkomen met een ander `geldig_vanaf`: dan geldt de nieuwste die al is ingegaan, zodat een wijziging per 1 januari vooraf klaar kan staan. Onvolledige regels worden overgeslagen.
+- `leveranciers`: `id` (vast, kleine letters), `naam`, `inkoopopslag`, `terugleveropslag`, `btw_teruglevering`, optioneel `geldig_vanaf` en `bron`. Een leverancier mag vaker voorkomen met een ander `geldig_vanaf`: dan geldt de nieuwste die al is ingegaan, zodat een wijziging per 1 januari vooraf klaar kan staan. Onvolledige regels worden overgeslagen. Extra velden zoals `opmerking` en `toelichting` zijn voor ons en worden genegeerd.
+- De versie die op de site hoort staat in [`docs/stroomtarieven.json`](docs/stroomtarieven.json); werk die elk kwartaal bij en zet de peildatum op de dag van controle.
 - Haal je een leverancier weg, dan valt een klant die hem gekozen had terug op zijn eigen ingevulde waarden.
 
 ## Huisverbruik

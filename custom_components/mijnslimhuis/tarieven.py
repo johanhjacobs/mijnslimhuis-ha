@@ -11,6 +11,7 @@ Formaat (alle bedragen in EUR per kWh, exclusief btw):
     {
       "versie": 1,
       "bijgewerkt": "2026-12-13",
+      "peildatum": "2026-12-13",          # datum waarop Mijn Slim Huis de tarieven heeft gecontroleerd
       "energiebelasting": {"2026": 0.0916, "2027": 0.0...},
       "standaard": {"inkoopopslag": 0.02, "terugleveropslag": 0.0, "btw": 21, "btw_teruglevering": true},
       "leveranciers": [
@@ -74,6 +75,7 @@ class Catalog:
     defaults: dict[str, Any] = field(default_factory=dict)
     suppliers: list[Supplier] = field(default_factory=list)
     bijgewerkt: str | None = None
+    peildatum: date | None = None
 
     def energy_tax_for(self, day: date) -> float:
         """Energiebelasting van dat jaar; ontbreekt het jaar, dan het laatst bekende ervoor."""
@@ -138,6 +140,10 @@ def parse_catalog(raw: Any) -> Catalog:
             geldig_vanaf=since, bron=e.get("bron"),
         ))
     cat.bijgewerkt = raw.get("bijgewerkt")
+    try:
+        cat.peildatum = date.fromisoformat(str(raw["peildatum"])) if raw.get("peildatum") else None
+    except ValueError:
+        cat.peildatum = None
     return cat
 
 
@@ -157,9 +163,9 @@ class CatalogManager:
             self._raw = stored["data"]
             self.catalog = parse_catalog(self._raw)
 
-    async def async_refresh(self, today: date) -> bool:
-        """Haal het bestand opnieuw op (hooguit één keer per dag); True als het lukte."""
-        if self.fetched == today:
+    async def async_refresh(self, today: date, force: bool = False) -> bool:
+        """Haal het bestand opnieuw op (hooguit één keer per dag, tenzij force); True als het lukte."""
+        if self.fetched == today and not force:
             return True
         try:
             async with async_get_clientsession(self.hass).get(

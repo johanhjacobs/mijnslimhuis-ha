@@ -22,7 +22,7 @@ CHART_BUY, CHART_SELL, CHART_BOTH = "inkoop", "verkoop", "beide"
 DEFAULT_PRICE_MARKUP = 0.02
 DEFAULT_PRICE_MARKUP_SELL = 0.0
 DEFAULT_PRICE_VAT = 21.0
-DEFAULT_PRICE_VAT_SELL = True
+DEFAULT_PRICE_VAT_SELL = False          # na salderen (2027) betalen leveranciers de kale prijs
 DEFAULT_ENERGY_TAX = {2026: 0.0916}          # energiebelasting per kWh excl. btw, per jaar
 STROOMTARIEVEN_URL = "https://mijnslimhuis.nl/data/stroomtarieven.json"
 PRICE_SCAN_INTERVAL = timedelta(minutes=30)

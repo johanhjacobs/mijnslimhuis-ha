@@ -286,6 +286,16 @@ async def test_prices_dashboard_registered_only_when_switched_on(hass, admin, ai
     assert cfg["title"] == "Stroomprijzen"
 
 
+def test_published_file_in_docs_parses():
+    import json
+    from pathlib import Path
+
+    raw = json.loads((Path(__file__).parent.parent / "docs" / "stroomtarieven.json").read_text())
+    cat = parse_catalog(raw)
+    assert len(cat.choices()) == len(raw["leveranciers"]) >= 5 and cat.peildatum == date(2026, 12, 13)
+    assert all(0 <= s.inkoopopslag < 0.05 and -0.05 < s.terugleveropslag < 0.05 for s in cat.suppliers)
+
+
 def test_example_file_in_docs_parses():
     import json
     from pathlib import Path
@@ -294,3 +304,39 @@ def test_example_file_in_docs_parses():
     cat = parse_catalog(raw)
     assert cat.choices() == {"voorbeeld-energie": "Voorbeeld Energie"}
     assert cat.supplier("voorbeeld-energie", date(2027, 1, 1)).inkoopopslag == 0.02
+
+
+async def test_refresh_button_shows_the_peildatum_and_fetches_again(hass, admin, aioclient_mock, freezer):
+    import pytest
+    from homeassistant.exceptions import HomeAssistantError
+
+    freezer.move_to("2026-12-13T09:00:00+01:00")
+    aioclient_mock.get(STROOMTARIEVEN_URL, json=CATALOG | {"peildatum": "2026-12-10"})
+    _nordpool(hass, {"2026-12-13": _rows(date(2026, 12, 13), 80.0)})
+    entry = _entry(hass, dynamic_price=True, price_supplier="groen")
+    await setup(hass, entry)
+    st = hass.states.get("button.mijn_slim_huis_stroomtarieven_ophalen")
+    assert st.attributes["friendly_name"].endswith("Dynamische prijzen ophalen bij mijnslimhuis.nl, peildatum 10-12-2026")
+    assert aioclient_mock.call_count == 1
+
+    # Mijn Slim Huis zet een nieuwe versie neer; de knop haalt hem meteen op (niet pas morgen)
+    new = CATALOG | {"peildatum": "2026-12-13"}
+    new["leveranciers"] = [dict(CATALOG["leveranciers"][0], inkoopopslag=0.05)]
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(STROOMTARIEVEN_URL, json=new)
+    await hass.services.async_call("button", "press", {"entity_id": st.entity_id}, blocking=True)
+    await hass.async_block_till_done()
+    st = hass.states.get("button.mijn_slim_huis_stroomtarieven_ophalen")
+    assert st.attributes["friendly_name"].endswith("peildatum 13-12-2026") and st.attributes["peildatum"] == "2026-12-13"
+    assert _state(hass, "msh_dynamic_price").attributes["opslag"] == 0.05
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(STROOMTARIEVEN_URL, status=500)
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call("button", "press", {"entity_id": st.entity_id}, blocking=True)
+    assert _state(hass, "msh_dynamic_price").attributes["opslag"] == 0.05     # bewaarde tarieven blijven
+
+    hass.config_entries.async_update_entry(entry, options={"dynamic_price": False})
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert er.async_get(hass).async_get_entity_id("button", DOMAIN, "msh_button_tariffs_refresh") is None

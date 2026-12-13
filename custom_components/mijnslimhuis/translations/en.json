@@ -171,6 +171,9 @@
     },
     "admin_user_missing": {
       "message": "The admin account {user} was not found."
+    },
+    "tariffs_unreachable": {
+      "message": "Could not fetch the electricity tariffs from mijnslimhuis.nl. The last known tariffs stay in use."
     }
   },
   "selector": {
