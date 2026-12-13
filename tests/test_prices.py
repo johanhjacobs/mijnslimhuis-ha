@@ -128,14 +128,14 @@ async def test_sensors_show_buy_and_sell_today_and_tomorrow(hass, admin, aioclie
     assert a["laagste_vandaag"] == buy_price(0.08, t) and a["hoogste_vandaag"] == buy_price(0.175, t)
     assert a["goedkoopste_uur_vandaag"].startswith("2026-12-12T23:00") and a["duurste_uur_morgen"].startswith("2026-12-14T22:00")
     assert buy.attributes["unit_of_measurement"] == "EUR/kWh"
-    assert sorted(asked) == ["2026-12-13", "2026-12-14"]
+    assert sorted(asked) == ["2026-12-12", "2026-12-13", "2026-12-14"]   # gisteren één keer
 
     # volgend kwartier: nieuwe prijs, zonder opnieuw te vragen
     freezer.move_to("2026-12-13T13:30:01+01:00")
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert float(_state(hass, "msh_dynamic_price").state) == buy_price(0.134, t)
-    assert len(asked) == 2
+    assert len(asked) == 3
 
 
 async def test_tomorrow_is_asked_only_in_the_afternoon(hass, admin, aioclient_mock, freezer):
@@ -144,7 +144,7 @@ async def test_tomorrow_is_asked_only_in_the_afternoon(hass, admin, aioclient_mo
     aioclient_mock.get(STROOMTARIEVEN_URL, status=404)            # website niet bereikbaar: ingebouwde waarden
     asked = _nordpool(hass, {"2026-12-13": _rows(date(2026, 12, 13), 80.0)})
     await setup(hass, _entry(hass, dynamic_price=True))
-    assert asked == ["2026-12-13"]
+    assert asked == ["2026-12-13", "2026-12-12"]
     a = _state(hass, "msh_dynamic_price").attributes
     assert a["morgen"] == [] and a["morgen_bekend"] is False
     assert a["opslag"] == 0.02 and a["btw"] == 21.0 and a["leverancier"] == "zelf ingevuld"
@@ -152,7 +152,7 @@ async def test_tomorrow_is_asked_only_in_the_afternoon(hass, admin, aioclient_mo
     freezer.move_to("2026-12-13T12:31:00+01:00")
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
-    assert asked == ["2026-12-13", "2026-12-14"]                  # morgen gevraagd, nog leeg
+    assert asked == ["2026-12-13", "2026-12-12", "2026-12-14"]    # morgen gevraagd, nog leeg; gisteren niet opnieuw
     assert _state(hass, "msh_dynamic_price").attributes["morgen"] == []
 
 
@@ -571,3 +571,20 @@ async def test_new_tariffs_from_the_website_follow_unless_the_customer_edited(ha
     await hass.services.async_call("select", "select_option", {"entity_id": sup, "option": "Eigen opslag"}, blocking=True)
     with pytest.raises(ServiceValidationError):
         await hass.services.async_call("button", "press", {"entity_id": fill}, blocking=True)
+
+
+async def test_after_midnight_the_last_hours_of_yesterday_stay(hass, admin, aioclient_mock, freezer):
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    freezer.move_to("2026-12-13T00:30:00+01:00")
+    aioclient_mock.get(STROOMTARIEVEN_URL, json=CATALOG)
+    _nordpool(hass, {"2026-12-12": _rows(date(2026, 12, 12), 60.0), "2026-12-13": _rows(date(2026, 12, 13), 80.0)})
+    await setup(hass, _entry(hass, dynamic_price=True, price_resolution="kwartier"))
+    prices = _state(hass, "msh_dynamic_price").attributes["all_in_prices"]
+    assert prices[0]["time"].startswith("2026-12-12T17:00") and len(prices) == 24 + 96   # 18:00 lokaal en verder
+
+
+def test_explain_uses_commas():
+    from custom_components.mijnslimhuis.dashboards import _explain_md
+
+    text = _explain_md("sensor.in", "sensor.uit")
+    assert "'%g'" in text and text.count("replace('.', ',')") >= 4

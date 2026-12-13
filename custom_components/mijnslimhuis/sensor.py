@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -412,6 +412,10 @@ class DynamicPriceSensor(CoordinatorEntity[PriceCoordinator], SensorEntity):
         cheap, dear = min(hours, key=lambda h: h[1]), max(hours, key=lambda h: h[1])
         return {f"goedkoopste_uur_{prefix}": cheap[0].isoformat(), f"duurste_uur_{prefix}": dear[0].isoformat()}
 
+    def _late_yesterday(self, today: date) -> list[Slot]:
+        slots = self.coordinator.day(today - timedelta(days=1))
+        return [s for s in slots if s.start >= slots[-1].end - timedelta(hours=6)] if slots else []
+
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         c = self.coordinator
@@ -439,7 +443,9 @@ class DynamicPriceSensor(CoordinatorEntity[PriceCoordinator], SensorEntity):
             "vandaag": self._list(vandaag),
             "morgen": self._list(morgen),
             # zelfde vorm als EnerPrice, voor de grafieken
-            "all_in_prices": [{"time": s.start.isoformat(), "price": self._price(s)} for s in (*vandaag, *morgen)],
+            # met de laatste 6 uur van gisteren: na middernacht kijken de grafieken ook terug
+            "all_in_prices": [{"time": s.start.isoformat(), "price": self._price(s)}
+                              for s in (*self._late_yesterday(today), *vandaag, *morgen)],
         }
 
     async def async_added_to_hass(self) -> None:

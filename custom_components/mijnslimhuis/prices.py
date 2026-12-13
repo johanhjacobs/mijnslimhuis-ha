@@ -169,7 +169,8 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
         self._cache: dict[date, list[Slot]] = {}
         # gekozen blokken per (soort, uren): een lopend blok ligt vast tot het afgelopen is
         self._blocks: dict[tuple[str, int], Block] = {}
-        self._after: dict[tuple[str, int], datetime] = {}   # eind van het laatst afgelopen blok
+        self._after: dict[tuple[str, int], datetime] = {}
+        self._yesterday_tried: date | None = None   # eind van het laatst afgelopen blok
 
     async def async_setup(self) -> None:
         await self.catalog.async_load()
@@ -283,13 +284,18 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
             raise UpdateFailed("De Nord Pool-integratie is niet ingesteld")
         ir.async_delete_issue(self.hass, DOMAIN, ISSUE_NO_NORDPOOL)
 
-        self._cache = {d: s for d, s in self._cache.items() if d >= today}
-        wanted = [today]
+        # gisteren bewaren: de grafieken kijken na middernacht een paar uur terug, en een lopend blok
+        # kan voor middernacht begonnen zijn
+        yesterday = today - timedelta(days=1)
+        self._cache = {d: s for d, s in self._cache.items() if d >= yesterday}
+        wanted = [today, yesterday]
         if now.astimezone(dt_util.get_time_zone(TIMEZONE)).hour >= TOMORROW_FROM_HOUR:
             wanted.append(today + timedelta(days=1))
         for day in wanted:
-            if self._cache.get(day):
+            if self._cache.get(day) or (day == yesterday and self._yesterday_tried == yesterday):
                 continue
+            if day == yesterday:            # één poging per dag: lukt het niet, dan zonder gisteren
+                self._yesterday_tried = yesterday
             try:
                 slots = await self._fetch(np_entry, day)
             except HomeAssistantError as err:

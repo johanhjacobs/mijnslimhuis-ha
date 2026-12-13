@@ -17,7 +17,7 @@ from . import MshConfigEntry
 from .const import DOMAIN, P1_ONLINE_WINDOW
 from .coordinator import SystemCoordinator
 from .hub import MshHub
-from .prices import BLOCK_HOURS, CHEAP, EXPENSIVE, PriceCoordinator
+from .prices import BLOCK_HOURS, CHEAP, EXPENSIVE, PriceCoordinator, local_today
 
 SCAN_INTERVAL = timedelta(seconds=60)
 
@@ -131,7 +131,25 @@ class PriceBlockActive(CoordinatorEntity[PriceCoordinator], BinarySensorEntity):
         self.async_write_ha_state()
 
 
-BLOCK_ACTIVE_IDS = tuple(f"msh_block_{k}_{h}h_active" for k in (CHEAP, EXPENSIVE) for h in BLOCK_HOURS)
+class TomorrowKnown(CoordinatorEntity[PriceCoordinator], BinarySensorEntity):
+    """Aan zodra de prijzen van morgen binnen zijn (rond 13:00); de grafiek Morgen toont zich dan."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Prijzen morgen bekend"
+    _attr_icon = "mdi:calendar-clock"
+
+    def __init__(self, coordinator: PriceCoordinator, hub: MshHub) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = "msh_prices_tomorrow_known"
+        self._attr_device_info = hub.device_info
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self.coordinator.day(local_today() + timedelta(days=1)))
+
+
+BLOCK_ACTIVE_IDS = tuple(f"msh_block_{k}_{h}h_active" for k in (CHEAP, EXPENSIVE) for h in BLOCK_HOURS) + (
+    "msh_prices_tomorrow_known",)
 
 
 async def async_setup_entry(
@@ -149,4 +167,4 @@ async def async_setup_entry(
                 reg.async_remove(eid)
     else:
         async_add_entities([PriceBlockActive(data.prices, data.hub, k, h)
-                            for k in (CHEAP, EXPENSIVE) for h in BLOCK_HOURS])
+                            for k in (CHEAP, EXPENSIVE) for h in BLOCK_HOURS] + [TomorrowKnown(data.prices, data.hub)])

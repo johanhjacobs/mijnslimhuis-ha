@@ -167,7 +167,12 @@ _ZERO = {"yaxis": [{"y": 0, "borderColor": "#616161", "borderWidth": 1, "strokeD
 
 # streepjes bij de datums: donkerder dan de standaard (#e0e0e0) en onder de balken
 # (zonder offset tekent apexcharts ze achter de onderkant van de balken)
-_XAXIS = {"axisTicks": {"show": True, "color": "#9e9e9e", "height": 6, "offsetY": 6}}
+# labels: dag van de week en tijd ("Ma 03:00") in plaats van de datum
+_XAXIS = {"axisTicks": {"show": True, "color": "#9e9e9e", "height": 6, "offsetY": 6},
+          "labels": {"formatter": (
+              "[[[ return (v, ts) => { const d = new Date(ts ?? v);"
+              " return ['Zo', 'Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za'][d.getDay()] + ' '"
+              " + d.toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'}); }; ]]]")}}
 
 
 def chart_view(hass: HomeAssistant, prices: dict[str, Any], now: datetime, window: bool = True) -> dict[str, Any]:
@@ -447,6 +452,14 @@ def build_prijzen(
                 card |= {"graph_span": "24h", "span": {"start": "day", **({"offset": offset} if offset else {})}}
                 card["header"] = {"show": True, "title": title, "show_states": False}   # geen "Verkoop nu" in de kop
                 card["now"] = {"show": span == "today", "label": "Nu"}
+                if span == "tomorrow" and (known := r("binary_sensor", "msh_prices_tomorrow_known")):
+                    # zolang morgen er nog niet is een melding in plaats van een lege grafiek ("Laden...")
+                    card["visibility"] = [{"condition": "state", "entity": known, "state": "on"}]
+                    charts.append(card)
+                    charts.append({"type": "markdown", "content": "### Morgen\nDe prijzen voor morgen komen rond 13:00.",
+                                   "grid_options": {"columns": "full"},
+                                   "visibility": [{"condition": "state", "entity": known, "state_not": "on"}]})
+                    continue
                 charts.append(card)
         if card := _blocks_card(r, view):
             charts.append(card)
@@ -600,7 +613,6 @@ def _prijzen_view(left: list[dict[str, Any]], right: list[dict[str, Any]]) -> di
 
 
 # Templates (Jinja) voor de markdownkaarten: alles in ct/kWh, tijden lokaal.
-_CT = "{{ '%%.1f' | format(%s * 100) }} ct"
 _HOUR = "{{ as_timestamp(%s) | timestamp_custom('%%H:%%M') if %s else 'nog niet bekend' }}"
 
 
@@ -684,19 +696,24 @@ def _table_md(buy: str, sell: str | None) -> str:
     return "### Komende uren (ct/kWh)\n" + head + "\n" + row
 
 
+def _pct(expr: str) -> str:
+    """Jinja: percentage met een komma en zonder overbodige ,0 (21%, 9%, 5,5%)."""
+    return "{{ ('%g' | format(" + expr + " | float(0))) | replace('.', ',') }}%"
+
+
 def _explain_md(buy: str, sell: str | None) -> str:
     a = lambda e, attr: "state_attr('%s', '%s')" % (e, attr)  # noqa: E731
     text = (
         "### Zo is de prijs opgebouwd\n"
         "Leverancier: **{{ " + a(buy, "leverancier") + " }}**, afrekening **{{ " + a(buy, "afrekening") + " }}**\n\n"
-        "**Inkoop** = beursprijs + {{ " + a(buy, "btw") + " | round(1) }}% btw + opslag " + _CT % a(buy, "opslag")
-        + " + energiebelasting " + _CT % a(buy, "energiebelasting") + "\n\n"
+        "**Inkoop** = beursprijs + " + _pct(a(buy, "btw")) + " btw + opslag " + _ct(a(buy, "opslag"))
+        + " + energiebelasting " + _ct(a(buy, "energiebelasting")) + "\n\n"
     )
     if sell:
         text += (
             "**Verkoop** = beursprijs"
-            + "{% if " + a(sell, "btw") + " %} + {{ " + a(sell, "btw") + " | round(1) }}% btw{% endif %}"
-            + " + opslag " + _CT % a(sell, "opslag") + "\n\n"
+            + "{% if " + a(sell, "btw") + " %} + " + _pct(a(sell, "btw")) + " btw{% endif %}"
+            + " + opslag " + _ct(a(sell, "opslag")) + "\n\n"
         )
     return text + (
         "De beursprijs is de day-ahead-prijs van Nord Pool voor Nederland, zonder btw. Nord Pool rekent per kwartier; "

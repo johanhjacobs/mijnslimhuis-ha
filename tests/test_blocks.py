@@ -94,6 +94,7 @@ async def test_block_sensors_and_binary_sensors(hass, admin, aioclient_mock, fre
     assert cheap3.attributes["eind"].startswith("2026-12-14T02:00") and cheap3.attributes["uren"] == 3
     assert get("sensor", "msh_block_duur_1h").state.startswith("2026-12-13T22:00:00")   # vandaag 23:00
     assert get("binary_sensor", "msh_block_goedkoop_3h_active").state == "off"
+    assert get("binary_sensor", "msh_prices_tomorrow_known").state == "on"
     for h in (1, 2, 3, 4, 6):
         assert get("sensor", f"msh_block_duur_{h}h") and get("binary_sensor", f"msh_block_goedkoop_{h}h_active")
 
@@ -135,3 +136,15 @@ def test_red_never_overlaps_green_and_none_without_room():
     c.prices = [1, 1, 1, 1, 1, 1]
     green = c.block(CHEAP, 2, _h(2))                                      # groen niet in het lopende rood
     assert green.start >= _h(3)
+
+
+def test_tomorrow_chart_only_when_known():
+    from custom_components.mijnslimhuis.dashboards import build_prijzen
+
+    ids = {"msh_dynamic_price": "sensor.in", "msh_dynamic_price_sell": "sensor.uit",
+           "msh_prices_tomorrow_known": "binary_sensor.morgen"}
+    right = build_prijzen(lambda d, u: ids.get(u), apex=True)["views"][0]["sections"][1]["cards"]
+    tomorrow = next(c for c in right if c.get("header", {}).get("title") == "Morgen")
+    note = next(c for c in right if "komen rond 13:00" in c.get("content", ""))
+    assert tomorrow["visibility"] == [{"condition": "state", "entity": "binary_sensor.morgen", "state": "on"}]
+    assert note["visibility"][0]["state_not"] == "on"
