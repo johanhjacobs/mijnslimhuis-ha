@@ -120,3 +120,18 @@ def test_blocks_card():
     assert "ct" not in card["apex_config"]["tooltip"]["custom"]          # geen bedragen
     titles = [c.get("header", {}).get("title") for c in right]
     assert titles.index("Goedkoopste en duurste uren") == titles.index("Morgen") + 1
+
+
+def test_red_never_overlaps_green_and_none_without_room():
+    c = _Coordinator([1, 9, 9, 9])
+    green, red = c.block(CHEAP, 2, _h(0)), c.block(EXPENSIVE, 2, _h(0))
+    assert (green.start, red.start) == (_h(0), _h(2))                     # zonder regel: rood 01:00-03:00
+    c = _Coordinator([5, 5, 5, 5])                                        # vlak: niet allebei het vroegste blok
+    assert c.block(CHEAP, 2, _h(0)).start == _h(0) and c.block(EXPENSIVE, 2, _h(0)).start == _h(2)
+    c = _Coordinator([1, 2, 3])
+    assert c.block(CHEAP, 2, _h(0)) and c.block(EXPENSIVE, 2, _h(0)) is None   # geen ruimte: geen rood
+    c = _Coordinator([5, 9, 9, 1, 1, 1])
+    assert c.block(EXPENSIVE, 2, _h(1.5)).start == _h(1)                  # rood loopt al
+    c.prices = [1, 1, 1, 1, 1, 1]
+    green = c.block(CHEAP, 2, _h(2))                                      # groen niet in het lopende rood
+    assert green.start >= _h(3)

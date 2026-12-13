@@ -124,13 +124,13 @@ class Block:
 
 def best_block(
     points: list[tuple[datetime, datetime, float]], hours: int, cheap: bool, now: datetime,
-    not_before: datetime | None = None,
+    not_before: datetime | None = None, avoid: Block | None = None,
 ) -> Block | None:
     """Goedkoopste (of duurste) aaneengesloten blok van `hours` uur dat nog niet voorbij is.
 
     points: (begin, eind, prijs) per periode, op volgorde. Een blok mag al begonnen zijn
     (eind na nu), maar niet vóór not_before (het eind van het vorige blok).
-    Bij gelijke prijs wint het vroegste blok.
+    Bij gelijke prijs wint het vroegste blok. avoid: een blok waar dit blok niet mee mag overlappen.
     """
     span = timedelta(hours=hours)
     best: Block | None = None
@@ -145,6 +145,8 @@ def best_block(
             last = points[j][1]
             j += 1
         if last != start + span or last <= now:
+            continue
+        if avoid is not None and start < avoid.end and last > avoid.start:
             continue
         avg = round(total / span.total_seconds(), 6)
         if best is None or (avg < best.average if cheap else avg > best.average):
@@ -333,7 +335,13 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
             self._after[key] = locked.end
         slots = [s for d in sorted(self.data or {}) for s in self.day(d)]
         points = [(s.start, s.end, self.buy(s)) for s in slots]
-        found = best_block(points, hours, kind == CHEAP, now, not_before=self._after.get(key))
+        # eerst groen; rood alleen daarbuiten. Een lopend rood blok ligt vast, dus groen ook niet daarin.
+        if kind == CHEAP:
+            red = self._blocks.get((EXPENSIVE, hours))
+            avoid = red if red and red.start <= now < red.end else None
+        else:
+            avoid = self.block(CHEAP, hours, now)
+        found = best_block(points, hours, kind == CHEAP, now, not_before=self._after.get(key), avoid=avoid)
         if found:
             self._blocks[key] = found
         else:
