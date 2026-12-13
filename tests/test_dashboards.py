@@ -128,7 +128,7 @@ def test_all_in_price_chart_is_dutch_with_threshold_colours():
 
 def test_price_chart_falls_back_to_the_market_price_and_is_absent_without_prices():
     (c,) = _price_cards({"all_in": None, "now": None, "market": "sensor.m"})
-    assert c["header"]["title"] == "Stroomprijs (EUR/kWh)" and c["series"][0]["name"] == "Marktprijs"
+    assert c["header"]["title"] == "Stroomprijs" and c["series"][0]["name"] == "Marktprijs"
     assert _price_cards({"all_in": None, "now": None, "market": None}) == []
     assert _price_cards(None) == []
 
@@ -219,7 +219,12 @@ def test_sell_line_is_purple_on_a_white_band_and_not_extended():
     from custom_components.mijnslimhuis.dashboards import SELL_COLOUR, _price_card
     card = _price_card({"all_in": "sensor.in", "now": "sensor.in", "sell": "sensor.uit"})
     lines = [s for s in card["series"] if s.get("type") == "line"]
-    assert [(s["color"], s["stroke_width"]) for s in lines] == [("#ffffff", 6), (SELL_COLOUR, 2)]
+    # beide paars (hover-punt paars met witte rand); de band wordt via stroke.colors wit getekend
+    assert [(s["color"], s["stroke_width"]) for s in lines] == [(SELL_COLOUR, 6), (SELL_COLOUR, 2)]
+    assert card["apex_config"]["stroke"]["colors"] == ["transparent", "#ffffff", SELL_COLOUR]
+    assert card["apex_config"]["markers"] == {"strokeColors": "#ffffff", "strokeWidth": 2}
+    # inkoop heeft een vaste oranje kleur (stip in de tooltip), ook als "Inkoop nu"
+    assert {s["color"] for s in card["series"] if s["entity"] == "sensor.in"} == {"#ff9800"}
     assert all(s["extend_to"] is False and s["curve"] == "straight" for s in lines)
     in_chart = [s for s in card["series"] if s.get("show", {}).get("in_chart", True)]
     assert in_chart.index(lines[0]) == 1 and card["apex_config"]["tooltip"]["enabledOnSeries"] == [0, 2]
@@ -246,7 +251,23 @@ def test_price_chart_axes_cover_buy_and_sell_and_stop_at_the_last_known_price(ha
     assert card["apex_config"]["xaxis"]["axisTicks"]["show"] is True
     start = _price_card({"all_in": "sensor.in", "now": "sensor.in", "sell": "sensor.uit", "span_h": 15})
     assert start["yaxis"][0]["min"] == "|-2|" and start["yaxis"][0]["max"] == "|+2|"   # Start: uit de data zelf
-    assert card["apex_config"]["markers"]["colors"] == [SELL_COLOUR] * 3
     assert card["apex_config"]["markers"]["strokeColors"] == "#ffffff"
     assert "filter" in card["series"][-1]["data_generator"]
     assert chart_view(hass, {"all_in": "sensor.niets"}, now) == {}
+
+
+async def test_prices_summary_renders_ct_with_comma_and_hour_blocks(hass):
+    from homeassistant.helpers.template import Template
+
+    from custom_components.mijnslimhuis.dashboards import _summary_md
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    hass.states.async_set("sensor.in", "0.327", {
+        "laagste_vandaag": 0.256, "gemiddelde_vandaag": 0.317, "hoogste_vandaag": 0.372,
+        "goedkoopste_uur_vandaag": "2026-12-13T03:00:00+00:00", "duurste_uur_vandaag": "2026-12-13T18:00:00+00:00",
+        "laagste_morgen": None, "morgen_bekend": False})
+    hass.states.async_set("sensor.uit", "0.14", {"hoogste_vandaag": 0.2, "duurste_uur_vandaag": "2026-12-13T18:00:00+00:00"})
+    out = Template(_summary_md("sensor.in", "sensor.uit"), hass).async_render(parse_result=False)
+    assert "| Nu | 32,7 ct | |" in out and "| Laagste | 25,6 ct | – |" in out
+    assert "| Goedkoopste uur | 04:00–05:00 | – |" in out and "| Duurste uur | 19:00–20:00 | – |" in out
+    assert "| Beste uur om terug te leveren | 19:00–20:00 | – |" in out and "| Nu | 14,0 ct | |" in out
+    assert "komen rond 13:00" in out

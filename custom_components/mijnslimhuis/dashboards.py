@@ -138,7 +138,9 @@ def _yaxis(prices: dict[str, Any]) -> dict[str, Any]:
     return {"decimals": 0, "min": "|-2|", "max": "|+2|"}
 
 
-_XAXIS = {"axisTicks": {"show": True}}          # streepjes bij de datums
+# streepjes bij de datums: donkerder dan de standaard (#e0e0e0) en onder de balken
+# (zonder offset tekent apexcharts ze achter de onderkant van de balken)
+_XAXIS = {"axisTicks": {"show": True, "color": "#9e9e9e", "height": 6, "offsetY": 6}}
 
 
 def chart_view(hass: HomeAssistant, prices: dict[str, Any], now: datetime, window: bool = True) -> dict[str, Any]:
@@ -161,7 +163,8 @@ def chart_view(hass: HomeAssistant, prices: dict[str, Any], now: datetime, windo
 
 
 SELL_COLOUR = "#a280db"      # paars, zoals teruglevering in het Energiedashboard en op de netmeter
-SELL_BAND_COLOUR = "#ffffff"  # witte band onder de paarse lijn
+SELL_BAND_COLOUR = "#ffffff"
+BUY_COLOUR = "#ff9800"        # oranje, zoals "Inkoop nu" in de kop (HA-accentkleur)  # witte band onder de paarse lijn
 _ALL_IN_GENERATOR = (
     "const p = entity.attributes.all_in_prices ?? [];\n"
     "const a = new Date(start).getTime(), b = new Date(end).getTime();\n"   # niets buiten de grafiek
@@ -182,6 +185,7 @@ def _price_card(
         if now := prices.get("now"):
             series.append({
                 "entity": now, "name": "Inkoop nu" if sell else "Nu", "unit": " ct/kWh", "float_precision": 1,
+                "color": BUY_COLOUR,
                 "transform": "return x * 100;", "show": {"in_chart": False, "in_header": True},
             })
         if sell:
@@ -192,6 +196,8 @@ def _price_card(
         series.append({
             "entity": all_in, "name": "Inkoop" if sell else "Prijs", "unit": " ct/kWh", "type": "column",
             "float_precision": 1, "show": {"in_header": False},
+            # vaste kleur: zonder kiest de kaart er zelf een (rood of blauw) voor de stip in de tooltip
+            "color": BUY_COLOUR,
             "color_threshold": [{"value": v, "color": c} for v, c in levels],
             "data_generator": _ALL_IN_GENERATOR,
         })
@@ -203,13 +209,9 @@ def _price_card(
                        "colorize_states": True},
             "graph_span": f"{prices.get('span_h', 30)}h", "span": {"start": "hour", "offset": "-2h"},
             "now": {"show": True, "label": "Nu"},
-            # verkoop kan negatief zijn: dan geen ondergrens van 0
-            # vaste grenzen om inkoop én verkoop heen, anders valt er data buiten de as
             "yaxis": [_yaxis(prices)],
-            "apex_config": {"legend": {"show": False}, "xaxis": _XAXIS, **({"markers": {
-                # hover-punt: paars met witte rand, ook op de witte band (die ligt eronder)
-                "colors": [SELL_COLOUR, SELL_COLOUR, SELL_COLOUR], "strokeColors": "#ffffff", "strokeWidth": 2,
-            }} if sell else {}), "tooltip": {
+            "apex_config": {"legend": {"show": False}, "xaxis": _XAXIS, **(_SELL_APEX(["transparent"]) if sell else {}),
+                            "tooltip": {
                 "x": {"format": "ddd HH:mm"},
                 # de witte rand (serie 1 in de grafiek) niet in de tooltip
                 **({"enabledOnSeries": [0, 2]} if sell else {}),
@@ -220,14 +222,15 @@ def _price_card(
         return {
             "type": "custom:apexcharts-card", "graph_span": "48h", "span": {"start": "day"},
             "now": {"show": True, "label": "Nu"},
-            "header": {"show": True, "title": "Stroomprijs (EUR/kWh)"},
-            "yaxis": [{"decimals": 3}],
+            "header": {"show": True, "title": "Stroomprijs"},
+            "yaxis": [{"decimals": 0}],
+            "apex_config": {"xaxis": _XAXIS},
             "series": [{
-                "entity": market, "name": "Marktprijs", "stroke_width": 2, "float_precision": 4,
-                "type": "column", "opacity": 1,
+                "entity": market, "name": "Marktprijs", "unit": " ct/kWh", "stroke_width": 2, "float_precision": 1,
+                "type": "column", "opacity": 1, "color": BUY_COLOUR,
                 "data_generator": (
                     "return entity.attributes.prices.map((entry) => {\n"
-                    "  return [new Date(entry.time), entry.price];\n"
+                    "  return [new Date(entry.time), +(entry.price * 100).toFixed(2)];\n"
                     "});\n"
                 ),
             }],
@@ -236,12 +239,22 @@ def _price_card(
     return None
 
 
+def _SELL_APEX(before: list[str]) -> dict[str, Any]:  # noqa: N802
+    """Witte band onder de paarse lijn. De band-serie heeft zelf de paarse kleur (dan is ook haar
+    hover-punt paars met witte rand); alleen de lijn wordt via stroke.colors wit getekend.
+    before: lijnkleuren van de series in de grafiek vóór de band (bijv. de inkoopbalken)."""
+    return {
+        "stroke": {"colors": [*before, SELL_BAND_COLOUR, SELL_COLOUR]},
+        "markers": {"strokeColors": "#ffffff", "strokeWidth": 2},
+    }
+
+
 def _sell_lines(sell: str) -> list[dict[str, Any]]:
     """Verkoopprijs: dikke witte lijn met een dunnere paarse erover, recht van punt naar punt.
     extend_to: false = niet doortrekken waar nog geen prijzen zijn (morgen voor ~13:00)."""
     line = {"entity": sell, "unit": " ct/kWh", "type": "line", "curve": "straight", "float_precision": 1,
             "extend_to": False, "show": {"in_header": False}, "data_generator": _ALL_IN_GENERATOR}
-    return [{**line, "name": "Verkoop (rand)", "stroke_width": 6, "color": SELL_BAND_COLOUR},
+    return [{**line, "name": "Verkoop (rand)", "stroke_width": 6, "color": SELL_COLOUR},   # wit via stroke.colors
             {**line, "name": "Verkoop", "stroke_width": 2, "color": SELL_COLOUR}]
 
 
@@ -255,8 +268,7 @@ def _sell_card(sell: str, prices: dict[str, Any]) -> dict[str, Any]:
         "now": {"show": True, "label": "Nu"},
         "yaxis": [_yaxis(prices)],
         "apex_config": {
-            "legend": {"show": False}, "xaxis": _XAXIS,
-            "markers": {"colors": [SELL_COLOUR, SELL_COLOUR], "strokeColors": "#ffffff", "strokeWidth": 2},
+            "legend": {"show": False}, "xaxis": _XAXIS, **_SELL_APEX([]),
             "tooltip": {"x": {"format": "ddd HH:mm"}, "enabledOnSeries": [1]},
         },
         "series": [
@@ -371,10 +383,6 @@ def build_prijzen(
     if not buy:
         cards.append({"type": "markdown", "content": "De dynamische stroomprijzen staan uit."})
         return _prijzen_view(cards, [])
-    cards.append({"type": "heading", "heading": "Nu", "icon": "mdi:clock-outline"})
-    for e, name in ((buy, "Inkoop"), (sell, "Verkoop")):
-        if e:
-            cards.append({"type": "tile", "entity": e, "name": name, "grid_options": {"columns": 6}})
     cards.append({"type": "markdown", "content": _summary_md(buy, sell)})
     charts: list[dict[str, Any]] = []
     if apex:
@@ -413,22 +421,39 @@ _CT = "{{ '%%.1f' | format(%s * 100) }} ct"
 _HOUR = "{{ as_timestamp(%s) | timestamp_custom('%%H:%%M') if %s else 'nog niet bekend' }}"
 
 
+def _ct(expr: str) -> str:
+    """Jinja: EUR/kWh naar ct/kWh met een komma, of een streepje als er (nog) niets is."""
+    return ("{% set v = " + expr + " %}{{ ('%.1f' | format(v * 100)) | replace('.', ',') ~ ' ct' "
+            "if v is number else '–' }}")
+
+
+def _block(expr: str) -> str:
+    """Jinja: begin van een uur naar een blok, bijv. 04:00–05:00."""
+    return ("{% set t = as_timestamp(" + expr + ", none) %}{{ (t | timestamp_custom('%H:%M')) ~ '–' ~ "
+            "((t + 3600) | timestamp_custom('%H:%M')) if t else '–' }}")
+
+
 def _summary_md(buy: str, sell: str | None) -> str:
-    a = lambda attr: "state_attr('%s', '%s')" % (buy, attr)  # noqa: E731
-    lines = [
-        "### Vandaag (inkoop)",
-        "| | |", "|---|---|",
-        "| Laagste | " + _CT % a("laagste_vandaag") + " |",
-        "| Gemiddeld | " + _CT % a("gemiddelde_vandaag") + " |",
-        "| Hoogste | " + _CT % a("hoogste_vandaag") + " |",
-        "| Goedkoopste uur | " + _HOUR % (a("goedkoopste_uur_vandaag"), a("goedkoopste_uur_vandaag")) + " |",
-        "| Duurste uur | " + _HOUR % (a("duurste_uur_vandaag"), a("duurste_uur_vandaag")) + " |",
-        "",
-        "### Morgen",
-        "{% if " + a("morgen_bekend") + " %}Goedkoopste uur: **" + _HOUR % (a("goedkoopste_uur_morgen"), a("goedkoopste_uur_morgen"))
-        + "**, duurste uur: **" + _HOUR % (a("duurste_uur_morgen"), a("duurste_uur_morgen"))
-        + "**{% else %}De prijzen voor morgen komen rond 13:00.{% endif %}",
-    ]
+    """Vandaag en morgen naast elkaar, inkoop en verkoop gelijk opgebouwd, alles in ct/kWh."""
+    def a(e: str, attr: str) -> str:
+        return "state_attr('%s', '%s')" % (e, attr)
+
+    def table(e: str, title: str, hour_rows: tuple[tuple[str, str], ...]) -> list[str]:
+        rows = [
+            f"### {title}",
+            "| | Vandaag | Morgen |", "|:---|---:|---:|",
+            "| Nu | " + _ct(f"states('{e}') | float(none)") + " | |",
+        ]
+        for label, key in (("Laagste", "laagste"), ("Gemiddeld", "gemiddelde"), ("Hoogste", "hoogste")):
+            rows.append(f"| {label} | " + _ct(a(e, key + "_vandaag")) + " | " + _ct(a(e, key + "_morgen")) + " |")
+        for label, key in hour_rows:
+            rows.append(f"| {label} | " + _block(a(e, key + "_vandaag")) + " | " + _block(a(e, key + "_morgen")) + " |")
+        return rows
+
+    lines = table(buy, "Inkoop", (("Goedkoopste uur", "goedkoopste_uur"), ("Duurste uur", "duurste_uur")))
+    if sell:
+        lines += [""] + table(sell, "Verkoop", (("Beste uur om terug te leveren", "duurste_uur"),))
+    lines += ["", "{% if not " + a(buy, "morgen_bekend") + " %}De prijzen voor morgen komen rond 13:00.{% endif %}"]
     return "\n".join(lines)
 
 
