@@ -15,6 +15,7 @@ from .const import (
     CHART_SELL,
     CONF_ADMIN_USER,
     CONF_DYNAMIC_PRICE,
+    CONF_PRICE_AUTO,
     CONF_PRICE_FILLED,
     CONF_PRICE_MARKUP,
     CONF_PRICE_MARKUP_SELL,
@@ -137,8 +138,9 @@ class MijnSlimHuisOptionsFlow(OptionsFlowWithReload):
             options = {**self._options, **user_input}
             if options.get(CONF_PRICE_SUPPLIER, SUPPLIER_OWN) != SUPPLIER_OWN:
                 # leverancier gekozen: diens opslagen overnemen (aanpassen kan daarna op Systeem)
-                options |= {**catalog_values(await self._catalog(), options[CONF_PRICE_SUPPLIER], local_today()),
-                            CONF_PRICE_FILLED: True}
+                values = catalog_values(await self._catalog(), options[CONF_PRICE_SUPPLIER], local_today())
+                auto = dict(options.get(CONF_PRICE_AUTO) or {}) | {options[CONF_PRICE_SUPPLIER]: values}
+                options |= {**values, CONF_PRICE_FILLED: True, CONF_PRICE_AUTO: auto}
             return self.async_create_entry(data=options)
         return self.async_show_form(
             step_id="prices", data_schema=_price_schema(self._options, await self._catalog()), last_step=True,

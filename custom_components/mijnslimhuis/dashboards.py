@@ -381,11 +381,6 @@ def build_prijzen(
         "show_state": False, "grid_options": {"columns": "full"},
         "tap_action": {"action": "url", "url_path": STROOMTARIEVEN_PAGE},
     })
-    if refresh := r("button", "msh_button_tariffs_refresh"):
-        charts.append({
-            "type": "button", "entity": refresh, "show_state": False, "icon": "mdi:cloud-download-outline",
-            "grid_options": {"columns": "full"}, "tap_action": _press(refresh),
-        })
     return _prijzen_view(cards, charts)
 
 
@@ -596,15 +591,9 @@ def build_systeem(r: Resolver, admin_id: str | None) -> dict[str, Any]:
         select("msh_select_price_supplier", "Leverancier")
         s3.append({"type": "markdown", "text_only": True, "visibility": on,
                    "content": "Kies je leverancier: dan worden de opslagen ingevuld met de tarieven van "
-                              "mijnslimhuis.nl/stroomtarieven. Kloppen ze niet met je contract, pas ze dan hieronder aan "
-                              "(inclusief btw). Staat je leverancier er niet tussen? Kies **Eigen opslag** en vul ze zelf in."})
-        if btn := r("button", "msh_button_tariffs_refresh"):
-            s3.append({
-                "type": "button", "entity": btn, "icon": "mdi:cloud-download-outline", "show_state": False,
-                "visibility": on, "grid_options": {"columns": "full"},
-                "tap_action": _press(btn, "Tarieven ophalen bij mijnslimhuis.nl? Je eigen opslagen worden dan "
-                                          "overschreven met die van je leverancier."),
-            })
+                              "mijnslimhuis.nl/stroomtarieven, en bijgewerkt als die tarieven veranderen. Kloppen ze niet "
+                              "met je contract, pas ze dan hieronder aan (inclusief btw); jouw getallen blijven dan staan. "
+                              "Staat je leverancier er niet tussen? Kies **Eigen opslag** en vul ze zelf in."})
         for domain, uid, name in (
             ("number", "msh_number_price_markup", "Inkoopopslag (incl. btw)"),
             ("number", "msh_number_price_markup_sell", "Terugleveropslag (incl. btw, min = kosten)"),

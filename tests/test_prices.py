@@ -521,3 +521,32 @@ async def test_switching_supplier_back_restores_what_the_customer_filled_in(hass
     await pick("Groen Stroom")                    # en Groen houdt de aanpassing
     assert float(hass.states.get(markup).state) == 1.9
     assert _state(hass, "msh_dynamic_price").attributes["opslag"] == 0.019
+
+
+async def test_new_tariffs_from_the_website_follow_unless_the_customer_edited(hass, admin, aioclient_mock, freezer):
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    freezer.move_to("2026-12-13T13:20:00+01:00")
+    aioclient_mock.get(STROOMTARIEVEN_URL, json=CATALOG)
+    _nordpool(hass, {"2026-12-13": _rows(date(2026, 12, 13), 80.0), "2026-12-14": _rows(date(2026, 12, 14), 80.0)})
+    entry = _entry(hass, dynamic_price=True)
+    await setup(hass, entry)
+    sup = _eid(hass, "select", "msh_select_price_supplier")
+    await hass.services.async_call("select", "select_option", {"entity_id": sup, "option": "Groen Stroom"}, blocking=True)
+    sell = _eid(hass, "number", "msh_number_price_markup_sell")
+    await hass.services.async_call("number", "set_value", {"entity_id": sell, "value": -1.5}, blocking=True)
+    await hass.async_block_till_done()
+    assert entry.options["price_markup"] == 0.018 and entry.options["price_markup_sell"] == -0.015
+
+    # kwartaalupdate op de website: Groen wordt duurder
+    new = {**CATALOG, "leveranciers": [{**CATALOG["leveranciers"][0], "inkoopopslag": 0.021, "terugleveropslag": -0.025}]}
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(STROOMTARIEVEN_URL, json=new)
+    freezer.move_to("2026-12-14T09:00:00+01:00")              # volgende dag: dagelijkse ronde
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert entry.options["price_markup"] == 0.021             # niet aangepast door de klant: volgt
+    assert entry.options["price_markup_sell"] == -0.015       # wel aangepast: blijft staan
+
+    reg = er.async_get(hass)
+    btn = reg.async_get(reg.async_get_entity_id("button", DOMAIN, "msh_button_tariffs_refresh"))
+    assert btn.entity_category == "config"                     # alleen voor beheer
