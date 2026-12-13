@@ -2,12 +2,10 @@
   "versie": 1,
   "bijgewerkt": "2026-12-13",
   "peildatum": "2026-12-13",
-  "toelichting": "Opslagen en energiebelasting in euro per kWh, inclusief btw. De beursprijs van Nord Pool is zonder btw; daar komt het btw-tarief over. Teruglevering zoals vanaf 1 januari 2027, zonder salderen en zonder btw over de beursprijs. Bonussen in procenten zijn niet meegerekend. Terugleveropslag: positief = je krijgt extra bovenop de beursprijs, negatief = de leverancier houdt het in.",
+  "toelichting": "Opslagen en energiebelasting in euro per kWh, inclusief btw. De beursprijs van Nord Pool is zonder btw; daar komt het btw-tarief over. Teruglevering zoals vanaf 1 januari 2027, zonder salderen en zonder btw over de beursprijs. Bonussen in procenten zijn niet meegerekend. Energiebelasting 2027: 8,80 ct zonder btw volgens de Fiscale sleuteltabel 2027. Terugleveropslag: positief = je krijgt extra bovenop de beursprijs, negatief = de leverancier houdt het in.",
   "werkwijze": {
-    "verzameld_op": "2026-12-13",
-    "gecontroleerd": false,
-    "tekst": "Deze tarieven zijn op de datum hierboven verzameld met AI (Claude van Anthropic). Claude heeft vergelijkingssites en tariefpagina's van leveranciers doorzocht en per leverancier de inkoopopslag en de teruglevering overgenomen. Waar bronnen elkaar tegenspreken, staat dat bij de leverancier. Bedragen die een bron zonder btw noemt, zijn omgerekend met 21% btw. Bonussen in procenten (zoals een zonnebonus) zijn niet meegerekend. Mijn Slim Huis de Kempen controleert de tarieven elk kwartaal; de peildatum is de dag van de laatste controle. Je eigen contract en jaarnota gaan altijd voor.",
-    "tekst_en": "These tariffs were collected with AI (Claude by Anthropic) on the date above. Claude searched comparison sites and supplier tariff pages and took the purchase markup and feed-in terms for each supplier. Where sources disagree, this is noted with the supplier. Amounts a source gives without VAT were converted with 21% VAT. Percentage bonuses (such as a solar bonus) are not included. Mijn Slim Huis de Kempen checks the tariffs every quarter; the reference date is the day of the last check. Your own contract and annual statement always take precedence.",
+    "tekst": "Deze tarieven zijn op de peildatum verzameld met AI (Claude van Anthropic) uit openbare bronnen: vergelijkingssites, tariefpagina's van leveranciers en de overheid. Per leverancier zijn de inkoopopslag en de teruglevering overgenomen; waar bronnen elkaar tegenspreken, is de leverancier zelf gevolgd en staat dat in de opmerking. Bedragen die een bron zonder btw noemt, zijn omgerekend met 21% btw. Bonussen in procenten (zoals een zonnebonus) zijn niet meegerekend. De tarieven worden elk kwartaal opnieuw verzameld. Ze zijn een zo goed mogelijke benadering: je eigen contract en jaarnota gaan altijd voor.",
+    "tekst_en": "These tariffs were collected with AI (Claude by Anthropic) on the reference date from public sources: comparison sites, supplier tariff pages and the government. For each supplier the purchase markup and feed-in terms were taken; where sources disagree, the supplier itself was followed and this is noted. Amounts a source gives without VAT were converted with 21% VAT. Percentage bonuses (such as a solar bonus) are not included. The tariffs are collected again every quarter. They are a best estimate: your own contract and annual statement always take precedence.",
     "referenties": [
       {
         "naam": "keuze.nl: Zo verschillend gaan dynamische energieleveranciers om met terugleveren",
@@ -34,17 +32,22 @@
         "url": "https://selectra.nl/energie/energieleverancier/frank-energie/tarieven/dynamisch"
       },
       {
-        "naam": "Gaslicht.com: Tibber dynamisch",
-        "url": "https://www.gaslicht.com/stroom-vergelijken/tibber/nederlandse-groene-stroom-dynamisch-5093"
-      },
-      {
         "naam": "ANWB: Tarieven energiebelasting in 2026",
         "url": "https://www.anwb.nl/huis/energie/energiebelasting"
+      },
+      {
+        "naam": "Tibber: De salderingsregeling stopt in 2027",
+        "url": "https://tibber.com/nl/magazine/power-hacks/einde-salderingsregeling"
+      },
+      {
+        "naam": "salderingswijzer.nl: Energiebelasting 2027 (Fiscale sleuteltabel 2027)",
+        "url": "https://www.salderingswijzer.nl/energiebelasting-2027"
       }
     ]
   },
   "energiebelasting": {
-    "2026": 0.11085
+    "2026": 0.11085,
+    "2027": 0.10648
   },
   "standaard": {
     "inkoopopslag": 0.02,
@@ -113,8 +116,8 @@
       "inkoopopslag": 0.018,
       "terugleveropslag": 0.0,
       "btw_teruglevering": false,
-      "bron": "https://www.gaslicht.com/stroom-vergelijken/tibber/nederlandse-groene-stroom-dynamisch-5093",
-      "opmerking": "Teruglevering: bronnen spreken elkaar tegen (min 2,48 ct of kale marktprijs). Controleren in de app of op tibber.com."
+      "bron": "https://tibber.com/nl/magazine/power-hacks/einde-salderingsregeling",
+      "opmerking": "Teruglevering vanaf 2027: kale beursprijs, geen terugleverkosten; de verkoopvergoeding vervalt."
     },
     {
       "id": "vandebron",
