@@ -232,6 +232,10 @@ def test_start_chart_buy_sell_or_both():
     assert [s["entity"] for s in buy["series"]] == ["sensor.in", "sensor.in"] and buy["header"]["title"] == "Stroomprijs"
     sell = card("verkoop")
     assert sell["header"]["title"] == "Stroomprijs verkoop" and {s["entity"] for s in sell["series"]} == {"sensor.uit"}
+    # alleen verkoop: paarse waarde en paarse lijn op witte band, geen gekleurde inkoopbalken
+    assert [(s["name"], s.get("type"), s.get("color")) for s in sell["series"]] == [
+        ("Verkoop nu", None, "#a280db"), ("Verkoop (rand)", "line", "#ffffff"), ("Verkoop", "line", "#a280db")]
+    assert "color_threshold" not in str(sell) and sell["apex_config"]["tooltip"]["enabledOnSeries"] == [1]
     assert chart_prices(lambda d, u: None) is None
 
 
