@@ -540,7 +540,7 @@ def _blocks_card(r: Resolver, view: dict[str, Any] | None = None) -> dict[str, A
         " const redLate = ds > gs, late = redLate ? D : G; let text;"
         " if (redLate) { text = ga <= 0 || (da - ga) / ga > 1 ? '> 100%' : '+' + Math.round((da - ga) / ga * 100) + '%'; }"
         " else { if (da <= 0) continue; const p = (da - ga) / da;"
-        " text = p > 1 ? '< \u2212100 %' : '\u2212' + Math.round(p * 100) + '%'; }"
+        " text = p > 1 ? '< \u2212100%' : '\u2212' + Math.round(p * 100) + '%'; }"
         " const s = Date.parse(late.state), e = Date.parse(late.attributes.eind), left = e > limit;"
         " out.push({x: left ? s : e, y: y, marker: {size: 0}, label: {text: text, borderWidth: 0, offsetY: 9,"
         " offsetX: left ? -4 : 4, textAnchor: left ? 'end' : 'start', style: {background: 'transparent',"
