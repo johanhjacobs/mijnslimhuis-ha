@@ -2,7 +2,7 @@
   "versie": 1,
   "bijgewerkt": "2026-12-13",
   "peildatum": "2026-12-13",
-  "toelichting": "Opslagen en energiebelasting in EUR per kWh, inclusief btw. De beursprijs (Nord Pool) is zonder btw; de klant vult het btw-tarief in. Teruglevering zoals vanaf 1 januari 2027 (zonder salderen, geen btw over de beursprijs). Bonussen in procenten zijn niet meegerekend.",
+  "toelichting": "Opslagen en energiebelasting in euro per kWh, inclusief btw. De beursprijs van Nord Pool is zonder btw; daar komt het btw-tarief over. Teruglevering zoals vanaf 1 januari 2027, zonder salderen en zonder btw over de beursprijs. Bonussen in procenten zijn niet meegerekend.",
   "energiebelasting": {
     "2026": 0.11085
   },
@@ -56,7 +56,7 @@
       "terugleveropslag": 0.0,
       "btw_teruglevering": false,
       "bron": "https://www.salderingswijzer.nl/dynamische-energie/inkoopvergoeding",
-      "opmerking": "Inkoopopslag 0,0174 excl. btw volgens de bron, hier incl. btw. Teruglevering: marktprijs, plus 50% zonnebonus tot 6.000 kWh per jaar (niet meegerekend)."
+      "opmerking": "Teruglevering: marktprijs, plus 50% zonnebonus tot 6.000 kWh per jaar (niet meegerekend)."
     },
     {
       "id": "pure",

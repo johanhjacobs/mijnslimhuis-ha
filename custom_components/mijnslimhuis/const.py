@@ -24,7 +24,7 @@ DEFAULT_PRICE_MARKUP_SELL = 0.0
 DEFAULT_PRICE_VAT = 21.0
 DEFAULT_PRICE_VAT_SELL = False          # na salderen (2027) betalen leveranciers de kale prijs
 DEFAULT_ENERGY_TAX = {2026: 0.11085}         # energiebelasting per kWh incl. btw, per jaar
-STROOMTARIEVEN_URL = "https://mijnslimhuis.nl/data/stroomtarieven.json"
+STROOMTARIEVEN_URL = "https://mijnslimhuis.nl/stroomtarieven.json"
 PRICE_SCAN_INTERVAL = timedelta(minutes=30)
 
 # Labels die in de oude golden machine werden gebruikt; blijven werken.
