@@ -1,0 +1,219 @@
+"""Standaardtarieven en leveranciers van mijnslimhuis.nl (stroomtarieven.json).
+
+Mijn Slim Huis zet op de website één JSON-bestand met de energiebelasting per jaar, de
+standaardopslagen en de opslagen van de bekendste leveranciers met een dynamisch
+contract. De integratie haalt het één keer per dag op en bewaart de laatste versie,
+zodat alles ook zonder internet of na een herstart blijft werken. Lukt ophalen nooit,
+dan gelden de waarden uit const.py.
+
+Formaat (alle bedragen in EUR per kWh, exclusief btw):
+
+    {
+      "versie": 1,
+      "bijgewerkt": "2026-12-13",
+      "energiebelasting": {"2026": 0.0916, "2027": 0.0...},
+      "standaard": {"inkoopopslag": 0.02, "terugleveropslag": 0.0, "btw": 21, "btw_teruglevering": true},
+      "leveranciers": [
+        {"id": "voorbeeld", "naam": "Voorbeeld Energie", "inkoopopslag": 0.0182,
+         "terugleveropslag": -0.0115, "btw_teruglevering": true,
+         "geldig_vanaf": "2026-01-01", "bron": "https://..."}
+      ]
+    }
+
+Een leverancier mag vaker voorkomen met een ander "geldig_vanaf": dan geldt de nieuwste
+die al is ingegaan. Zo kan een tariefwijziging per 1 januari vooraf klaarstaan.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date
+import logging
+from typing import Any
+
+import aiohttp
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.storage import Store
+
+from .const import (
+    CONF_PRICE_MARKUP,
+    CONF_PRICE_MARKUP_SELL,
+    CONF_PRICE_SUPPLIER,
+    CONF_PRICE_VAT,
+    CONF_PRICE_VAT_SELL,
+    DEFAULT_ENERGY_TAX,
+    DEFAULT_PRICE_MARKUP,
+    DEFAULT_PRICE_MARKUP_SELL,
+    DEFAULT_PRICE_VAT,
+    DEFAULT_PRICE_VAT_SELL,
+    DOMAIN,
+    STROOMTARIEVEN_URL,
+    SUPPLIER_OWN,
+)
+
+_LOGGER = logging.getLogger(__name__)
+_TIMEOUT = aiohttp.ClientTimeout(total=15)
+STORE_KEY = f"{DOMAIN}.stroomtarieven"
+
+
+@dataclass(frozen=True)
+class Supplier:
+    id: str
+    naam: str
+    inkoopopslag: float
+    terugleveropslag: float
+    btw_teruglevering: bool
+    geldig_vanaf: date | None = None
+    bron: str | None = None
+
+
+@dataclass
+class Catalog:
+    energy_tax: dict[int, float] = field(default_factory=lambda: dict(DEFAULT_ENERGY_TAX))
+    defaults: dict[str, Any] = field(default_factory=dict)
+    suppliers: list[Supplier] = field(default_factory=list)
+    bijgewerkt: str | None = None
+
+    def energy_tax_for(self, day: date) -> float:
+        """Energiebelasting van dat jaar; ontbreekt het jaar, dan het laatst bekende ervoor."""
+        years = sorted(y for y in self.energy_tax if y <= day.year) or sorted(self.energy_tax)
+        return self.energy_tax[years[-1]] if years else 0.0
+
+    def supplier(self, supplier_id: str | None, day: date) -> Supplier | None:
+        valid = [
+            s for s in self.suppliers
+            if s.id == supplier_id and (s.geldig_vanaf is None or s.geldig_vanaf <= day)
+        ]
+        return max(valid, key=lambda s: s.geldig_vanaf or date.min) if valid else None
+
+    def choices(self) -> dict[str, str]:
+        """id -> naam, één keer per leverancier, op naam gesorteerd."""
+        names: dict[str, str] = {}
+        for s in self.suppliers:
+            names.setdefault(s.id, s.naam)
+        return dict(sorted(names.items(), key=lambda kv: kv[1].lower()))
+
+    def default(self, key: str, fallback: Any) -> Any:
+        value = self.defaults.get(key)
+        return fallback if value is None else value
+
+
+def _num(value: Any) -> float | None:
+    try:
+        return None if value is None or isinstance(value, bool) else float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def parse_catalog(raw: Any) -> Catalog:
+    """Leest stroomtarieven.json; onbruikbare delen worden overgeslagen, nooit een fout."""
+    cat = Catalog()
+    if not isinstance(raw, dict):
+        return cat
+    for year, value in (raw.get("energiebelasting") or {}).items():
+        if (v := _num(value)) is not None and str(year).isdigit():
+            cat.energy_tax[int(year)] = v
+    std = raw.get("standaard") or {}
+    if isinstance(std, dict):
+        for key in ("inkoopopslag", "terugleveropslag", "btw"):
+            if (v := _num(std.get(key))) is not None:
+                cat.defaults[key] = v
+        if isinstance(std.get("btw_teruglevering"), bool):
+            cat.defaults["btw_teruglevering"] = std["btw_teruglevering"]
+    for e in raw.get("leveranciers") or []:
+        if not isinstance(e, dict) or not e.get("id") or not e.get("naam"):
+            continue
+        buy = _num(e.get("inkoopopslag"))
+        if buy is None:
+            continue
+        try:
+            since = date.fromisoformat(e["geldig_vanaf"]) if e.get("geldig_vanaf") else None
+        except (TypeError, ValueError):
+            continue
+        cat.suppliers.append(Supplier(
+            id=str(e["id"]), naam=str(e["naam"]), inkoopopslag=buy,
+            terugleveropslag=_num(e.get("terugleveropslag")) or 0.0,
+            btw_teruglevering=bool(e.get("btw_teruglevering", True)),
+            geldig_vanaf=since, bron=e.get("bron"),
+        ))
+    cat.bijgewerkt = raw.get("bijgewerkt")
+    return cat
+
+
+class CatalogManager:
+    """Houdt stroomtarieven.json bij: bewaard in .storage, één keer per dag ververst."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.hass = hass
+        self._store: Store[dict[str, Any]] = Store(hass, 1, STORE_KEY)
+        self._raw: dict[str, Any] | None = None
+        self.catalog = Catalog()
+        self.fetched: date | None = None
+
+    async def async_load(self) -> None:
+        stored = await self._store.async_load()
+        if stored and isinstance(stored.get("data"), dict):
+            self._raw = stored["data"]
+            self.catalog = parse_catalog(self._raw)
+
+    async def async_refresh(self, today: date) -> bool:
+        """Haal het bestand opnieuw op (hooguit één keer per dag); True als het lukte."""
+        if self.fetched == today:
+            return True
+        try:
+            async with async_get_clientsession(self.hass).get(
+                STROOMTARIEVEN_URL, timeout=_TIMEOUT, headers={"User-Agent": "MijnSlimHuis/1.0"}
+            ) as r:
+                r.raise_for_status()
+                raw = await r.json(content_type=None)
+        except Exception as err:  # noqa: BLE001 - best effort: dan gelden de bewaarde waarden
+            _LOGGER.debug("stroomtarieven.json niet op te halen: %s", err)
+            return False
+        if not isinstance(raw, dict):
+            return False
+        self.fetched = today
+        if raw != self._raw:
+            self._raw = raw
+            self.catalog = parse_catalog(raw)
+            await self._store.async_save({"data": raw})
+        return True
+
+
+@dataclass(frozen=True)
+class Tariffs:
+    """Alles wat nodig is om van marktprijs naar eindprijs te gaan (EUR/kWh, excl. btw)."""
+
+    markup_buy: float
+    markup_sell: float
+    energy_tax: float
+    vat: float
+    vat_sell: bool
+    supplier: str | None   # naam, of None bij zelf ingevuld
+
+
+def resolve(options: dict[str, Any], catalog: Catalog, day: date) -> Tariffs:
+    """Tarieven voor die dag: van de gekozen leverancier, anders wat de klant invulde."""
+    vat = float(options.get(CONF_PRICE_VAT, catalog.default("btw", DEFAULT_PRICE_VAT)))
+    tax = catalog.energy_tax_for(day)
+    chosen = options.get(CONF_PRICE_SUPPLIER, SUPPLIER_OWN)
+    if chosen != SUPPLIER_OWN and (s := catalog.supplier(chosen, day)):
+        return Tariffs(s.inkoopopslag, s.terugleveropslag, tax, vat, s.btw_teruglevering, s.naam)
+    return Tariffs(
+        markup_buy=float(options.get(CONF_PRICE_MARKUP, catalog.default("inkoopopslag", DEFAULT_PRICE_MARKUP))),
+        markup_sell=float(options.get(CONF_PRICE_MARKUP_SELL, catalog.default("terugleveropslag", DEFAULT_PRICE_MARKUP_SELL))),
+        energy_tax=tax,
+        vat=vat,
+        vat_sell=bool(options.get(CONF_PRICE_VAT_SELL, catalog.default("btw_teruglevering", DEFAULT_PRICE_VAT_SELL))),
+        supplier=None,
+    )
+
+
+def buy_price(market: float, t: Tariffs) -> float:
+    """Wat de klant per kWh betaalt (EUR, incl. btw)."""
+    return round((market + t.markup_buy + t.energy_tax) * (1 + t.vat / 100), 5)
+
+
+def sell_price(market: float, t: Tariffs) -> float:
+    """Wat de klant per teruggeleverde kWh krijgt (EUR); zonder salderen, zonder energiebelasting."""
+    return round((market + t.markup_sell) * ((1 + t.vat / 100) if t.vat_sell else 1), 5)

@@ -1,12 +1,15 @@
-"""Dynamische stroomprijs: Nord Pool day-ahead (NL) met een eigen opslag en btw.
+"""Dynamische stroomprijs: beursprijs uit de Nord Pool-integratie, opslag en btw erbij.
 
-De marktprijzen komen van het openbare dataportaal van Nord Pool (dezelfde bron als de
-ingebouwde Nord Pool-integratie van Home Assistant), zonder account of sleutel. Sinds
-oktober 2025 zijn dat kwartierprijzen; uurprijzen werken net zo.
+De beursprijzen (day-ahead, Nederland) komen van de ingebouwde Nord Pool-integratie van
+Home Assistant, via haar actie nordpool.get_prices_for_date. Die integratie moet dus
+zijn ingesteld; ontbreekt ze, dan komt er een reparatiemelding. Sinds oktober 2025 zijn
+het kwartierprijzen; uurprijzen werken net zo.
 
-Eindprijs per kWh = (marktprijs + opslag) x (1 + btw/100). De opslag is exclusief btw en
-bevat alles wat de leverancier en de overheid per kWh rekenen: inkoopvergoeding en
-energiebelasting.
+De opslagen, de energiebelasting en de standaard-btw komen uit stroomtarieven.json op
+mijnslimhuis.nl (zie tarieven.py), of uit wat de klant zelf invult:
+
+    inkoop  = (beursprijs + inkoopopslag + energiebelasting) x (1 + btw/100)
+    verkoop = (beursprijs + terugleveropslag) x (1 + btw/100)    btw alleen als de leverancier die betaalt
 """
 from __future__ import annotations
 
@@ -15,49 +18,42 @@ from datetime import date, datetime, timedelta
 import logging
 from typing import Any
 
-import aiohttp
-
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .const import (
-    CONF_PRICE_MARKUP,
-    CONF_PRICE_VAT,
-    DEFAULT_PRICE_MARKUP,
-    DEFAULT_PRICE_VAT,
-    DOMAIN,
-    PRICE_SCAN_INTERVAL,
-)
+from .const import DOMAIN, PRICE_SCAN_INTERVAL
+from .tarieven import CatalogManager, Tariffs, buy_price, resolve, sell_price
 
 _LOGGER = logging.getLogger(__name__)
 
-API_URL = "https://dataportal-api.nordpoolgroup.com/api/DayAheadPrices"
+NORDPOOL = "nordpool"
 AREA = "NL"
 TIMEZONE = "Europe/Amsterdam"     # Nord Pool levert per leverdag in CET/CEST
 TOMORROW_FROM_HOUR = 12           # de prijzen voor morgen komen rond 13:00
-_TIMEOUT = aiohttp.ClientTimeout(total=20)
+ISSUE_NO_NORDPOOL = "nordpool_missing"
 
 
 @dataclass(frozen=True)
 class Slot:
-    """Eén prijsperiode (kwartier of uur), marktprijs in EUR/kWh exclusief btw."""
+    """Eén prijsperiode (kwartier of uur), beursprijs in EUR/kWh exclusief btw."""
 
     start: datetime
     end: datetime
     market: float
 
 
-def parse(payload: dict[str, Any] | None, area: str = AREA) -> list[Slot]:
-    """Antwoord van Nord Pool (EUR/MWh) naar perioden in EUR/kWh, op volgorde."""
+def parse(rows: Any) -> list[Slot]:
+    """Antwoord van nordpool.get_prices_for_date voor één gebied (EUR/MWh) naar EUR/kWh."""
     slots: list[Slot] = []
-    for e in (payload or {}).get("multiAreaEntries") or []:
+    for e in rows or []:
         try:
-            start = dt_util.parse_datetime(str(e["deliveryStart"]))
-            end = dt_util.parse_datetime(str(e["deliveryEnd"]))
-            value = e["entryPerArea"][area]
+            start = dt_util.parse_datetime(str(e["start"]))
+            end = dt_util.parse_datetime(str(e["end"]))
+            value = e["price"]
         except (KeyError, TypeError):
             continue
         if start is None or end is None or value is None:
@@ -66,64 +62,76 @@ def parse(payload: dict[str, Any] | None, area: str = AREA) -> list[Slot]:
     return sorted(slots, key=lambda s: s.start)
 
 
-def end_price(market: float, markup: float, vat: float) -> float:
-    """Wat de klant per kWh betaalt, in EUR."""
-    return round((market + markup) * (1 + vat / 100), 5)
-
-
 def local_today(now: datetime | None = None) -> date:
-    tz = dt_util.get_time_zone(TIMEZONE)
-    return (now or dt_util.utcnow()).astimezone(tz).date()
+    return (now or dt_util.utcnow()).astimezone(dt_util.get_time_zone(TIMEZONE)).date()
+
+
+def nordpool_entry(hass: HomeAssistant) -> ConfigEntry | None:
+    """De geladen Nord Pool-integratie, bij voorkeur een met gebied NL."""
+    loaded = [e for e in hass.config_entries.async_entries(NORDPOOL) if e.state is ConfigEntryState.LOADED]
+    return next((e for e in loaded if AREA in (e.data.get("areas") or [])), loaded[0] if loaded else None)
+
+
+def hourly(slots: list[Slot], price: Any) -> list[tuple[datetime, float]]:
+    """Gemiddelde prijs per heel uur (voor 'goedkoopste uur')."""
+    hours: dict[datetime, list[float]] = {}
+    for s in slots:
+        hours.setdefault(s.start.replace(minute=0, second=0, microsecond=0), []).append(price(s))
+    return [(h, round(sum(v) / len(v), 5)) for h, v in sorted(hours.items())]
 
 
 class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
-    """Haalt de prijzen van vandaag en (vanaf de middag) morgen op en onthoudt ze.
+    """Haalt de beursprijzen van vandaag en (vanaf de middag) morgen op en onthoudt ze.
 
-    Een dag die al binnen is wordt niet opnieuw opgehaald; zo blijft het bij een paar
-    verzoeken per dag. Lukt morgen nog niet, dan wordt het een half uur later opnieuw
-    geprobeerd.
+    Een dag die al binnen is wordt niet opnieuw gevraagd; morgen wordt elk half uur
+    opnieuw geprobeerd tot hij er is. stroomtarieven.json wordt één keer per dag ververst.
     """
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         super().__init__(
             hass, _LOGGER, name=f"{DOMAIN}_prices", update_interval=PRICE_SCAN_INTERVAL, config_entry=entry
         )
-        self._session = async_get_clientsession(hass)
+        self.catalog = CatalogManager(hass)
         self._cache: dict[date, list[Slot]] = {}
 
-    @property
-    def markup(self) -> float:
-        return float(self.config_entry.options.get(CONF_PRICE_MARKUP, DEFAULT_PRICE_MARKUP))
+    async def async_setup(self) -> None:
+        await self.catalog.async_load()
 
-    @property
-    def vat(self) -> float:
-        return float(self.config_entry.options.get(CONF_PRICE_VAT, DEFAULT_PRICE_VAT))
+    def tariffs(self, day: date | None = None) -> Tariffs:
+        return resolve(dict(self.config_entry.options), self.catalog.catalog, day or local_today())
 
-    async def _fetch(self, day: date) -> list[Slot]:
-        params = {"date": day.isoformat(), "market": "DayAhead", "deliveryArea": AREA, "currency": "EUR"}
-        async with self._session.get(
-            API_URL, params=params, timeout=_TIMEOUT, headers={"User-Agent": "MijnSlimHuis/1.0"}
-        ) as r:
-            if r.status == 204:      # nog niet gepubliceerd
-                return []
-            r.raise_for_status()
-            return parse(await r.json(content_type=None))
+    async def _fetch(self, np_entry: ConfigEntry, day: date) -> list[Slot]:
+        response = await self.hass.services.async_call(
+            NORDPOOL, "get_prices_for_date",
+            {"config_entry": np_entry.entry_id, "date": day.isoformat(), "areas": [AREA], "currency": "EUR"},
+            blocking=True, return_response=True,
+        )
+        return parse((response or {}).get(AREA))
 
     async def _async_update_data(self) -> dict[date, list[Slot]]:
         now = dt_util.utcnow()
         today = local_today(now)
-        tomorrow = today + timedelta(days=1)
+        await self.catalog.async_refresh(today)
+        np_entry = nordpool_entry(self.hass)
+        if np_entry is None:
+            ir.async_create_issue(
+                self.hass, DOMAIN, ISSUE_NO_NORDPOOL, is_fixable=False,
+                severity=ir.IssueSeverity.WARNING, translation_key=ISSUE_NO_NORDPOOL,
+            )
+            raise UpdateFailed("De Nord Pool-integratie is niet ingesteld")
+        ir.async_delete_issue(self.hass, DOMAIN, ISSUE_NO_NORDPOOL)
+
         self._cache = {d: s for d, s in self._cache.items() if d >= today}
         wanted = [today]
         if now.astimezone(dt_util.get_time_zone(TIMEZONE)).hour >= TOMORROW_FROM_HOUR:
-            wanted.append(tomorrow)
+            wanted.append(today + timedelta(days=1))
         for day in wanted:
             if self._cache.get(day):
                 continue
             try:
-                slots = await self._fetch(day)
-            except (aiohttp.ClientError, TimeoutError, ValueError) as err:
-                if day == today and not self._cache.get(today):
+                slots = await self._fetch(np_entry, day)
+            except HomeAssistantError as err:
+                if day == today:
                     raise UpdateFailed(f"Nord Pool-prijzen niet op te halen: {err}") from err
                 _LOGGER.debug("Prijzen voor %s nog niet op te halen: %s", day, err)
                 continue
@@ -133,7 +141,7 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
             raise UpdateFailed("Nord Pool heeft nog geen prijzen voor vandaag")
         return dict(self._cache)
 
-    # ---- voor de sensor ----
+    # ---- voor de sensoren ----
     def current(self, now: datetime | None = None) -> Slot | None:
         now = now or dt_util.utcnow()
         for slots in (self.data or {}).values():
@@ -145,5 +153,8 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
     def day(self, which: date) -> list[Slot]:
         return (self.data or {}).get(which, [])
 
-    def price(self, slot: Slot) -> float:
-        return end_price(slot.market, self.markup, self.vat)
+    def buy(self, slot: Slot) -> float:
+        return buy_price(slot.market, self.tariffs(local_today(slot.start)))
+
+    def sell(self, slot: Slot) -> float:
+        return sell_price(slot.market, self.tariffs(local_today(slot.start)))

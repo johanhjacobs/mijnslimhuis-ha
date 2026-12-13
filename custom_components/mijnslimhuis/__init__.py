@@ -53,7 +53,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
     prices: PriceCoordinator | None = None
     if entry.options.get(CONF_DYNAMIC_PRICE):
         prices = PriceCoordinator(hass, entry)
-        # Geen first_refresh: is Nord Pool even onbereikbaar, dan moet de rest gewoon starten.
+        await prices.async_setup()
+        # Geen first_refresh: ontbreekt Nord Pool even, dan moet de rest gewoon starten.
         await prices.async_refresh()
     entry.runtime_data = MshData(hub, coordinator, access, updater, prices)
 

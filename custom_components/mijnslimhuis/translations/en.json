@@ -8,14 +8,10 @@
           "tunnel_external_check": "Check the tunnel from outside (may be blocked by Cloudflare rules)",
           "admin_user": "Admin account username",
           "show_house_power": "Show house consumption (sensor and gauge on Start)",
-          "dynamic_price": "Show dynamic electricity price (Nord Pool)",
-          "price_markup": "Markup per kWh, excluding VAT",
-          "price_vat": "VAT"
+          "dynamic_price": "Show dynamic electricity prices"
         },
         "data_description": {
-          "dynamic_price": "Shows the quarter-hourly day-ahead price (Nord Pool, Netherlands) with the markup and VAT below. Tomorrow's prices arrive around 13:00.",
-          "price_markup": "Everything added to the market price per kWh, excluding VAT: the supplier's purchase fee plus energy tax (2026: € 0.0916).",
-          "price_vat": "Usually 21%."
+          "dynamic_price": "Buy and sell price per quarter hour on Start and in a separate Electricity prices dashboard. Market prices come from the Nord Pool integration (area NL, EUR). Markup and VAT are set afterwards in the integration options."
         }
       }
     }
@@ -28,13 +24,26 @@
           "tunnel_external_check": "Check the tunnel from outside (may be blocked by Cloudflare rules)",
           "admin_user": "Admin account username",
           "show_house_power": "Show house consumption (sensor and gauge on Start)",
-          "dynamic_price": "Show dynamic electricity price (Nord Pool)",
-          "price_markup": "Markup per kWh, excluding VAT",
+          "dynamic_price": "Show dynamic electricity prices"
+        },
+        "data_description": {
+          "dynamic_price": "Buy and sell price per quarter hour on Start and in a separate Electricity prices dashboard. Market prices come from the Nord Pool integration (area NL, EUR). Markup and VAT are set in the next step."
+        }
+      },
+      "prices": {
+        "title": "Electricity prices",
+        "description": "Choose the customer's supplier to use the markups published by Mijn Slim Huis (kept up to date). Otherwise choose Enter yourself. All amounts per kWh, excluding VAT. Energy tax is added automatically.",
+        "data": {
+          "price_start_chart": "Chart on Start",
+          "price_supplier": "Supplier",
+          "price_markup": "Purchase markup (own)",
+          "price_markup_sell": "Feed-in markup (own)",
+          "price_vat_sell": "VAT on feed-in too (own)",
           "price_vat": "VAT"
         },
         "data_description": {
-          "dynamic_price": "Shows the quarter-hourly day-ahead price (Nord Pool, Netherlands) with the markup and VAT below. Tomorrow's prices arrive around 13:00.",
-          "price_markup": "Everything added to the market price per kWh, excluding VAT: the supplier's purchase fee plus energy tax (2026: € 0.0916).",
+          "price_markup": "What the supplier adds per kWh on top of the market price, excluding VAT and energy tax.",
+          "price_markup_sell": "Added per kWh fed in; negative when the supplier charges a fee.",
           "price_vat": "Usually 21%."
         }
       }
@@ -97,7 +106,10 @@
         "name": "Battery level"
       },
       "dynamic_price": {
-        "name": "Electricity price"
+        "name": "Electricity purchase price"
+      },
+      "dynamic_price_sell": {
+        "name": "Electricity sell price"
       }
     },
     "binary_sensor": {
@@ -147,6 +159,10 @@
     "admin_user_missing": {
       "title": "Admin account not found",
       "description": "Mijn Slim Huis cannot find the account {user}, so remote access cannot be switched. Check the username in the integration options."
+    },
+    "nordpool_missing": {
+      "title": "Nord Pool integration missing",
+      "description": "Mijn Slim Huis dynamic prices need the Nord Pool integration. Add it under Devices & services with area NL and currency EUR."
     }
   },
   "exceptions": {
@@ -155,6 +171,15 @@
     },
     "admin_user_missing": {
       "message": "The admin account {user} was not found."
+    }
+  },
+  "selector": {
+    "price_start_chart": {
+      "options": {
+        "inkoop": "Purchase price",
+        "verkoop": "Sell price (feed-in)",
+        "beide": "Both"
+      }
     }
   }
 }

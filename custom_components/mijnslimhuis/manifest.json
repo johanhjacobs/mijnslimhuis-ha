@@ -9,7 +9,8 @@
     "frontend",
     "hassio",
     "homewizard",
-    "lovelace"
+    "lovelace",
+    "nordpool"
   ],
   "categories": [
     "energy"
