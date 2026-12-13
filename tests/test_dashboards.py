@@ -218,7 +218,7 @@ def test_sell_line_is_purple_on_a_white_band_and_not_extended():
     card = _price_card({"all_in": "sensor.in", "now": "sensor.in", "sell": "sensor.uit"})
     lines = [s for s in card["series"] if s.get("type") == "line"]
     assert [(s["color"], s["stroke_width"]) for s in lines] == [("#ffffff", 6), (SELL_COLOUR, 2)]
-    assert all(s["extend_to"] is False for s in lines)
+    assert all(s["extend_to"] is False and s["curve"] == "straight" for s in lines)
     in_chart = [s for s in card["series"] if s.get("show", {}).get("in_chart", True)]
     assert in_chart.index(lines[0]) == 1 and card["apex_config"]["tooltip"]["enabledOnSeries"] == [0, 2]
     buy_only = _price_card({"all_in": "sensor.in", "now": "sensor.in"})
