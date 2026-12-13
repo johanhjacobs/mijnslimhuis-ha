@@ -43,7 +43,7 @@
         },
         "data_description": {
           "price_markup": "What the supplier adds per kWh on top of the market price, including VAT, excluding energy tax.",
-          "price_markup_sell": "Added per kWh fed in, including VAT; negative when the supplier charges a fee.",
+          "price_markup_sell": "Added per kWh fed in, including VAT. Positive = you get extra, negative = the supplier deducts a fee.",
           "price_vat": "VAT on the market price, usually 21%."
         }
       }

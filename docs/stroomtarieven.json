@@ -2,7 +2,7 @@
   "versie": 1,
   "bijgewerkt": "2026-12-13",
   "peildatum": "2026-12-13",
-  "toelichting": "Opslagen en energiebelasting in euro per kWh, inclusief btw. De beursprijs van Nord Pool is zonder btw; daar komt het btw-tarief over. Teruglevering zoals vanaf 1 januari 2027, zonder salderen en zonder btw over de beursprijs. Bonussen in procenten zijn niet meegerekend.",
+  "toelichting": "Opslagen en energiebelasting in euro per kWh, inclusief btw. De beursprijs van Nord Pool is zonder btw; daar komt het btw-tarief over. Teruglevering zoals vanaf 1 januari 2027, zonder salderen en zonder btw over de beursprijs. Bonussen in procenten zijn niet meegerekend. Terugleveropslag: positief = je krijgt extra bovenop de beursprijs, negatief = de leverancier houdt het in.",
   "werkwijze": {
     "verzameld_op": "2026-12-13",
     "gecontroleerd": false,
