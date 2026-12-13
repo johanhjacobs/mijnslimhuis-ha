@@ -32,7 +32,7 @@
       },
       "prices": {
         "title": "Electricity prices",
-        "description": "Choose the customer's supplier to use the markups published by Mijn Slim Huis (kept up to date). Otherwise choose Enter yourself. The market price excludes VAT; the VAT below is added. Markups per kWh include VAT. Energy tax is added automatically.",
+        "description": "Choose the customer's supplier to use the markups published by Mijn Slim Huis (kept up to date). Otherwise choose Enter yourself. The market price excludes VAT; the VAT below is added. Markups per kWh include VAT. Energy tax is added automatically. All suppliers and markups are listed at [mijnslimhuis.nl/stroomtarieven](https://mijnslimhuis.nl/stroomtarieven).",
         "data": {
           "price_start_chart": "Chart on Start",
           "price_supplier": "Supplier",

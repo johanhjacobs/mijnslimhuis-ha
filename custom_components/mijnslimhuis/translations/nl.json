@@ -32,7 +32,7 @@
       },
       "prices": {
         "title": "Stroomprijzen",
-        "description": "Kies de leverancier van de klant: dan komen de opslagen van Mijn Slim Huis en worden ze vanzelf bijgewerkt. Staat de leverancier er niet bij, kies dan Zelf invullen. De beursprijs is zonder btw; de btw hieronder komt erbij. Opslagen per kWh inclusief btw. De energiebelasting rekent Mijn Slim Huis er zelf bij.",
+        "description": "Kies de leverancier van de klant: dan komen de opslagen van Mijn Slim Huis en worden ze vanzelf bijgewerkt. Staat de leverancier er niet bij, kies dan Zelf invullen. De beursprijs is zonder btw; de btw hieronder komt erbij. Opslagen per kWh inclusief btw. De energiebelasting rekent Mijn Slim Huis er zelf bij. Alle leveranciers en opslagen staan op [mijnslimhuis.nl/stroomtarieven](https://mijnslimhuis.nl/stroomtarieven).",
         "data": {
           "price_start_chart": "Grafiek op Start",
           "price_supplier": "Leverancier",

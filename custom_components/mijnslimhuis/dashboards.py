@@ -19,7 +19,14 @@ from homeassistant.helpers.json import json_bytes, json_fragment
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import CHART_BOTH, CHART_SELL, CONF_DYNAMIC_PRICE, CONF_PRICE_START_CHART, DOMAIN
+from .const import (
+    CHART_BOTH,
+    CHART_SELL,
+    CONF_DYNAMIC_PRICE,
+    CONF_PRICE_START_CHART,
+    DOMAIN,
+    STROOMTARIEVEN_PAGE,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -289,6 +296,11 @@ def build_prijzen(
     else:
         charts.append({"type": "markdown", "content": _table_md(buy, sell)})
     charts.append({"type": "markdown", "content": _explain_md(buy, sell)})
+    charts.append({
+        "type": "button", "name": "Alle stroomtarieven bekijken op mijnslimhuis.nl", "icon": "mdi:open-in-new",
+        "show_state": False, "grid_options": {"columns": "full"},
+        "tap_action": {"action": "url", "url_path": STROOMTARIEVEN_PAGE},
+    })
     if refresh := r("button", "msh_button_tariffs_refresh"):
         charts.append({
             "type": "button", "entity": refresh, "show_state": False, "icon": "mdi:cloud-download-outline",

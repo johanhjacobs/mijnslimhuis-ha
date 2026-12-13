@@ -260,7 +260,10 @@ def test_prices_dashboard():
     charts = [c for c in right if c["type"] == "custom:apexcharts-card"]
     assert [c["header"]["title"] for c in charts] == ["Vandaag", "Morgen"]
     assert charts[1]["span"] == {"start": "day", "offset": "+1d"} and charts[0]["now"]["show"] is True
-    assert "Zo is de prijs opgebouwd" in right[-1]["content"] and "energiebelasting" in right[-1]["content"]
+    explain = next(c for c in right if "Zo is de prijs opgebouwd" in c.get("content", ""))
+    assert "energiebelasting" in explain["content"]
+    link = next(c for c in right if c.get("tap_action", {}).get("action") == "url")
+    assert link["tap_action"]["url_path"] == "https://mijnslimhuis.nl/stroomtarieven" and link["type"] == "button"
     # zonder apexcharts-card: een tabel met de komende uren
     no_apex = build_prijzen(lambda d, u: ids.get(u), apex=False)["views"][0]["sections"][1]["cards"]
     assert no_apex[0]["type"] == "markdown" and "Komende uren" in no_apex[0]["content"]
