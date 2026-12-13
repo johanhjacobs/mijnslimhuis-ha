@@ -155,6 +155,9 @@
       },
       "dynamic_price": {
         "name": "Dynamische stroomprijzen tonen"
+      },
+      "show_house_power": {
+        "name": "Huisverbruik tonen"
       }
     },
     "select": {

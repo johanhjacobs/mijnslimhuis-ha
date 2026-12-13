@@ -188,7 +188,7 @@ def build_start(
         cards.append({
             "type": "gauge", "entity": house, "name": "🏠 Huisverbruik", "min": 0, "max": 5000, "needle": True,
             "severity": {"green": 0, "yellow": 2500, "red": 4000},
-            "grid_options": {"columns": 6, "rows": 3},
+            "grid_options": {"columns": "full", "rows": 3},     # eigen regel; daaronder net + zon, dan batterij
         })
     if net := r("sensor", "msh_net_power"):
         # huidig vermogen in W met wijzer; kleuren van het Energiedashboard: blauw = afname, paars = teruglevering
@@ -487,8 +487,14 @@ def build_systeem(r: Resolver, admin_id: str | None) -> dict[str, Any]:
                 "grid_options": {"columns": 4}, "tap_action": _press(b, text),
             })
 
-    # --- sectie 3: dynamische stroomprijzen (de klant zet ze zelf aan of uit) ---
+    # --- sectie 3: wat de klant zelf aan/uit zet: huisverbruik op Start, dynamische stroomprijzen ---
     s3: list[dict[str, Any] | None] = []
+    if house := r("switch", "msh_switch_show_house_power"):
+        s3 += [
+            {"type": "heading", "heading": "Start", "icon": "mdi:home-circle"},
+            {"type": "tile", "entity": house, "name": "Huisverbruik tonen",
+             "features_position": "bottom", "features": [{"type": "toggle"}], "grid_options": {"columns": "full"}},
+        ]
     if dyn := r("switch", "msh_switch_dynamic_price"):
         on = [{"condition": "state", "entity": dyn, "state": "on"}]
         s3 += [

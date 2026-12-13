@@ -155,6 +155,9 @@
       },
       "dynamic_price": {
         "name": "Show dynamic electricity prices"
+      },
+      "show_house_power": {
+        "name": "Show house consumption"
       }
     },
     "select": {

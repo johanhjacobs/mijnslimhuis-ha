@@ -82,6 +82,30 @@ async def test_house_power_can_be_switched_off_in_the_options(hass, entry, admin
 
 
 
+async def test_house_power_switch_on_systeem_dashboard(hass, entry, admin):
+    await setup(hass, entry)
+    reg = er.async_get(hass)
+    switch = reg.async_get_entity_id("switch", "mijnslimhuis", "msh_switch_show_house_power")
+    assert hass.states.get(switch).state == "on"
+    await hass.services.async_call("switch", "turn_off", {"entity_id": switch}, blocking=True)
+    await hass.async_block_till_done()
+    assert entry.options["show_house_power"] is False and hass.states.get(switch).state == "off"
+    assert reg.async_get_entity_id("sensor", "mijnslimhuis", "msh_house_power") is None
+    await hass.services.async_call("switch", "turn_on", {"entity_id": switch}, blocking=True)
+    await hass.async_block_till_done()
+    assert reg.async_get_entity_id("sensor", "mijnslimhuis", "msh_house_power")
+
+
+def test_start_house_on_own_row_then_net_and_solar_then_battery():
+    ids = {**IDS, "msh_house_power": "sensor.h", "msh_battery_power": "sensor.b", "msh_battery_soc": "sensor.s"}
+    cards = build_start(lambda d, u: ids.get(u))["views"][0]["sections"][0]["cards"]
+    gauges = [c for c in cards if c["type"] == "gauge"]
+    names = [g["name"] for g in gauges]
+    assert names == ["🏠 Huisverbruik", "⚡ Naar / van het net", "☀️ Zonopwek", "🔋 Batterij", "🔋 Laadniveau"]
+    assert gauges[0]["grid_options"]["columns"] == "full"
+    assert all(g["grid_options"]["columns"] == 6 for g in gauges[1:])
+
+
 def test_net_gauge_shows_current_power_with_energy_colours_and_no_info_icon():
     cards = build_start(lambda d, u: IDS.get(u))["views"][0]["sections"][0]["cards"]
     assert not any(c["type"] == "energy-grid-neutrality-gauge" for c in cards)

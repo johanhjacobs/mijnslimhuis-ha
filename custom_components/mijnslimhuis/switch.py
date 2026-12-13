@@ -1,4 +1,4 @@
-"""Schakelaars: beheer op afstand, automatisch bijwerken, beheervelden en dynamische stroomprijzen."""
+"""Schakelaars: beheer op afstand, automatisch bijwerken, beheervelden, huisverbruik en dynamische stroomprijzen."""
 from __future__ import annotations
 
 from typing import Any
@@ -10,7 +10,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import MshConfigEntry, MshData
-from .const import CONF_DYNAMIC_PRICE
+from .const import CONF_DYNAMIC_PRICE, CONF_SHOW_HOUSE_POWER
 
 
 class RemoteAccessSwitch(SwitchEntity):
@@ -97,29 +97,31 @@ class ShowAdminFieldsSwitch(RestoreEntity, SwitchEntity):
         self.async_write_ha_state()
 
 
-class DynamicPriceSwitch(SwitchEntity):
-    """Dynamische stroomprijzen aan/uit; zet de optie en laadt de integratie opnieuw."""
+class OptionSwitch(SwitchEntity):
+    """Zet een optie van de integratie aan/uit en laadt de integratie opnieuw (zoals de opties-flow)."""
 
     _attr_has_entity_name = True
-    _attr_translation_key = "dynamic_price"
-    _attr_icon = "mdi:cash-clock"
     _attr_should_poll = False
 
-    def __init__(self, entry: ConfigEntry, data: MshData) -> None:
+    def __init__(self, entry: ConfigEntry, data: MshData, key: str, default: bool, icon: str) -> None:
         self._entry = entry
-        self._attr_unique_id = "msh_switch_dynamic_price"
+        self._key = key
+        self._default = default
+        self._attr_translation_key = key
+        self._attr_icon = icon
+        self._attr_unique_id = f"msh_switch_{key}"
         self._attr_device_info = data.hub.device_info
 
     @property
     def is_on(self) -> bool:
-        return bool(self._entry.options.get(CONF_DYNAMIC_PRICE))
+        return bool(self._entry.options.get(self._key, self._default))
 
     async def _set(self, on: bool) -> None:
         if on == self.is_on:
             return
-        self.hass.config_entries.async_update_entry(self._entry, options={**self._entry.options, CONF_DYNAMIC_PRICE: on})
+        self.hass.config_entries.async_update_entry(self._entry, options={**self._entry.options, self._key: on})
         self.async_write_ha_state()
-        # Sensoren, knop, keuzes en het dashboard Stroomprijzen komen of gaan bij het herladen.
+        # Sensoren, knoppen, keuzes en dashboards komen of gaan bij het herladen.
         self.hass.config_entries.async_schedule_reload(self._entry.entry_id)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
@@ -134,5 +136,6 @@ async def async_setup_entry(
 ) -> None:
     async_add_entities(
         [RemoteAccessSwitch(entry.runtime_data), AutoUpdateSwitch(entry.runtime_data), ShowAdminFieldsSwitch(entry.runtime_data),
-         DynamicPriceSwitch(entry, entry.runtime_data)]
+         OptionSwitch(entry, entry.runtime_data, CONF_SHOW_HOUSE_POWER, True, "mdi:home-lightning-bolt"),
+         OptionSwitch(entry, entry.runtime_data, CONF_DYNAMIC_PRICE, False, "mdi:cash-clock")]
     )
