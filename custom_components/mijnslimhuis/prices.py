@@ -24,6 +24,7 @@ from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
@@ -111,6 +112,10 @@ def per_hour(slots: list[Slot]) -> list[Slot]:
 
 BLOCK_HOURS = (1, 2, 3, 4, 6)
 CHEAP, EXPENSIVE = "goedkoop", "duur"
+# een nieuw blok wordt alleen gekozen als er zoveel prijzen vooruit bekend zijn (rond 12:00 tot middernacht;
+# daarna pas weer als morgen binnen is), anders kiest hij uit een te korte reeks
+BLOCK_MIN_AHEAD = timedelta(hours=12)
+BLOCKS_AHEAD = 2                      # per kleur: het eerste (lopend of komend) en het volgende blok
 
 
 @dataclass(frozen=True)
@@ -124,13 +129,13 @@ class Block:
 
 def best_block(
     points: list[tuple[datetime, datetime, float]], hours: int, cheap: bool, now: datetime,
-    not_before: datetime | None = None, avoid: Block | None = None,
+    not_before: datetime | None = None, avoid: tuple[Block, ...] = (),
 ) -> Block | None:
     """Goedkoopste (of duurste) aaneengesloten blok van `hours` uur dat nog niet voorbij is.
 
     points: (begin, eind, prijs) per periode, op volgorde. Een blok mag al begonnen zijn
     (eind na nu), maar niet vóór not_before (het eind van het vorige blok).
-    Bij gelijke prijs wint het vroegste blok. avoid: een blok waar dit blok niet mee mag overlappen.
+    Bij gelijke prijs wint het vroegste blok. avoid: blokken waar dit blok niet mee mag overlappen.
     """
     span = timedelta(hours=hours)
     best: Block | None = None
@@ -146,7 +151,7 @@ def best_block(
             j += 1
         if last != start + span or last <= now:
             continue
-        if avoid is not None and start < avoid.end and last > avoid.start:
+        if any(start < a.end and last > a.start for a in avoid):
             continue
         avg = round(total / span.total_seconds(), 6)
         if best is None or (avg < best.average if cheap else avg > best.average):
@@ -167,13 +172,45 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
         )
         self.catalog = CatalogManager(hass)
         self._cache: dict[date, list[Slot]] = {}
-        # gekozen blokken per (soort, uren): een lopend blok ligt vast tot het afgelopen is
-        self._blocks: dict[tuple[str, int], Block] = {}
-        self._after: dict[tuple[str, int], datetime] = {}
-        self._yesterday_tried: date | None = None   # eind van het laatst afgelopen blok
+        # gekozen blokken per (soort, uren), eerste en volgende: liggen vast tot ze afgelopen zijn
+        self._blocks: dict[tuple[str, int], list[Block]] = {}
+        self._after: dict[tuple[str, int], datetime] = {}   # eind van het laatst afgelopen blok
+        # tot waar de prijzen bekend waren toen het laatste blok gekozen werd: een volgend blok pas
+        # als er daarna nieuwe prijzen bij gekomen zijn
+        self._known: dict[tuple[str, int], datetime] = {}
+        self._yesterday_tried: date | None = None
+        self._store: Store | None = Store(hass, 1, f"{DOMAIN}_blocks")
 
     async def async_setup(self) -> None:
         await self.catalog.async_load()
+        await self._load_blocks()
+
+    async def _load_blocks(self) -> None:
+        """Gekozen blokken van voor de herstart terugzetten, anders kiest hij na een herstart opnieuw."""
+        try:
+            stored = await self._store.async_load() or {}
+            for k, blocks in (stored.get("blocks") or {}).items():
+                kind, hours = k.split("_")
+                self._blocks[(kind, int(hours))] = [
+                    Block(dt_util.parse_datetime(b["start"]), dt_util.parse_datetime(b["end"]), float(b["average"]))
+                    for b in blocks]
+            for k, end in (stored.get("after") or {}).items():
+                kind, hours = k.split("_")
+                self._after[(kind, int(hours))] = dt_util.parse_datetime(end)
+            for k, end in (stored.get("known") or {}).items():
+                kind, hours = k.split("_")
+                self._known[(kind, int(hours))] = dt_util.parse_datetime(end)
+        except (ValueError, KeyError, TypeError, AttributeError) as err:
+            _LOGGER.warning("Opgeslagen prijsblokken onleesbaar, ze worden opnieuw gekozen: %s", err)
+            self._blocks, self._after, self._known = {}, {}, {}
+
+    def _blocks_to_save(self) -> dict[str, Any]:
+        return {
+            "blocks": {f"{k}_{h}": [{"start": b.start.isoformat(), "end": b.end.isoformat(), "average": b.average}
+                                    for b in bl] for (k, h), bl in self._blocks.items()},
+            "after": {f"{k}_{h}": e.isoformat() for (k, h), e in self._after.items()},
+            "known": {f"{k}_{h}": e.isoformat() for (k, h), e in self._known.items()},
+        }
 
     def _fix_resolution(self) -> None:
         """De keuze "zoals de leverancier afrekent" bestaat niet meer: vastleggen als uur of kwartier."""
@@ -325,34 +362,47 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
             return per_hour(slots)
         return slots
 
-    def block(self, kind: str, hours: int, now: datetime | None = None) -> Block | None:
-        """Goedkoopste of duurste aaneengesloten blok op inkoopprijs, van vandaag en morgen.
+    def blocks(self, kind: str, hours: int, now: datetime | None = None) -> list[Block]:
+        """Het eerste (lopend of komend) en het volgende goedkoopste of duurste blok op inkoopprijs.
 
-        Is het gekozen blok bezig, dan blijft het staan tot het voorbij is, ook als er intussen
-        (prijzen van morgen) een beter blok bij komt: anders gaan automatiseringen halverwege
-        wisselen. Een blok dat nog moet beginnen mag nog wel verschuiven.
+        Gekozen blokken liggen vast tot ze afgelopen zijn, ook als ze nog niet begonnen zijn: nieuwe
+        prijzen (morgen, rond 13:00) veranderen ze niet. Is het eerste blok voorbij, dan schuift het
+        volgende op en wordt er een nieuw volgend blok gekozen. Kiesvolgorde: groen 1, rood 1 (buiten
+        groen), groen 2 (na groen 1), rood 2 (na rood 1), steeds buiten alle andere blokken van die duur.
+        Een nieuw blok alleen als er minstens BLOCK_MIN_AHEAD aan prijzen vooruit bekend is; een volgend
+        blok bovendien pas als er nieuwe prijzen (de volgende dag) zijn sinds het vorige blok gekozen is.
         """
         now = now or dt_util.utcnow()
-        key = (kind, hours)
-        locked = self._blocks.get(key)
-        if locked and locked.start <= now < locked.end:
-            return locked
-        if locked and locked.end <= now:          # afgelopen: het volgende blok begint pas daarna
-            self._after[key] = locked.end
-        slots = [s for d in sorted(self.data or {}) for s in self.day(d)]
-        points = [(s.start, s.end, self.buy(s)) for s in slots]
-        # eerst groen; rood alleen daarbuiten. Een lopend rood blok ligt vast, dus groen ook niet daarin.
-        if kind == CHEAP:
-            red = self._blocks.get((EXPENSIVE, hours))
-            avoid = red if red and red.start <= now < red.end else None
-        else:
-            avoid = self.block(CHEAP, hours, now)
-        found = best_block(points, hours, kind == CHEAP, now, not_before=self._after.get(key), avoid=avoid)
-        if found:
-            self._blocks[key] = found
-        else:
-            self._blocks.pop(key, None)
-        return found
+        changed = False
+        chains = {k: self._blocks.setdefault((k, hours), []) for k in (CHEAP, EXPENSIVE)}
+        for k, chain in chains.items():
+            while chain and chain[0].end <= now:
+                self._after[(k, hours)] = chain.pop(0).end
+                changed = True
+        if any(len(c) < BLOCKS_AHEAD for c in chains.values()):
+            slots = [s for d in sorted(self.data or {}) for s in self.day(d)]
+            horizon = slots[-1].end if slots else None
+            if horizon and horizon - now >= BLOCK_MIN_AHEAD:
+                points = [(s.start, s.end, self.buy(s)) for s in slots]
+                for n in range(BLOCKS_AHEAD):
+                    for k, chain in chains.items():
+                        if len(chain) != n or (chain and horizon <= self._known.get((k, hours), horizon)):
+                            continue
+                        not_before = chain[-1].end if chain else self._after.get((k, hours))
+                        taken = tuple(b for c in chains.values() for b in c)
+                        found = best_block(points, hours, k == CHEAP, now, not_before=not_before, avoid=taken)
+                        if found:
+                            chain.append(found)
+                            self._known[(k, hours)] = horizon
+                            changed = True
+        if changed and getattr(self, "_store", None):
+            self._store.async_delay_save(self._blocks_to_save, 1)
+        return list(chains[kind])
+
+    def block(self, kind: str, hours: int, now: datetime | None = None) -> Block | None:
+        """Het lopende of eerstvolgende blok (zie blocks)."""
+        found = self.blocks(kind, hours, now)
+        return found[0] if found else None
 
     def buy(self, slot: Slot) -> float:
         return buy_price(slot.market, self.tariffs(local_today(slot.start)))

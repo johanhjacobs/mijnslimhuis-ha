@@ -5,7 +5,7 @@ from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.mijnslimhuis.const import DOMAIN, STROOMTARIEVEN_URL
-from custom_components.mijnslimhuis.prices import CHEAP, EXPENSIVE, PriceCoordinator, best_block
+from custom_components.mijnslimhuis.prices import CHEAP, EXPENSIVE, Block, PriceCoordinator, best_block
 
 from .conftest import setup
 from .test_prices import CATALOG, _entry, _nordpool, _rows
@@ -48,14 +48,17 @@ def test_best_block_with_quarters_and_a_gap():
 
 
 class _Coordinator:
-    """Alleen wat PriceCoordinator.block nodig heeft."""
+    """Alleen wat PriceCoordinator.blocks nodig heeft (zonder opslag)."""
 
+    blocks = PriceCoordinator.blocks
     block = PriceCoordinator.block
+    _load_blocks = PriceCoordinator._load_blocks
+    _blocks_to_save = PriceCoordinator._blocks_to_save
 
     def __init__(self, prices):
         self.prices = prices
         self.data = {date(2026, 12, 13): None}
-        self._blocks, self._after = {}, {}
+        self._blocks, self._after, self._known = {}, {}, {}
 
     def day(self, _d):
         return [type("S", (), {"start": s, "end": e, "p": p})() for s, e, p in _points(self.prices)]
@@ -64,17 +67,52 @@ class _Coordinator:
         return slot.p
 
 
-def test_running_block_stays_until_it_ends_then_the_next_starts_after_it():
-    c = _Coordinator([3, 1, 1, 5, 5, 5, 2, 2])
-    assert c.block(CHEAP, 2, _h(0.5)).start == _h(1)                      # nog niet begonnen
-    assert c.block(CHEAP, 2, _h(1.5)).start == _h(1)                      # loopt
-    c.prices = [3, 1, 1, 5, 5, 5, 0, 0]                                   # goedkoper verderop: blijft staan
-    assert c.block(CHEAP, 2, _h(2.5)).start == _h(1)
-    nxt = c.block(CHEAP, 2, _h(3))                                        # afgelopen: pas daarna verder
-    assert (nxt.start, nxt.end) == (_h(6), _h(8))
-    c.prices = [3, 1, 1, 0, 0, 0, 9, 9]                                   # niet terug naar een blok dat al liep
-    assert c.block(CHEAP, 2, _h(3.5)).start >= _h(3)
-    assert c.block(EXPENSIVE, 1, _h(0)).start == _h(6)
+def _starts(c, kind, hours, now):
+    return [b.start for b in c.blocks(kind, hours, now)]
+
+
+def test_blocks_are_fixed_and_the_next_only_after_new_prices():
+    p = [5] * 24
+    p[2], p[5], p[20], p[10], p[15] = 1, 2, 1.5, 9, 8
+    c = _Coordinator(p)
+    assert _starts(c, CHEAP, 1, _h(0)) == [_h(2)]                         # groen 1
+    assert _starts(c, EXPENSIVE, 1, _h(0)) == [_h(10)]                    # rood 1, buiten groen 1
+    c.prices = [0] + p[1:] + [5] * 24                                     # morgen binnen
+    c.prices[3] = c.prices[26] = -1
+    # groen 1 en rood 1 blijven staan; nu pas groen 2 (na groen 1) en rood 2 (na rood 1)
+    assert _starts(c, CHEAP, 1, _h(1)) == [_h(2), _h(3)]
+    c.prices[3] = 7                                                       # ligt vast, ook als de prijs anders wordt
+    assert _starts(c, EXPENSIVE, 1, _h(1)) == [_h(10), _h(15)]
+    assert _starts(c, CHEAP, 1, _h(3)) == [_h(3)]                         # groen 1 klaar: 2 schuift op
+    assert _starts(c, CHEAP, 1, _h(4)) == [_h(26)]                        # klaar zonder volgend blok: uit wat bekend is
+    c.prices += [5] * 24                                                  # weer een dag erbij: weer een volgend blok
+    assert len(c.blocks(CHEAP, 1, _h(4))) == 2
+
+
+def test_new_block_only_with_twelve_hours_of_prices_ahead():
+    c = _Coordinator([3, 1, 1, 5] + [4] * 8)                              # 12 uur bekend
+    assert c.block(CHEAP, 2, _h(0)).start == _h(1)
+    c = _Coordinator([3, 1, 1, 5] + [4] * 8)
+    assert c.block(CHEAP, 2, _h(0.5)) is None                             # 11,5 uur vooruit: nog niets kiezen
+    c = _Coordinator([4] * 12)
+    c._blocks[(CHEAP, 2)] = [Block(_h(0), _h(2), 4.0)]
+    assert c.blocks(CHEAP, 2, _h(1)) == [Block(_h(0), _h(2), 4.0)]        # vastgelegd blijft, geen nieuw volgend
+    assert c.blocks(CHEAP, 2, _h(2)) == []
+
+
+async def test_blocks_survive_a_restart():
+    c = _Coordinator([3, 1, 1, 5] + [4] * 8)
+    first = c.blocks(CHEAP, 2, _h(0))
+    saved = c._blocks_to_save()
+
+    class _Store:
+        async def async_load(self):
+            return saved
+
+    d = _Coordinator([0] * 12)                                            # na de herstart andere prijzen
+    d._store = _Store()
+    await d._load_blocks()
+    assert d.blocks(CHEAP, 2, _h(0)) == first
 
 
 async def test_block_sensors_and_binary_sensors(hass, admin, aioclient_mock, freezer):
@@ -114,8 +152,11 @@ def test_blocks_card():
                           view={"blocks_back_h": 3, "blocks_span_h": 35})["views"][0]["sections"][1]["cards"]
     card = next(c for c in right if c.get("header", {}).get("title") == "Goedkoopste en duurste uren")
     assert card["span"] == {"start": "hour", "offset": "-3h"} and card["graph_span"] == "35h"
-    assert len(card["series"]) == 10 and {s["type"] for s in card["series"]} == {"rangeArea"}
-    assert card["series"][0]["name"] == "Goedkoopste 1 uur" and card["series"][1]["name"] == "Duurste 1 uur"
+    assert len(card["series"]) == 20 and {s["type"] for s in card["series"]} == {"rangeArea"}
+    assert [s["name"] for s in card["series"][:4]] == [
+        "Goedkoopste 1 uur", "Duurste 1 uur", "Volgende goedkoopste 1 uur", "Volgende duurste 1 uur"]
+    assert "volgende_eind" in card["series"][2]["data_generator"]        # het volgende blok, lichter
+    assert card["series"][2]["opacity"] < card["series"][0]["opacity"]
     assert "[t, [4.65, 5.35]]" in card["series"][0]["data_generator"]   # 1 uur bovenaan
     assert "5: '1 uur'" in card["yaxis"][0]["apex_config"]["labels"]["formatter"]
     assert "ct" not in card["apex_config"]["tooltip"]["custom"]          # geen bedragen
@@ -124,18 +165,19 @@ def test_blocks_card():
 
 
 def test_red_never_overlaps_green_and_none_without_room():
-    c = _Coordinator([1, 9, 9, 9])
+    c = _Coordinator([1, 9, 9, 9] + [6] * 8)
     green, red = c.block(CHEAP, 2, _h(0)), c.block(EXPENSIVE, 2, _h(0))
     assert (green.start, red.start) == (_h(0), _h(2))                     # zonder regel: rood 01:00-03:00
-    c = _Coordinator([5, 5, 5, 5])                                        # vlak: niet allebei het vroegste blok
+    c = _Coordinator([5] * 12)                                            # vlak: niet allebei het vroegste blok
     assert c.block(CHEAP, 2, _h(0)).start == _h(0) and c.block(EXPENSIVE, 2, _h(0)).start == _h(2)
-    c = _Coordinator([1, 2, 3])
-    assert c.block(CHEAP, 2, _h(0)) and c.block(EXPENSIVE, 2, _h(0)) is None   # geen ruimte: geen rood
-    c = _Coordinator([5, 9, 9, 1, 1, 1])
-    assert c.block(EXPENSIVE, 2, _h(1.5)).start == _h(1)                  # rood loopt al
-    c.prices = [1, 1, 1, 1, 1, 1]
-    green = c.block(CHEAP, 2, _h(2))                                      # groen niet in het lopende rood
-    assert green.start >= _h(3)
+    c = _Coordinator([1] * 12)
+    assert c.blocks(CHEAP, 6, _h(0)) == [Block(_h(0), _h(6), 1.0)]
+    c.prices = [1] * 16                                                   # nieuwe prijzen, maar geen ruimte meer
+    assert c.blocks(EXPENSIVE, 6, _h(0)) == [Block(_h(6), _h(12), 1.0)]
+    assert len(c.blocks(CHEAP, 6, _h(0))) == 1
+    c = _Coordinator([1] * 16)
+    c._blocks[(EXPENSIVE, 2)] = [Block(_h(1), _h(3), 9.0)]                # rood loopt al
+    assert c.block(CHEAP, 2, _h(2)).start >= _h(3)                        # groen niet in het lopende rood
 
 
 def test_tomorrow_chart_only_when_known():

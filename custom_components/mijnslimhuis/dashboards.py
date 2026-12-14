@@ -514,19 +514,25 @@ def _blocks_card(r: Resolver, view: dict[str, Any] | None = None) -> dict[str, A
         green, red = r("sensor", f"msh_block_goedkoop_{h}h"), r("sensor", f"msh_block_duur_{h}h")
         if green and red:
             pairs.append((y, green, red))
-        for kind, name, colour in (("goedkoop", "Goedkoopste", BLOCK_CHEAP_COLOUR),
-                                   ("duur", "Duurste", BLOCK_EXPENSIVE_COLOUR)):
+        for (kind, name, colour), (nxt, start, end) in (
+                (k, w) for w in ((False, "entity.state", "entity.attributes.eind"),
+                                 (True, "entity.attributes.volgende_start", "entity.attributes.volgende_eind"))
+                for k in (("goedkoop", "Goedkoopste", BLOCK_CHEAP_COLOUR),
+                          ("duur", "Duurste", BLOCK_EXPENSIVE_COLOUR))):
             entity = r("sensor", f"msh_block_{kind}_{h}h")
             if not entity:
                 continue
             lo, hi = y - 0.35, y + 0.35
             series.append({
-                "entity": entity, "name": f"{name} {h} uur", "type": "rangeArea", "color": colour,
-                # vulling en rand zoals de prijsbalken: iets lichter, rand in de eigen kleur
-                "opacity": BAR_OPACITY, "stroke_width": BAR_STROKE, "curve": "straight", "extend_to": False,
+                "entity": entity, "name": f"{'Volgende ' + name.lower() if nxt else name} {h} uur",
+                "type": "rangeArea", "color": colour,
+                # vulling en rand zoals de prijsbalken: iets lichter, rand in de eigen kleur;
+                # het volgende blok (ligt al vast) lichter
+                "opacity": round(BAR_OPACITY * 0.45, 2) if nxt else BAR_OPACITY,
+                "stroke_width": BAR_STROKE, "curve": "straight", "extend_to": False,
                 "show": {"in_header": False, "legend_value": False},
                 "data_generator": (
-                    "const s = new Date(entity.state).getTime(), e = new Date(entity.attributes.eind).getTime();\n"
+                    f"const s = new Date({start}).getTime(), e = new Date({end}).getTime();\n"
                     "if (isNaN(s) || isNaN(e)) return [];\n"
                     # een punt per kwartier: dan vindt de tooltip het blok over de hele lengte
                     "const p = [];\n"
@@ -593,14 +599,17 @@ def blocks_view(hass: HomeAssistant, r: Resolver, now: datetime) -> dict[str, An
             st = hass.states.get(r("sensor", f"msh_block_{kind}_{h}h") or "")
             s = dt_util.parse_datetime(st.state) if st else None
             e = dt_util.parse_datetime(str(st.attributes.get("eind"))) if st else None
+            n = dt_util.parse_datetime(str(st.attributes.get("volgende_eind"))) if st else None
             if s and e:
                 first, last = min(first, s), max(last, e)
+            if n:
+                last = max(last, n)
     times = [t for t, _ in _points(hass, r("sensor", "msh_dynamic_price"))]
     if times:
         last = max(last, max(times) + timedelta(hours=1))
     back = max(1, min(6, math.ceil((hour - first).total_seconds() / 3600)))
     span = math.ceil((last - (hour - timedelta(hours=back))).total_seconds() / 3600)
-    return {"blocks_back_h": back, "blocks_span_h": max(6, min(42, span))}
+    return {"blocks_back_h": back, "blocks_span_h": max(6, min(48, span))}
 
 
 def _now_blocks_md(r: Resolver) -> str | None:
