@@ -88,6 +88,9 @@ def colourblind(config: Any) -> Any:
         out = {k: colourblind(v) for k, v in config.items()}
         if out.get("label") == "Nu" and "show" in out:     # de Nu-lijn niet blauw tussen de blauwe balken
             out["color"] = COLOURBLIND_NOW
+        if out.get("id") == "msh-now":                     # eigen Nu-lijn (prijsgrafiek met zon)
+            out["borderColor"] = COLOURBLIND_NOW
+            out["label"] = {**out["label"], "style": {**out["label"]["style"], "background": COLOURBLIND_NOW}}
         return out
     if isinstance(config, (list, tuple)):
         return type(config)(colourblind(v) for v in config)
@@ -527,6 +530,10 @@ def build_prijzen(
                     apex["markers"] = {**apex.get("markers", {}), **hover["markers"]}
                     apex["annotations"] = {**apex["annotations"], "yaxis": [
                         *apex["annotations"]["yaxis"], *_solar_label(r, span == "today", top)]}
+                    if span == "today":
+                        # eigen Nu-lijn, met het label lager: niet over de kWh-tekst linksboven
+                        card["now"] = {"show": False}
+                        apex["annotations"]["xaxis"] = [_now_line(48)]
                 if span == "tomorrow" and (known := r("binary_sensor", "msh_prices_tomorrow_known")):
                     # zolang morgen er nog niet is een melding in plaats van een lege grafiek ("Laden...")
                     card["visibility"] = [{"condition": "state", "entity": known, "state": "on"}]
@@ -636,6 +643,17 @@ def _solar_band(solar: str) -> list[dict[str, Any]]:
     return [series("Zon", SOLAR_COLOUR, "wh"), series("Zon ", SOLAR_LOW_COLOUR, "Math.min(wh, d)")]
 
 
+NOW_COLOUR = "var(--primary-color, #03a9f4)"
+
+
+def _now_line(offset_y: int) -> dict[str, Any]:
+    """Nu-lijn zoals die van apexcharts-card (now), maar met het label offset_y pixels lager.
+    De tijd wordt bij elke update opnieuw bepaald (de code loopt mee met de states)."""
+    return {"id": "msh-now", "x": "[[[ return Date.now(); ]]]", "strokeDashArray": 3, "borderColor": NOW_COLOUR,
+            "label": {"text": "Nu", "offsetY": offset_y, "borderColor": "var(--card-background-color)", "borderWidth": 2,
+                      "style": {"color": "#ffffff", "background": NOW_COLOUR}}}
+
+
 def _solar_backdrop(solar: str, max_w: int) -> dict[str, Any]:
     """Vlak in de kaartkleur over de hele zonstrook (0 tot de hoogste verwachting op de zon-as), onder de zon:
     zo lopen er geen rasterlijnen door de zon en de kWh-tekst."""
@@ -684,7 +702,7 @@ def _price_hover(solar_index: int, sell: bool, ymax: float) -> dict[str, Any]:
         "  xs.forEach((x, k) => { if (x >= a && x < b) z = Math.max(z, ys[k] || 0); });"
         "  if (!z) return hide();"
         # alleen op de balk zelf: binnen zijn breedte en niet lager dan zijn onderkant (zon-as: 0 bovenaan)
-        "  const zm = g.maxYArr[1] || 0; if (t < a + 240000 || t > b - 240000 || !zm || py > z / zm * g.gridHeight) return hide();"
+        "  const zm = g.maxYArr[S] || 0; if (t < a + 240000 || t > b - 240000 || !zm || py > z / zm * g.gridHeight) return hide();"
         "  html = title(new Date(a), new Date(b)) + row('" + SOLAR_COLOUR + "', 'Zon', nl(z / 1000, 1, 2) + ' kWh');"
         " } else {"
         # prijzen: het tijdblok onder de muis (balken staan midden in hun blok)
@@ -728,26 +746,42 @@ def _price_hover(solar_index: int, sell: bool, ymax: float) -> dict[str, Any]:
 _BLOCK_HOURS = (1, 2, 3, 4, 6)
 # Tooltip van de blokkenkaart (die van ApexCharts zelf: de nieuwe tooltip zet punten op de blokken): de blokken op de tijd van de muis,
 # met hun tijden. Geen bedragen.
-_BLOCK_TOOLTIP = (
-    "[[[ return ({seriesIndex, dataPointIndex, w}) => {"
-    " const t = w.globals.seriesX[seriesIndex][dataPointIndex];"
-    " const x = p => (p && p.x !== undefined) ? p.x : p[0];"
+# Blokkenkaart: tooltip alleen op een blok, en dan alleen dat blok (eigen aanwijzen, zoals _price_hover).
+_BLOCK_HOVER = (
+    "[[[ return (e, ctx) => { const w = ctx.w, g = w.globals, root = g.dom.baseEl;"
+    " const svg = root.querySelector('svg'); if (!svg) return; const sr = svg.getBoundingClientRect();"
+    " const px = e.clientX - sr.left - g.translateX, py = e.clientY - sr.top - g.translateY;"
+    " let tip = root.querySelector('.msh-tip');"
+    " const hide = () => { if (tip) tip.style.display = 'none'; };"
+    " if (!root.mshLeave) { root.mshLeave = true; root.addEventListener('mouseleave', () => {"
+    "  const a = root.querySelector('.msh-tip'); if (a) a.style.display = 'none'; }); }"
+    " if (px < 0 || py < 0 || px > g.gridWidth || py > g.gridHeight) return hide();"
+    " const t = g.minX + px / g.gridWidth * (g.maxX - g.minX);"
+    " const lo = g.minYArr[0], hi = g.maxYArr[0], y = hi - py / g.gridHeight * (hi - lo);"
+    " const x = p => (p && p.x !== undefined) ? p.x : p[0], yv = p => (p && p.y !== undefined) ? p.y : p[1];"
     " const f = v => new Date(v).toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'});"
-    " const day = new Date(t).toLocaleDateString('nl-NL', {weekday: 'short'}).replace(/^./, c => c.toUpperCase());"
-    " const colours = (w.globals && w.globals.colors) || [];"
-    " const yv = p => (p && p.y !== undefined) ? p.y : p[1];"
-    # een serie kan meer stukken hebben (zon), gescheiden door een punt zonder waarde: het stuk rond t
-    " const lines = (w.config.series || []).flatMap((s, i) => {"
-    " const d = s.data || []; let a = null, b = null, run = null;"
-    " for (const p of d) { if (yv(p) == null) { run = null; continue; } if (run === null) run = x(p);"
-    " if (run <= t && t <= x(p)) { a = run; b = x(p); } }"
-    " if (a === null) return [];"
-    " return ['<div style=\"display:flex;align-items:center;gap:6px;margin-top:4px\">"
-    "<span style=\"width:10px;height:10px;border-radius:50%;background:' + colours[i] + '\"></span>'"
-    " + s.name + ': <b>' + f(a) + '\u2013' + f(b) + '</b></div>']; });"
-    " return '<div style=\"padding:6px 10px\"><div style=\"opacity:.7\">' + day + ' ' + f(t) + '</div>'"
-    " + (lines.length ? lines.join('') : '<div style=\"margin-top:4px\">Geen goedkoopste of duurste blok</div>')"
-    " + '</div>'; }; ]]]"
+    " const day = v => new Date(v).toLocaleDateString('nl-NL', {weekday: 'short'}).replace(/^./, c => c.toUpperCase());"
+    " let html = '';"
+    " (w.config.series || []).forEach((s, i) => { if (html) return; let a = null, run = null;"
+    "  for (const p of (s.data || [])) { const v = yv(p);"
+    "   if (v == null || !Array.isArray(v)) { run = null; continue; } if (run === null) run = x(p);"
+    "   if (run <= t && t <= x(p) && y >= v[0] && y <= v[1]) a = run; }"
+    "  if (a === null) return; let b = a;"
+    "  for (const p of (s.data || [])) { const v = yv(p); if (v != null && x(p) >= a) { if (x(p) - b > 900000) break; b = x(p); } }"
+    "  html = '<div style=\"opacity: 0.7\">' + day(a) + '</div>'"
+    "   + '<div style=\"display: flex; align-items: center; gap: 8px; margin-top: 6px;\">'"
+    "   + '<span style=\"width: 10px; height: 10px; border-radius: 50%; background: ' + g.colors[i] + '\"></span>'"
+    "   + '<span>' + s.name.trim() + ': <b>' + f(a) + '\u2013' + f(b) + '</b></span></div>'; });"
+    " if (!html) return hide();"
+    " if (!tip) { tip = document.createElement('div'); tip.className = 'msh-tip'; root.style.position = 'relative';"
+    "  tip.style.cssText = 'position: absolute; z-index: 12; pointer-events: none; padding: 8px 10px; font-size: 12px;"
+    " border-radius: 5px; white-space: nowrap; background: var(--card-background-color, #fff);"
+    " color: var(--primary-text-color, #212121); border: 1px solid var(--divider-color, #e0e0e0);"
+    " box-shadow: 2px 2px 6px -4px #999;'; root.appendChild(tip); }"
+    " tip.innerHTML = html; tip.style.display = 'block';"
+    " const left = px + g.translateX + 14, room = sr.width - left - tip.offsetWidth - 4;"
+    " tip.style.left = (room < 0 ? px + g.translateX - tip.offsetWidth - 14 : left) + 'px';"
+    " tip.style.top = Math.max(0, py + g.translateY - tip.offsetHeight / 2) + 'px'; }; ]]]"
 )
 
 
@@ -880,13 +914,13 @@ def _blocks_card(r: Resolver, view: dict[str, Any] | None = None) -> dict[str, A
         "yaxis": [{"min": 0, "max": rows + 1, "apex_config": {
             "tickAmount": rows + 1, "labels": {"formatter": formatter}}}],
         "apex_config": {
-            "chart": {"height": 220},
             "legend": {"show": False},
             "xaxis": _x(view.get("blocks_span_h", 30), view.get("blocks_step_h")),
             "grid": {"yaxis": {"lines": {"show": False}}},
             "markers": {"size": 0, "hover": {"size": 0, "sizeOffset": 0}},   # geen hoverpunten op de blokken
             **({"annotations": {"points": percent}} if pairs or solar else {}),
-            "tooltip": {"shared": True, "intersect": False, "custom": _BLOCK_TOOLTIP},
+            "tooltip": {"enabled": False},
+            "chart": {"height": 220, "events": {"mouseMove": _BLOCK_HOVER}},
         },
         "series": series,
     }

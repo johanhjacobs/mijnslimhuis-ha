@@ -185,7 +185,8 @@ def test_blocks_card():
     assert not any("volgende" in s["data_generator"] for s in card["series"])   # één groen en één rood per regel
     assert "[t, [4.65, 5.35]]" in card["series"][0]["data_generator"]   # 1 uur bovenaan
     assert "5: '1 uur'" in card["yaxis"][0]["apex_config"]["labels"]["formatter"]
-    assert "ct" not in card["apex_config"]["tooltip"]["custom"]          # geen bedragen
+    hover = card["apex_config"]["chart"]["events"]["mouseMove"]
+    assert "ct/kWh" not in hover and card["apex_config"]["tooltip"] == {"enabled": False}   # geen bedragen
     titles = [c.get("header", {}).get("title") for c in right]
     assert titles.index("Goedkoopste en duurste uren") == titles.index("Morgen") + 1
 
