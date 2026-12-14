@@ -465,7 +465,6 @@ def build_prijzen(
                 charts.append(card)
         if card := _blocks_card(r, view):
             charts.append(card)
-            charts.append({"type": "markdown", "content": BLOCKS_EXPLAIN})
     else:
         charts.append({"type": "markdown", "content": _table_md(buy, sell)})
     charts.append({"type": "markdown", "content": _explain_md(buy, sell)})
@@ -497,17 +496,6 @@ _BLOCK_TOOLTIP = (
     " return '<div style=\"padding:6px 10px\"><div style=\"opacity:.7\">' + day + ' ' + f(t) + '</div>'"
     " + (lines.length ? lines.join('') : '<div style=\"margin-top:4px\">Geen goedkoopste of duurste blok</div>')"
     " + '</div>'; }; ]]]"
-)
-
-
-BLOCKS_EXPLAIN = (
-    "**Zo lees je de goedkoopste en duurste uren**\n\n"
-    "Groen zijn de goedkoopste uren achter elkaar, rood de duurste. Elke regel is een ander aantal uren "
-    "achter elkaar: 1, 2, 3, 4 of 6 uur.\n\n"
-    "Een blok dat gekozen is, blijft staan tot het voorbij is. Ook als er later nieuwe prijzen bijkomen.\n\n"
-    "Het lichte blok is het volgende blok. Dat verschijnt als de prijzen van morgen bekend zijn (rond 13:00) "
-    "en is het goedkoopste (of duurste) blok na het huidige.\n\n"
-    "Het getal naast een blok zegt hoeveel duurder rood is dan groen (+), of hoeveel goedkoper groen is dan rood (\u2212)."
 )
 
 

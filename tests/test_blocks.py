@@ -179,7 +179,6 @@ def test_blocks_card():
     assert "ct" not in card["apex_config"]["tooltip"]["custom"]          # geen bedragen
     titles = [c.get("header", {}).get("title") for c in right]
     assert titles.index("Goedkoopste en duurste uren") == titles.index("Morgen") + 1
-    assert "Zo lees je" in right[titles.index("Goedkoopste en duurste uren") + 1]["content"]
 
 
 def test_red_never_overlaps_green_and_none_without_room():
