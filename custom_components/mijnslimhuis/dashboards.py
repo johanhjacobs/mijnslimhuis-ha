@@ -520,8 +520,8 @@ def build_prijzen(
                         apex["stroke"]["colors"] = [*apex["stroke"]["colors"], SELL_BAND_COLOUR, SOLAR_COLOUR,
                                                     SOLAR_LOW_COLOUR]
                     # de tooltip volgt de serie onder de muis: alle series aan (ook de witte rand, als Verkoop)
-                    apex["tooltip"] = {**apex["tooltip"], **_price_tooltip(solar_index),
-                                       "enabledOnSeries": [*range(solar_index - 1), solar_index, solar_index + 1]}
+                    apex["tooltip"] = {**apex["tooltip"], **_price_tooltip(solar_index, bool(sell)),
+                                       "enabledOnSeries": [*range(solar_index + 2)]}
                     apex["annotations"] = {**apex["annotations"], "yaxis": [
                         *apex["annotations"]["yaxis"], *_solar_label(r, span == "today", top)]}
                 if span == "tomorrow" and (known := r("binary_sensor", "msh_prices_tomorrow_known")):
@@ -647,29 +647,57 @@ def _solar_backdrop(solar: str, max_w: int) -> dict[str, Any]:
     }
 
 
-def _price_tooltip(solar_index: int) -> dict[str, Any]:
-    """Tooltip van een prijsgrafiek met zon: prijzen in ct/kWh, bij de zon het uur en de verwachte kWh
-    in dat uur; de witte rand van de verkooplijn heet gewoon Verkoop."""
-    nl = "toLocaleString('nl-NL', {maximumFractionDigits: 1, minimumFractionDigits: 1})"
-    return {
-        "y": {"formatter": (
-            "[[[ return (v, o) => { if (v === null || v === undefined) return '';"
-            f" if (o && (o.seriesIndex === {solar_index} || o.seriesIndex === {solar_index + 1})) {{"
-            # de hele balk (geel), ook als de muis op het grijze deel of een hoekpunt op 0 staat
-            f"  const s = o.w.globals.series[{solar_index}] || [], i = o.dataPointIndex;"
-            "  const z = Math.max(s[i] || 0, s[i - 1] || 0, s[i + 1] || 0) / 1000;"
-            "  return z.toLocaleString('nl-NL', {maximumFractionDigits: 2, minimumFractionDigits: 1}) + ' kWh'; }"
-            f" return v.{nl} + ' ct/kWh'; }}; ]]]"),
-            "title": {"formatter": "[[[ return n => n.replace(' (rand)', '').trim() + ': '; ]]]"}},
-        "x": {"formatter": (
-            _TOOLTIP_X["formatter"].replace(
-                "[[[ return (v, o) => { ",
-                f"[[[ return (v, o) => {{ if (o && o.seriesIndex >= {solar_index}) {{"
-                " const s = new Date(v); s.setMinutes(0, 0, 0); const e = new Date(s.getTime() + 3600000);"
-                " const f = d => d.toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'});"
-                " return s.toLocaleDateString('nl-NL', {weekday: 'short'}).replace(/^./, c => c.toUpperCase())"
-                " + ' ' + f(s) + '–' + f(e); } ", 1))},
-    }
+def _price_tooltip(solar_index: int, sell: bool) -> dict[str, Any]:
+    """Eigen tooltip van een prijsgrafiek met zon (de tooltip volgt de serie onder de muis).
+
+    Op een prijs (balk of lijn): het tijdblok met inkoop én verkoop, en de paarse punt op de verkooplijn,
+    ook als de muis op de balk staat. Op de zon: het uur en de kWh van de hele balk (grijs plus geel),
+    zonder punt. solar_index: de gele zonserie (het vlak in de kaartkleur zit er net voor, grijs erna).
+    """
+    js = (
+        "[[[ return ({seriesIndex: si, dataPointIndex: i, w}) => {"
+        " const g = w.globals, root = g.dom.baseEl, S = __S__, SELL = __SELL__;"
+        " const tm = d => d.toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'});"
+        " const day = d => d.toLocaleDateString('nl-NL', {weekday: 'short'}).replace(/^./, c => c.toUpperCase());"
+        " const nl = (x, a, b) => x.toLocaleString('nl-NL', {minimumFractionDigits: a, maximumFractionDigits: b});"
+        " const row = (c, l, v) => '<div class=\"apexcharts-tooltip-series-group apexcharts-active\" style=\"order: 1; display: flex;\">'"
+        "  + '<span class=\"apexcharts-tooltip-marker\" shape=\"circle\" style=\"color: ' + c + '\">'"
+        "  + '<svg width=\"12\" height=\"12\" viewBox=\"0 0 12 12\"><circle cx=\"6\" cy=\"6\" r=\"6\" fill=\"' + c + '\"/></svg></span>'"
+        "  + '<div class=\"apexcharts-tooltip-text\"><div class=\"apexcharts-tooltip-y-group\">'"
+        "  + '<span class=\"apexcharts-tooltip-text-y-label\">' + l + ': </span>'"
+        "  + '<span class=\"apexcharts-tooltip-text-y-value\">' + v + '</span></div></div></div>';"
+        " const title = (a, b) => '<div class=\"apexcharts-tooltip-title\">' + day(a) + ' ' + tm(a) + '–' + tm(b) + '</div>';"
+        " const old = root.querySelector('.msh-dot'); if (old) old.remove();"
+        " if (!root.mshLeave) { root.mshLeave = true; root.addEventListener('mouseleave', () => {"
+        "  const d = root.querySelector('.msh-dot'); if (d) d.remove(); }); }"
+        " const solar = si >= S - 1;"
+        # bij de zon geen hoverpunt
+        " root.querySelectorAll('.apexcharts-series-markers-wrap').forEach(e => { e.style.opacity = solar ? 0 : ''; });"
+        " const t = (g.seriesX[si] || [])[i]; if (t === undefined) return '';"
+        " if (solar) { const h = new Date(t); h.setMinutes(0, 0, 0); const a = h.getTime(), b = a + 3600000;"
+        "  const xs = g.seriesX[S] || [], ys = g.series[S] || []; let z = 0;"
+        "  xs.forEach((x, k) => { if (x >= a && x < b) z = Math.max(z, ys[k] || 0); });"
+        "  if (!z) return '';"
+        "  return title(new Date(a), new Date(b)) + row('" + SOLAR_COLOUR + "', 'Zon', nl(z / 1000, 1, 2) + ' kWh'); }"
+        " const near = (k) => { const xs = g.seriesX[k] || []; let best = -1;"
+        "  xs.forEach((x, n) => { if (best < 0 || Math.abs(x - t) < Math.abs(xs[best] - t)) best = n; }); return best; };"
+        " const bx = g.seriesX[0] || [], half = bx.length > 1 ? (bx[1] - bx[0]) / 2 : 1800000;"
+        " const kb = near(0), buy = (g.series[0] || [])[kb];"
+        " let out = title(new Date(t - half), new Date(t + half));"
+        " if (buy !== undefined && buy !== null) out += row('" + BUY_COLOUR + "', 'Inkoop', nl(buy, 1, 1) + ' ct/kWh');"
+        " if (SELL) { const ks = near(2), v = (g.series[2] || [])[ks];"
+        "  if (v !== undefined && v !== null) { out += row('" + SELL_COLOUR + "', 'Verkoop', nl(v, 1, 1) + ' ct/kWh');"
+        # paarse punt op de verkooplijn, ook als de muis op de balk staat
+        "   if (si === 0) { const inner = root.querySelector('.apexcharts-graphical'); const lo = g.minYArr[0], hi = g.maxYArr[0];"
+        "    if (inner && hi > lo) { const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');"
+        "     c.setAttribute('class', 'msh-dot'); c.setAttribute('r', 6); c.setAttribute('fill', '" + SELL_COLOUR + "');"
+        "     c.setAttribute('stroke', 'var(--card-background-color, #ffffff)'); c.setAttribute('stroke-width', 2);"
+        "     c.style.pointerEvents = 'none';"
+        "     c.setAttribute('cx', (g.seriesX[2][ks] - g.minX) / (g.maxX - g.minX) * g.gridWidth);"
+        "     c.setAttribute('cy', g.gridHeight - (v - lo) / (hi - lo) * g.gridHeight); inner.appendChild(c); } } } }"
+        " return out; }; ]]]"
+    )
+    return {"custom": js.replace("__S__", str(solar_index)).replace("__SELL__", "true" if sell else "false")}
 
 
 _BLOCK_HOURS = (1, 2, 3, 4, 6)

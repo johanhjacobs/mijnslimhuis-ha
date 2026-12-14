@@ -305,7 +305,7 @@ def test_solar_band_on_price_charts_has_room_above_the_prices():
     assert "'max': '~50'" in cards and "v > 40 + 0.01" in cards
     # omgekeerde zon-as: 5000 W precies op de bovenkant van de prijzen (40 van 50 ct)
     assert "{'id': 'zon', 'show': False, 'min': 0, 'max': 25000, 'apex_config': {'reversed': True}}" in cards
-    assert "seriesIndex === 4" in cards and "' kWh'" in cards and "'Zonstrook'" in cards                          # vermogen in de tooltip
+    assert "S = 4, SELL = true" in cards and "msh-dot" in cards and "' kWh'" in cards and "'Zonstrook'" in cards                          # vermogen in de tooltip
     assert "' W ≈ '" in cards and "states['sensor.zm']" in cards                   # kWh-totalen
     plain = str(build_prijzen(lambda d, u: ids.get(u), True, view={**view, "solar_max_w": 0}))
     assert "'name': 'Zon'" not in plain and "'max': '~40'" in plain
