@@ -270,7 +270,8 @@ def test_solar_periods_above_threshold_and_row_on_the_card():
            "msh_solar_above": "binary_sensor.zon"}
     card = _blocks_card(lambda d, u: ids.get(u))
     assert card["series"][0]["name"] == "Zon" and "periodes || [])[0]" in card["series"][0]["data_generator"]
-    assert card["yaxis"][0]["max"] == 7 and "6: 'Zon'" in card["yaxis"][0]["apex_config"]["labels"]["formatter"]
+    fmt = card["yaxis"][0]["apex_config"]["labels"]["formatter"]
+    assert card["yaxis"][0]["max"] == 7 and "1: 'Zon'" in fmt and "6: '1 uur'" in fmt     # zon onderaan
 
 
 async def test_solcast_detailed_forecast(hass):
@@ -292,13 +293,19 @@ async def test_solcast_detailed_forecast(hass):
 def test_solar_band_on_price_charts_has_room_above_the_prices():
     from custom_components.mijnslimhuis.dashboards import build_prijzen, solar_room
 
-    assert solar_room(0, 40, 0) == (0, 0.002)                       # geen zon: geen ruimte
-    assert solar_room(0, 40, 4300) == (10, 0.002)                   # 4300 W = 8,6 ct -> 10 ct ruimte
+    assert solar_room(0, 40, 0) == (0, 0.0)                         # geen zon: geen ruimte
+    assert solar_room(0, 40, 500) == (10, 0.02)                     # hoogste verwachting vult de strook
+    assert solar_room(-20, 60, 4000) == (20, 0.005)                 # kwart van de prijshoogte
     ids = {"msh_dynamic_price": "sensor.in", "msh_dynamic_price_sell": "sensor.uit",
-           "msh_solar_above": "binary_sensor.zon"}
-    view = {"ymin": 0, "ymax": 40, "solar_max_w": 4300}
+           "msh_solar_above": "binary_sensor.zon", "msh_solar_today": "sensor.zv",
+           "msh_forecast_today_remaining": "sensor.zr", "msh_forecast_tomorrow": "sensor.zm"}
+    view = {"ymin": 0, "ymax": 40, "solar_max_w": 5000}
     cards = str(build_prijzen(lambda d, u: ids.get(u), True, view=view))
-    assert cards.count("'name': 'Zon', 'type': 'rangeArea'") == 2          # vandaag en morgen
-    assert "'max': '~50'" in cards and "v > 40 + 0.01" in cards and "[50 - Math.min(w, 10000) * 0.002, 50]" in cards
+    assert cards.count("'name': 'Zon', 'type': 'area'") == 2               # vandaag en morgen
+    assert "'max': '~50'" in cards and "v > 40 + 0.01" in cards
+    # omgekeerde zon-as: 5000 W precies op de bovenkant van de prijzen (40 van 50 ct)
+    assert "{'id': 'zon', 'show': False, 'min': 0, 'max': 25000, 'apex_config': {'reversed': True}}" in cards
+    assert "seriesIndex === 3" in cards and "' kW'" in cards                          # vermogen in de tooltip
+    assert "al opgewekt" in cards and "states['sensor.zm']" in cards                   # kWh-totalen
     plain = str(build_prijzen(lambda d, u: ids.get(u), True, view={**view, "solar_max_w": 0}))
     assert "'name': 'Zon'" not in plain and "'max': '~40'" in plain

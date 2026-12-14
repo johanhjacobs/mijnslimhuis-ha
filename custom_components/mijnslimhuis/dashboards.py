@@ -500,15 +500,29 @@ def build_prijzen(
                     # buiten de tooltip (die toont alleen de prijzen)
                     top = view_["ymax"] + room
                     yaxis = _yaxis({"ymin": view_["ymin"], "ymax": top})
-                    # geen getallen naast de streep: daar staan geen prijzen
+                    # geen getallen naast de zon: daar staan geen prijzen
                     yaxis["apex_config"]["labels"] = {"formatter": (
                         f"[[[ return v => v > {view_['ymax']} + 0.01 ? '' : Math.round(v); ]]]")}
-                    card["yaxis"] = [yaxis]
-                    card["series"].append(_solar_band(solar, top, per_w))
+                    # tweede, onzichtbare en omgekeerde as voor de zon (W): 0 bovenaan, de hoogste verwachting
+                    # precies op de bovenkant van de prijzen
+                    zon_max = round(room / per_w * (top - view_["ymin"]) / room)
+                    card["yaxis"] = [{"id": "prijs", **yaxis},
+                                     {"id": "zon", "show": False, "min": 0, "max": zon_max,
+                                      "apex_config": {"reversed": True}}]
+                    for x in card["series"]:
+                        x["yaxis_id"] = "prijs"
+                    # index in de grafiek (series alleen in de kop tellen niet mee)
+                    solar_index = sum(1 for x in card["series"] if x.get("show", {}).get("in_chart", True))
+                    card["series"].append(_solar_band(solar))
                     apex = card["apex_config"]
                     if "stroke" in apex:
                         apex["stroke"]["colors"] = [*apex["stroke"]["colors"], SOLAR_COLOUR]
-                    apex["tooltip"]["enabledOnSeries"] = [0, 2] if sell else [0]
+                    # de tooltip volgt de serie onder de muis: alle series aan (ook de witte rand, als Verkoop)
+                    apex["tooltip"] = {**apex["tooltip"], **_price_tooltip(solar_index),
+                                       "enabledOnSeries": list(range(solar_index + 1))}
+                    if label := _solar_label(r, span == "today", top):
+                        apex["annotations"] = {**apex["annotations"],
+                                               "yaxis": [*apex["annotations"]["yaxis"], label]}
                 if span == "tomorrow" and (known := r("binary_sensor", "msh_prices_tomorrow_known")):
                     # zolang morgen er nog niet is een melding in plaats van een lege grafiek ("Laden...")
                     card["visibility"] = [{"condition": "state", "entity": known, "state": "on"}]
@@ -534,8 +548,7 @@ def build_prijzen(
 BLOCK_CHEAP_COLOUR, BLOCK_EXPENSIVE_COLOUR = PRICE_COLOURS[0], PRICE_COLOURS[-1]   # zoals de prijsbalken
 SOLAR_COLOUR = "#fdd835"          # gele balk: verwachte zonnestroom boven de zon-drempel
 SOLAR_PERIODS = 6
-SOLAR_W_PER_UNIT = 500           # prijsgrafieken: 500 W verwachte zonnestroom = 1/40 van de prijshoogte
-SOLAR_W_MAX = 10000               # dikker dan 10 kW (de halve grafiek) wordt de zon-grafiek niet
+SOLAR_LABEL_COLOUR = "#f9a825"    # donkerder geel: leesbaar op wit en op donker
 
 
 def solar_max_w(hass: HomeAssistant, r: Resolver) -> float:
@@ -548,28 +561,71 @@ def solar_max_w(hass: HomeAssistant, r: Resolver) -> float:
 
 
 def solar_room(ymin: float, ymax: float, max_w: float) -> tuple[int, float]:
-    """Ruimte bovenin de prijsgrafiek voor de zon-grafiek, zodat die nooit over de balken valt:
-    (extra ct op de y-as, in stappen van 5 ct; ct per W)."""
-    per_w = (ymax - ymin) / 40 / SOLAR_W_PER_UNIT
-    room = math.ceil(min(max_w, SOLAR_W_MAX) * per_w / 5) * 5 if max_w > 0 else 0
-    return room, round(per_w, 6)
+    """Eigen strook bovenin de prijsgrafiek voor de zon-grafiek (een kwart van de prijshoogte, in stappen
+    van 5 ct, minstens 10 ct), zodat die nooit over de balken valt. De hoogste verwachting van vandaag en
+    morgen vult de strook; zo is ook weinig zon in de winter goed te zien en blijven beide dagen
+    vergelijkbaar. Geeft (extra ct op de y-as, ct per W)."""
+    if max_w <= 0:
+        return 0, 0.0
+    room = max(10, math.ceil((ymax - ymin) / 4 / 5) * 5)
+    return room, round(room / max_w, 6)
 
 
-def _solar_band(solar: str, top: float, per_w: float) -> dict[str, Any]:
-    """Zonverwachting als ondersteboven grafiek die vanaf de bovenrand van een prijsgrafiek hangt:
+def _solar_label(r: Resolver, today: bool, top: float) -> dict[str, Any] | None:
+    """kWh-totaal linksboven in de zonstrook (daar is het nacht): vandaag opwek tot nu plus de
+    schatting voor de rest van de dag, morgen de verwachting."""
+    ids = ((r("sensor", "msh_solar_today"), r("sensor", "msh_forecast_today_remaining")) if today
+           else (r("sensor", "msh_forecast_tomorrow"),))
+    if not all(ids):
+        return None
+    vals = ", ".join(f"parseFloat((states['{e}'] || {{}}).state)" for e in ids)
+    text = (
+        f"[[[ const v = [{vals}]; if (v.some(isNaN)) return ''; "
+        "const f = x => x.toLocaleString('nl-NL', {maximumFractionDigits: 1, minimumFractionDigits: 1}); "
+        + ("return 'Zon ≈ ' + f(v[0] + v[1]) + ' kWh (' + f(v[0]) + ' al opgewekt)'; ]]]" if today
+           else "return 'Zon ≈ ' + f(v[0]) + ' kWh'; ]]]")
+    )
+    return {"y": top, "borderWidth": 0, "strokeDashArray": 0, "label": {
+        "text": text, "position": "left", "textAnchor": "start", "offsetX": 8, "offsetY": 22,
+        "borderWidth": 0, "style": {"background": "transparent", "color": SOLAR_LABEL_COLOUR,
+                                    "fontSize": "13px", "fontWeight": 600}}}
+
+
+def _solar_band(solar: str) -> dict[str, Any]:
+    """Zonverwachting (W) als vlakte op een eigen, omgekeerde y-as ("zon"): hangt vanaf de bovenrand,
     hoe meer vermogen, hoe verder naar beneden. Punten uit het attribuut verwachting ([tijd, W])."""
     return {
-        "entity": solar, "name": "Zon", "type": "rangeArea", "color": SOLAR_COLOUR, "opacity": 0.6,
-        "stroke_width": 0, "curve": "straight", "extend_to": False,
+        "entity": solar, "name": "Zon", "type": "area", "color": SOLAR_COLOUR, "opacity": 0.6,
+        "stroke_width": 1, "curve": "straight", "extend_to": False, "yaxis_id": "zon",
         "show": {"in_header": False, "legend_value": False},
         "data_generator": (
             "const p = entity.attributes.verwachting || [];\n"
             "const a = new Date(start).getTime(), b = new Date(end).getTime();\n"
-            "return p.map(([t, w]) => [new Date(t).getTime(), w])\n"
-            "        .filter(([t]) => t >= a && t <= b)\n"
-            f"        .map(([t, w]) => [t, [{top} - Math.min(w, {SOLAR_W_MAX}) * {per_w}, {top}]]);\n"
+            "return p.map(([t, w]) => [new Date(t).getTime(), w]).filter(([t]) => t >= a && t <= b);\n"
         ),
     }
+
+
+def _price_tooltip(solar_index: int) -> dict[str, Any]:
+    """Tooltip van een prijsgrafiek met zon: prijzen in ct/kWh, de zon als verwacht vermogen op het punt
+    (geen tijdblok); de witte rand van de verkooplijn heet gewoon Verkoop."""
+    nl = "toLocaleString('nl-NL', {maximumFractionDigits: 1, minimumFractionDigits: 1})"
+    return {
+        "y": {"formatter": (
+            "[[[ return (v, o) => { if (v === null || v === undefined) return '';"
+            f" if (o && o.seriesIndex === {solar_index})"
+            f"  return v >= 1000 ? (v / 1000).{nl} + ' kW' : Math.round(v) + ' W';"
+            f" return v.{nl} + ' ct/kWh'; }}; ]]]"),
+            "title": {"formatter": "[[[ return n => n.replace(' (rand)', '') + ': '; ]]]"}},
+        "x": {"formatter": (
+            _TOOLTIP_X["formatter"].replace(
+                "[[[ return (v, o) => { ",
+                f"[[[ return (v, o) => {{ if (o && o.seriesIndex === {solar_index}) return new Date(v)"
+                ".toLocaleDateString('nl-NL', {weekday: 'short'}).replace(/^./, c => c.toUpperCase()) + ' '"
+                " + new Date(v).toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'}); ", 1))},
+    }
+
+
 _BLOCK_HOURS = (1, 2, 3, 4, 6)
 # Tooltip van de blokkenkaart (die van ApexCharts zelf: de nieuwe tooltip zet punten op de blokken): de blokken op de tijd van de muis,
 # met hun tijden. Geen bedragen.
@@ -605,8 +661,10 @@ def _blocks_card(r: Resolver, view: dict[str, Any] | None = None) -> dict[str, A
     series: list[dict[str, Any]] = []
     labels: dict[int, str] = {}
     pairs: list[tuple[int, str, str]] = []             # (rij, groen, rood) voor het percentage
+    solar = r("binary_sensor", "msh_solar_above")
+    base = 1 if solar else 0                           # onderste rij voor de zon
     for i, h in enumerate(_BLOCK_HOURS):
-        y = rows - i                                   # 1 uur bovenaan
+        y = rows - i + base                            # 1 uur bovenaan
         labels[y] = f"{h} uur"
         green, red = r("sensor", f"msh_block_goedkoop_{h}h"), r("sensor", f"msh_block_duur_{h}h")
         if green and red:
@@ -637,10 +695,9 @@ def _blocks_card(r: Resolver, view: dict[str, Any] | None = None) -> dict[str, A
                     "return p;\n"
                 ),
             })
-    solar = r("binary_sensor", "msh_solar_above")
     if solar and series:
-        # bovenste rij: gele balk zolang de verwachte zonnestroom boven de zon-drempel ligt
-        y = rows + 1
+        # onderste rij: gele balk zolang de verwachte zonnestroom boven de zon-drempel ligt
+        y = 1
         labels[y] = "Zon"
         # één serie per periode (een rangeArea kan geen gaten hebben); meer dan SOLAR_PERIODS zonnige
         # stukken in twee dagen komt niet voor
