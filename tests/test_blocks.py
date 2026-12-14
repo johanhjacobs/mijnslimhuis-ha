@@ -219,3 +219,21 @@ def test_now_in_block_card():
     card = left[0]["content"]
     assert card.startswith("### Nu in blok") and "| | 1 uur | 2 uur | 3 uur | 4 uur | 6 uur |" in card
     assert "is_state('binary_sensor.duur_6', 'on')" in card and "mdi:circle-outline" in card
+
+
+def test_colourblind_colours_everywhere():
+    import json as _json
+    from custom_components.mijnslimhuis.dashboards import (
+        COLOURBLIND_COLOURS, PRICE_COLOURS, build_prijzen, build_systeem, colourblind, price_levels)
+
+    ids = {"msh_dynamic_price": "sensor.in", "msh_dynamic_price_sell": "sensor.uit",
+           **{f"msh_block_{k}_{h}h": f"sensor.{k}_{h}" for k in ("goedkoop", "duur") for h in (1, 2, 3, 4, 6)},
+           **{f"msh_block_{k}_{h}h_active": f"binary_sensor.{k}_{h}" for k in ("goedkoop", "duur") for h in (1, 2, 3, 4, 6)}}
+    board = build_prijzen(lambda d, u: ids.get(u), apex=True, levels=price_levels(list(range(24))))
+    before, after = _json.dumps(board).lower(), _json.dumps(colourblind(board)).lower()
+    assert all(c in before for c in PRICE_COLOURS)
+    assert not any(c in after for c in PRICE_COLOURS) and all(c in after for c in COLOURBLIND_COLOURS)
+    systeem = build_systeem(lambda d, u: {"msh_switch_colourblind": "switch.cb", "msh_switch_dynamic_price": "switch.dyn"}.get(u),
+                            "admin")
+    tile = next(c for s in systeem["views"][0]["sections"] for c in s["cards"] if c.get("entity") == "switch.cb")
+    assert {"condition": "user", "users": ["admin"]} in _json.loads(_json.dumps(tile["visibility"]))[1]["conditions"]

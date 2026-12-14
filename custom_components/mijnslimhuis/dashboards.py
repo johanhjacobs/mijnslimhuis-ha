@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import re
 from datetime import datetime, timedelta
 from collections.abc import Callable
 from typing import Any
@@ -69,11 +70,27 @@ def _press(entity: str | None, text: str | None = None) -> dict[str, Any]:
 # goedkoopste 20% groen, tot de mediaan lichtgroen, tot 80% oranje, duurste 20% rood.
 PRICE_COLOURS = ("#2e7d32", "#9ccc65", "#ffb300", "#e53935")
 PRICE_PERCENTILES = (0.2, 0.5, 0.8)
+# Kleurenblind-vriendelijk (Okabe-Ito), zelfde volgorde: donkerblauw, lichtblauw, geel-oranje, rood-oranje.
+# Ook goed te onderscheiden bij rood-groenblindheid. Schakelaar msh_switch_colourblind (beheer, op Systeem).
+COLOURBLIND_COLOURS = ("#0072b2", "#56b4e9", "#e69f00", "#d55e00")
 # Terugval als er te weinig prijzen zijn: vaste grenzen in ct/kWh.
 PRICE_LEVELS: tuple[tuple[float, str], ...] = (
     (-1000, "#2e7d32"), (30, "#9ccc65"), (35, "#ffb300"), (38, "#e53935"),
 )
 _LOW = -1000    # onder alle mogelijke prijzen, ook negatieve
+
+
+def colourblind(config: Any) -> Any:
+    """Het hele dashboard met de kleurenblind-vriendelijke kleuren in plaats van groen tot rood
+    (prijsbalken, blokken, bolletjes; inkoop blauw en verkoop paars blijven)."""
+    if isinstance(config, dict):
+        return {k: colourblind(v) for k, v in config.items()}
+    if isinstance(config, (list, tuple)):
+        return type(config)(colourblind(v) for v in config)
+    if isinstance(config, str):
+        for old, new in zip(PRICE_COLOURS, COLOURBLIND_COLOURS):
+            config = re.sub(re.escape(old), new, config, flags=re.IGNORECASE)
+    return config
 
 
 def _quantile(sorted_values: list[float], q: float) -> float:
@@ -930,6 +947,10 @@ def build_systeem(r: Resolver, admin_id: str | None) -> dict[str, Any]:
                        "features": [{"type": "toggle"}]})
         select("msh_select_price_resolution", "Prijs per uur of kwartier")
         select("msh_select_price_start_chart", "Grafiek op Start")
+        if cb := r("switch", "msh_switch_colourblind"):
+            s3.append({"type": "tile", "entity": cb, "name": "Kleurenblind-vriendelijke kleuren", "visibility": on + adm,
+                       "grid_options": {"columns": "full"}, "features_position": "bottom",
+                       "features": [{"type": "toggle"}]})
 
     def clean(cards: list[dict[str, Any] | None]) -> list[dict[str, Any]]:
         return [c for c in cards if c]
@@ -1081,6 +1102,11 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
             return lambda: None
         cls = _make_class()
 
+        def _colours(config: dict[str, Any]) -> dict[str, Any]:
+            cb = _resolver(hass)("switch", "msh_switch_colourblind")
+            on = cb and (st := hass.states.get(cb)) and st.state == "on"
+            return colourblind(config) if on else config
+
         async def build_start_() -> dict[str, Any]:
             mode = entry.options.get(CONF_PRICE_START_CHART, CHART_BOTH)
             prices = _chart_prices(hass, mode) if await _has_resource(hass, "apexchartscard") else None
@@ -1091,7 +1117,7 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
             if prices:
                 view = chart_view(hass, prices, dt_util.utcnow())
                 prices = {**prices, **({"span_h": view["span_h"]} if "span_h" in view else {})}
-            return build_start(_resolver(hass), await _has_custom_graph(hass), prices, levels)
+            return _colours(build_start(_resolver(hass), await _has_custom_graph(hass), prices, levels))
 
         async def build_systeem_() -> dict[str, Any]:
             return build_systeem(_resolver(hass), await admin_user_id())
@@ -1103,7 +1129,7 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
             view = chart_view(hass, {"all_in": r("sensor", "msh_dynamic_price"),
                                      "sell": r("sensor", "msh_dynamic_price_sell")}, dt_util.utcnow(), window=False)
             view |= blocks_view(hass, r, dt_util.utcnow())
-            return build_prijzen(r, apex, levels, view)
+            return _colours(build_prijzen(r, apex, levels, view))
 
         boards = [
             (URL_START, "Start", "mdi:home-circle", build_start_),

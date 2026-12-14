@@ -163,6 +163,9 @@
       },
       "price_vat_sell": {
         "name": "Btw over teruglevering"
+      },
+      "colourblind": {
+        "name": "Kleurenblind-vriendelijke kleuren"
       }
     },
     "select": {

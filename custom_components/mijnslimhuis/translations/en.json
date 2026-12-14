@@ -163,6 +163,9 @@
       },
       "price_vat_sell": {
         "name": "VAT on feed-in"
+      },
+      "colourblind": {
+        "name": "Colour-blind friendly colours"
       }
     },
     "select": {

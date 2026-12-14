@@ -99,6 +99,18 @@ class ShowAdminFieldsSwitch(RestoreEntity, SwitchEntity):
         self.async_write_ha_state()
 
 
+class ColourBlindSwitch(ShowAdminFieldsSwitch):
+    """Kleurenblind-vriendelijke kleuren (Okabe-Ito) in de prijsgrafieken en blokken. Voor beheer, standaard uit;
+    de dashboards lezen de stand bij het openen."""
+
+    _attr_translation_key = "colourblind"
+    _attr_icon = "mdi:palette-swatch-variant"
+
+    def __init__(self, data: MshData) -> None:
+        super().__init__(data)
+        self._attr_unique_id = "msh_switch_colourblind"
+
+
 class OptionSwitch(SwitchEntity):
     """Zet een optie van de integratie aan/uit en laadt de integratie opnieuw (zoals de opties-flow)."""
 
@@ -171,6 +183,7 @@ async def async_setup_entry(
 ) -> None:
     async_add_entities(
         [RemoteAccessSwitch(entry.runtime_data), AutoUpdateSwitch(entry.runtime_data), ShowAdminFieldsSwitch(entry.runtime_data),
+         ColourBlindSwitch(entry.runtime_data),
          OptionSwitch(entry, entry.runtime_data, CONF_SHOW_HOUSE_POWER, True, "mdi:home-lightning-bolt"),
          OptionSwitch(entry, entry.runtime_data, CONF_DYNAMIC_PRICE, False, "mdi:cash-clock")]
     )
