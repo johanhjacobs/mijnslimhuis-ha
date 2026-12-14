@@ -89,6 +89,23 @@ def test_blocks_are_fixed_and_the_next_only_after_new_prices():
     assert len(c.blocks(CHEAP, 1, _h(4))) == 2
 
 
+def test_second_block_is_the_real_best_after_the_first():
+    import random
+    rnd = random.Random(7)
+    for _ in range(200):
+        p = [round(rnd.uniform(-5, 30), 1) for _ in range(24)]
+        c = _Coordinator(p)
+        for h in (1, 2, 3, 4, 6):
+            c.blocks(CHEAP, h, _h(0)), c.blocks(EXPENSIVE, h, _h(0))
+        c.prices = p + [round(rnd.uniform(-5, 30), 1) for _ in range(24)]
+        for h in (1, 2, 3, 4, 6):
+            g, r = c.blocks(CHEAP, h, _h(0)), c.blocks(EXPENSIVE, h, _h(0))
+            pts = _points(c.prices)
+            # het tweede groene blok: het goedkoopste na groen 1, alsof rood er niet is (geen botsing: dan gelijk)
+            assert g[1].average == best_block(pts, h, True, _h(0), not_before=g[0].end).average
+            assert not any(a.start < b.end and b.start < a.end for a in g for b in r)
+
+
 def test_new_block_only_with_twelve_hours_of_prices_ahead():
     c = _Coordinator([3, 1, 1, 5] + [4] * 8)                              # 12 uur bekend
     assert c.block(CHEAP, 2, _h(0)).start == _h(1)
@@ -162,6 +179,7 @@ def test_blocks_card():
     assert "ct" not in card["apex_config"]["tooltip"]["custom"]          # geen bedragen
     titles = [c.get("header", {}).get("title") for c in right]
     assert titles.index("Goedkoopste en duurste uren") == titles.index("Morgen") + 1
+    assert "Zo lees je" in right[titles.index("Goedkoopste en duurste uren") + 1]["content"]
 
 
 def test_red_never_overlaps_green_and_none_without_room():
@@ -172,9 +190,10 @@ def test_red_never_overlaps_green_and_none_without_room():
     assert c.block(CHEAP, 2, _h(0)).start == _h(0) and c.block(EXPENSIVE, 2, _h(0)).start == _h(2)
     c = _Coordinator([1] * 12)
     assert c.blocks(CHEAP, 6, _h(0)) == [Block(_h(0), _h(6), 1.0)]
-    c.prices = [1] * 16                                                   # nieuwe prijzen, maar geen ruimte meer
     assert c.blocks(EXPENSIVE, 6, _h(0)) == [Block(_h(6), _h(12), 1.0)]
-    assert len(c.blocks(CHEAP, 6, _h(0))) == 1
+    c.prices = [1] * 16                                                   # nieuwe prijzen: groen wint bij een botsing
+    g, r = c.blocks(CHEAP, 6, _h(0)), c.blocks(EXPENSIVE, 6, _h(0))
+    assert not any(a.start < b.end and b.start < a.end for a in g for b in r)
     c = _Coordinator([1] * 16)
     c._blocks[(EXPENSIVE, 2)] = [Block(_h(1), _h(3), 9.0)]                # rood loopt al
     assert c.block(CHEAP, 2, _h(2)).start >= _h(3)                        # groen niet in het lopende rood
