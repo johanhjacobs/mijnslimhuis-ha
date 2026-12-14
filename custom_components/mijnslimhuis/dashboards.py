@@ -584,8 +584,8 @@ def _blocks_card(r: Resolver, view: dict[str, Any] | None = None) -> dict[str, A
     # dan rood). Meer dan 100 % (of groen op 0 ct of lager): "> 100 %" / "< −100 %". Rechts van het blok,
     # of links als het blok tegen het eind van de grafiek staat. De code loopt opnieuw als een blok verandert.
     span_h = view.get("blocks_span_h", 30)
-    # Het label komt rechts van het latere blok; sluit daar een ander blok op aan (bv. het lichte volgende blok),
-    # dan achter dat blok. Past het dan niet meer op de kaart, dan links van het eerdere blok.
+    # Het label komt rechts van het latere blok. Staat daar een ander blok (bv. het lichte volgende blok), dan
+    # liever links van het eerdere blok; is daar geen plaats, dan achter de blokken die in de weg staan.
     # Breedte van het label: ongeveer 8 % van de kaart.
     percent = (
         "[[[ const rows = " + json.dumps([[y, g, d] for y, g, d in pairs]) + "; const out = [];"
@@ -605,9 +605,11 @@ def _blocks_card(r: Resolver, view: dict[str, Any] | None = None) -> dict[str, A
         " text = p > 1 ? '< \u2212100%' : (p < 0 ? '+' : '\u2212') + Math.abs(Math.round(p * 100)) + '%'; }"
         " const late = redLate ? di : gi, early = redLate ? gi : di;"
         " const all = [gi, di, iv(G, 'volgende_start', 'volgende_eind'), iv(D, 'volgende_start', 'volgende_eind')].filter(Boolean);"
+        " const free = (a, b) => a >= first && b <= last && !all.some(([s, e]) => s < b && e > a);"
         " let x = late[1], left = false, hit;"
-        " while ((hit = all.find(([s, e]) => s <= x + 60000 && e > x))) x = hit[1];"
-        " if (x + w > last) { x = early[0]; left = true; }"
+        " while ((hit = all.find(([s, e]) => s < x + w && e > x))) x = hit[1];"
+        " if (!free(x, x + w) || (x > late[1] && free(early[0] - w, early[0]))) {"
+        " if (free(early[0] - w, early[0])) { x = early[0]; left = true; } else if (x + w > last) { x = early[0]; left = true; } }"
         " out.push({x: x, y: y, marker: {size: 0}, label: {text: text, borderWidth: 0, offsetY: 9,"
         " offsetX: left ? -4 : 4, textAnchor: left ? 'end' : 'start', style: {background: 'transparent',"
         " color: 'var(--primary-text-color, #212121)', fontSize: '11px'}}}); }"
