@@ -583,20 +583,32 @@ def _blocks_card(r: Resolver, view: dict[str, Any] | None = None) -> dict[str, A
     # gewone tekst: rood na groen "+xx %" (zoveel duurder dan groen), groen na rood "−xx %" (zoveel goedkoper
     # dan rood). Meer dan 100 % (of groen op 0 ct of lager): "> 100 %" / "< −100 %". Rechts van het blok,
     # of links als het blok tegen het eind van de grafiek staat. De code loopt opnieuw als een blok verandert.
-    room_h = view.get("blocks_span_h", 30) - back - 3
+    span_h = view.get("blocks_span_h", 30)
+    # Het label komt rechts van het latere blok; sluit daar een ander blok op aan (bv. het lichte volgende blok),
+    # dan achter dat blok. Past het dan niet meer op de kaart, dan links van het eerdere blok.
+    # Breedte van het label: ongeveer 8 % van de kaart.
     percent = (
         "[[[ const rows = " + json.dumps([[y, g, d] for y, g, d in pairs]) + "; const out = [];"
-        " const hour = new Date(); hour.setMinutes(0, 0, 0); const limit = hour.getTime() + " + str(room_h) + " * 3600000;"
+        " const hour = new Date(); hour.setMinutes(0, 0, 0);"
+        " const first = hour.getTime() - " + str(back) + " * 3600000, last = first + " + str(span_h) + " * 3600000;"
+        " const w = (last - first) * 0.08;"
+        " const iv = (st, a, b) => { const s = Date.parse(st.attributes[a] ?? st.state), e = Date.parse(st.attributes[b]);"
+        " return isNaN(s) || isNaN(e) ? null : [s, e]; };"
         " for (const [y, g, d] of rows) { const G = states[g], D = states[d]; if (!G || !D) continue;"
-        " const gs = Date.parse(G.state), ds = Date.parse(D.state);"
         " const ga = G.attributes.gemiddelde_prijs, da = D.attributes.gemiddelde_prijs;"
-        " if (isNaN(gs) || isNaN(ds) || typeof ga !== 'number' || typeof da !== 'number') continue;"
-        " const redLate = ds > gs, late = redLate ? D : G; let text;"
-        " if (redLate) { text = ga <= 0 || (da - ga) / ga > 1 ? '> 100%' : '+' + Math.round((da - ga) / ga * 100) + '%'; }"
+        " const gi = iv(G, '_', 'eind'), di = iv(D, '_', 'eind');"
+        " if (!gi || !di || typeof ga !== 'number' || typeof da !== 'number') continue;"
+        " const redLate = di[0] > gi[0]; let text;"
+        " if (redLate) { const p = (da - ga) / Math.abs(ga || 1e-9);"
+        " text = ga <= 0 || p > 1 ? '> 100%' : (p < 0 ? '\u2212' : '+') + Math.abs(Math.round(p * 100)) + '%'; }"
         " else { if (da <= 0) continue; const p = (da - ga) / da;"
-        " text = p > 1 ? '< \u2212100%' : '\u2212' + Math.round(p * 100) + '%'; }"
-        " const s = Date.parse(late.state), e = Date.parse(late.attributes.eind), left = e > limit;"
-        " out.push({x: left ? s : e, y: y, marker: {size: 0}, label: {text: text, borderWidth: 0, offsetY: 9,"
+        " text = p > 1 ? '< \u2212100%' : (p < 0 ? '+' : '\u2212') + Math.abs(Math.round(p * 100)) + '%'; }"
+        " const late = redLate ? di : gi, early = redLate ? gi : di;"
+        " const all = [gi, di, iv(G, 'volgende_start', 'volgende_eind'), iv(D, 'volgende_start', 'volgende_eind')].filter(Boolean);"
+        " let x = late[1], left = false, hit;"
+        " while ((hit = all.find(([s, e]) => s <= x + 60000 && e > x))) x = hit[1];"
+        " if (x + w > last) { x = early[0]; left = true; }"
+        " out.push({x: x, y: y, marker: {size: 0}, label: {text: text, borderWidth: 0, offsetY: 9,"
         " offsetX: left ? -4 : 4, textAnchor: left ? 'end' : 'start', style: {background: 'transparent',"
         " color: 'var(--primary-text-color, #212121)', fontSize: '11px'}}}); }"
         " return out; ]]]"
