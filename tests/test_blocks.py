@@ -188,11 +188,9 @@ def test_blocks_card():
                           view={"blocks_back_h": 3, "blocks_span_h": 35})["views"][0]["sections"][1]["cards"]
     card = next(c for c in right if c.get("header", {}).get("title") == "Goedkoopste en duurste uren")
     assert card["span"] == {"start": "hour", "offset": "-3h"} and card["graph_span"] == "35h"
-    assert len(card["series"]) == 20 and {s["type"] for s in card["series"]} == {"rangeArea"}
-    assert [s["name"] for s in card["series"][:4]] == [
-        "Goedkoopste 1 uur", "Duurste 1 uur", "Volgende goedkoopste 1 uur", "Volgende duurste 1 uur"]
-    assert "volgende_eind" in card["series"][2]["data_generator"]        # het volgende blok, lichter
-    assert card["series"][2]["opacity"] < card["series"][0]["opacity"]
+    assert len(card["series"]) == 10 and {s["type"] for s in card["series"]} == {"rangeArea"}
+    assert [s["name"] for s in card["series"][:2]] == ["Goedkoopste 1 uur", "Duurste 1 uur"]
+    assert not any("volgende" in s["data_generator"] for s in card["series"])   # één groen en één rood per regel
     assert "[t, [4.65, 5.35]]" in card["series"][0]["data_generator"]   # 1 uur bovenaan
     assert "5: '1 uur'" in card["yaxis"][0]["apex_config"]["labels"]["formatter"]
     assert "ct" not in card["apex_config"]["tooltip"]["custom"]          # geen bedragen

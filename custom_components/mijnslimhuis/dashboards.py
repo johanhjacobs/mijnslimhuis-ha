@@ -547,9 +547,9 @@ def _blocks_card(r: Resolver, view: dict[str, Any] | None = None) -> dict[str, A
         green, red = r("sensor", f"msh_block_goedkoop_{h}h"), r("sensor", f"msh_block_duur_{h}h")
         if green and red:
             pairs.append((y, green, red))
+        # per regel één groen en één rood blok (het volgende blok staat alleen in de attributen)
         for (kind, name, colour), (nxt, start, end) in (
-                (k, w) for w in ((False, "entity.state", "entity.attributes.eind"),
-                                 (True, "entity.attributes.volgende_start", "entity.attributes.volgende_eind"))
+                (k, (False, "entity.state", "entity.attributes.eind"))
                 for k in (("goedkoop", "Goedkoopste", BLOCK_CHEAP_COLOUR),
                           ("duur", "Duurste", BLOCK_EXPENSIVE_COLOUR))):
             entity = r("sensor", f"msh_block_{kind}_{h}h")
@@ -604,7 +604,7 @@ def _blocks_card(r: Resolver, view: dict[str, Any] | None = None) -> dict[str, A
         " else { if (da <= 0) continue; const p = (da - ga) / da;"
         " text = p > 1 ? '< \u2212100%' : (p < 0 ? '+' : '\u2212') + Math.abs(Math.round(p * 100)) + '%'; }"
         " const late = redLate ? di : gi, early = redLate ? gi : di;"
-        " const all = [gi, di, iv(G, 'volgende_start', 'volgende_eind'), iv(D, 'volgende_start', 'volgende_eind')].filter(Boolean);"
+        " const all = [gi, di];"
         " const free = (a, b) => a >= first && b <= last && !all.some(([s, e]) => s < b && e > a);"
         " let x = late[1], left = false, hit;"
         " while ((hit = all.find(([s, e]) => s < x + w && e > x))) x = hit[1];"
@@ -646,11 +646,8 @@ def blocks_view(hass: HomeAssistant, r: Resolver, now: datetime) -> dict[str, An
             st = hass.states.get(r("sensor", f"msh_block_{kind}_{h}h") or "")
             s = dt_util.parse_datetime(st.state) if st else None
             e = dt_util.parse_datetime(str(st.attributes.get("eind"))) if st else None
-            n = dt_util.parse_datetime(str(st.attributes.get("volgende_eind"))) if st else None
             if s and e:
                 first, last = min(first, s), max(last, e)
-            if n:
-                last = max(last, n)
     times = [t for t, _ in _points(hass, r("sensor", "msh_dynamic_price"))]
     if times:
         last = max(last, max(times) + timedelta(hours=1))
