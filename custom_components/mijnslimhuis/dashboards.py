@@ -194,7 +194,8 @@ _ZERO = {"yaxis": [{"y": 0, "borderColor": "#616161", "borderWidth": 1, "strokeD
 # streepjes bij de datums: donkerder dan de standaard (#e0e0e0) en onder de balken
 # (zonder offset tekent apexcharts ze achter de onderkant van de balken)
 # labels: dag van de week en tijd ("Ma 03:00") in plaats van de datum
-_XAXIS = {"axisTicks": {"show": True, "color": "#9e9e9e", "height": 6, "offsetY": 6},
+# geen verticale stippellijn bij het aanwijzen (crosshairs)
+_XAXIS = {"axisTicks": {"show": True, "color": "#9e9e9e", "height": 6, "offsetY": 6}, "crosshairs": {"show": False},
           "labels": {"formatter": (
               "[[[ return (v, ts) => { const d = new Date(ts ?? v);"
               " return ['Zo', 'Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za'][d.getDay()] + ' '"
@@ -519,9 +520,11 @@ def build_prijzen(
                     if "stroke" in apex:
                         apex["stroke"]["colors"] = [*apex["stroke"]["colors"], SELL_BAND_COLOUR, SOLAR_COLOUR,
                                                     SOLAR_LOW_COLOUR]
-                    # de tooltip volgt de serie onder de muis: alle series aan (ook de witte rand, als Verkoop)
-                    apex["tooltip"] = {**apex["tooltip"], **_price_tooltip(solar_index, bool(sell)),
-                                       "enabledOnSeries": [*range(solar_index + 2)]}
+                    # eigen aanwijzen: de plek van de muis kiest het tijdblok of de zonbalk
+                    hover = _price_hover(solar_index, bool(sell), view_["ymax"])
+                    apex["tooltip"] = hover["tooltip"]
+                    apex["chart"] = {**apex["chart"], **hover["chart"]}
+                    apex["markers"] = {**apex.get("markers", {}), **hover["markers"]}
                     apex["annotations"] = {**apex["annotations"], "yaxis": [
                         *apex["annotations"]["yaxis"], *_solar_label(r, span == "today", top)]}
                 if span == "tomorrow" and (known := r("binary_sensor", "msh_prices_tomorrow_known")):
@@ -647,57 +650,75 @@ def _solar_backdrop(solar: str, max_w: int) -> dict[str, Any]:
     }
 
 
-def _price_tooltip(solar_index: int, sell: bool) -> dict[str, Any]:
-    """Eigen tooltip van een prijsgrafiek met zon (de tooltip volgt de serie onder de muis).
-
-    Op een prijs (balk of lijn): het tijdblok met inkoop én verkoop, en de paarse punt op de verkooplijn,
-    ook als de muis op de balk staat. Op de zon: het uur en de kWh van de hele balk (grijs plus geel),
-    zonder punt. solar_index: de gele zonserie (het vlak in de kaartkleur zit er net voor, grijs erna).
-    """
+def _price_hover(solar_index: int, sell: bool, ymax: float) -> dict[str, Any]:
+    """Eigen aanwijzen in een prijsgrafiek met zon, in plaats van de tooltip van ApexCharts (die kiest de
+    dichtstbijzijnde serie en springt dan tussen balk, lijn en zon). De plek van de muis beslist:
+    boven de prijzen (in de zonstrook) het uur onder de muis met de kWh van de hele zonbalk, zonder punt;
+    daaronder het tijdblok onder de muis met inkoop en verkoop en één paarse punt op de verkooplijn.
+    Geeft de aanvullingen voor apex_config."""
     js = (
-        "[[[ return ({seriesIndex: si, dataPointIndex: i, w}) => {"
-        " const g = w.globals, root = g.dom.baseEl, S = __S__, SELL = __SELL__;"
+        "[[[ return (e, ctx) => { const w = ctx.w, g = w.globals, root = g.dom.baseEl;"
+        " const S = __S__, SELL = __SELL__, YMAX = __YMAX__;"
+        " const svg = root.querySelector('svg'); if (!svg) return; const sr = svg.getBoundingClientRect();"
+        " const px = e.clientX - sr.left - g.translateX, py = e.clientY - sr.top - g.translateY;"
+        " let tip = root.querySelector('.msh-tip'), dot = root.querySelector('.msh-dot');"
+        " const hide = () => { if (tip) tip.style.display = 'none'; if (dot) dot.style.display = 'none'; };"
+        " if (!root.mshLeave) { root.mshLeave = true; root.addEventListener('mouseleave', () => {"
+        "  const a = root.querySelector('.msh-tip'), b = root.querySelector('.msh-dot');"
+        "  if (a) a.style.display = 'none'; if (b) b.style.display = 'none'; }); }"
+        " if (px < 0 || py < 0 || px > g.gridWidth || py > g.gridHeight) return hide();"
+        " const t = g.minX + px / g.gridWidth * (g.maxX - g.minX);"
+        " const lo = g.minYArr[0], hi = g.maxYArr[0], y = hi - py / g.gridHeight * (hi - lo);"
         " const tm = d => d.toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'});"
         " const day = d => d.toLocaleDateString('nl-NL', {weekday: 'short'}).replace(/^./, c => c.toUpperCase());"
         " const nl = (x, a, b) => x.toLocaleString('nl-NL', {minimumFractionDigits: a, maximumFractionDigits: b});"
-        " const row = (c, l, v) => '<div class=\"apexcharts-tooltip-series-group apexcharts-active\" style=\"order: 1; display: flex;\">'"
-        "  + '<span class=\"apexcharts-tooltip-marker\" shape=\"circle\" style=\"color: ' + c + '\">'"
-        "  + '<svg width=\"12\" height=\"12\" viewBox=\"0 0 12 12\"><circle cx=\"6\" cy=\"6\" r=\"6\" fill=\"' + c + '\"/></svg></span>'"
-        "  + '<div class=\"apexcharts-tooltip-text\"><div class=\"apexcharts-tooltip-y-group\">'"
-        "  + '<span class=\"apexcharts-tooltip-text-y-label\">' + l + ': </span>'"
-        "  + '<span class=\"apexcharts-tooltip-text-y-value\">' + v + '</span></div></div></div>';"
-        " const title = (a, b) => '<div class=\"apexcharts-tooltip-title\">' + day(a) + ' ' + tm(a) + '–' + tm(b) + '</div>';"
-        " const old = root.querySelector('.msh-dot'); if (old) old.remove();"
-        " if (!root.mshLeave) { root.mshLeave = true; root.addEventListener('mouseleave', () => {"
-        "  const d = root.querySelector('.msh-dot'); if (d) d.remove(); }); }"
-        " const solar = si >= S - 1;"
-        # bij de zon geen hoverpunt
-        " root.querySelectorAll('.apexcharts-series-markers-wrap').forEach(e => { e.style.opacity = solar ? 0 : ''; });"
-        " const t = (g.seriesX[si] || [])[i]; if (t === undefined) return '';"
-        " if (solar) { const h = new Date(t); h.setMinutes(0, 0, 0); const a = h.getTime(), b = a + 3600000;"
+        " const row = (c, l, v) => '<div style=\"display: flex; align-items: center; gap: 8px; margin-top: 6px;\">'"
+        "  + '<span style=\"width: 10px; height: 10px; border-radius: 50%; background: ' + c + '\"></span>'"
+        "  + '<span>' + l + ': <b>' + v + '</b></span></div>';"
+        " const title = (a, b) => '<div style=\"opacity: 0.7\">' + day(a) + ' ' + tm(a) + '–' + tm(b) + '</div>';"
+        " let html = '', dx = null, dy = null;"
+        " if (y > YMAX) {"
+        # zonstrook: het uur onder de muis, de kWh van de hele balk
+        "  const h = new Date(t); h.setMinutes(0, 0, 0); const a = h.getTime(), b = a + 3600000;"
         "  const xs = g.seriesX[S] || [], ys = g.series[S] || []; let z = 0;"
         "  xs.forEach((x, k) => { if (x >= a && x < b) z = Math.max(z, ys[k] || 0); });"
-        "  if (!z) return '';"
-        "  return title(new Date(a), new Date(b)) + row('" + SOLAR_COLOUR + "', 'Zon', nl(z / 1000, 1, 2) + ' kWh'); }"
-        " const near = (k) => { const xs = g.seriesX[k] || []; let best = -1;"
-        "  xs.forEach((x, n) => { if (best < 0 || Math.abs(x - t) < Math.abs(xs[best] - t)) best = n; }); return best; };"
-        " const bx = g.seriesX[0] || [], half = bx.length > 1 ? (bx[1] - bx[0]) / 2 : 1800000;"
-        " const kb = near(0), buy = (g.series[0] || [])[kb];"
-        " let out = title(new Date(t - half), new Date(t + half));"
-        " if (buy !== undefined && buy !== null) out += row('" + BUY_COLOUR + "', 'Inkoop', nl(buy, 1, 1) + ' ct/kWh');"
-        " if (SELL) { const ks = near(2), v = (g.series[2] || [])[ks];"
-        "  if (v !== undefined && v !== null) { out += row('" + SELL_COLOUR + "', 'Verkoop', nl(v, 1, 1) + ' ct/kWh');"
-        # paarse punt op de verkooplijn, ook als de muis op de balk staat
-        "   if (si === 0) { const inner = root.querySelector('.apexcharts-graphical'); const lo = g.minYArr[0], hi = g.maxYArr[0];"
-        "    if (inner && hi > lo) { const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');"
-        "     c.setAttribute('class', 'msh-dot'); c.setAttribute('r', 6); c.setAttribute('fill', '" + SELL_COLOUR + "');"
-        "     c.setAttribute('stroke', 'var(--card-background-color, #ffffff)'); c.setAttribute('stroke-width', 2);"
-        "     c.style.pointerEvents = 'none';"
-        "     c.setAttribute('cx', (g.seriesX[2][ks] - g.minX) / (g.maxX - g.minX) * g.gridWidth);"
-        "     c.setAttribute('cy', g.gridHeight - (v - lo) / (hi - lo) * g.gridHeight); inner.appendChild(c); } } } }"
-        " return out; }; ]]]"
+        "  if (!z) return hide();"
+        "  html = title(new Date(a), new Date(b)) + row('" + SOLAR_COLOUR + "', 'Zon', nl(z / 1000, 1, 2) + ' kWh');"
+        " } else {"
+        # prijzen: het tijdblok onder de muis (balken staan midden in hun blok)
+        "  const bx = g.seriesX[0] || []; if (!bx.length) return hide();"
+        "  const step = bx.length > 1 ? bx[1] - bx[0] : 3600000; let k = -1;"
+        "  bx.forEach((x, n) => { if (Math.abs(x - t) <= step / 2 && (k < 0 || Math.abs(x - t) < Math.abs(bx[k] - t))) k = n; });"
+        "  if (k < 0) return hide();"
+        "  const mid = bx[k], buy = (g.series[0] || [])[k];"
+        "  html = title(new Date(mid - step / 2), new Date(mid + step / 2));"
+        "  if (buy !== undefined && buy !== null) html += row('" + BUY_COLOUR + "', 'Inkoop', nl(buy, 1, 1) + ' ct/kWh');"
+        "  if (SELL) { const sx = g.seriesX[2] || [], ss = sx.length > 1 ? sx[1] - sx[0] : step; let ks = -1;"
+        "   sx.forEach((x, n) => { if (Math.abs(x - mid) <= ss / 2 && (ks < 0 || Math.abs(x - mid) < Math.abs(sx[ks] - mid))) ks = n; });"
+        "   const v = ks >= 0 ? g.series[2][ks] : null;"
+        "   if (v !== null && v !== undefined) { html += row('" + SELL_COLOUR + "', 'Verkoop', nl(v, 1, 1) + ' ct/kWh');"
+        "    dx = (sx[ks] - g.minX) / (g.maxX - g.minX) * g.gridWidth; dy = g.gridHeight - (v - lo) / (hi - lo) * g.gridHeight; } }"
+        " }"
+        " if (!tip) { tip = document.createElement('div'); tip.className = 'msh-tip'; root.style.position = 'relative';"
+        "  tip.style.cssText = 'position: absolute; z-index: 12; pointer-events: none; padding: 8px 10px; font-size: 12px;"
+        " border-radius: 5px; white-space: nowrap; background: var(--card-background-color, #fff);"
+        " color: var(--primary-text-color, #212121); border: 1px solid var(--divider-color, #e0e0e0);"
+        " box-shadow: 2px 2px 6px -4px #999;'; root.appendChild(tip); }"
+        " tip.innerHTML = html; tip.style.display = 'block';"
+        " const left = px + g.translateX + 14, room = sr.width - left - tip.offsetWidth - 4;"
+        " tip.style.left = (room < 0 ? px + g.translateX - tip.offsetWidth - 14 : left) + 'px';"
+        " tip.style.top = Math.max(0, py + g.translateY - tip.offsetHeight / 2) + 'px';"
+        " if (dx === null) { if (dot) dot.style.display = 'none'; return; }"
+        " if (!dot) { const inner = root.querySelector('.apexcharts-graphical'); if (!inner) return;"
+        "  dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); dot.setAttribute('class', 'msh-dot');"
+        "  dot.setAttribute('r', 6); dot.setAttribute('fill', '" + SELL_COLOUR + "');"
+        "  dot.setAttribute('stroke', 'var(--card-background-color, #ffffff)'); dot.setAttribute('stroke-width', 2);"
+        "  dot.style.pointerEvents = 'none'; inner.appendChild(dot); }"
+        " dot.setAttribute('cx', dx); dot.setAttribute('cy', dy); dot.style.display = ''; }; ]]]"
     )
-    return {"custom": js.replace("__S__", str(solar_index)).replace("__SELL__", "true" if sell else "false")}
+    js = js.replace("__S__", str(solar_index)).replace("__SELL__", "true" if sell else "false").replace("__YMAX__", str(ymax))
+    return {"tooltip": {"enabled": False}, "chart": {"events": {"mouseMove": js}},
+            "markers": {"hover": {"size": 0, "sizeOffset": 0}}}
 
 
 _BLOCK_HOURS = (1, 2, 3, 4, 6)
