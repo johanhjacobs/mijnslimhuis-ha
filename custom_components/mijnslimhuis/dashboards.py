@@ -147,6 +147,11 @@ def _points(hass: HomeAssistant, entity_id: str | None) -> list[tuple[datetime, 
     return out
 
 
+def _tick(ymin: float, ymax: float) -> int:
+    """Stap op de y-as: 5 ct, bij een groot bereik 10 (alleen als de as dan op ronde tientallen staat)."""
+    return 10 if ymax - ymin > 40 and ymin % 10 == 0 and ymax % 10 == 0 else 5
+
+
 def _yaxis(prices: dict[str, Any]) -> dict[str, Any]:
     """Y-as met ruimte onder en boven de data (inkoop én verkoop, ook de witte band).
 
@@ -160,7 +165,7 @@ def _yaxis(prices: dict[str, Any]) -> dict[str, Any]:
     if "ymin" in prices:
         # stappen van 5 ct (bij een groot bereik 10), zodat de as niet naar een ronder getal uitloopt
         span = prices["ymax"] - prices["ymin"]
-        ticks = span // 10 if span > 40 and span % 10 == 0 else span // 5
+        ticks = span // _tick(prices["ymin"], prices["ymax"])
         return {"decimals": 0, "min": f"~{prices['ymin']}", "max": f"~{prices['ymax']}",
                 "apex_config": {"tickAmount": max(1, int(ticks))}}
     return {"decimals": 0, "min": "|-2|", "max": "|+2|", **nice}
@@ -487,6 +492,23 @@ def build_prijzen(
                 card["apex_config"]["xaxis"] = _x(24)
                 card["header"] = {"show": True, "title": title, "show_states": False}   # geen "Verkoop nu" in de kop
                 card["now"] = {"show": span == "today", "label": "Nu"}
+                solar = r("binary_sensor", "msh_solar_above")
+                room, unit = solar_room(view_["ymin"], view_["ymax"], (view or {}).get("solar_max_w", 0)) \
+                    if "ymax" in view_ else (0, 0.0)
+                if solar and room:
+                    # zonverwachting als gele streep bovenin, in eigen ruimte boven de prijzen;
+                    # buiten de tooltip (die toont alleen de prijzen)
+                    top = view_["ymax"] + room
+                    yaxis = _yaxis({"ymin": view_["ymin"], "ymax": top})
+                    # geen getallen naast de streep: daar staan geen prijzen
+                    yaxis["apex_config"]["labels"] = {"formatter": (
+                        f"[[[ return v => v > {view_['ymax']} + 0.01 ? '' : Math.round(v); ]]]")}
+                    card["yaxis"] = [yaxis]
+                    card["series"].append(_solar_band(solar, top, unit))
+                    apex = card["apex_config"]
+                    if "stroke" in apex:
+                        apex["stroke"]["colors"] = [*apex["stroke"]["colors"], SOLAR_COLOUR]
+                    apex["tooltip"]["enabledOnSeries"] = [0, 2] if sell else [0]
                 if span == "tomorrow" and (known := r("binary_sensor", "msh_prices_tomorrow_known")):
                     # zolang morgen er nog niet is een melding in plaats van een lege grafiek ("Laden...")
                     card["visibility"] = [{"condition": "state", "entity": known, "state": "on"}]
@@ -512,6 +534,44 @@ def build_prijzen(
 BLOCK_CHEAP_COLOUR, BLOCK_EXPENSIVE_COLOUR = PRICE_COLOURS[0], PRICE_COLOURS[-1]   # zoals de prijsbalken
 SOLAR_COLOUR = "#fdd835"          # gele balk: verwachte zonnestroom boven de zon-drempel
 SOLAR_PERIODS = 6
+SOLAR_STEP_W = 500                # prijsgrafieken: de gele streep wordt per 500 W verwachte zonnestroom dikker
+SOLAR_STEPS_MAX = 20              # hooguit de helft van de grafiek (20 stappen van 1/40)
+
+
+def solar_max_w(hass: HomeAssistant, r: Resolver) -> float:
+    """Hoogste verwachte zonnestroom (W) van vandaag en morgen, uit het attribuut verwachting."""
+    st = hass.states.get(e) if (e := r("binary_sensor", "msh_solar_above")) else None
+    try:
+        return max((float(w) for _, w in (st.attributes.get("verwachting") or [])), default=0.0) if st else 0.0
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def solar_room(ymin: float, ymax: float, max_w: float) -> tuple[int, float]:
+    """Ruimte bovenin de prijsgrafiek voor de gele streep, zodat die nooit over de balken valt:
+    (extra ct op de y-as, in hele asstappen; ct per stap van 500 W)."""
+    span = ymax - ymin
+    unit = span / 40
+    steps = min(SOLAR_STEPS_MAX, math.floor(max_w / SOLAR_STEP_W))   # zoals de streep zelf
+    room = math.ceil(steps * unit / 5) * 5        # in hele stappen van 5 ct
+    return room, round(unit, 3)
+
+
+def _solar_band(solar: str, top: float, unit: float) -> dict[str, Any]:
+    """Gele streep langs de bovenkant van een prijsgrafiek: per 500 W verwachte zonnestroom een stap
+    (1/40 van de prijshoogte) dikker. Punten uit het attribuut verwachting ([begin, W] per periode)."""
+    return {
+        "entity": solar, "name": "Zon", "type": "rangeArea", "color": SOLAR_COLOUR, "opacity": 0.6,
+        "stroke_width": 0, "curve": "stepline", "extend_to": False,
+        "show": {"in_header": False, "legend_value": False},
+        "data_generator": (
+            "const p = entity.attributes.verwachting || [];\n"
+            "const a = new Date(start).getTime(), b = new Date(end).getTime();\n"
+            f"return p.map(([t, w]) => [new Date(t).getTime(), Math.min({SOLAR_STEPS_MAX}, Math.floor(w / {SOLAR_STEP_W}))])\n"
+            "        .filter(([t]) => t >= a && t <= b)\n"
+            f"        .map(([t, n]) => [t, [{top} - n * {unit}, {top}]]);\n"
+        ),
+    }
 _BLOCK_HOURS = (1, 2, 3, 4, 6)
 # Tooltip van de blokkenkaart (die van ApexCharts zelf: de nieuwe tooltip zet punten op de blokken): de blokken op de tijd van de muis,
 # met hun tijden. Geen bedragen.
@@ -1186,6 +1246,7 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
             view = chart_view(hass, {"all_in": r("sensor", "msh_dynamic_price"),
                                      "sell": r("sensor", "msh_dynamic_price_sell")}, dt_util.utcnow(), window=False)
             view |= blocks_view(hass, r, dt_util.utcnow())
+            view["solar_max_w"] = solar_max_w(hass, r)
             return _colours(build_prijzen(r, apex, levels, view))
 
         boards = [

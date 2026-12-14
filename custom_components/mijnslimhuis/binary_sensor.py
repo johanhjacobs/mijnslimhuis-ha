@@ -162,6 +162,9 @@ class SolarAbove(CoordinatorEntity[PriceCoordinator], BinarySensorEntity):
         self._attr_unique_id = "msh_solar_above"
         self._attr_device_info = hub.device_info
 
+    # lijsten horen niet in de geschiedenis (recorder): alleen voor de grafieken
+    _unrecorded_attributes = frozenset({"periodes", "verwachting"})
+
     def _periods(self) -> list[tuple[Any, Any]]:
         threshold = float(self.coordinator.config_entry.options.get(CONF_SOLAR_THRESHOLD, DEFAULT_SOLAR_THRESHOLD))
         return periods_above(forecast_watts(self.hass), threshold)
@@ -173,7 +176,20 @@ class SolarAbove(CoordinatorEntity[PriceCoordinator], BinarySensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
+        # verwachting: [begin, W] per periode van vandaag en morgen, voor de gele streep in de prijsgrafieken;
+        # na de laatste periode een 0, zodat de streep daar stopt
+        watts = forecast_watts(self.hass)
+        today = dt_util.start_of_local_day()
+        until = today + timedelta(days=2)
+        verwachting: list[list[Any]] = []
+        for start in sorted(watts):
+            end, w = watts[start]
+            if today <= start < until:
+                verwachting.append([start.isoformat(), round(w)])
+                if end not in watts:
+                    verwachting.append([end.isoformat(), 0])
         return {"periodes": [[s.isoformat(), e.isoformat()] for s, e in self._periods()],
+                "verwachting": verwachting,
                 "drempel": self.coordinator.config_entry.options.get(CONF_SOLAR_THRESHOLD, DEFAULT_SOLAR_THRESHOLD)}
 
     async def async_added_to_hass(self) -> None:
