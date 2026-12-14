@@ -76,19 +76,22 @@ def test_blocks_are_planned_when_new_prices_arrive_and_start_before_13():
     p = [5] * 24
     p[2], p[5], p[20], p[10], p[12] = 1, 2, 0, 9, 8
     c = _Coordinator(p)
-    # alleen vandaag bekend: elk blok begint vóór 13:00 vandaag (20:00 is goedkoper maar later)
-    assert _starts(c, CHEAP, 1, _h(0)) == [_h(2), _h(5)]
+    # alleen vandaag bekend: geen grens, heel vandaag (20:00 is het goedkoopst)
+    assert _starts(c, CHEAP, 1, _h(0)) == [_h(20), _h(21)]
     assert _starts(c, EXPENSIVE, 1, _h(0)) == [_h(10), _h(12)]
     c.prices[3] = -1                                                      # geen nieuwe dag: alles ligt vast
-    assert _starts(c, CHEAP, 1, _h(1)) == [_h(2), _h(5)]
-    assert _starts(c, CHEAP, 1, _h(3)) == [_h(5)]                         # groen 1 klaar: 2 schuift op
-    assert _starts(c, CHEAP, 1, _h(6)) == [_h(6)]                         # geen volgend: beste binnen de grens
+    assert _starts(c, CHEAP, 1, _h(1)) == [_h(20), _h(21)]
     c.prices = c.prices + [5] * 24                                        # 13:00: morgen binnen, opnieuw plannen
-    c.prices[26] = -2
-    assert _starts(c, CHEAP, 1, _h(7)) == [_h(26), _h(27)]                # nu tot 13:00 morgen
+    c.prices[26], c.prices[40] = -2, -9
+    assert _starts(c, CHEAP, 1, _h(7)) == [_h(26), _h(27)]                # begin vóór 13:00 morgen (16:00 niet)
     assert _starts(c, EXPENSIVE, 1, _h(7)) == [_h(10), _h(12)]
-    c.prices = c.prices + [9] * 24
-    assert _starts(c, EXPENSIVE, 1, _h(10.5))[0] == _h(10)                # een lopend blok blijft staan
+    assert _starts(c, CHEAP, 1, _h(26.5)) == [_h(26), _h(27)]            # ligt vast tot de volgende prijzen
+    assert _starts(c, CHEAP, 1, _h(27)) == [_h(27)]                       # groen 1 klaar: 2 schuift op
+    assert _starts(c, CHEAP, 1, _h(28)) == [_h(40)]                       # 's ochtends, morgen onbekend: heel vandaag
+    c = _Coordinator(p)
+    assert _starts(c, EXPENSIVE, 1, _h(10.5))[0] == _h(10)
+    c.prices = p + [9] * 24                                               # nieuwe prijzen: lopend blok blijft
+    assert _starts(c, EXPENSIVE, 1, _h(10.5))[0] == _h(10)
 
 
 def test_second_block_is_the_real_best_after_the_first():
@@ -133,7 +136,16 @@ async def test_blocks_survive_a_restart():
         async def async_load(self):
             return saved
 
+        def async_delay_save(self, *_):
+            pass
+
     d = _Coordinator([0] * 12)                                            # na de herstart andere prijzen
+    d._store = _Store()
+    await d._load_blocks()
+    assert d.blocks(CHEAP, 2, _h(0)) == first
+    saved.pop("planned")                                                  # ouder opslagformaat (0.21.6b6)
+    saved["known"] = {}
+    d = _Coordinator([0] * 12)
     d._store = _Store()
     await d._load_blocks()
     assert d.blocks(CHEAP, 2, _h(0)) == first

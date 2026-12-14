@@ -386,6 +386,10 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
                 changed = True
         slots = [s for d in sorted(self.data or {}) for s in self.day(d)]
         horizon = slots[-1].end if slots else None
+        if horizon and hours not in self._planned and any(chains.values()):
+            # blokken van voor een herstart of update (ook uit een ouder opslagformaat): die blijven staan
+            self._planned[hours] = horizon
+            changed = True
         plan = bool(horizon and (hours not in self._planned or horizon > self._planned[hours])
                     and horizon - now >= BLOCK_MIN_AHEAD)
         if plan:                                    # nieuwe prijzen: alles wat nog niet loopt opnieuw
@@ -395,7 +399,9 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
             changed = True
         if horizon and horizon - now >= BLOCK_MIN_AHEAD and (plan or any(not c for c in chains.values())):
             last_day = (horizon - timedelta(seconds=1)).astimezone(dt_util.get_time_zone(TIMEZONE)).date()
-            limit = dt_util.as_utc(datetime.combine(last_day, time(PLAN_UNTIL_HOUR), dt_util.get_time_zone(TIMEZONE)))
+            # zonder de prijzen van morgen geen grens: dan uit heel vandaag kiezen (om 13:00 volgt een nieuwe planning)
+            limit = (dt_util.as_utc(datetime.combine(last_day, time(PLAN_UNTIL_HOUR), dt_util.get_time_zone(TIMEZONE)))
+                     if last_day > now.astimezone(dt_util.get_time_zone(TIMEZONE)).date() else None)
             points = [(s.start, s.end, self.buy(s)) for s in slots]
             green, red = chains[CHEAP], chains[EXPENSIVE]
             for _ in range(2):                      # nog een keer als groen een rood blok verdrong
