@@ -16,7 +16,7 @@ De beursprijs is zonder btw; opslagen en energiebelasting zijn inclusief btw.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 import logging
 from typing import Any
 
@@ -53,6 +53,7 @@ NORDPOOL = "nordpool"
 AREA = "NL"
 TIMEZONE = "Europe/Amsterdam"     # Nord Pool levert per leverdag in CET/CEST
 TOMORROW_FROM_HOUR = 12           # de prijzen voor morgen komen rond 13:00
+PLAN_UNTIL_HOUR = 13              # blokken beginnen vóór 13:00 op de laatst bekende dag
 ISSUE_NO_NORDPOOL = "nordpool_missing"
 
 
@@ -129,19 +130,22 @@ class Block:
 
 def best_block(
     points: list[tuple[datetime, datetime, float]], hours: int, cheap: bool, now: datetime,
-    not_before: datetime | None = None, avoid: tuple[Block, ...] = (),
+    not_before: datetime | None = None, avoid: tuple[Block, ...] = (), before: datetime | None = None,
 ) -> Block | None:
     """Goedkoopste (of duurste) aaneengesloten blok van `hours` uur dat nog niet voorbij is.
 
     points: (begin, eind, prijs) per periode, op volgorde. Een blok mag al begonnen zijn
     (eind na nu), maar niet vóór not_before (het eind van het vorige blok).
     Bij gelijke prijs wint het vroegste blok. avoid: blokken waar dit blok niet mee mag overlappen.
+    before: het blok moet vóór dit tijdstip beginnen.
     """
     span = timedelta(hours=hours)
     best: Block | None = None
     for i, (start, _end, _p) in enumerate(points):
         if not_before is not None and start < not_before:
             continue
+        if before is not None and start >= before:
+            break
         total, j, last = 0.0, i, start
         while j < len(points) and points[j][0] < start + span:
             if points[j][0] != last:          # gat in de prijzen: geen aaneengesloten blok
@@ -175,9 +179,8 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
         # gekozen blokken per (soort, uren), eerste en volgende: liggen vast tot ze afgelopen zijn
         self._blocks: dict[tuple[str, int], list[Block]] = {}
         self._after: dict[tuple[str, int], datetime] = {}   # eind van het laatst afgelopen blok
-        # tot waar de prijzen bekend waren toen het laatste blok gekozen werd: een volgend blok pas
-        # als er daarna nieuwe prijzen bij gekomen zijn
-        self._known: dict[tuple[str, int], datetime] = {}
+        # tot waar de prijzen bekend waren bij de laatste planning: komen er nieuwe bij, dan opnieuw plannen
+        self._planned: dict[int, datetime] = {}   # per blokduur
         self._yesterday_tried: date | None = None
         self._store: Store | None = Store(hass, 1, f"{DOMAIN}_blocks")
 
@@ -197,19 +200,18 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
             for k, end in (stored.get("after") or {}).items():
                 kind, hours = k.split("_")
                 self._after[(kind, int(hours))] = dt_util.parse_datetime(end)
-            for k, end in (stored.get("known") or {}).items():
-                kind, hours = k.split("_")
-                self._known[(kind, int(hours))] = dt_util.parse_datetime(end)
+            for h, end in (stored.get("planned") or {}).items():
+                self._planned[int(h)] = dt_util.parse_datetime(end)
         except (ValueError, KeyError, TypeError, AttributeError) as err:
             _LOGGER.warning("Opgeslagen prijsblokken onleesbaar, ze worden opnieuw gekozen: %s", err)
-            self._blocks, self._after, self._known = {}, {}, {}
+            self._blocks, self._after, self._planned = {}, {}, {}
 
     def _blocks_to_save(self) -> dict[str, Any]:
         return {
             "blocks": {f"{k}_{h}": [{"start": b.start.isoformat(), "end": b.end.isoformat(), "average": b.average}
                                     for b in bl] for (k, h), bl in self._blocks.items()},
             "after": {f"{k}_{h}": e.isoformat() for (k, h), e in self._after.items()},
-            "known": {f"{k}_{h}": e.isoformat() for (k, h), e in self._known.items()},
+            "planned": {str(h): e.isoformat() for h, e in self._planned.items()},
         }
 
     def _fix_resolution(self) -> None:
@@ -365,13 +367,15 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
     def blocks(self, kind: str, hours: int, now: datetime | None = None) -> list[Block]:
         """Het eerste (lopend of komend) en het volgende goedkoopste of duurste blok op inkoopprijs.
 
-        Gekozen blokken liggen vast tot ze afgelopen zijn, ook als ze nog niet begonnen zijn: nieuwe
-        prijzen (morgen, rond 13:00) veranderen ze niet. Is het eerste blok voorbij, dan schuift het
-        volgende op en wordt er een nieuw volgend blok gekozen. Kiesvolgorde: groen 1, rood 1 (buiten
-        groen), groen 2 (na groen 1), rood 2 (na rood 1). Elk blok is het goedkoopste (duurste) na het
-        vorige blok van dezelfde kleur, los van de andere kleur; alleen bij een botsing wint groen.
-        Een nieuw blok alleen als er minstens BLOCK_MIN_AHEAD aan prijzen vooruit bekend is; een volgend
-        blok bovendien pas als er nieuwe prijzen (de volgende dag) zijn sinds het vorige blok gekozen is.
+        Plannen gebeurt als er nieuwe prijzen zijn (rond 13:00 de prijzen van morgen): blokken die nog niet
+        begonnen zijn worden dan opnieuw gekozen, een lopend blok blijft staan. Elk blok moet beginnen vóór
+        13:00 op de laatste bekende dag (wat daarna ligt wordt bij de volgende prijzen gepland). Tussen twee
+        planningen ligt alles vast: is een blok klaar, dan schuift het volgende op, of wordt er (als er geen
+        volgend blok is) een nieuw eerste blok gekozen binnen dezelfde grens.
+
+        Kiesvolgorde: groen 1, rood 1, groen 2 (na groen 1), rood 2 (na rood 1). Elk blok is het
+        goedkoopste (duurste) na het vorige blok van dezelfde kleur, los van de andere kleur; alleen bij
+        een botsing wint groen. Een nieuw blok alleen met minstens BLOCK_MIN_AHEAD aan prijzen vooruit.
         """
         now = now or dt_util.utcnow()
         changed = False
@@ -380,38 +384,47 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
             while chain and chain[0].end <= now:
                 self._after[(k, hours)] = chain.pop(0).end
                 changed = True
-        if any(len(c) < BLOCKS_AHEAD for c in chains.values()):
-            slots = [s for d in sorted(self.data or {}) for s in self.day(d)]
-            horizon = slots[-1].end if slots else None
-            if horizon and horizon - now >= BLOCK_MIN_AHEAD:
-                points = [(s.start, s.end, self.buy(s)) for s in slots]
-                green, red = chains[CHEAP], chains[EXPENSIVE]
-                for _ in range(2):                  # nog een keer als groen een rood blok verdrong
-                    for n in range(BLOCKS_AHEAD):
-                        for k, chain in chains.items():
-                            key = (k, hours)
-                            if len(chain) != n or (chain and key in self._known and horizon <= self._known[key]):
-                                continue
-                            not_before = chain[-1].end if chain else self._after.get(key)
-                            # elk blok is het echte optimum na het vorige blok van dezelfde kleur; alleen bij
-                            # een botsing wint groen: rood kiest buiten groen, groen alleen niet in lopend rood
-                            avoid = tuple(green) if k == EXPENSIVE else tuple(b for b in red if b.start <= now)
-                            found = best_block(points, hours, k == CHEAP, now, not_before=not_before, avoid=avoid)
-                            if found and k == CHEAP and red:  # even goed buiten rood (vlakke prijzen): dat dan
-                                free = best_block(points, hours, True, now, not_before=not_before, avoid=tuple(red))
-                                if free and free.average <= found.average:
-                                    found = free
-                            if not found:
-                                continue
-                            chain.append(found)
-                            self._known[key] = horizon
-                            changed = True
-                            if k == CHEAP:
-                                hit = next((i for i, b in enumerate(red)
-                                            if b.start > now and b.start < found.end and b.end > found.start), None)
-                                if hit is not None:            # rood dat nog niet liep: opnieuw, buiten groen
-                                    del red[hit:]
-                                    self._known.pop((EXPENSIVE, hours), None)
+        slots = [s for d in sorted(self.data or {}) for s in self.day(d)]
+        horizon = slots[-1].end if slots else None
+        plan = bool(horizon and (hours not in self._planned or horizon > self._planned[hours])
+                    and horizon - now >= BLOCK_MIN_AHEAD)
+        if plan:                                    # nieuwe prijzen: alles wat nog niet loopt opnieuw
+            self._planned[hours] = horizon
+            for chain in chains.values():
+                chain[:] = [b for b in chain if b.start <= now]
+            changed = True
+        if horizon and horizon - now >= BLOCK_MIN_AHEAD and (plan or any(not c for c in chains.values())):
+            last_day = (horizon - timedelta(seconds=1)).astimezone(dt_util.get_time_zone(TIMEZONE)).date()
+            limit = dt_util.as_utc(datetime.combine(last_day, time(PLAN_UNTIL_HOUR), dt_util.get_time_zone(TIMEZONE)))
+            points = [(s.start, s.end, self.buy(s)) for s in slots]
+            green, red = chains[CHEAP], chains[EXPENSIVE]
+            for _ in range(2):                      # nog een keer als groen een rood blok verdrong
+                for n in range(BLOCKS_AHEAD if plan else 1):
+                    for k, chain in chains.items():
+                        if len(chain) != n:
+                            continue
+                        key = (k, hours)
+                        not_before = chain[-1].end if chain else self._after.get(key)
+                        # rood kiest buiten groen; groen niet in een lopend rood blok of een rood blok dat
+                        # eerder gekozen wordt (groen 2 niet in rood 1)
+                        avoid = tuple(green) if k == EXPENSIVE else tuple(
+                            b for i, b in enumerate(red) if b.start <= now or i < n)
+                        found = best_block(points, hours, k == CHEAP, now, not_before=not_before, avoid=avoid,
+                                           before=limit)
+                        if found and k == CHEAP and red:  # even goed buiten rood (vlakke prijzen): dat dan
+                            free = best_block(points, hours, True, now, not_before=not_before, avoid=tuple(red),
+                                              before=limit)
+                            if free and free.average <= found.average:
+                                found = free
+                        if not found:
+                            continue
+                        chain.append(found)
+                        changed = True
+                        if k == CHEAP:
+                            hit = next((i for i, b in enumerate(red) if i >= n and b.start > now
+                                        and b.start < found.end and b.end > found.start), None)
+                            if hit is not None:            # rood dat nog niet liep: opnieuw, buiten groen
+                                del red[hit:]
         if changed and getattr(self, "_store", None):
             self._store.async_delay_save(self._blocks_to_save, 1)
         return list(chains[kind])

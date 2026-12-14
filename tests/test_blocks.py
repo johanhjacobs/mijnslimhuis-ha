@@ -1,5 +1,6 @@
 """Goedkoopste en duurste aaneengesloten uren: berekening, vastzetten van een lopend blok, entiteiten en kaart."""
 from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
@@ -11,7 +12,7 @@ from .conftest import setup
 from .test_prices import CATALOG, _entry, _nordpool, _rows
 
 UTC = timezone.utc
-T0 = datetime(2026, 12, 13, 0, 0, tzinfo=UTC)
+T0 = datetime(2026, 12, 13, 0, 0, tzinfo=ZoneInfo("Europe/Amsterdam"))   # middernacht lokaal
 
 
 def _points(prices: list[float], minutes: int = 60) -> list[tuple[datetime, datetime, float]]:
@@ -58,7 +59,7 @@ class _Coordinator:
     def __init__(self, prices):
         self.prices = prices
         self.data = {date(2026, 12, 13): None}
-        self._blocks, self._after, self._known = {}, {}, {}
+        self._blocks, self._after, self._planned = {}, {}, {}
 
     def day(self, _d):
         return [type("S", (), {"start": s, "end": e, "p": p})() for s, e, p in _points(self.prices)]
@@ -71,22 +72,23 @@ def _starts(c, kind, hours, now):
     return [b.start for b in c.blocks(kind, hours, now)]
 
 
-def test_blocks_are_fixed_and_the_next_only_after_new_prices():
+def test_blocks_are_planned_when_new_prices_arrive_and_start_before_13():
     p = [5] * 24
-    p[2], p[5], p[20], p[10], p[15] = 1, 2, 1.5, 9, 8
+    p[2], p[5], p[20], p[10], p[12] = 1, 2, 0, 9, 8
     c = _Coordinator(p)
-    assert _starts(c, CHEAP, 1, _h(0)) == [_h(2)]                         # groen 1
-    assert _starts(c, EXPENSIVE, 1, _h(0)) == [_h(10)]                    # rood 1, buiten groen 1
-    c.prices = [0] + p[1:] + [5] * 24                                     # morgen binnen
-    c.prices[3] = c.prices[26] = -1
-    # groen 1 en rood 1 blijven staan; nu pas groen 2 (na groen 1) en rood 2 (na rood 1)
-    assert _starts(c, CHEAP, 1, _h(1)) == [_h(2), _h(3)]
-    c.prices[3] = 7                                                       # ligt vast, ook als de prijs anders wordt
-    assert _starts(c, EXPENSIVE, 1, _h(1)) == [_h(10), _h(15)]
-    assert _starts(c, CHEAP, 1, _h(3)) == [_h(3)]                         # groen 1 klaar: 2 schuift op
-    assert _starts(c, CHEAP, 1, _h(4)) == [_h(26)]                        # klaar zonder volgend blok: uit wat bekend is
-    c.prices += [5] * 24                                                  # weer een dag erbij: weer een volgend blok
-    assert len(c.blocks(CHEAP, 1, _h(4))) == 2
+    # alleen vandaag bekend: elk blok begint vóór 13:00 vandaag (20:00 is goedkoper maar later)
+    assert _starts(c, CHEAP, 1, _h(0)) == [_h(2), _h(5)]
+    assert _starts(c, EXPENSIVE, 1, _h(0)) == [_h(10), _h(12)]
+    c.prices[3] = -1                                                      # geen nieuwe dag: alles ligt vast
+    assert _starts(c, CHEAP, 1, _h(1)) == [_h(2), _h(5)]
+    assert _starts(c, CHEAP, 1, _h(3)) == [_h(5)]                         # groen 1 klaar: 2 schuift op
+    assert _starts(c, CHEAP, 1, _h(6)) == [_h(6)]                         # geen volgend: beste binnen de grens
+    c.prices = c.prices + [5] * 24                                        # 13:00: morgen binnen, opnieuw plannen
+    c.prices[26] = -2
+    assert _starts(c, CHEAP, 1, _h(7)) == [_h(26), _h(27)]                # nu tot 13:00 morgen
+    assert _starts(c, EXPENSIVE, 1, _h(7)) == [_h(10), _h(12)]
+    c.prices = c.prices + [9] * 24
+    assert _starts(c, EXPENSIVE, 1, _h(10.5))[0] == _h(10)                # een lopend blok blijft staan
 
 
 def test_second_block_is_the_real_best_after_the_first():
@@ -101,8 +103,13 @@ def test_second_block_is_the_real_best_after_the_first():
         for h in (1, 2, 3, 4, 6):
             g, r = c.blocks(CHEAP, h, _h(0)), c.blocks(EXPENSIVE, h, _h(0))
             pts = _points(c.prices)
-            # het tweede groene blok: het goedkoopste na groen 1, alsof rood er niet is (geen botsing: dan gelijk)
-            assert g[1].average == best_block(pts, h, True, _h(0), not_before=g[0].end).average
+            # groen 1 en 2: het echte optimum (na groen 1), begin vóór 13:00 morgen; rood nooit in groen
+            if g[0].start > _h(0):                                        # een lopend blok blijft staan
+                assert g[0].average == best_block(pts, h, True, _h(0), before=_h(37)).average
+            if len(g) > 1:                                                # groen 2 niet in rood 1
+                assert g[1].average == best_block(pts, h, True, _h(0), not_before=g[0].end, before=_h(37),
+                                                  avoid=(r[0],)).average
+            assert all(b.start < _h(37) for b in g + r)
             assert not any(a.start < b.end and b.start < a.end for a in g for b in r)
 
 
@@ -190,7 +197,7 @@ def test_red_never_overlaps_green_and_none_without_room():
     c = _Coordinator([1] * 12)
     assert c.blocks(CHEAP, 6, _h(0)) == [Block(_h(0), _h(6), 1.0)]
     assert c.blocks(EXPENSIVE, 6, _h(0)) == [Block(_h(6), _h(12), 1.0)]
-    c.prices = [1] * 16                                                   # nieuwe prijzen: groen wint bij een botsing
+    c.prices = [1] * 16                                                   # nieuwe prijzen: groen 2 niet in rood 1
     g, r = c.blocks(CHEAP, 6, _h(0)), c.blocks(EXPENSIVE, 6, _h(0))
     assert not any(a.start < b.end and b.start < a.end for a in g for b in r)
     c = _Coordinator([1] * 16)
@@ -233,6 +240,7 @@ def test_colourblind_colours_everywhere():
     before, after = _json.dumps(board).lower(), _json.dumps(colourblind(board)).lower()
     assert all(c in before for c in PRICE_COLOURS)
     assert not any(c in after for c in PRICE_COLOURS) and all(c in after for c in COLOURBLIND_COLOURS)
+    assert '"label": "nu", "color": "#cc79a7"' in after                 # Nu-lijn niet blauw
     systeem = build_systeem(lambda d, u: {"msh_switch_colourblind": "switch.cb", "msh_switch_dynamic_price": "switch.dyn"}.get(u),
                             "admin")
     tile = next(c for s in systeem["views"][0]["sections"] for c in s["cards"] if c.get("entity") == "switch.cb")

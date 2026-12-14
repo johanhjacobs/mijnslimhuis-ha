@@ -73,6 +73,7 @@ PRICE_PERCENTILES = (0.2, 0.5, 0.8)
 # Kleurenblind-vriendelijk (Okabe-Ito), zelfde volgorde: donkerblauw, lichtblauw, geel-oranje, rood-oranje.
 # Ook goed te onderscheiden bij rood-groenblindheid. Schakelaar msh_switch_colourblind (beheer, op Systeem).
 COLOURBLIND_COLOURS = ("#0072b2", "#56b4e9", "#e69f00", "#d55e00")
+COLOURBLIND_NOW = "#cc79a7"       # Okabe-Ito roze-paars voor de Nu-lijn
 # Terugval als er te weinig prijzen zijn: vaste grenzen in ct/kWh.
 PRICE_LEVELS: tuple[tuple[float, str], ...] = (
     (-1000, "#2e7d32"), (30, "#9ccc65"), (35, "#ffb300"), (38, "#e53935"),
@@ -84,7 +85,10 @@ def colourblind(config: Any) -> Any:
     """Het hele dashboard met de kleurenblind-vriendelijke kleuren in plaats van groen tot rood
     (prijsbalken, blokken, bolletjes; inkoop blauw en verkoop paars blijven)."""
     if isinstance(config, dict):
-        return {k: colourblind(v) for k, v in config.items()}
+        out = {k: colourblind(v) for k, v in config.items()}
+        if out.get("label") == "Nu" and "show" in out:     # de Nu-lijn niet blauw tussen de blauwe balken
+            out["color"] = COLOURBLIND_NOW
+        return out
     if isinstance(config, (list, tuple)):
         return type(config)(colourblind(v) for v in config)
     if isinstance(config, str):
