@@ -510,6 +510,8 @@ def build_prijzen(
 
 
 BLOCK_CHEAP_COLOUR, BLOCK_EXPENSIVE_COLOUR = PRICE_COLOURS[0], PRICE_COLOURS[-1]   # zoals de prijsbalken
+SOLAR_COLOUR = "#fdd835"          # gele balk: verwachte zonnestroom boven de zon-drempel
+SOLAR_PERIODS = 6
 _BLOCK_HOURS = (1, 2, 3, 4, 6)
 # Tooltip van de blokkenkaart (die van ApexCharts zelf: de nieuwe tooltip zet punten op de blokken): de blokken op de tijd van de muis,
 # met hun tijden. Geen bedragen.
@@ -520,9 +522,13 @@ _BLOCK_TOOLTIP = (
     " const f = v => new Date(v).toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'});"
     " const day = new Date(t).toLocaleDateString('nl-NL', {weekday: 'short'}).replace(/^./, c => c.toUpperCase());"
     " const colours = (w.globals && w.globals.colors) || [];"
+    " const yv = p => (p && p.y !== undefined) ? p.y : p[1];"
+    # een serie kan meer stukken hebben (zon), gescheiden door een punt zonder waarde: het stuk rond t
     " const lines = (w.config.series || []).flatMap((s, i) => {"
-    " const d = s.data || []; if (d.length < 2) return [];"
-    " const a = x(d[0]), b = x(d[d.length - 1]); if (t < a || t > b) return [];"
+    " const d = s.data || []; let a = null, b = null, run = null;"
+    " for (const p of d) { if (yv(p) == null) { run = null; continue; } if (run === null) run = x(p);"
+    " if (run <= t && t <= x(p)) { a = run; b = x(p); } }"
+    " if (a === null) return [];"
     " return ['<div style=\"display:flex;align-items:center;gap:6px;margin-top:4px\">"
     "<span style=\"width:10px;height:10px;border-radius:50%;background:' + colours[i] + '\"></span>'"
     " + s.name + ': <b>' + f(a) + '\u2013' + f(b) + '</b></div>']; });"
@@ -573,6 +579,29 @@ def _blocks_card(r: Resolver, view: dict[str, Any] | None = None) -> dict[str, A
                     "return p;\n"
                 ),
             })
+    solar = r("binary_sensor", "msh_solar_above")
+    if solar and series:
+        # bovenste rij: gele balk zolang de verwachte zonnestroom boven de zon-drempel ligt
+        y = rows + 1
+        labels[y] = "Zon"
+        # één serie per periode (een rangeArea kan geen gaten hebben); meer dan SOLAR_PERIODS zonnige
+        # stukken in twee dagen komt niet voor
+        for n in reversed(range(SOLAR_PERIODS)):
+            series.insert(0, {
+                "entity": solar, "name": "Zon", "type": "rangeArea", "color": SOLAR_COLOUR,
+                "opacity": BAR_OPACITY, "stroke_width": BAR_STROKE, "curve": "straight", "extend_to": False,
+                "show": {"in_header": False, "legend_value": False},
+                "data_generator": (
+                    f"const per = (entity.attributes.periodes || [])[{n}];\n"
+                    "if (!per) return [];\n"
+                    "const s = new Date(per[0]).getTime(), e = new Date(per[1]).getTime();\n"
+                    "if (isNaN(s) || isNaN(e)) return [];\n"
+                    "const p = [];\n"
+                    f"for (let t = s; t <= e; t += 900000) p.push([t, [{y - 0.35}, {y + 0.35}]]);\n"
+                    "return p;\n"
+                ),
+            })
+        rows += 1
     if not series:
         return None
     view = view or {}
@@ -648,17 +677,19 @@ def blocks_view(hass: HomeAssistant, r: Resolver, now: datetime) -> dict[str, An
             e = dt_util.parse_datetime(str(st.attributes.get("eind"))) if st else None
             if s and e:
                 first, last = min(first, s), max(last, e)
-    times = [t for t, _ in _points(hass, r("sensor", "msh_dynamic_price"))]
-    if times:
-        last = max(last, max(times) + timedelta(hours=1))
+    times = sorted(t for t, _ in _points(hass, r("sensor", "msh_dynamic_price")))
+    if times:                                   # tot het eind van de laatst bekende prijs, niet verder
+        step_price = (times[-1] - times[-2]) if len(times) > 1 else timedelta(hours=1)
+        last = times[-1] + step_price
     back = max(1, min(6, math.ceil((hour - first).total_seconds() / 3600)))
-    span = max(6, min(48, math.ceil((last - (hour - timedelta(hours=back))).total_seconds() / 3600)))
-    # streepjes op ronde tijden (00:00, 06:00 ...): begin op een veelvoud van de stap, lengte ook
-    # hooguit 4 stukken: op de telefoon passen er niet meer labels naast elkaar
-    step = next(st for st in (3, 6, 8, 12) if math.ceil(span / st) <= 4)
-    back += dt_util.as_local(hour - timedelta(hours=back)).hour % step
-    span = step * math.ceil((last - (hour - timedelta(hours=back))).total_seconds() / 3600 / step)
-    span = max(step * 2, min(step * math.ceil(48 / step), span))
+    # streepjes op ronde tijden (00:00, 06:00 ...) en hooguit 4 stukken: begin op een veelvoud van de stap
+    for step in (3, 6, 8, 12, 24):
+        b = back + dt_util.as_local(hour - timedelta(hours=back)).hour % step
+        span = max(step, math.ceil((last - (hour - timedelta(hours=b))).total_seconds() / 3600))
+        if math.ceil(span / step) <= 4:
+            back = b
+            break
+    span = step * math.ceil(span / step)        # eindigt de laatste prijs om middernacht, dan precies passend
     return {"blocks_back_h": back, "blocks_span_h": span, "blocks_step_h": step}
 
 
@@ -961,6 +992,9 @@ def build_systeem(r: Resolver, admin_id: str | None) -> dict[str, Any]:
             s3.append({"type": "tile", "entity": e, "name": "Btw ook over teruglevering", "visibility": on,
                        "grid_options": {"columns": "full"}, "features_position": "bottom",
                        "features": [{"type": "toggle"}]})
+        if e := r("number", "msh_number_solar_threshold"):
+            s3.append({"type": "entities", "entities": [{"entity": e, "name": "Zon-drempel voor de gele balk (W)"}],
+                       "visibility": on, "grid_options": {"columns": "full"}})
         select("msh_select_price_resolution", "Prijs per uur of kwartier")
         select("msh_select_price_start_chart", "Grafiek op Start")
         if reset := r("button", "msh_button_blocks_reset"):

@@ -14,10 +14,11 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from . import MshConfigEntry
-from .const import DOMAIN, P1_ONLINE_WINDOW
+from .const import CONF_SOLAR_THRESHOLD, DEFAULT_SOLAR_THRESHOLD, DOMAIN, P1_ONLINE_WINDOW
 from .coordinator import SystemCoordinator
 from .hub import MshHub
 from .prices import BLOCK_HOURS, CHEAP, EXPENSIVE, PriceCoordinator, local_today
+from .solar_forecast import forecast_watts, has_forecast, periods_above
 
 SCAN_INTERVAL = timedelta(seconds=60)
 
@@ -148,8 +149,46 @@ class TomorrowKnown(CoordinatorEntity[PriceCoordinator], BinarySensorEntity):
         return bool(self.coordinator.day(local_today() + timedelta(days=1)))
 
 
+class SolarAbove(CoordinatorEntity[PriceCoordinator], BinarySensorEntity):
+    """Aan als de verwachte zonnestroom (Forecast.Solar, alle vlakken) nu boven de zon-drempel ligt.
+    Attribuut periodes: alle verwachte periodes boven de drempel, voor de gele balk op de blokkenkaart."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Zon verwacht boven drempel"
+    _attr_icon = "mdi:white-balance-sunny"
+
+    def __init__(self, coordinator: PriceCoordinator, hub: MshHub) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = "msh_solar_above"
+        self._attr_device_info = hub.device_info
+
+    def _periods(self) -> list[tuple[Any, Any]]:
+        threshold = float(self.coordinator.config_entry.options.get(CONF_SOLAR_THRESHOLD, DEFAULT_SOLAR_THRESHOLD))
+        return periods_above(forecast_watts(self.hass), threshold)
+
+    @property
+    def is_on(self) -> bool:
+        now = dt_util.utcnow()
+        return any(s <= now < e for s, e in self._periods())
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"periodes": [[s.isoformat(), e.isoformat()] for s, e in self._periods()],
+                "drempel": self.coordinator.config_entry.options.get(CONF_SOLAR_THRESHOLD, DEFAULT_SOLAR_THRESHOLD)}
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_track_time_change(self.hass, self._tick, minute=(0, 15, 30, 45), second=1)
+        )
+
+    @callback
+    def _tick(self, _now: Any) -> None:
+        self.async_write_ha_state()
+
+
 BLOCK_ACTIVE_IDS = tuple(f"msh_block_{k}_{h}h_active" for k in (CHEAP, EXPENSIVE) for h in BLOCK_HOURS) + (
-    "msh_prices_tomorrow_known",)
+    "msh_prices_tomorrow_known", "msh_solar_above")
 
 
 async def async_setup_entry(
@@ -168,3 +207,5 @@ async def async_setup_entry(
     else:
         async_add_entities([PriceBlockActive(data.prices, data.hub, k, h)
                             for k in (CHEAP, EXPENSIVE) for h in BLOCK_HOURS] + [TomorrowKnown(data.prices, data.hub)])
+        if has_forecast(hass):
+            async_add_entities([SolarAbove(data.prices, data.hub)])

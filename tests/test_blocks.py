@@ -258,3 +258,16 @@ def test_reset_forgets_everything():
     assert c.block(CHEAP, 2, _h(0)).start == _h(1)                        # vast
     c.reset_blocks()
     assert c.block(CHEAP, 2, _h(0)).start == _h(0)                        # opnieuw gekozen
+
+
+def test_solar_periods_above_threshold_and_row_on_the_card():
+    from custom_components.mijnslimhuis.dashboards import _blocks_card
+    from custom_components.mijnslimhuis.solar_forecast import periods_above
+
+    w = {_h(i): (_h(i + 1), v) for i, v in enumerate([0, 500, 1200, 2500, 900, 1500])}
+    assert periods_above(w, 1000) == [(_h(2), _h(4)), (_h(5), _h(6))]
+    ids = {**{f"msh_block_{k}_{h}h": f"sensor.{k}_{h}" for k in ("goedkoop", "duur") for h in (1, 2, 3, 4, 6)},
+           "msh_solar_above": "binary_sensor.zon"}
+    card = _blocks_card(lambda d, u: ids.get(u))
+    assert card["series"][0]["name"] == "Zon" and "periodes || [])[0]" in card["series"][0]["data_generator"]
+    assert card["yaxis"][0]["max"] == 7 and "6: 'Zon'" in card["yaxis"][0]["apex_config"]["labels"]["formatter"]
