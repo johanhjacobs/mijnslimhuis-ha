@@ -512,17 +512,18 @@ def build_prijzen(
                     for x in card["series"]:
                         x["yaxis_id"] = "prijs"
                     # index in de grafiek (series alleen in de kop tellen niet mee)
-                    solar_index = sum(1 for x in card["series"] if x.get("show", {}).get("in_chart", True))
-                    card["series"] += _solar_band(solar)
+                    solar_index = sum(1 for x in card["series"] if x.get("show", {}).get("in_chart", True)) + 1
+                    # eerst een vlak in de kaartkleur over de hele strook: geen rasterlijnen achter de zon
+                    card["series"] += [_solar_backdrop(solar, round(view["solar_max_w"])), *_solar_band(solar)]
                     apex = card["apex_config"]
                     if "stroke" in apex:
-                        apex["stroke"]["colors"] = [*apex["stroke"]["colors"], SOLAR_COLOUR, SOLAR_LOW_COLOUR]
+                        apex["stroke"]["colors"] = [*apex["stroke"]["colors"], SELL_BAND_COLOUR, SOLAR_COLOUR,
+                                                    SOLAR_LOW_COLOUR]
                     # de tooltip volgt de serie onder de muis: alle series aan (ook de witte rand, als Verkoop)
                     apex["tooltip"] = {**apex["tooltip"], **_price_tooltip(solar_index),
-                                       "enabledOnSeries": list(range(solar_index + 2))}
-                    if label := _solar_label(r, span == "today", top):
-                        apex["annotations"] = {**apex["annotations"],
-                                               "yaxis": [*apex["annotations"]["yaxis"], *label]}
+                                       "enabledOnSeries": [*range(solar_index - 1), solar_index, solar_index + 1]}
+                    apex["annotations"] = {**apex["annotations"], "yaxis": [
+                        *apex["annotations"]["yaxis"], *_solar_label(r, span == "today", top)]}
                 if span == "tomorrow" and (known := r("binary_sensor", "msh_prices_tomorrow_known")):
                     # zolang morgen er nog niet is een melding in plaats van een lege grafiek ("Laden...")
                     card["visibility"] = [{"condition": "state", "entity": known, "state": "on"}]
@@ -552,10 +553,10 @@ SOLAR_LABEL_COLOUR = "#f9a825"    # donkerder geel: leesbaar op wit en op donker
 
 
 def solar_max_w(hass: HomeAssistant, r: Resolver) -> float:
-    """Hoogste verwachte zonnestroom (W) van vandaag en morgen, uit het attribuut verwachting."""
+    """Hoogste verwachte opwek in een uur (Wh) van vandaag en morgen, uit het attribuut per_uur."""
     st = hass.states.get(e) if (e := r("binary_sensor", "msh_solar_above")) else None
     try:
-        return max((float(w) for _, w in (st.attributes.get("verwachting") or [])), default=0.0) if st else 0.0
+        return max((float(w) for _, w in (st.attributes.get("per_uur") or [])), default=0.0) if st else 0.0
     except (TypeError, ValueError):
         return 0.0
 
@@ -573,8 +574,8 @@ def solar_room(ymin: float, ymax: float, max_w: float) -> tuple[int, float]:
 
 def _solar_label(r: Resolver, today: bool, top: float) -> list[dict[str, Any]]:
     """kWh linksboven in de zonstrook (daar is het nacht): de zon totaal (vandaag opwek tot nu plus de
-    schatting voor de rest, morgen de verwachting) en het deel boven de zon-drempel (het gele deel,
-    uit de verwachting van die hele dag)."""
+    schatting voor de rest, morgen de verwachting) en het deel boven de zon-drempel (het gele deel van de
+    balken, uit de verwachting van die hele dag)."""
     solar = r("binary_sensor", "msh_solar_above")
     ids = ((r("sensor", "msh_solar_today"), r("sensor", "msh_forecast_today_remaining")) if today
            else (r("sensor", "msh_forecast_tomorrow"),))
@@ -586,13 +587,9 @@ def _solar_label(r: Resolver, today: bool, top: float) -> list[dict[str, Any]]:
         f"const z = (states['{solar}'] || {{}}).attributes || {{}}; const d = +(z.drempel ?? 0); "
         f"const day = new Date(); day.setHours(0, 0, 0, 0); day.setDate(day.getDate() + {0 if today else 1}); "
         "const a = day.getTime(), b = a + 86400000; "
-        "const p = (z.verwachting || []).map(([t, w]) => [new Date(t).getTime(), w]); "
-        # energie boven de drempel: oppervlak van de lijn boven d, met de snijpunten precies
-        "let e = 0; for (let i = 1; i < p.length; i++) { let [t0, w0] = p[i - 1], [t1, w1] = p[i]; "
-        " if (t1 <= a || t0 >= b || (w0 <= d && w1 <= d)) continue; "
-        " if (w0 < d) { t0 += (t1 - t0) * (d - w0) / (w1 - w0); w0 = d; } "
-        " if (w1 < d) { t1 = t0 + (t1 - t0) * (w0 - d) / (w0 - w1); w1 = d; } "
-        " e += (w0 + w1 - 2 * d) / 2 * (t1 - t0) / 3600000; } "
+        # boven de drempel: per uur wat de gele balk boven de drempel uitkomt (drempel W x 1 uur)
+        "let e = 0; for (const [t, wh] of (z.per_uur || [])) { const s = new Date(t).getTime(); "
+        " if (s >= a && s < b && wh > d) e += wh - d; } "
         "const f = x => x.toLocaleString('nl-NL', {maximumFractionDigits: 1, minimumFractionDigits: 1}); "
         + ("const tot = v[0] + v[1]; " if today else "const tot = v[0]; ")
         + "return LINE; ]]]"
@@ -610,43 +607,68 @@ SOLAR_LOW_COLOUR = "#bdbdbd"       # zon onder de zon-drempel: grijs
 
 
 def _solar_band(solar: str) -> list[dict[str, Any]]:
-    """Zonverwachting (W) als vlakte op een eigen, omgekeerde y-as ("zon"): hangt vanaf de bovenrand,
-    hoe meer vermogen, hoe verder naar beneden. Punten uit het attribuut verwachting ([tijd, W]).
-    Geel de hele zon, daaroverheen grijs tot de zon-drempel: geel blijft alleen wat erboven ligt
-    (precies de gele balk op de blokkenkaart). Bij 0 W niets: geen rand."""
+    """Verwachte opwek per uur (Wh) als balken op een eigen, omgekeerde y-as ("zon"): ze hangen vanaf de
+    bovenrand, hoe meer zon, hoe verder naar beneden. Uit het attribuut per_uur ([uur, Wh]).
+    Geel de hele balk, daaroverheen grijs tot de zon-drempel (W x 1 uur): geel blijft alleen wat erboven
+    ligt, precies de uren van de gele balk op de blokkenkaart. Uren zonder zon: niets.
+    Getekend als vlakken met rechte zijkanten (kolommen van twee series komen naast elkaar, niet over elkaar)."""
     def series(name: str, colour: str, value: str) -> dict[str, Any]:
         return {
-            "entity": solar, "name": name, "type": "area", "color": colour, "opacity": 1 if colour == SOLAR_LOW_COLOUR else 0.6,
+            "entity": solar, "name": name, "type": "area", "color": colour,
+            "opacity": 1 if colour == SOLAR_LOW_COLOUR else 0.8,
             "stroke_width": 0, "curve": "straight", "extend_to": False, "yaxis_id": "zon",
             "show": {"in_header": False, "legend_value": False},
             "data_generator": (
-                "const p = entity.attributes.verwachting || [];\n"
                 "const d = +(entity.attributes.drempel ?? 0);\n"
                 "const a = new Date(start).getTime(), b = new Date(end).getTime();\n"
-                f"return p.map(([t, w]) => [new Date(t).getTime(), {value}]).filter(([t]) => t >= a && t <= b);\n"
+                "const g = 240000, out = [];   // 4 minuten ruimte tussen de balken\n"
+                "for (const [t, wh] of (entity.attributes.per_uur || [])) {\n"
+                "  const s = new Date(t).getTime(); if (s < a || s >= b || !(wh > 0)) continue;\n"
+                f"  const v = {value};\n"
+                "  out.push([s + g, 0], [s + g + 1, v], [s + 3600000 - g - 1, v], [s + 3600000 - g, 0]);\n"
+                "}\n"
+                "return out;\n"
             ),
         }
-    return [series("Zon", SOLAR_COLOUR, "w"), series("Zon ", SOLAR_LOW_COLOUR, "Math.min(w, d)")]
+    return [series("Zon", SOLAR_COLOUR, "wh"), series("Zon ", SOLAR_LOW_COLOUR, "Math.min(wh, d)")]
+
+
+def _solar_backdrop(solar: str, max_w: int) -> dict[str, Any]:
+    """Vlak in de kaartkleur over de hele zonstrook (0 tot de hoogste verwachting op de zon-as), onder de zon:
+    zo lopen er geen rasterlijnen door de zon en de kWh-tekst."""
+    return {
+        "entity": solar, "name": "Zonstrook", "type": "area", "color": SELL_BAND_COLOUR, "opacity": 1,
+        "stroke_width": 0, "curve": "straight", "yaxis_id": "zon",
+        "show": {"in_header": False, "legend_value": False},
+        "data_generator": (
+            "const a = new Date(start).getTime(), b = new Date(end).getTime();\n"
+            f"return [[a, {max_w}], [b, {max_w}]];\n"
+        ),
+    }
 
 
 def _price_tooltip(solar_index: int) -> dict[str, Any]:
-    """Tooltip van een prijsgrafiek met zon: prijzen in ct/kWh, de zon als verwacht vermogen op het punt
-    (geen tijdblok); de witte rand van de verkooplijn heet gewoon Verkoop."""
+    """Tooltip van een prijsgrafiek met zon: prijzen in ct/kWh, bij de zon het uur en de verwachte kWh
+    in dat uur; de witte rand van de verkooplijn heet gewoon Verkoop."""
     nl = "toLocaleString('nl-NL', {maximumFractionDigits: 1, minimumFractionDigits: 1})"
     return {
         "y": {"formatter": (
             "[[[ return (v, o) => { if (v === null || v === undefined) return '';"
             f" if (o && (o.seriesIndex === {solar_index} || o.seriesIndex === {solar_index + 1})) {{"
-            f"  const z = o.w.globals.series[{solar_index}][o.dataPointIndex] ?? v;"   # grijs toont de hele zon
-            f"  return z >= 1000 ? (z / 1000).{nl} + ' kW' : Math.round(z) + ' W'; }}"
+            # de hele balk (geel), ook als de muis op het grijze deel of een hoekpunt op 0 staat
+            f"  const s = o.w.globals.series[{solar_index}] || [], i = o.dataPointIndex;"
+            "  const z = Math.max(s[i] || 0, s[i - 1] || 0, s[i + 1] || 0) / 1000;"
+            "  return z.toLocaleString('nl-NL', {maximumFractionDigits: 2, minimumFractionDigits: 1}) + ' kWh'; }"
             f" return v.{nl} + ' ct/kWh'; }}; ]]]"),
             "title": {"formatter": "[[[ return n => n.replace(' (rand)', '').trim() + ': '; ]]]"}},
         "x": {"formatter": (
             _TOOLTIP_X["formatter"].replace(
                 "[[[ return (v, o) => { ",
-                f"[[[ return (v, o) => {{ if (o && o.seriesIndex >= {solar_index}) return new Date(v)"
-                ".toLocaleDateString('nl-NL', {weekday: 'short'}).replace(/^./, c => c.toUpperCase()) + ' '"
-                " + new Date(v).toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'}); ", 1))},
+                f"[[[ return (v, o) => {{ if (o && o.seriesIndex >= {solar_index}) {{"
+                " const s = new Date(v); s.setMinutes(0, 0, 0); const e = new Date(s.getTime() + 3600000);"
+                " const f = d => d.toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'});"
+                " return s.toLocaleDateString('nl-NL', {weekday: 'short'}).replace(/^./, c => c.toUpperCase())"
+                " + ' ' + f(s) + '–' + f(e); } ", 1))},
     }
 
 

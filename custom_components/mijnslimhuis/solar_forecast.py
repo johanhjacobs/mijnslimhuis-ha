@@ -72,41 +72,30 @@ def forecast_solar_watts(hass: HomeAssistant) -> dict[datetime, tuple[datetime, 
     return out
 
 
-def curve(watts: dict[datetime, tuple[datetime, float]]) -> list[tuple[datetime, float]]:
-    """De verwachting als lijn: per periode een punt in het midden, en een 0 voor en na elke reeks.
-    Dezelfde lijn tekent de zon in de prijsgrafieken en bepaalt de periodes boven de drempel."""
-    out: list[tuple[datetime, float]] = []
-    ends = {end for end, _ in watts.values()}
+def hourly(watts: dict[datetime, tuple[datetime, float]]) -> list[tuple[datetime, float]]:
+    """Verwachte opwek per heel uur (Wh), uit de periodes van Solcast of Forecast.Solar."""
+    out: dict[datetime, float] = {}
     for start in sorted(watts):
         end, w = watts[start]
-        if start not in ends:                               # begin van een reeks: vanaf 0
-            out.append((start, 0.0))
-        out.append((start + (end - start) / 2, w))
-        if end not in watts:
-            out.append((end, 0.0))
-    return out
+        t = start
+        while t < end:
+            hour = t.replace(minute=0, second=0, microsecond=0)
+            nxt = min(end, hour + timedelta(hours=1))
+            out[hour] = out.get(hour, 0.0) + w * (nxt - t).total_seconds() / 3600
+            t = nxt
+    return sorted(out.items())
 
 
 def periods_above(watts: dict[datetime, tuple[datetime, float]], threshold: float) -> list[tuple[datetime, datetime]]:
-    """Aaneengesloten periodes waarin de lijn (zie curve) boven de drempel ligt, met de snijpunten
-    precies uitgerekend: de gele balk valt samen met het gele deel van de zon in de prijsgrafieken."""
-    pts = curve(watts)
+    """Aaneengesloten hele uren waarin de verwachte opwek boven de drempel ligt (drempel W x 1 uur):
+    precies de uren waarvan de balk in de prijsgrafieken geel wordt."""
     out: list[tuple[datetime, datetime]] = []
-
-    def add(a: datetime, b: datetime) -> None:
-        if b <= a:
-            return
-        if out and out[-1][1] >= a:
-            out[-1] = (out[-1][0], max(out[-1][1], b))
-        else:
-            out.append((a, b))
-
-    for (t0, w0), (t1, w1) in zip(pts, pts[1:]):
-        if w0 <= threshold and w1 <= threshold:
+    for hour, wh in hourly(watts):
+        if wh <= threshold:
             continue
-        cross = (t0 + (t1 - t0) * ((threshold - w0) / (w1 - w0))) if (w0 - threshold) * (w1 - threshold) < 0 else None
-        a = t0 if w0 > threshold else cross
-        b = t1 if w1 > threshold else cross
-        if a is not None and b is not None:
-            add(a, b)
+        end = hour + timedelta(hours=1)
+        if out and out[-1][1] == hour:
+            out[-1] = (out[-1][0], end)
+        else:
+            out.append((hour, end))
     return out

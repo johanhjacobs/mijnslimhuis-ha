@@ -18,7 +18,7 @@ from .const import CONF_SOLAR_THRESHOLD, DEFAULT_SOLAR_THRESHOLD, DOMAIN, P1_ONL
 from .coordinator import SystemCoordinator
 from .hub import MshHub
 from .prices import BLOCK_HOURS, CHEAP, EXPENSIVE, PriceCoordinator, local_today
-from .solar_forecast import curve, forecast_watts, has_forecast, periods_above
+from .solar_forecast import forecast_watts, has_forecast, hourly, periods_above
 
 SCAN_INTERVAL = timedelta(seconds=60)
 
@@ -148,6 +148,16 @@ class TomorrowKnown(CoordinatorEntity[PriceCoordinator], BinarySensorEntity):
     def is_on(self) -> bool:
         return bool(self.coordinator.day(local_today() + timedelta(days=1)))
 
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        # om middernacht wordt morgen vandaag: dan uit tot de nieuwe prijzen er zijn (anders bleef hij aan
+        # tot de volgende update en toonde Morgen een lege grafiek)
+        self.async_on_remove(async_track_time_change(self.hass, self._midnight, hour=0, minute=0, second=1))
+
+    @callback
+    def _midnight(self, _now: Any) -> None:
+        self.async_write_ha_state()
+
 
 class SolarAbove(CoordinatorEntity[PriceCoordinator], BinarySensorEntity):
     """Aan als de verwachte zonnestroom (Forecast.Solar, alle vlakken) nu boven de zon-drempel ligt.
@@ -163,7 +173,7 @@ class SolarAbove(CoordinatorEntity[PriceCoordinator], BinarySensorEntity):
         self._attr_device_info = hub.device_info
 
     # lijsten horen niet in de geschiedenis (recorder): alleen voor de grafieken
-    _unrecorded_attributes = frozenset({"periodes", "verwachting"})
+    _unrecorded_attributes = frozenset({"periodes", "per_uur"})
 
     def _periods(self) -> list[tuple[Any, Any]]:
         threshold = float(self.coordinator.config_entry.options.get(CONF_SOLAR_THRESHOLD, DEFAULT_SOLAR_THRESHOLD))
@@ -176,12 +186,12 @@ class SolarAbove(CoordinatorEntity[PriceCoordinator], BinarySensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        # verwachting: de lijn (curve) van vandaag en morgen, voor de zon in de prijsgrafieken
+        # per_uur: verwachte opwek (Wh) per uur van vandaag en morgen, voor de zonbalken in de prijsgrafieken
         today = dt_util.start_of_local_day()
         until = today + timedelta(days=2)
-        verwachting = [[t.isoformat(), round(w)] for t, w in curve(forecast_watts(self.hass)) if today <= t <= until]
+        per_uur = [[t.isoformat(), round(wh)] for t, wh in hourly(forecast_watts(self.hass)) if today <= t < until]
         return {"periodes": [[s.isoformat(), e.isoformat()] for s, e in self._periods()],
-                "verwachting": verwachting,
+                "per_uur": per_uur,
                 "drempel": self.coordinator.config_entry.options.get(CONF_SOLAR_THRESHOLD, DEFAULT_SOLAR_THRESHOLD)}
 
     async def async_added_to_hass(self) -> None:
