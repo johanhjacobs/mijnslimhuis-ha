@@ -116,7 +116,7 @@ CHEAP, EXPENSIVE = "goedkoop", "duur"
 # een nieuw blok wordt alleen gekozen als er zoveel prijzen vooruit bekend zijn (rond 12:00 tot middernacht;
 # daarna pas weer als morgen binnen is), anders kiest hij uit een te korte reeks
 BLOCK_MIN_AHEAD = timedelta(hours=12)
-BLOCKS_AHEAD = 2                      # per kleur: het eerste (lopend of komend) en het volgende blok
+BLOCKS_AHEAD = 1                      # per kleur één blok (lopend of komend)
 
 
 @dataclass(frozen=True)
@@ -365,17 +365,13 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
         return slots
 
     def blocks(self, kind: str, hours: int, now: datetime | None = None) -> list[Block]:
-        """Het eerste (lopend of komend) en het volgende goedkoopste of duurste blok op inkoopprijs.
+        """Het goedkoopste of duurste blok (lopend of komend) op inkoopprijs, als lijst van hooguit één.
 
-        Plannen gebeurt als er nieuwe prijzen zijn (rond 13:00 de prijzen van morgen): blokken die nog niet
-        begonnen zijn worden dan opnieuw gekozen, een lopend blok blijft staan. Elk blok moet beginnen vóór
-        13:00 op de laatste bekende dag (wat daarna ligt wordt bij de volgende prijzen gepland). Tussen twee
-        planningen ligt alles vast: is een blok klaar, dan schuift het volgende op, of wordt er (als er geen
-        volgend blok is) een nieuw eerste blok gekozen binnen dezelfde grens.
-
-        Kiesvolgorde: groen 1, rood 1, groen 2 (na groen 1), rood 2 (na rood 1). Elk blok is het
-        goedkoopste (duurste) na het vorige blok van dezelfde kleur, los van de andere kleur; alleen bij
-        een botsing wint groen. Een nieuw blok alleen met minstens BLOCK_MIN_AHEAD aan prijzen vooruit.
+        Plannen gebeurt als er nieuwe prijzen zijn (rond 13:00 de prijzen van morgen): een blok dat nog niet
+        begonnen is wordt dan opnieuw gekozen, een lopend blok blijft staan. Zijn de prijzen van morgen bekend,
+        dan begint het blok vóór 13:00 morgen; is alleen vandaag bekend, dan uit heel vandaag. Tussen twee
+        planningen ligt het blok vast; is het klaar, dan wordt binnen dezelfde grens een nieuw blok gekozen.
+        Eerst groen, rood daarbuiten. Een nieuw blok alleen met minstens BLOCK_MIN_AHEAD aan prijzen vooruit.
         """
         now = now or dt_util.utcnow()
         changed = False

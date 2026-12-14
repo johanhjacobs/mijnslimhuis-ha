@@ -486,14 +486,9 @@ class PriceBlockSensor(CoordinatorEntity[PriceCoordinator], SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        bl = self.coordinator.blocks(self._kind, self._hours)
-        b, n = (bl + [None, None])[:2]
+        b = self.coordinator.block(self._kind, self._hours)
         return {"eind": b.end.isoformat() if b else None, "uren": self._hours,
-                "gemiddelde_prijs": b.average if b else None,
-                # het volgende blok: ligt ook al vast en wordt het eerste als dit blok voorbij is
-                "volgende_start": n.start.isoformat() if n else None,
-                "volgende_eind": n.end.isoformat() if n else None,
-                "volgende_gemiddelde_prijs": n.average if n else None}
+                "gemiddelde_prijs": b.average if b else None}
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
