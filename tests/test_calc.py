@@ -42,6 +42,26 @@ def test_solar_kw_and_never_negative():
     assert calc.solar_power(["a"], getter({"a": (-5.0, "W")})) == 0
 
 
+def test_solar_negative_meters_learn_sign():
+    """kWh-meters in de omvormergroep melden opwek als negatief vermogen."""
+    g = getter({"beneden": (-170.0, "W"), "boven": (-450.0, "W")})
+    signs = calc.learn_solar_signs(["beneden", "boven"], g, {})
+    assert signs == {"beneden": -1, "boven": -1}
+    assert calc.solar_power(["beneden", "boven"], g, signs) == 620
+    # sluimerverbruik 's avonds draait de richting niet om en telt niet als opwek
+    g2 = getter({"beneden": (20.0, "W"), "boven": (15.0, "W")})
+    assert calc.learn_solar_signs(["beneden", "boven"], g2, signs) is None
+    assert calc.solar_power(["beneden", "boven"], g2, signs) == 0
+
+
+def test_solar_mixed_directions():
+    g = getter({"omvormer": (800.0, "W"), "meter": (-300.0, "W")})
+    signs = calc.learn_solar_signs(["omvormer", "meter"], g, {})
+    assert signs == {"omvormer": 1, "meter": -1}
+    assert calc.solar_power(["omvormer", "meter"], g, signs) == 1100
+    assert calc.learn_solar_signs(["omvormer", "meter"], g, signs) is None
+
+
 def test_self_use():
     assert calc.solar_self_use(3000, -1000) == 2000   # 1 kW terug het net op
     assert calc.solar_self_use(3000, 500) == 3000     # afname: alles zelf gebruikt

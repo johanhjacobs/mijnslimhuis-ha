@@ -8,6 +8,7 @@ from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT, STATE_UNAVAILABLE, STA
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.storage import Store
 
 from . import calc
 from .const import (
@@ -18,6 +19,14 @@ from .const import (
 )
 from .p1 import P1Sources, discover_p1
 from .updates import UpdateInfo
+
+
+_PHASE_MARKS = ("_l1", "_l2", "_l3", "phase", "fase")
+
+
+def _is_phase(entry: er.RegistryEntry) -> bool:
+    text = f"{entry.entity_id} {entry.unique_id} {entry.translation_key or ''}".lower()
+    return any(m in text for m in _PHASE_MARKS)
 
 
 @dataclass(frozen=True)
@@ -43,6 +52,13 @@ class MshHub:
         self.batteries: tuple = ()
         self.energy_solar: tuple[tuple[str, ...], tuple[str, ...]] = ((), ())
         self.sources = self.resolve()
+        self.solar_signs: dict[str, int] = {}
+        self._signs_store: Store[dict] = Store(hass, 1, f"{DOMAIN}.solar_signs")
+
+    async def async_load_solar_signs(self) -> None:
+        """Geleerde richting per zonnesensor (opwek positief of negatief) van vorige keer."""
+        stored = await self._signs_store.async_load() or {}
+        self.solar_signs = {k: (1 if v > 0 else -1) for k, v in stored.get("signs", {}).items()}
 
     # ---- bronnen ----
     @property
@@ -110,9 +126,35 @@ class MshHub:
             entry = reg.async_get(entity_id)
             return entry is not None and entry.platform == DOMAIN
 
-        ids = [i for i in from_energy if not own(i)] or list(self.entry.options.get(legacy_key, []))
+        ids = [i for i in from_energy if not own(i)]
+        if not ids and legacy_key == "solar_power":
+            ids = self._power_next_to_energy()
+        ids = ids or list(self.entry.options.get(legacy_key, []))
         ids += [e.entity_id for e in er.async_entries_for_label(reg, label_id)]
         return tuple(dict.fromkeys(i for i in ids if not own(i)))
+
+    def _power_next_to_energy(self) -> list[str]:
+        """Zonnepanelen staan in het Energiedashboard zonder vermogenssensor (W): neem per
+        opwek-sensor de vermogenssensor van hetzelfde apparaat (bijv. de kWh-meter van de
+        omvormergroep). Losse fasen tellen niet; is er niet precies één, dan niets.
+        """
+        reg = er.async_get(self.hass)
+        found: list[str] = []
+        for energy_id in self.energy_solar[0]:
+            entry = reg.async_get(energy_id)
+            if entry is None or entry.device_id is None or entry.platform == DOMAIN:
+                continue
+            candidates = [
+                e.entity_id
+                for e in er.async_entries_for_device(reg, entry.device_id)
+                if e.domain == "sensor"
+                and not e.disabled_by
+                and (e.device_class or e.original_device_class) == "power"
+                and not _is_phase(e)
+            ]
+            if len(candidates) == 1:
+                found.append(candidates[0])
+        return found
 
     def _forecast_ids(self, translation_key: str) -> tuple[str, ...]:
         reg = er.async_get(self.hass)
@@ -169,7 +211,11 @@ class MshHub:
         return calc.kwh_by_source(self.solar_energy_ids, self.get)
 
     def solar_power(self) -> float | None:
-        return calc.solar_power(self.solar_power_ids, self.get)
+        learned = calc.learn_solar_signs(self.solar_power_ids, self.get, self.solar_signs)
+        if learned is not None:
+            self.solar_signs = learned
+            self._signs_store.async_delay_save(lambda: {"signs": self.solar_signs}, 10)
+        return calc.solar_power(self.solar_power_ids, self.get, self.solar_signs)
 
     def solar_self_use(self) -> float | None:
         return calc.solar_self_use(self.solar_power(), self.net_power())

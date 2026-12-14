@@ -63,9 +63,38 @@ def net_power(plus: Iterable[str], minus: Iterable[str], get: Getter) -> float |
     return round(p - m, 0)
 
 
-def solar_power(ids: Iterable[str], get: Getter) -> float | None:
-    total = power_sum(ids, get, missing_as_zero=True)
-    return None if total is None else round(max(total, 0.0), 0)
+SIGN_THRESHOLD_W = 100.0
+
+
+def learn_solar_signs(ids: Iterable[str], get: Getter, signs: dict[str, int]) -> dict[str, int] | None:
+    """Leer per zonnesensor of opwek als positief (+1) of negatief (-1) vermogen binnenkomt.
+
+    Een kWh-meter in de groep van de omvormer meldt opwek vaak als negatief vermogen.
+    Pas boven SIGN_THRESHOLD_W ligt de richting vast, zodat het sluimerverbruik van een
+    omvormer ('s avonds een paar watt de andere kant op) de richting niet omdraait.
+    Geeft de nieuwe tabel terug, of None als er niets veranderde.
+    """
+    new = dict(signs)
+    for sid in ids:
+        value = _convert(get(sid), _POWER)
+        if value is None or abs(value) < SIGN_THRESHOLD_W:
+            continue
+        new[sid] = 1 if value > 0 else -1
+    return None if new == signs else new
+
+
+def solar_power(ids: Iterable[str], get: Getter, signs: dict[str, int] | None = None) -> float | None:
+    """Zonvermogen in W, met per sensor de geleerde richting (onbekend = positief is opwek)."""
+    ids = list(ids)
+    if not ids:
+        return None
+    signs = signs or {}
+    total = 0.0
+    for sid in ids:
+        value = _convert(get(sid), _POWER)
+        if value is not None:
+            total += value * signs.get(sid, 1)
+    return round(max(total, 0.0), 0)
 
 
 def solar_self_use(solar: float | None, net: float | None) -> float | None:

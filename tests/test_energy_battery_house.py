@@ -223,3 +223,25 @@ async def test_legacy_solar_options_still_work_until_the_energy_dashboard_has_so
     hass.config_entries.async_update_entry(entry, options={"solar_energy": ["sensor.old_energy"]})
     await setup(hass, entry)
     assert entry.runtime_data.hub.solar_energy_ids == ("sensor.old_energy",)
+
+
+async def test_solar_power_from_the_same_device_when_the_energy_dashboard_has_no_watt(hass, entry, admin):
+    """Alleen kWh-sensoren bij Zonnepanelen: vermogen komt van hetzelfde apparaat, fasen niet."""
+    from homeassistant.helpers import device_registry as dr  # noqa: PLC0415
+
+    hass.config.components.add("energy")
+    devreg, reg = dr.async_get(hass), er.async_get(hass)
+    for name in ("beneden", "boven"):
+        dev = devreg.async_get_or_create(config_entry_id=entry.entry_id, identifiers={("test", name)})
+        reg.async_get_or_create("sensor", "test", f"{name}_e", suggested_object_id=f"{name}_export",
+                                device_id=dev.id, original_device_class="energy")
+        reg.async_get_or_create("sensor", "test", f"{name}_p", suggested_object_id=f"{name}_power",
+                                device_id=dev.id, original_device_class="power")
+        reg.async_get_or_create("sensor", "test", f"{name}_p_l1", suggested_object_id=f"{name}_power_l1",
+                                device_id=dev.id, original_device_class="power")
+    sources = [{"type": "solar", "stat_energy_from": "sensor.beneden_export"},
+               {"type": "solar", "stat_energy_from": "sensor.boven_export"}]
+    with patch("homeassistant.components.energy.data.async_get_manager",
+               AsyncMock(return_value=_manager({"energy_sources": sources}))):
+        await setup(hass, entry)
+    assert entry.runtime_data.hub.solar_power_ids == ("sensor.beneden_power", "sensor.boven_power")

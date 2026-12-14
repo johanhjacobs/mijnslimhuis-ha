@@ -16,5 +16,6 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: MshConf
         "p1": asdict(hub.p1) if hub.p1 else None,
         "solar_energy": list(hub.solar_energy_ids),
         "solar_power": list(hub.solar_power_ids),
+        "solar_power_signs": dict(hub.solar_signs),
         "system": {k: str(v) for k, v in entry.runtime_data.coordinator.data.items()},
     }

@@ -40,6 +40,7 @@ type MshConfigEntry = ConfigEntry[MshData]
 async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
     integration = await async_get_integration(hass, DOMAIN)
     hub = MshHub(hass, entry, str(integration.version))
+    await hub.async_load_solar_signs()
     await hub.async_load_energy()
     coordinator = SystemCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()

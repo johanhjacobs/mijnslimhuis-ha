@@ -85,3 +85,17 @@ async def test_config_flow_creates_entry_and_allows_only_one(hass):
     assert result["type"] == "create_entry"
     again = await hass.config_entries.flow.async_init("mijnslimhuis", context={"source": "user"})
     assert again["type"] == "abort"
+
+
+async def test_solar_power_negative_meter(hass, entry):
+    """Opwek als negatief vermogen (kWh-meter) telt positief mee in Zonvermogen en Huisverbruik."""
+    reg = er.async_get(hass)
+    reg.async_get_or_create("sensor", "test", "m_p", suggested_object_id="meter_power")
+    hass.states.async_set("sensor.meter_power", "-450", {"unit_of_measurement": "W"})
+    hass.config_entries.async_update_entry(entry, options={"solar_power": ["sensor.meter_power"]})
+    await setup(hass, entry)
+    sid = _entity_id(hass, "sensor", "msh_solar_power")
+    assert hass.states.get(sid).state == "450.0"
+    hass.states.async_set("sensor.meter_power", "12", {"unit_of_measurement": "W"})
+    await hass.async_block_till_done()
+    assert hass.states.get(sid).state == "0.0"
