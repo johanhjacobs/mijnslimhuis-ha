@@ -683,6 +683,8 @@ def _price_hover(solar_index: int, sell: bool, ymax: float) -> dict[str, Any]:
         "  const xs = g.seriesX[S] || [], ys = g.series[S] || []; let z = 0;"
         "  xs.forEach((x, k) => { if (x >= a && x < b) z = Math.max(z, ys[k] || 0); });"
         "  if (!z) return hide();"
+        # alleen op de balk zelf: binnen zijn breedte en niet lager dan zijn onderkant (zon-as: 0 bovenaan)
+        "  const zm = g.maxYArr[1] || 0; if (t < a + 240000 || t > b - 240000 || !zm || py > z / zm * g.gridHeight) return hide();"
         "  html = title(new Date(a), new Date(b)) + row('" + SOLAR_COLOUR + "', 'Zon', nl(z / 1000, 1, 2) + ' kWh');"
         " } else {"
         # prijzen: het tijdblok onder de muis (balken staan midden in hun blok)
@@ -691,6 +693,8 @@ def _price_hover(solar_index: int, sell: bool, ymax: float) -> dict[str, Any]:
         "  bx.forEach((x, n) => { if (Math.abs(x - t) <= step / 2 && (k < 0 || Math.abs(x - t) < Math.abs(bx[k] - t))) k = n; });"
         "  if (k < 0) return hide();"
         "  const mid = bx[k], buy = (g.series[0] || [])[k];"
+        # alleen op de balk zelf: tussen 0 en de inkoopprijs
+        "  if (buy === undefined || buy === null || y > Math.max(0, buy) || y < Math.min(0, buy)) return hide();"
         "  html = title(new Date(mid - step / 2), new Date(mid + step / 2));"
         "  if (buy !== undefined && buy !== null) html += row('" + BUY_COLOUR + "', 'Inkoop', nl(buy, 1, 1) + ' ct/kWh');"
         "  if (SELL) { const sx = g.seriesX[2] || [], ss = sx.length > 1 ? sx[1] - sx[0] : step; let ks = -1;"
