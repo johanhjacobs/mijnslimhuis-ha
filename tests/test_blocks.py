@@ -271,3 +271,19 @@ def test_solar_periods_above_threshold_and_row_on_the_card():
     card = _blocks_card(lambda d, u: ids.get(u))
     assert card["series"][0]["name"] == "Zon" and "periodes || [])[0]" in card["series"][0]["data_generator"]
     assert card["yaxis"][0]["max"] == 7 and "6: 'Zon'" in card["yaxis"][0]["apex_config"]["labels"]["formatter"]
+
+
+async def test_solcast_detailed_forecast(hass):
+    from homeassistant.helpers import entity_registry as er
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from custom_components.mijnslimhuis.solar_forecast import forecast_watts, periods_above
+
+    MockConfigEntry(domain="solcast_solar").add_to_hass(hass)
+    er.async_get(hass).async_get_or_create("sensor", "solcast_solar", "today", suggested_object_id="solcast_today")
+    hass.states.async_set("sensor.solcast_today", "12", {"detailedForecast": [
+        {"period_start": "2026-12-15T11:00:00+01:00", "pv_estimate": 0.8},
+        {"period_start": "2026-12-15T11:30:00+01:00", "pv_estimate": 1.4},
+        {"period_start": "2026-12-15T12:00:00+01:00", "pv_estimate": 1.1},
+        {"period_start": "2026-12-15T12:30:00+01:00", "pv_estimate": 0.6}]})
+    (start, end), = periods_above(forecast_watts(hass), 1000)
+    assert (start.hour, start.minute, end.hour, end.minute) == (11, 30, 12, 30)          # half uur, kW -> W
