@@ -174,15 +174,32 @@ class TariffsFillButton(ButtonEntity):
         await self._prices.async_refresh()
 
 
+class BlocksResetButton(ButtonEntity):
+    """Beheer/test: het hele blokschema (goedkoopste en duurste uren) vergeten en opnieuw plannen."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Blokschema opnieuw plannen"
+    _attr_icon = "mdi:calendar-refresh"
+
+    def __init__(self, data: MshData, prices: PriceCoordinator) -> None:
+        self._prices = prices
+        self._attr_unique_id = "msh_button_blocks_reset"
+        self._attr_device_info = data.hub.device_info
+
+    async def async_press(self) -> None:
+        self._prices.reset_blocks()
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: MshConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     data = entry.runtime_data
     async_add_entities(MshButton(data, d) for d in BUTTONS)
     if data.prices is not None:
-        async_add_entities([TariffsButton(data, data.prices), TariffsFillButton(data, data.prices)])
+        async_add_entities([TariffsButton(data, data.prices), TariffsFillButton(data, data.prices),
+                            BlocksResetButton(data, data.prices)])
     else:                               # dynamische prijzen uit: knoppen ook uit het register
         reg = er.async_get(hass)
-        for uid in ("msh_button_tariffs_refresh", "msh_button_tariffs_fill"):
+        for uid in ("msh_button_tariffs_refresh", "msh_button_tariffs_fill", "msh_button_blocks_reset"):
             if (eid := reg.async_get_entity_id("button", DOMAIN, uid)) is not None:
                 reg.async_remove(eid)

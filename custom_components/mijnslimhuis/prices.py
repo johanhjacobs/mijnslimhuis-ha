@@ -435,6 +435,13 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
             self._store.async_delay_save(self._blocks_to_save, 1)
         return list(chains[kind])
 
+    def reset_blocks(self) -> None:
+        """Alles vergeten; de sensoren kiezen meteen opnieuw (zoals bij een eerste start)."""
+        self._blocks, self._after, self._planned = {}, {}, {}
+        if getattr(self, "_store", None):
+            self._store.async_delay_save(self._blocks_to_save, 1)
+        self.async_update_listeners()
+
     def block(self, kind: str, hours: int, now: datetime | None = None) -> Block | None:
         """Het lopende of eerstvolgende blok (zie blocks)."""
         found = self.blocks(kind, hours, now)

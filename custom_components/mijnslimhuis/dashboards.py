@@ -951,6 +951,13 @@ def build_systeem(r: Resolver, admin_id: str | None) -> dict[str, Any]:
                        "features": [{"type": "toggle"}]})
         select("msh_select_price_resolution", "Prijs per uur of kwartier")
         select("msh_select_price_start_chart", "Grafiek op Start")
+        if reset := r("button", "msh_button_blocks_reset"):
+            s3.append({
+                "type": "button", "entity": reset, "name": "Blokschema opnieuw plannen", "icon": "mdi:calendar-refresh",
+                "show_state": False, "visibility": on + adm, "grid_options": {"columns": "full"},
+                "tap_action": _press(reset, "Alle goedkoopste en duurste blokken vergeten en opnieuw kiezen? "
+                                            "Ook blokken die nu lopen."),
+            })
         if cb := r("switch", "msh_switch_colourblind"):
             s3.append({"type": "tile", "entity": cb, "name": "Kleurenblind-vriendelijke kleuren", "visibility": on + adm,
                        "grid_options": {"columns": "full"}, "features_position": "bottom",

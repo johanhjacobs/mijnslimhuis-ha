@@ -257,3 +257,14 @@ def test_colourblind_colours_everywhere():
                             "admin")
     tile = next(c for s in systeem["views"][0]["sections"] for c in s["cards"] if c.get("entity") == "switch.cb")
     assert {"condition": "user", "users": ["admin"]} in _json.loads(_json.dumps(tile["visibility"]))[1]["conditions"]
+
+
+def test_reset_forgets_everything():
+    c = _Coordinator([3, 1, 1, 5] + [4] * 8)
+    c.async_update_listeners = lambda: None
+    c.reset_blocks = PriceCoordinator.reset_blocks.__get__(c)
+    assert c.block(CHEAP, 2, _h(0)).start == _h(1)
+    c.prices = [0, 0] + [4] * 10
+    assert c.block(CHEAP, 2, _h(0)).start == _h(1)                        # vast
+    c.reset_blocks()
+    assert c.block(CHEAP, 2, _h(0)).start == _h(0)                        # opnieuw gekozen
