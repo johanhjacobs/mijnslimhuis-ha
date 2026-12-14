@@ -226,7 +226,7 @@ _TOOLTIP_X = {"formatter": (
     "[[[ return (v, o) => { const xs = ((o && o.w && o.w.globals.seriesX) || []).find(x => x && x.length > 1);"
     " const h = xs ? (xs[1] - xs[0]) / 2 : 1800000; const s = new Date(v - h), e = new Date(v + h);"
     " const f = d => d.toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'});"
-    " return s.toLocaleDateString('nl-NL', {weekday: 'short'}) + ' ' + f(s) + '–' + f(e); }; ]]]"
+    " return s.toLocaleDateString('nl-NL', {weekday: 'short'}).replace(/^./, c => c.toUpperCase()) + ' ' + f(s) + '–' + f(e); }; ]]]"
 )}
 
 
@@ -485,7 +485,7 @@ _BLOCK_TOOLTIP = (
     " const t = w.globals.seriesX[seriesIndex][dataPointIndex];"
     " const x = p => (p && p.x !== undefined) ? p.x : p[0];"
     " const f = v => new Date(v).toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'});"
-    " const day = new Date(t).toLocaleDateString('nl-NL', {weekday: 'short'});"
+    " const day = new Date(t).toLocaleDateString('nl-NL', {weekday: 'short'}).replace(/^./, c => c.toUpperCase());"
     " const colours = (w.globals && w.globals.colors) || [];"
     " const lines = (w.config.series || []).flatMap((s, i) => {"
     " const d = s.data || []; if (d.length < 2) return [];"
