@@ -513,16 +513,16 @@ def build_prijzen(
                         x["yaxis_id"] = "prijs"
                     # index in de grafiek (series alleen in de kop tellen niet mee)
                     solar_index = sum(1 for x in card["series"] if x.get("show", {}).get("in_chart", True))
-                    card["series"].append(_solar_band(solar))
+                    card["series"] += _solar_band(solar)
                     apex = card["apex_config"]
                     if "stroke" in apex:
-                        apex["stroke"]["colors"] = [*apex["stroke"]["colors"], SOLAR_COLOUR]
+                        apex["stroke"]["colors"] = [*apex["stroke"]["colors"], SOLAR_COLOUR, SOLAR_LOW_COLOUR]
                     # de tooltip volgt de serie onder de muis: alle series aan (ook de witte rand, als Verkoop)
                     apex["tooltip"] = {**apex["tooltip"], **_price_tooltip(solar_index),
-                                       "enabledOnSeries": list(range(solar_index + 1))}
+                                       "enabledOnSeries": list(range(solar_index + 2))}
                     if label := _solar_label(r, span == "today", top):
                         apex["annotations"] = {**apex["annotations"],
-                                               "yaxis": [*apex["annotations"]["yaxis"], label]}
+                                               "yaxis": [*apex["annotations"]["yaxis"], *label]}
                 if span == "tomorrow" and (known := r("binary_sensor", "msh_prices_tomorrow_known")):
                     # zolang morgen er nog niet is een melding in plaats van een lege grafiek ("Laden...")
                     card["visibility"] = [{"condition": "state", "entity": known, "state": "on"}]
@@ -571,39 +571,62 @@ def solar_room(ymin: float, ymax: float, max_w: float) -> tuple[int, float]:
     return room, round(room / max_w, 6)
 
 
-def _solar_label(r: Resolver, today: bool, top: float) -> dict[str, Any] | None:
-    """kWh-totaal linksboven in de zonstrook (daar is het nacht): vandaag opwek tot nu plus de
-    schatting voor de rest van de dag, morgen de verwachting."""
+def _solar_label(r: Resolver, today: bool, top: float) -> list[dict[str, Any]]:
+    """kWh linksboven in de zonstrook (daar is het nacht): de zon totaal (vandaag opwek tot nu plus de
+    schatting voor de rest, morgen de verwachting) en het deel boven de zon-drempel (het gele deel,
+    uit de verwachting van die hele dag)."""
+    solar = r("binary_sensor", "msh_solar_above")
     ids = ((r("sensor", "msh_solar_today"), r("sensor", "msh_forecast_today_remaining")) if today
            else (r("sensor", "msh_forecast_tomorrow"),))
-    if not all(ids):
-        return None
+    if not all(ids) or not solar:
+        return []
     vals = ", ".join(f"parseFloat((states['{e}'] || {{}}).state)" for e in ids)
     text = (
         f"[[[ const v = [{vals}]; if (v.some(isNaN)) return ''; "
+        f"const z = (states['{solar}'] || {{}}).attributes || {{}}; const d = +(z.drempel ?? 0); "
+        f"const day = new Date(); day.setHours(0, 0, 0, 0); day.setDate(day.getDate() + {0 if today else 1}); "
+        "const a = day.getTime(), b = a + 86400000; "
+        "const p = (z.verwachting || []).map(([t, w]) => [new Date(t).getTime(), w]); "
+        # energie boven de drempel: oppervlak van de lijn boven d, met de snijpunten precies
+        "let e = 0; for (let i = 1; i < p.length; i++) { let [t0, w0] = p[i - 1], [t1, w1] = p[i]; "
+        " if (t1 <= a || t0 >= b || (w0 <= d && w1 <= d)) continue; "
+        " if (w0 < d) { t0 += (t1 - t0) * (d - w0) / (w1 - w0); w0 = d; } "
+        " if (w1 < d) { t1 = t0 + (t1 - t0) * (w0 - d) / (w0 - w1); w1 = d; } "
+        " e += (w0 + w1 - 2 * d) / 2 * (t1 - t0) / 3600000; } "
         "const f = x => x.toLocaleString('nl-NL', {maximumFractionDigits: 1, minimumFractionDigits: 1}); "
-        + ("return 'Zon ≈ ' + f(v[0] + v[1]) + ' kWh (' + f(v[0]) + ' al opgewekt)'; ]]]" if today
-           else "return 'Zon ≈ ' + f(v[0]) + ' kWh'; ]]]")
+        + ("const tot = v[0] + v[1]; " if today else "const tot = v[0]; ")
+        + "return LINE; ]]]"
     )
-    return {"y": top, "borderWidth": 0, "strokeDashArray": 0, "label": {
-        "text": text, "position": "left", "textAnchor": "start", "offsetX": 8, "offsetY": 22,
-        "borderWidth": 0, "style": {"background": "transparent", "color": SOLAR_LABEL_COLOUR,
-                                    "fontSize": "13px", "fontWeight": 600}}}
+    # twee korte regels, zodat ze in de nacht links passen
+    lines = ("'Zon ≈ ' + f(tot) + ' kWh'", "'> ' + Math.round(d) + ' W ≈ ' + f(e / 1000) + ' kWh'")
+    return [{"y": top, "borderWidth": 0, "strokeDashArray": 0, "label": {
+        "text": text.replace("LINE", line), "position": "left", "textAnchor": "start", "offsetX": 8,
+        "offsetY": 18 + 16 * n, "borderWidth": 0,
+        "style": {"background": "transparent", "color": SOLAR_LABEL_COLOUR, "fontSize": "12px", "fontWeight": 600}}}
+        for n, line in enumerate(lines)]
 
 
-def _solar_band(solar: str) -> dict[str, Any]:
+SOLAR_LOW_COLOUR = "#bdbdbd"       # zon onder de zon-drempel: grijs
+
+
+def _solar_band(solar: str) -> list[dict[str, Any]]:
     """Zonverwachting (W) als vlakte op een eigen, omgekeerde y-as ("zon"): hangt vanaf de bovenrand,
-    hoe meer vermogen, hoe verder naar beneden. Punten uit het attribuut verwachting ([tijd, W])."""
-    return {
-        "entity": solar, "name": "Zon", "type": "area", "color": SOLAR_COLOUR, "opacity": 0.6,
-        "stroke_width": 1, "curve": "straight", "extend_to": False, "yaxis_id": "zon",
-        "show": {"in_header": False, "legend_value": False},
-        "data_generator": (
-            "const p = entity.attributes.verwachting || [];\n"
-            "const a = new Date(start).getTime(), b = new Date(end).getTime();\n"
-            "return p.map(([t, w]) => [new Date(t).getTime(), w]).filter(([t]) => t >= a && t <= b);\n"
-        ),
-    }
+    hoe meer vermogen, hoe verder naar beneden. Punten uit het attribuut verwachting ([tijd, W]).
+    Geel de hele zon, daaroverheen grijs tot de zon-drempel: geel blijft alleen wat erboven ligt
+    (precies de gele balk op de blokkenkaart). Bij 0 W niets: geen rand."""
+    def series(name: str, colour: str, value: str) -> dict[str, Any]:
+        return {
+            "entity": solar, "name": name, "type": "area", "color": colour, "opacity": 1 if colour == SOLAR_LOW_COLOUR else 0.6,
+            "stroke_width": 0, "curve": "straight", "extend_to": False, "yaxis_id": "zon",
+            "show": {"in_header": False, "legend_value": False},
+            "data_generator": (
+                "const p = entity.attributes.verwachting || [];\n"
+                "const d = +(entity.attributes.drempel ?? 0);\n"
+                "const a = new Date(start).getTime(), b = new Date(end).getTime();\n"
+                f"return p.map(([t, w]) => [new Date(t).getTime(), {value}]).filter(([t]) => t >= a && t <= b);\n"
+            ),
+        }
+    return [series("Zon", SOLAR_COLOUR, "w"), series("Zon ", SOLAR_LOW_COLOUR, "Math.min(w, d)")]
 
 
 def _price_tooltip(solar_index: int) -> dict[str, Any]:
@@ -613,14 +636,15 @@ def _price_tooltip(solar_index: int) -> dict[str, Any]:
     return {
         "y": {"formatter": (
             "[[[ return (v, o) => { if (v === null || v === undefined) return '';"
-            f" if (o && o.seriesIndex === {solar_index})"
-            f"  return v >= 1000 ? (v / 1000).{nl} + ' kW' : Math.round(v) + ' W';"
+            f" if (o && (o.seriesIndex === {solar_index} || o.seriesIndex === {solar_index + 1})) {{"
+            f"  const z = o.w.globals.series[{solar_index}][o.dataPointIndex] ?? v;"   # grijs toont de hele zon
+            f"  return z >= 1000 ? (z / 1000).{nl} + ' kW' : Math.round(z) + ' W'; }}"
             f" return v.{nl} + ' ct/kWh'; }}; ]]]"),
-            "title": {"formatter": "[[[ return n => n.replace(' (rand)', '') + ': '; ]]]"}},
+            "title": {"formatter": "[[[ return n => n.replace(' (rand)', '').trim() + ': '; ]]]"}},
         "x": {"formatter": (
             _TOOLTIP_X["formatter"].replace(
                 "[[[ return (v, o) => { ",
-                f"[[[ return (v, o) => {{ if (o && o.seriesIndex === {solar_index}) return new Date(v)"
+                f"[[[ return (v, o) => {{ if (o && o.seriesIndex >= {solar_index}) return new Date(v)"
                 ".toLocaleDateString('nl-NL', {weekday: 'short'}).replace(/^./, c => c.toUpperCase()) + ' '"
                 " + new Date(v).toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'}); ", 1))},
     }
@@ -757,7 +781,20 @@ def _blocks_card(r: Resolver, view: dict[str, Any] | None = None) -> dict[str, A
         " out.push({x: x, y: y, marker: {size: 0}, label: {text: text, borderWidth: 0, offsetY: 9,"
         " offsetX: left ? -4 : 4, textAnchor: left ? 'end' : 'start', style: {background: 'transparent',"
         " color: 'var(--primary-text-color, #212121)', fontSize: '11px'}}}); }"
-        " return out; ]]]"
+        + (
+            # Zon-regel (onderaan): achter elke gele balk "> x Watt", zonder balk "geen zon > x Watt"
+            f" const Z = states['{solar}']; if (Z) {{"
+            " const thr = Math.round(+(Z.attributes.drempel ?? 0)) + ' Watt';"
+            " const lab = (x, text, left) => out.push({x: x, y: 1, marker: {size: 0}, label: {text: text, borderWidth: 0,"
+            " offsetY: 9, offsetX: left ? -4 : 4, textAnchor: left ? 'end' : 'start', style: {background: 'transparent',"
+            " color: 'var(--primary-text-color, #212121)', fontSize: '11px'}}});"
+            " const per = (Z.attributes.periodes || []).map(([a, b]) => [Date.parse(a), Date.parse(b)])"
+            " .filter(([a, b]) => !isNaN(a) && !isNaN(b) && b > first && a < last);"
+            " if (!per.length) lab(first, 'geen zon > ' + thr, false);"
+            " for (const [a, b] of per) { if (b + w <= last) lab(b, '> ' + thr, false); else lab(Math.max(a, first), '> ' + thr, true); } }"
+            if solar else ""
+        )
+        + " return out; ]]]"
     )
     return {
         "type": "custom:apexcharts-card", **_APEX_BASE,
@@ -773,7 +810,7 @@ def _blocks_card(r: Resolver, view: dict[str, Any] | None = None) -> dict[str, A
             "xaxis": _x(view.get("blocks_span_h", 30), view.get("blocks_step_h")),
             "grid": {"yaxis": {"lines": {"show": False}}},
             "markers": {"size": 0, "hover": {"size": 0, "sizeOffset": 0}},   # geen hoverpunten op de blokken
-            **({"annotations": {"points": percent}} if pairs else {}),
+            **({"annotations": {"points": percent}} if pairs or solar else {}),
             "tooltip": {"shared": True, "intersect": False, "custom": _BLOCK_TOOLTIP},
         },
         "series": series,

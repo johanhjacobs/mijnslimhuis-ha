@@ -18,7 +18,7 @@ from .const import CONF_SOLAR_THRESHOLD, DEFAULT_SOLAR_THRESHOLD, DOMAIN, P1_ONL
 from .coordinator import SystemCoordinator
 from .hub import MshHub
 from .prices import BLOCK_HOURS, CHEAP, EXPENSIVE, PriceCoordinator, local_today
-from .solar_forecast import forecast_watts, has_forecast, periods_above
+from .solar_forecast import curve, forecast_watts, has_forecast, periods_above
 
 SCAN_INTERVAL = timedelta(seconds=60)
 
@@ -176,21 +176,10 @@ class SolarAbove(CoordinatorEntity[PriceCoordinator], BinarySensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        # verwachting: [midden, W] per periode van vandaag en morgen, voor de zon in de prijsgrafieken;
-        # voor en na elke reeks een 0, zodat de grafiek daar begint en stopt
-        watts = forecast_watts(self.hass)
+        # verwachting: de lijn (curve) van vandaag en morgen, voor de zon in de prijsgrafieken
         today = dt_util.start_of_local_day()
         until = today + timedelta(days=2)
-        verwachting: list[list[Any]] = []
-        ends = {end for end, _ in watts.values()}
-        for start in sorted(watts):
-            end, w = watts[start]
-            if today <= start < until:
-                if start not in ends:                       # begin van een reeks: vanaf 0
-                    verwachting.append([start.isoformat(), 0])
-                verwachting.append([(start + (end - start) / 2).isoformat(), round(w)])   # midden van de periode
-                if end not in watts:
-                    verwachting.append([end.isoformat(), 0])
+        verwachting = [[t.isoformat(), round(w)] for t, w in curve(forecast_watts(self.hass)) if today <= t <= until]
         return {"periodes": [[s.isoformat(), e.isoformat()] for s, e in self._periods()],
                 "verwachting": verwachting,
                 "drempel": self.coordinator.config_entry.options.get(CONF_SOLAR_THRESHOLD, DEFAULT_SOLAR_THRESHOLD)}

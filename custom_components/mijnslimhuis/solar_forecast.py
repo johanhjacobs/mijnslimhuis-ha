@@ -72,15 +72,41 @@ def forecast_solar_watts(hass: HomeAssistant) -> dict[datetime, tuple[datetime, 
     return out
 
 
-def periods_above(watts: dict[datetime, tuple[datetime, float]], threshold: float) -> list[tuple[datetime, datetime]]:
-    """Aaneengesloten periodes met verwacht vermogen boven de drempel."""
-    out: list[tuple[datetime, datetime]] = []
+def curve(watts: dict[datetime, tuple[datetime, float]]) -> list[tuple[datetime, float]]:
+    """De verwachting als lijn: per periode een punt in het midden, en een 0 voor en na elke reeks.
+    Dezelfde lijn tekent de zon in de prijsgrafieken en bepaalt de periodes boven de drempel."""
+    out: list[tuple[datetime, float]] = []
+    ends = {end for end, _ in watts.values()}
     for start in sorted(watts):
         end, w = watts[start]
-        if w <= threshold:
-            continue
-        if out and out[-1][1] == start:
-            out[-1] = (out[-1][0], end)
+        if start not in ends:                               # begin van een reeks: vanaf 0
+            out.append((start, 0.0))
+        out.append((start + (end - start) / 2, w))
+        if end not in watts:
+            out.append((end, 0.0))
+    return out
+
+
+def periods_above(watts: dict[datetime, tuple[datetime, float]], threshold: float) -> list[tuple[datetime, datetime]]:
+    """Aaneengesloten periodes waarin de lijn (zie curve) boven de drempel ligt, met de snijpunten
+    precies uitgerekend: de gele balk valt samen met het gele deel van de zon in de prijsgrafieken."""
+    pts = curve(watts)
+    out: list[tuple[datetime, datetime]] = []
+
+    def add(a: datetime, b: datetime) -> None:
+        if b <= a:
+            return
+        if out and out[-1][1] >= a:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
         else:
-            out.append((start, end))
+            out.append((a, b))
+
+    for (t0, w0), (t1, w1) in zip(pts, pts[1:]):
+        if w0 <= threshold and w1 <= threshold:
+            continue
+        cross = (t0 + (t1 - t0) * ((threshold - w0) / (w1 - w0))) if (w0 - threshold) * (w1 - threshold) < 0 else None
+        a = t0 if w0 > threshold else cross
+        b = t1 if w1 > threshold else cross
+        if a is not None and b is not None:
+            add(a, b)
     return out
