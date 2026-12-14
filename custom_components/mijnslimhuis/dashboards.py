@@ -643,7 +643,8 @@ def blocks_view(hass: HomeAssistant, r: Resolver, now: datetime) -> dict[str, An
     back = max(1, min(6, math.ceil((hour - first).total_seconds() / 3600)))
     span = max(6, min(48, math.ceil((last - (hour - timedelta(hours=back))).total_seconds() / 3600)))
     # streepjes op ronde tijden (00:00, 06:00 ...): begin op een veelvoud van de stap, lengte ook
-    step = tick_step(span)
+    # hooguit 4 stukken: op de telefoon passen er niet meer labels naast elkaar
+    step = next(st for st in (3, 6, 8, 12) if math.ceil(span / st) <= 4)
     back += dt_util.as_local(hour - timedelta(hours=back)).hour % step
     span = step * math.ceil((last - (hour - timedelta(hours=back))).total_seconds() / 3600 / step)
     span = max(step * 2, min(step * math.ceil(48 / step), span))
