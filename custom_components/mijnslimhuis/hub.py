@@ -156,26 +156,27 @@ class MshHub:
                 found.append(candidates[0])
         return found
 
-    def _forecast_ids(self, translation_key: str) -> tuple[str, ...]:
+    def _forecast_ids(self, forecast_solar_key: str, solcast_key: str) -> tuple[str, ...]:
+        """Zonverwachting: Solcast als die er is (één totaalsensor), anders alle Forecast.Solar-vlakken.
+        Nooit allebei: dan zou de zon dubbel tellen."""
         reg = er.async_get(self.hass)
-        return tuple(
-            sorted(
+        for platform, key in (("solcast_solar", solcast_key), ("forecast_solar", forecast_solar_key)):
+            ids = tuple(sorted(
                 e.entity_id
                 for e in reg.entities.values()
-                if e.platform == "forecast_solar"
-                and e.domain == "sensor"
-                and e.translation_key == translation_key
-                and not e.disabled_by
-            )
-        )
+                if e.platform == platform and e.domain == "sensor" and e.translation_key == key and not e.disabled_by
+            ))
+            if ids:
+                return ids
+        return ()
 
     def resolve(self) -> Sources:
         return Sources(
             discover_p1(self.hass),
             self._solar_ids(self.energy_solar[0], "solar_energy", LABEL_SOLAR_ENERGY),
             self._solar_ids(self.energy_solar[1], "solar_power", LABEL_SOLAR_POWER),
-            self._forecast_ids("energy_production_today_remaining"),
-            self._forecast_ids("energy_production_tomorrow"),
+            self._forecast_ids("energy_production_today_remaining", "forecast_remaining_today"),
+            self._forecast_ids("energy_production_tomorrow", "total_kwh_forecast_tomorrow"),
         )
 
     @callback

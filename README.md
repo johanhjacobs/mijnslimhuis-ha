@@ -13,7 +13,7 @@ Alles hangt onder één apparaat "Mijn Slim Huis".
 |---|---|
 | Verbruik, Export (kWh), Netvermogen (W) | P1-meter, automatisch herkend (HomeWizard HWE-P1 of DSMR) |
 | Zonne-opwek (kWh), Zonvermogen (W), Zonverbruik nu (W), Zonne-opwek vandaag | zonnepanelen in het Energiedashboard (opwek en vermogen), of via de labels `zon_opwek` / `zon_vermogen` ; een vermogenssensor die opwek als negatief meldt (kWh-meter in de omvormergroep) wordt vanzelf herkend en omgedraaid |
-| Zon verwacht rest vandaag / morgen | alle Forecast.Solar-vlakken opgeteld |
+| Zon verwacht rest vandaag / morgen | Solcast (totaalsensoren) als die is ingesteld, anders alle Forecast.Solar-vlakken opgeteld; nooit allebei |
 | CPU-temperatuur, Schijfruimte vrij, Draait sinds, Laatste backup | systeem / Supervisor |
 | P1-meter online, Herstart nodig, Cloudflare-tunnel | idem |
 | Updates beschikbaar (aantal, `lijst`, `advies`, `te_installeren`) | alle `update`-entiteiten; ESPHome, Supervisor en een verse Core x.0 tellen niet als "kan nu" |

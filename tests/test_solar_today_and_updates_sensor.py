@@ -116,6 +116,22 @@ async def test_forecast_sensors_sum_all_planes(hass, entry, admin):
     assert hass.states.get(eid(hass, "msh_forecast_tomorrow")).state == "8.1"
 
 
+async def test_forecast_sensors_prefer_solcast(hass, entry, admin):
+    reg = er.async_get(hass)
+    for platform, key_today, key_tom, today, tom in (
+            ("forecast_solar", "energy_production_today_remaining", "energy_production_tomorrow", "4.2", "6.1"),
+            ("solcast_solar", "forecast_remaining_today", "total_kwh_forecast_tomorrow", "3.4", "5.0")):
+        t = reg.async_get_or_create("sensor", platform, f"{platform}_today", suggested_object_id=f"{platform}_today",
+                                    translation_key=key_today)
+        m = reg.async_get_or_create("sensor", platform, f"{platform}_tom", suggested_object_id=f"{platform}_tom",
+                                    translation_key=key_tom)
+        hass.states.async_set(t.entity_id, today, {"unit_of_measurement": "kWh"})
+        hass.states.async_set(m.entity_id, tom, {"unit_of_measurement": "kWh"})
+    await setup(hass, entry)
+    assert hass.states.get(eid(hass, "msh_forecast_today_remaining")).state == "3.4"     # alleen Solcast
+    assert hass.states.get(eid(hass, "msh_forecast_tomorrow")).state == "5.0"
+
+
 async def test_updates_sensor_counts_and_advises(hass, entry, admin):
     await setup(hass, entry)
     sid = eid(hass, "msh_updates_available")
