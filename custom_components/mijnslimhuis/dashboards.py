@@ -493,7 +493,7 @@ def build_prijzen(
                 card["header"] = {"show": True, "title": title, "show_states": False}   # geen "Verkoop nu" in de kop
                 card["now"] = {"show": span == "today", "label": "Nu"}
                 solar = r("binary_sensor", "msh_solar_above")
-                room, unit = solar_room(view_["ymin"], view_["ymax"], (view or {}).get("solar_max_w", 0)) \
+                room, per_w = solar_room(view_["ymin"], view_["ymax"], (view or {}).get("solar_max_w", 0)) \
                     if "ymax" in view_ else (0, 0.0)
                 if solar and room:
                     # zonverwachting als gele streep bovenin, in eigen ruimte boven de prijzen;
@@ -504,7 +504,7 @@ def build_prijzen(
                     yaxis["apex_config"]["labels"] = {"formatter": (
                         f"[[[ return v => v > {view_['ymax']} + 0.01 ? '' : Math.round(v); ]]]")}
                     card["yaxis"] = [yaxis]
-                    card["series"].append(_solar_band(solar, top, unit))
+                    card["series"].append(_solar_band(solar, top, per_w))
                     apex = card["apex_config"]
                     if "stroke" in apex:
                         apex["stroke"]["colors"] = [*apex["stroke"]["colors"], SOLAR_COLOUR]
@@ -534,8 +534,8 @@ def build_prijzen(
 BLOCK_CHEAP_COLOUR, BLOCK_EXPENSIVE_COLOUR = PRICE_COLOURS[0], PRICE_COLOURS[-1]   # zoals de prijsbalken
 SOLAR_COLOUR = "#fdd835"          # gele balk: verwachte zonnestroom boven de zon-drempel
 SOLAR_PERIODS = 6
-SOLAR_STEP_W = 500                # prijsgrafieken: de gele streep wordt per 500 W verwachte zonnestroom dikker
-SOLAR_STEPS_MAX = 20              # hooguit de helft van de grafiek (20 stappen van 1/40)
+SOLAR_W_PER_UNIT = 500           # prijsgrafieken: 500 W verwachte zonnestroom = 1/40 van de prijshoogte
+SOLAR_W_MAX = 10000               # dikker dan 10 kW (de halve grafiek) wordt de zon-grafiek niet
 
 
 def solar_max_w(hass: HomeAssistant, r: Resolver) -> float:
@@ -548,28 +548,26 @@ def solar_max_w(hass: HomeAssistant, r: Resolver) -> float:
 
 
 def solar_room(ymin: float, ymax: float, max_w: float) -> tuple[int, float]:
-    """Ruimte bovenin de prijsgrafiek voor de gele streep, zodat die nooit over de balken valt:
-    (extra ct op de y-as, in hele asstappen; ct per stap van 500 W)."""
-    span = ymax - ymin
-    unit = span / 40
-    steps = min(SOLAR_STEPS_MAX, math.floor(max_w / SOLAR_STEP_W))   # zoals de streep zelf
-    room = math.ceil(steps * unit / 5) * 5        # in hele stappen van 5 ct
-    return room, round(unit, 3)
+    """Ruimte bovenin de prijsgrafiek voor de zon-grafiek, zodat die nooit over de balken valt:
+    (extra ct op de y-as, in stappen van 5 ct; ct per W)."""
+    per_w = (ymax - ymin) / 40 / SOLAR_W_PER_UNIT
+    room = math.ceil(min(max_w, SOLAR_W_MAX) * per_w / 5) * 5 if max_w > 0 else 0
+    return room, round(per_w, 6)
 
 
-def _solar_band(solar: str, top: float, unit: float) -> dict[str, Any]:
-    """Gele streep langs de bovenkant van een prijsgrafiek: per 500 W verwachte zonnestroom een stap
-    (1/40 van de prijshoogte) dikker. Punten uit het attribuut verwachting ([begin, W] per periode)."""
+def _solar_band(solar: str, top: float, per_w: float) -> dict[str, Any]:
+    """Zonverwachting als ondersteboven grafiek die vanaf de bovenrand van een prijsgrafiek hangt:
+    hoe meer vermogen, hoe verder naar beneden. Punten uit het attribuut verwachting ([tijd, W])."""
     return {
         "entity": solar, "name": "Zon", "type": "rangeArea", "color": SOLAR_COLOUR, "opacity": 0.6,
-        "stroke_width": 0, "curve": "stepline", "extend_to": False,
+        "stroke_width": 0, "curve": "straight", "extend_to": False,
         "show": {"in_header": False, "legend_value": False},
         "data_generator": (
             "const p = entity.attributes.verwachting || [];\n"
             "const a = new Date(start).getTime(), b = new Date(end).getTime();\n"
-            f"return p.map(([t, w]) => [new Date(t).getTime(), Math.min({SOLAR_STEPS_MAX}, Math.floor(w / {SOLAR_STEP_W}))])\n"
+            "return p.map(([t, w]) => [new Date(t).getTime(), w])\n"
             "        .filter(([t]) => t >= a && t <= b)\n"
-            f"        .map(([t, n]) => [t, [{top} - n * {unit}, {top}]]);\n"
+            f"        .map(([t, w]) => [t, [{top} - Math.min(w, {SOLAR_W_MAX}) * {per_w}, {top}]]);\n"
         ),
     }
 _BLOCK_HOURS = (1, 2, 3, 4, 6)

@@ -176,16 +176,19 @@ class SolarAbove(CoordinatorEntity[PriceCoordinator], BinarySensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        # verwachting: [begin, W] per periode van vandaag en morgen, voor de gele streep in de prijsgrafieken;
-        # na de laatste periode een 0, zodat de streep daar stopt
+        # verwachting: [midden, W] per periode van vandaag en morgen, voor de zon in de prijsgrafieken;
+        # voor en na elke reeks een 0, zodat de grafiek daar begint en stopt
         watts = forecast_watts(self.hass)
         today = dt_util.start_of_local_day()
         until = today + timedelta(days=2)
         verwachting: list[list[Any]] = []
+        ends = {end for end, _ in watts.values()}
         for start in sorted(watts):
             end, w = watts[start]
             if today <= start < until:
-                verwachting.append([start.isoformat(), round(w)])
+                if start not in ends:                       # begin van een reeks: vanaf 0
+                    verwachting.append([start.isoformat(), 0])
+                verwachting.append([(start + (end - start) / 2).isoformat(), round(w)])   # midden van de periode
                 if end not in watts:
                     verwachting.append([end.isoformat(), 0])
         return {"periodes": [[s.isoformat(), e.isoformat()] for s, e in self._periods()],

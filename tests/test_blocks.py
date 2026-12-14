@@ -292,13 +292,13 @@ async def test_solcast_detailed_forecast(hass):
 def test_solar_band_on_price_charts_has_room_above_the_prices():
     from custom_components.mijnslimhuis.dashboards import build_prijzen, solar_room
 
-    assert solar_room(0, 40, 400) == (0, 1.0)                       # onder 500 W: geen streep
-    assert solar_room(0, 40, 4300) == (10, 1.0)                     # 8 stappen van 1 ct -> 10 ct ruimte
+    assert solar_room(0, 40, 0) == (0, 0.002)                       # geen zon: geen ruimte
+    assert solar_room(0, 40, 4300) == (10, 0.002)                   # 4300 W = 8,6 ct -> 10 ct ruimte
     ids = {"msh_dynamic_price": "sensor.in", "msh_dynamic_price_sell": "sensor.uit",
            "msh_solar_above": "binary_sensor.zon"}
     view = {"ymin": 0, "ymax": 40, "solar_max_w": 4300}
     cards = str(build_prijzen(lambda d, u: ids.get(u), True, view=view))
     assert cards.count("'name': 'Zon', 'type': 'rangeArea'") == 2          # vandaag en morgen
-    assert "'max': '~50'" in cards and "v > 40 + 0.01" in cards and "[50 - n * 1.0, 50]" in cards
+    assert "'max': '~50'" in cards and "v > 40 + 0.01" in cards and "[50 - Math.min(w, 10000) * 0.002, 50]" in cards
     plain = str(build_prijzen(lambda d, u: ids.get(u), True, view={**view, "solar_max_w": 0}))
     assert "'name': 'Zon'" not in plain and "'max': '~40'" in plain
