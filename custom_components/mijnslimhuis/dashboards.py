@@ -175,6 +175,17 @@ _XAXIS = {"axisTicks": {"show": True, "color": "#9e9e9e", "height": 6, "offsetY"
               " + d.toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'}); }; ]]]")}}
 
 
+def _x(span_h: int, step: int | None = None) -> dict[str, Any]:
+    """Tijdas met streepjes op hele uren: om de 3 uur (een dag), 6 uur (tot 36 uur) of 8 uur.
+    ApexCharts verdeelt de as anders in gelijke stukken (03:25, 06:51 ...)."""
+    step = step or tick_step(span_h)
+    return {**_XAXIS, "tickAmount": max(1, span_h // step)}
+
+
+def tick_step(span_h: int) -> int:
+    return 3 if span_h <= 24 else 6 if span_h <= 36 else 8
+
+
 def chart_view(hass: HomeAssistant, prices: dict[str, Any], now: datetime, window: bool = True) -> dict[str, Any]:
     """Asgrenzen (inkoop én verkoop) en, voor Start, hoe ver de grafiek loopt: tot de laatst bekende prijs.
 
@@ -266,7 +277,7 @@ def _price_card(
             "graph_span": f"{prices.get('span_h', 30)}h", "span": {"start": "hour", "offset": "-2h"},
             "now": {"show": True, "label": "Nu"},
             "yaxis": [_yaxis(prices)],
-            "apex_config": {"chart": {"height": PRICE_CHART_HEIGHT}, "legend": {"show": False}, "xaxis": _XAXIS, "annotations": _ZERO, "plotOptions": _bars(levels),
+            "apex_config": {"chart": {"height": PRICE_CHART_HEIGHT}, "legend": {"show": False}, "xaxis": _x(prices.get('span_h', 30)), "annotations": _ZERO, "plotOptions": _bars(levels),
                             **(_SELL_APEX([BUY_COLOUR]) if sell else {}),
                             "tooltip": {
                 "x": _TOOLTIP_X,
@@ -281,7 +292,7 @@ def _price_card(
             "now": {"show": True, "label": "Nu"},
             "header": {"show": True, "title": "Stroomprijs"},
             "yaxis": [{"decimals": 0}],
-            "apex_config": {"chart": {"height": PRICE_CHART_HEIGHT}, "xaxis": _XAXIS, "annotations": _ZERO,
+            "apex_config": {"chart": {"height": PRICE_CHART_HEIGHT}, "xaxis": _x(48), "annotations": _ZERO,
                             "plotOptions": _bars()},
             "series": [{
                 "entity": market, "name": "Marktprijs", "unit": " ct/kWh", "stroke_width": BAR_STROKE, "float_precision": 1,
@@ -327,7 +338,7 @@ def _sell_card(sell: str, prices: dict[str, Any]) -> dict[str, Any]:
         "yaxis": [_yaxis(prices)],
         "apex_config": {
             "chart": {"height": PRICE_CHART_HEIGHT},
-            "legend": {"show": False}, "xaxis": _XAXIS, "annotations": _ZERO, **_SELL_APEX([]),
+            "legend": {"show": False}, "xaxis": _x(prices.get('span_h', 30)), "annotations": _ZERO, **_SELL_APEX([]),
             "tooltip": {"x": _TOOLTIP_X, "enabledOnSeries": [1]},
         },
         "series": [
@@ -452,6 +463,7 @@ def build_prijzen(
             card = _price_card({"all_in": buy, "now": None, "sell": sell, "title": title, **view_}, levels)
             if card:
                 card |= {"graph_span": "24h", "span": {"start": "day", **({"offset": offset} if offset else {})}}
+                card["apex_config"]["xaxis"] = _x(24)
                 card["header"] = {"show": True, "title": title, "show_states": False}   # geen "Verkoop nu" in de kop
                 card["now"] = {"show": span == "today", "label": "Nu"}
                 if span == "tomorrow" and (known := r("binary_sensor", "msh_prices_tomorrow_known")):
@@ -579,7 +591,7 @@ def _blocks_card(r: Resolver, view: dict[str, Any] | None = None) -> dict[str, A
         "apex_config": {
             "chart": {"height": 220},
             "legend": {"show": False},
-            "xaxis": _XAXIS,
+            "xaxis": _x(view.get("blocks_span_h", 30), view.get("blocks_step_h")),
             "grid": {"yaxis": {"lines": {"show": False}}},
             "markers": {"size": 0, "hover": {"size": 0, "sizeOffset": 0}},   # geen hoverpunten op de blokken
             **({"annotations": {"points": percent}} if pairs else {}),
@@ -608,8 +620,13 @@ def blocks_view(hass: HomeAssistant, r: Resolver, now: datetime) -> dict[str, An
     if times:
         last = max(last, max(times) + timedelta(hours=1))
     back = max(1, min(6, math.ceil((hour - first).total_seconds() / 3600)))
-    span = math.ceil((last - (hour - timedelta(hours=back))).total_seconds() / 3600)
-    return {"blocks_back_h": back, "blocks_span_h": max(6, min(48, span))}
+    span = max(6, min(48, math.ceil((last - (hour - timedelta(hours=back))).total_seconds() / 3600)))
+    # streepjes op ronde tijden (00:00, 06:00 ...): begin op een veelvoud van de stap, lengte ook
+    step = tick_step(span)
+    back += dt_util.as_local(hour - timedelta(hours=back)).hour % step
+    span = step * math.ceil((last - (hour - timedelta(hours=back))).total_seconds() / 3600 / step)
+    span = max(step * 2, min(step * math.ceil(48 / step), span))
+    return {"blocks_back_h": back, "blocks_span_h": span, "blocks_step_h": step}
 
 
 def _now_blocks_md(r: Resolver) -> str | None:
