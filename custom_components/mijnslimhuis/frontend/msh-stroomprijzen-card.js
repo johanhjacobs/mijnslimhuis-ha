@@ -50,11 +50,12 @@ class MshStroomprijzenCard extends LitElement {
     _day: { state: true },       // smal scherm: 0 vandaag, 1 morgen
     _open: { state: true },      // uitgeklapte delen van de prijsopbouw
     _narrow: { state: true },
+    _hours: { state: true },     // smal scherm: gekozen blokduur
   };
 
   constructor() {
     super();
-    this._hover = null; this._sel = null; this._day = 0; this._open = {}; this._narrow = false;
+    this._hover = null; this._sel = null; this._day = 0; this._open = {}; this._narrow = false; this._hours = 3; this._tipTimer = null;
     this._memo = { key: null, data: null };
   }
 
@@ -131,7 +132,8 @@ class MshStroomprijzenCard extends LitElement {
     if (!buy) return null;
     const cb = this._st(c.colourblind)?.state === "on";
     const dark = !!this.hass.themes?.darkMode;
-    const col = { ...(cb ? COLOURS.colourblind : COLOURS.normal), n: dark ? "#3b4450" : "#c3ccd5" };
+    const col = { ...(cb ? COLOURS.colourblind : COLOURS.normal), n: dark ? "#3b4450" : "#c3ccd5",
+      grey: dark ? "#5f6368" : "#d5d8dc" };
     const nowCol = cb ? NOW_COLOURBLIND : "var(--primary-text-color)";
 
     // tijdblokken van vandaag en morgen (EUR/kWh naar ct/kWh)
@@ -307,6 +309,7 @@ class MshStroomprijzenCard extends LitElement {
           <div class="row"><h2>${d.title}</h2><span class="sub">${d.sub}</span></div>
           ${d.slots.length ? html`<div class="legend">
             <span class="row">goedkoop<span class="sw">${LEVELS.map((l) => html`<i style="background:${D.col[l]}"></i>`)}</span>duur</span>
+            <span class="row"><i class="line buyl"></i>inkoop</span>
             ${D.sell ? html`<span class="row"><i class="line"></i>verkoop</span>` : nothing}
           </div>` : nothing}
         </div>
@@ -319,14 +322,18 @@ class MshStroomprijzenCard extends LitElement {
       return html`<div class="sub empty">${d.d ? "De prijzen voor morgen komen rond 13:00." : "Nog geen prijzen voor vandaag."}</div>`;
     }
     const f = this._fmt(), n = d.slots.length, W = n * SW, y0 = D.y(0);
-    // balken per prijsniveau, één pad per kleur
-    const paths = Object.fromEntries(LEVELS.map((l) => [l, ""]));
+    // balken per prijsniveau, één pad per kleur; met een gekozen blok alles grijs behalve dat blok
+    const sb = this._selBlock(D);
+    const paths = Object.fromEntries([...LEVELS, "grey", "sel"].map((l) => [l, ""]));
     d.slots.forEach((x, i) => {
       const yv = D.y(x.v), top = Math.min(yv, y0), h = Math.max(Math.abs(y0 - yv), 0.5);
-      paths[level(x.v, d.avg)] += `M${i * SW + 1} ${top.toFixed(1)}h${SW - 2}v${h.toFixed(1)}h-${SW - 2}Z`;
+      const key = !sb ? level(x.v, d.avg) : (x.s < sb.e && x.e > sb.s ? "sel" : "grey");
+      paths[key] += `M${i * SW + 1} ${top.toFixed(1)}h${SW - 2}v${h.toFixed(1)}h-${SW - 2}Z`;
     });
-    const line = D.sell ? d.slots.filter((x) => x.sv !== null)
-      .map((x) => `${d.slots.indexOf(x) * SW + SW / 2},${D.y(x.sv).toFixed(1)}`).join(" ") : "";
+    const fills = sb ? [["grey", D.col.grey], ["sel", sb.col]] : LEVELS.map((l) => [l, D.col[l]]);
+    const pts = (k) => d.slots.map((x, i) => (x[k] === null ? null : `${i * SW + SW / 2},${D.y(x[k]).toFixed(1)}`))
+      .filter(Boolean).join(" ");
+    const buyLine = pts("v"), line = D.sell ? pts("sv") : "";
     // zon
     const ds = d.slots[0].s, de = d.slots[n - 1].e;
     let sunLow = "", sunHigh = "", high = 0;
@@ -357,21 +364,15 @@ class MshStroomprijzenCard extends LitElement {
     // nu
     const ni = d.d ? -1 : d.slots.findIndex((x) => x.s <= D.now && D.now < x.e);
     const nowLeft = ni < 0 ? null : (ni + (D.now - d.slots[ni].s) / (d.slots[ni].e - d.slots[ni].s)) / n * 100;
-    // gekozen blok als band
-    let band = null;
-    const sb = this._selBlock(D);
-    if (sb) {
-      const a = d.slots.findIndex((x) => x.e > sb.s), b = d.slots.findLastIndex((x) => x.s < sb.e);
-      if (a >= 0 && b >= a && d.slots[a].s < sb.e) band = { x: a * SW, w: (b - a + 1) * SW, col: sb.col };
-    }
     // aanwijzen
     const hv = this._hover && this._hover.day === d.d ? this._hover.i : null;
     const tt = hv === null ? null : (() => {
       const x = d.slots[hv], lp = (hv + 0.5) / n * 100;
-      return { x, lp, lv: LABEL[level(x.v, d.avg)], dot: x.sv === null ? null : D.y(x.sv) / H * 100,
+      return { x, lp, lv: LABEL[level(x.v, d.avg)],
         shift: lp > 50 ? "calc(-100% - 12px)" : "12px", top: Math.min(D.y(x.v), y0), h: Math.abs(y0 - D.y(x.v)) };
     })();
     const move = (e) => {
+      clearTimeout(this._tipTimer);
       const r = e.currentTarget.getBoundingClientRect();
       const i = Math.min(n - 1, Math.max(0, Math.floor((e.clientX - r.left) / r.width * n)));
       const yv = D.y(d.slots[i].v);
@@ -381,7 +382,9 @@ class MshStroomprijzenCard extends LitElement {
         if (!this._hover || this._hover.day !== d.d || this._hover.i !== i) this._hover = { day: d.d, i };
       } else if (this._hover) this._hover = null;
     };
-    const leave = (e) => { if (e.pointerType === "mouse") this._hover = null; };
+    const leave = (e) => { if (e.pointerType === "mouse") { clearTimeout(this._tipTimer); this._hover = null; } };
+    // na loslaten (tik of klik) verdwijnt de popup na 2 seconden
+    const up = () => { clearTimeout(this._tipTimer); this._tipTimer = setTimeout(() => { this._hover = null; }, 2000); };
     const gut = narrow ? 26 : 30;
     return html`
       ${D.maxWh > 0 ? html`
@@ -395,18 +398,16 @@ class MshStroomprijzenCard extends LitElement {
         ${D.grid.map((g) => html`<div class="gl" style="top:${g.top}%"><span style="left:-${gut}px;width:${gut - 6}px">${Math.round(g.v)}</span></div>`)}
         <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img"
           aria-label="${d.title}: inkoopprijs per tijdblok van ${f1(Math.min(...d.slots.map((x) => x.v)))} tot ${f1(Math.max(...d.slots.map((x) => x.v)))} ct">
-          ${band ? svg`<rect x=${band.x} y="0" width=${band.w} height=${H} fill=${band.col} opacity="0.16"></rect>` : nothing}
-          ${LEVELS.map((l) => svg`<path d=${paths[l] || "M0 0"} fill=${D.col[l]}></path>`)}
+          ${fills.map(([k, c]) => svg`<path d=${paths[k] || "M0 0"} fill=${c}></path>`)}
           ${tt ? svg`<rect x=${hv * SW + 1} y=${tt.top} width=${SW - 2} height=${Math.max(tt.h, 0.5)} fill="#ffffff" opacity="0.25"></rect>` : nothing}
-          ${line ? svg`
-            <polyline points=${line} fill="none" stroke="rgba(255,255,255,.85)" stroke-width="4" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline>
-            <polyline points=${line} fill="none" stroke=${SELL} stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline>` : nothing}
+          ${[[buyLine, BUY], [line, SELL]].filter(([p]) => p).map(([p, c]) => svg`
+            <polyline points=${p} fill="none" stroke="rgba(255,255,255,.85)" stroke-width="4" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline>
+            <polyline points=${p} fill="none" stroke=${c} stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline>`)}
         </svg>
         ${nowLeft !== null ? html`<div class="now" style="left:${nowLeft}%;border-color:${D.nowCol};top:${D.maxWh > 0 ? -30 : 0}px">
           <span style="color:${D.nowCol}">Nu</span></div>` : nothing}
-        <div class="hit" @pointermove=${move} @pointerdown=${move} @pointerleave=${leave}></div>
+        <div class="hit" @pointermove=${move} @pointerdown=${move} @pointerup=${up} @pointercancel=${up} @pointerleave=${leave}></div>
         ${tt ? html`
-          ${tt.dot !== null ? html`<div class="dot" style="left:${tt.lp}%;top:${tt.dot}%"></div>` : nothing}
           <div class="tip" style="left:${tt.lp}%;transform:translateX(${tt.shift})">
             <div class="sub">${f.hm(tt.x.s)}–${f.hm(tt.x.e)} · ${tt.lv}</div>
             <div class="tr"><span>Inkoop</span><span>${f1(tt.x.v)} ct</span></div>
@@ -430,6 +431,7 @@ class MshStroomprijzenCard extends LitElement {
   _pick(hours, kind) {
     const same = this._sel && this._sel.hours === hours && this._sel.kind === kind;
     this._sel = same ? null : { hours, kind };
+    this._hours = hours;
   }
 
   _blockRows(D) {
@@ -472,9 +474,11 @@ class MshStroomprijzenCard extends LitElement {
 
   _track(D, r, ax, small) {
     const nowLeft = (D.now - D.first) / (D.last - D.first) * 100;
-    const blk = (x, colour, name) => x ? html`<button class="tb" style="left:${x.l}%;width:${x.w}%;background:${colour};${x.sel ? "box-shadow:0 0 0 2px var(--msh-card),0 0 0 4px var(--primary-text-color)" : ""}"
+    const anySel = !!this._sel;
+    const blk = (x, colour, name) => x ? html`<button class="tb" style="left:${x.l}%;width:${x.w}%;background:${anySel && !x.sel ? D.col.grey : colour};z-index:${x.sel ? 2 : 1};${x.sel ? "box-shadow:0 0 0 2px var(--msh-card),0 0 0 4px var(--primary-text-color)" : ""}"
       aria-label="${name} blok van ${r.hours} uur, ${x.text}" aria-pressed=${x.sel ? "true" : "false"} @click=${x.pick}></button>` : nothing;
-    return html`<div class="track ${small ? "small" : ""}">
+    const clear = (e) => { if (e.target === e.currentTarget) this._sel = null; };
+    return html`<div class="track ${small ? "small" : ""}" @click=${clear}>
       ${ax.mids.map((m) => html`<div class="mid" style="left:${m}%"></div>`)}
       ${blk(r.cheap, D.col.g2, "Goedkoopste")}${blk(r.dear, D.col.d2, "Duurste")}
       ${nowLeft >= 0 && nowLeft <= 100 ? html`<div class="nl" style="left:${nowLeft}%;border-color:${D.nowCol}"></div>` : nothing}
@@ -522,11 +526,11 @@ class MshStroomprijzenCard extends LitElement {
   _blocksNarrow(D) {
     const rows = this._blockRows(D);
     if (!rows.length) return nothing;
-    const hours = this._sel?.hours ?? 3;
+    const hours = this._hours;
     const r = rows.find((x) => x.hours === hours) ?? rows[0];
     const kind = this._sel?.kind ?? null;
     const ax = this._axis(D, true);
-    const pickHours = (h) => { this._sel = { hours: h, kind: kind ?? "cheap" }; };
+    const pickHours = (h) => { this._hours = h; if (kind) this._sel = { hours: h, kind }; };
     const big = (x, colour, name) => x ? html`<button class="bigb" style="${x.sel ? "background:rgba(127,127,127,.16)" : ""}" aria-pressed=${x.sel ? "true" : "false"} @click=${x.pick}>
       <i class="sq" style="background:${colour}"></i>
       <span class="col"><span class="lab">${name}</span><span class="val">${x.text}</span></span>
@@ -714,6 +718,7 @@ class MshStroomprijzenCard extends LitElement {
     .legend .row { align-items: center; }
     .sw { display: flex; gap: 2px; } .sw i { width: 10px; height: 10px; display: block; }
     i.line { width: 16px; height: 2px; background: #9a6fd0; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .8); display: block; }
+    i.line.buyl { background: #488fc2; }
     .cols { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
     .main { flex: 999 1 620px; display: flex; flex-direction: column; gap: 16px; }
     .side { flex: 1 1 320px; display: flex; flex-direction: column; gap: 16px; }
@@ -727,8 +732,6 @@ class MshStroomprijzenCard extends LitElement {
     .now { position: absolute; bottom: 0; border-left: 1.5px solid; pointer-events: none; }
     .now span { position: absolute; top: 0; left: 4px; font-size: 11px; font-weight: 500; }
     .hit { position: absolute; inset: 0; touch-action: pan-y; }
-    .dot { position: absolute; width: 8px; height: 8px; margin: -6px 0 0 -6px; border-radius: 50%; background: #9a6fd0;
-      border: 2px solid #fff; pointer-events: none; }
     .tip { position: absolute; top: 4px; background: var(--card-background-color, #2a2a2a); border: 1px solid var(--msh-line);
       border-radius: 8px; padding: 8px 10px; font-size: 13px; line-height: 1.5; white-space: nowrap; pointer-events: none;
       box-shadow: 0 4px 14px rgba(0, 0, 0, .35); z-index: 2; }
@@ -743,8 +746,9 @@ class MshStroomprijzenCard extends LitElement {
     .brow.axis { border-top: 0; padding: 0; }
     .track { position: relative; height: 20px; background: rgba(127, 127, 127, .1); border-radius: 3px; }
     .track.small { height: 16px; }
-    .track .mid { position: absolute; top: 0; bottom: 0; border-left: 1px solid rgba(127, 127, 127, .35); }
-    .tb { position: absolute; top: 3px; bottom: 3px; border: 0; padding: 0; border-radius: 2px; cursor: pointer; }
+    .track .mid { position: absolute; top: 0; bottom: 0; border-left: 1px solid rgba(127, 127, 127, .35);  pointer-events: none; }
+    .tb { position: absolute; top: 3px; bottom: 3px; min-width: 6px; border: 0; padding: 0; border-radius: 2px; cursor: pointer; }
+    .tb::before { content: ""; position: absolute; inset: -8px -6px; }   /* groter tikvlak */
     .nl { position: absolute; top: -5px; bottom: -5px; border-left: 1.5px solid; pointer-events: none; }
     .sunp { position: absolute; top: 3px; bottom: 3px; background: #e3b341; border-radius: 2px; }
     .tnote { font-size: 11px; color: var(--secondary-text-color); line-height: 20px; padding-left: 8px; }
