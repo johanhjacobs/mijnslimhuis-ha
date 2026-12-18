@@ -51,8 +51,8 @@ class MshStroomprijzenCard extends LitElement {
     hass: { attribute: false },
     _config: { state: true },
     _hover: { state: true },     // {day, i}
-    _sel: { state: true },
-    _askReset: { state: true },  // "Herschik blokken" wacht op bevestiging       // {hours, kinds: ["cheap"|"dear"]}: goedkoopste, duurste of allebei van één duur
+    _sel: { state: true },       // {hours, kinds: ["cheap"|"dear"]}: goedkoopste, duurste of allebei van één duur
+    _askReset: { state: true },  // reload-icoontje wacht op "Zeker?"
     _day: { state: true },       // smal scherm: 0 vandaag, 1 morgen
     _open: { state: true },      // uitgeklapte delen van de prijsopbouw
     _narrow: { state: true },
@@ -518,15 +518,18 @@ class MshStroomprijzenCard extends LitElement {
     </button>`;
   }
 
-  /** Klein knopje "Herschik blokken" (zelfde knop als op Systeem), alleen voor beheer; vraagt eerst om bevestiging. */
+  /** Reload-icoontje: blokken opnieuw plannen (zelfde knop als op Systeem), alleen voor beheer. */
   _resetButton() {
     const c = this._config, id = c.blocks_reset;
     const admin = (c.admin_id && this.hass.user?.id === c.admin_id) || this._st(c.show_admin)?.state === "on";
     if (!id || !this._st(id) || !admin) return nothing;
     const press = () => { this._askReset = false; this._sel = null; this.hass.callService("button", "press", { entity_id: id }); };
-    return this._askReset
-      ? html`<span class="reset"><button class="rb go" @click=${press}>Ja, herschik</button><button class="rb" @click=${() => { this._askReset = false; }}>Nee</button></span>`
-      : html`<span class="reset"><button class="rb" @click=${() => { this._askReset = true; }}>Herschik blokken</button></span>`;
+    if (this._askReset) {
+      return html`<span class="ask">Zeker?<button class="ab go" @click=${press}>Ja</button><button class="ab"
+        @click=${() => { this._askReset = false; }}>Nee</button></span>`;
+    }
+    return html`<button class="rb" title="Herschik blokken" aria-label="Herschik blokken" @click=${() => { this._askReset = true; }}>
+      <svg viewBox="0 0 24 24"><path fill="currentColor" d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z"/></svg></button>`;
   }
 
   _blocksCard(D) {
@@ -715,10 +718,14 @@ class MshStroomprijzenCard extends LitElement {
   }
 
   static styles = css`
-    .reset { display: inline-flex; gap: 6px; margin-left: 12px; vertical-align: middle; }
-    .rb { font: inherit; font-size: 12px; font-weight: 500; padding: 3px 10px; border-radius: 6px; border: 0; cursor: pointer;
+    .rb { display: inline-grid; place-items: center; width: 26px; height: 26px; margin-left: 10px; padding: 0; vertical-align: middle;
+      border: 0; border-radius: 6px; cursor: pointer; background: transparent; color: var(--secondary-text-color); }
+    .rb:hover { background: var(--secondary-background-color, rgba(127,127,127,.15)); color: var(--primary-text-color); }
+    .rb svg { width: 18px; height: 18px; }
+    .ask { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; color: var(--primary-text-color); }
+    .ab { font: inherit; font-size: 12px; font-weight: 500; padding: 3px 10px; border: 0; border-radius: 6px; cursor: pointer;
       background: var(--secondary-background-color, rgba(127,127,127,.15)); color: var(--primary-text-color); }
-    .rb.go { background: var(--primary-color, #03a9f4); color: #fff; }
+    .ab.go { background: var(--primary-color, #03a9f4); color: #fff; }
     .rb:focus-visible { outline: 2px solid var(--primary-text-color); outline-offset: 2px; }
     :host { display: block; --msh-card: var(--ha-card-background, var(--card-background-color, #1c1c1c));
       --msh-line: var(--divider-color, rgba(127, 127, 127, .2)); color: var(--primary-text-color);
