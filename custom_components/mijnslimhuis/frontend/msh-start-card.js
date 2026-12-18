@@ -119,10 +119,9 @@ class MshStartCard extends LitElement {
       ticks.push(svg`<line x1=${x0} y1=${y0} x2=${x1} y2=${y1} stroke="var(--secondary-text-color)"
         stroke-width=${major ? 1.6 : 0.9} opacity=${major ? 0.9 : 0.5}></line>`);
     }
-    // robuuste wijzer: driehoek van 9 breed bij de as naar een punt
-    const a = (150 + 240 * t) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
-    const needle = [[100 + 62 * ca, 100 + 62 * sa], [100 - 5.5 * sa - 10 * ca, 100 + 5.5 * ca - 10 * sa],
-      [100 + 5.5 * sa - 10 * ca, 100 - 5.5 * ca - 10 * sa]].map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+    // robuuste wijzer: driehoek van 11 breed bij de as naar een punt, getekend naar rechts en dan gedraaid.
+    // De balk staat direct op de waarde; de wijzer draait er in een halve seconde achteraan (CSS-transition).
+    const deg = 150 + 240 * t;
     const [lx, ly] = this._pt(0, 50), [rx, ry] = this._pt(1, 50);
     // bij een wijzer vanuit het midden krijgt het woord aan de actieve kant de kleur van die kant
     const endCol = (active) => (min < 0 && active && Math.abs(v) >= 10 ? `fill:${colour};font-weight:500` : "");
@@ -135,7 +134,8 @@ class MshStartCard extends LitElement {
         ${ticks}
         <text x=${lx - 4} y="160" class="end" text-anchor="middle" style=${endCol(v < 0)}>${ends[0]}</text>
         <text x=${rx + 4} y="160" class="end" text-anchor="middle" style=${endCol(v > 0)}>${ends[1]}</text>
-        <polygon points=${needle} fill="var(--primary-text-color)"></polygon>
+        <polygon class="needle" points="162,100 90,94.5 90,105.5" fill="var(--primary-text-color)"
+          style="transform: rotate(${deg.toFixed(2)}deg)"></polygon>
         <circle cx="100" cy="100" r="9" fill="var(--primary-text-color)"></circle>
         <circle cx="100" cy="100" r="3.5" fill="var(--msh-card)"></circle>
         <text x="100" y="140" text-anchor="middle" class="gv" style=${colour && colour !== SUN && colour !== "var(--msh-house)" ? `fill:${colour}` : ""}>${text ?? watt(v)}<tspan class="gu" dx="4">${unit}</tspan></text>
@@ -534,6 +534,7 @@ class MshStartCard extends LitElement {
     .mode i.round { border-radius: 50%; }
     .mode i.square { border-radius: 2px; }
     .mode i.flow { width: 14px; height: 10px; border: 0; border-top: 2px dashed currentColor; border-bottom: 2px dashed currentColor; }
+    .needle { transform-origin: 100px 100px; transition: transform .5s ease-out; }
     .hero.flowbox { display: block; padding: 10px 16px 6px; }
     .flowbox svg { width: 100%; display: block; }
     .fl-n { display: none; }
