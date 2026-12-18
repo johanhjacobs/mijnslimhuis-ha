@@ -17,13 +17,13 @@ class MshStartCard extends LitElement {
     _config: { state: true },
     _stats: { state: true },              // {start, hours: [{t, sun, buy, sell}]} afgelopen 24 uur
     _hover: { state: true },              // index in _stats.hours
-    _cockpit: { state: true },            // wijzers in de Nu-strook; per gebruiker bewaard in Home Assistant
+    _cockpit: { state: true },            // wijzers in de Nu-strook; per apparaat bewaard (localStorage)
   };
 
   constructor() {
     super();
     this._stats = null; this._hover = null; this._tip = null; this._fetched = 0;
-    this._cockpit = localStorage.getItem(COCKPIT_KEY) === "1"; this._cockpitLoaded = false;
+    try { this._cockpit = localStorage.getItem(COCKPIT_KEY) === "1"; } catch (e) { this._cockpit = false; }
   }
 
   setConfig(config) { this._config = config || {}; }
@@ -33,22 +33,13 @@ class MshStartCard extends LitElement {
   _num(id) { const s = this._st(id); return s ? num(s.state) : null; }
 
   updated() {
-    if (this.hass && !this._cockpitLoaded) { this._cockpitLoaded = true; this._loadCockpit(); }
     if (this.hass && Date.now() - this._fetched > STATS_EVERY) { this._fetched = Date.now(); this._loadStats(); }
   }
 
-  /** Cockpit aan/uit: per gebruiker in Home Assistant (frontend user data), met localStorage als snelle start. */
-  async _loadCockpit() {
-    try {
-      const r = await this.hass.callWS({ type: "frontend/get_user_data", key: COCKPIT_KEY });
-      if (typeof r?.value === "boolean") { this._cockpit = r.value; localStorage.setItem(COCKPIT_KEY, r.value ? "1" : "0"); }
-    } catch (e) { /* oudere HA of geen verbinding: localStorage blijft gelden */ }
-  }
-
+  /** Cockpit aan/uit per apparaat: iedereen logt in als familie, dus niet per gebruiker. */
   _toggleCockpit() {
     this._cockpit = !this._cockpit;
-    localStorage.setItem(COCKPIT_KEY, this._cockpit ? "1" : "0");
-    this.hass.callWS({ type: "frontend/set_user_data", key: COCKPIT_KEY, value: this._cockpit }).catch(() => {});
+    try { localStorage.setItem(COCKPIT_KEY, this._cockpit ? "1" : "0"); } catch (e) { /* privévenster */ }
   }
 
   _switch() {
