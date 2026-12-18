@@ -13,7 +13,7 @@ const H = 200;                       // hoogte van de grafiek in SVG-eenheden
 const SW = 10;                       // breedte van één tijdblok in SVG-eenheden
 const BUY = "#488fc2", SELL = "#9a6fd0", SELL_TEXT = "#b48ee6";
 const LEVELS = ["g2", "g1", "n", "d1", "d2"];
-const LABEL = { g2: "erg goedkoop", g1: "goedkoop", n: "normaal", d1: "duur", d2: "erg duur" };
+const LABEL = { g2: "goedkoop", g1: "laag", n: "gemiddeld", d1: "hoog", d2: "duur" };
 const COLOURS = {
   normal: { g2: "#4fae7f", g1: "#3a7559", d1: "#9c7342", d2: "#cf5c43" },
   colourblind: { g2: "#3d8fd1", g1: "#2c6690", d1: "#b9801f", d2: "#e0661a" },   // Okabe-Ito-achtig

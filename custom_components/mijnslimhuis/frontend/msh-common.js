@@ -15,7 +15,7 @@ export const fx = (v, d = 1) => {
 export const watt = (v) => Math.round(Math.abs(v)).toLocaleString("nl-NL");
 
 export const LEVELS = ["g2", "g1", "n", "d1", "d2"];
-export const LABEL = { g2: "Erg goedkoop", g1: "Goedkoop", n: "Normaal", d1: "Duur", d2: "Erg duur" };
+export const LABEL = { g2: "Goedkoop", g1: "Laag", n: "Gemiddeld", d1: "Hoog", d2: "Duur" };
 const DARK = {
   normal: { g2: "#4fae7f", g1: "#3a7559", d1: "#9c7342", d2: "#cf5c43" },
   colourblind: { g2: "#3d8fd1", g1: "#2c6690", d1: "#b9801f", d2: "#e0661a" },
