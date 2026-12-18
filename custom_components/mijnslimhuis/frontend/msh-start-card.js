@@ -382,9 +382,8 @@ class MshStartCard extends LitElement {
     const hv = this._hover !== null ? H[this._hover] : null;
     const sum = (k) => H.reduce((a, h) => a + h[k], 0);
     const legend = hv
-      ? html`<span class="tipline"><b>${f.hm(hv.t)}–${f.hm(hv.t + HOUR)}</b>
-          <span><i style="background:${SUN}"></i>zon ${fx(hv.used, 2)}</span>
-          <span><i style="background:${BUY}"></i>inkoop ${fx(hv.buy, 2)}</span>
+      ? html`<span class="tipline"><span><i style="background:${SUN}"></i>zon ${fx(hv.used, 2)} kWh</span>
+          <span><i style="background:${BUY}"></i>inkoop ${fx(hv.buy, 2)} kWh</span>
           <span><i style="background:${SELL}"></i>verkoop ${fx(hv.sell, 2)} kWh</span></span>`
       : html`<span><i style="background:${SUN}"></i>zon ${fx(sum("used"))} kWh</span>
           <span><i style="background:${BUY}"></i>inkoop ${fx(sum("buy"))} kWh</span>
@@ -400,7 +399,7 @@ class MshStartCard extends LitElement {
       else if (e.pointerType !== "mouse") this._tip = setTimeout(() => { this._hover = null; }, 2000);
     };
     return html`<section class="box">
-      <div class="head"><h2>Afgelopen 24 uur</h2><div class="legend">${legend}</div></div>
+      <div class="head"><h2>Afgelopen 24 uur${hv ? html`<span class="tiptime">${f.hm(hv.t)}–${f.hm(hv.t + HOUR)}</span>` : nothing}</h2><div class="legend">${legend}</div></div>
       <div class="plot">
         <div class="yax">${ticks.map((v) => html`<span style="top:${y(v) / Hh * 100}%">${fx(v, tick < 1 ? 1 : 0)}</span>`)}</div>
         <div class="area">
@@ -554,7 +553,7 @@ class MshStartCard extends LitElement {
     .xax { position: relative; height: 16px; font-size: 11px; color: var(--secondary-text-color); margin-top: 4px; }
     .xax span { position: absolute; transform: translateX(-50%); }
     .tipline { display: flex; gap: 6px 14px; flex-wrap: wrap; color: var(--primary-text-color); }
-    .tipline b { font-weight: 500; }
+    .tiptime { margin-left: 10px; font-size: .8em; font-weight: 500; color: var(--secondary-text-color); white-space: nowrap; }
     .price { display: flex; flex-direction: column; gap: 12px; }
     .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     .strip { display: flex; align-items: flex-end; gap: 2px; height: 46px; }
