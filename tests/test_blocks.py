@@ -72,28 +72,25 @@ def _starts(c, kind, hours, now):
     return [b.start for b in c.blocks(kind, hours, now)]
 
 
-def test_blocks_are_planned_when_new_prices_arrive_and_start_before_13():
+def test_blocks_are_planned_when_new_prices_arrive_from_all_known_prices():
     p = [5] * 24
     p[2], p[5], p[20], p[10], p[12] = 1, 2, 0, 9, 8
     c = _Coordinator(p)
-    # alleen vandaag bekend: geen grens, heel vandaag (20:00 is het goedkoopst); één blok per kleur
+    # alleen vandaag bekend: heel vandaag (20:00 is het goedkoopst); één blok per kleur
     assert _starts(c, CHEAP, 1, _h(0)) == [_h(20)]
     assert _starts(c, EXPENSIVE, 1, _h(0)) == [_h(10)]
     c.prices[3] = -1                                                      # geen nieuwe dag: alles ligt vast
     assert _starts(c, CHEAP, 1, _h(1)) == [_h(20)]
     c.prices = c.prices + [5] * 24                                        # 13:00: morgen binnen, opnieuw plannen
     c.prices[26], c.prices[40] = -2, -9
-    assert _starts(c, CHEAP, 1, _h(7)) == [_h(26)]                        # begin vóór 13:00 morgen (16:00 niet)
-    assert _starts(c, EXPENSIVE, 1, _h(7)) == [_h(10)]
-    assert _starts(c, CHEAP, 1, _h(26.5)) == [_h(26)]                     # ligt vast
-    assert _starts(c, CHEAP, 1, _h(27)) == [_h(40)]                       # klaar, morgen onbekend: heel vandaag
+    assert _starts(c, CHEAP, 1, _h(13)) == [_h(40)]                       # ook na 13:00 morgen (Johan 19-12)
+    assert _starts(c, CHEAP, 1, _h(40.5)) == [_h(40)]                     # ligt vast
     c = _Coordinator(p)
     assert _starts(c, EXPENSIVE, 1, _h(10.5))[0] == _h(10)
     c.prices = p + [9] * 24                                               # nieuwe prijzen: lopend blok blijft
     assert _starts(c, EXPENSIVE, 1, _h(10.5))[0] == _h(10)
 
-
-def test_block_is_the_real_best_before_the_limit():
+def test_block_is_the_real_best_unless_it_runs_into_the_end_of_the_prices():
     import random
     rnd = random.Random(7)
     for _ in range(200):
@@ -102,29 +99,21 @@ def test_block_is_the_real_best_before_the_limit():
         for h in (1, 2, 3, 4, 6):
             g, r = c.blocks(CHEAP, h, _h(0.5)), c.blocks(EXPENSIVE, h, _h(0.5))
             pts = _points(c.prices)
-            # groen: het echte optimum dat vóór 13:00 morgen begint, of nog geen blok als dat optimum
-            # tegen de grens aan geplakt zit terwijl het beste blok erachter ligt; rood nooit in groen
-            lim = best_block(pts, h, True, _h(0.5), before=_h(37))
-            edge = lim.start == _h(36) and best_block(pts, h, True, _h(0.5)).start >= _h(37)
-            assert (g == []) if edge else (g[0].average == lim.average)
-            assert all(b.start < _h(37) for b in g + r)
+            # groen: het echte optimum, of nog geen blok als dat tegen het einde van de prijzen aan loopt
+            best = best_block(pts, h, True, _h(0.5))
+            assert (g == []) if best.end == _h(48) else (g[0].average == best.average)
+            assert all(b.end < _h(48) for b in g + r)
             assert not any(a.start < b.end and b.start < a.end for a in g for b in r)
 
-
-def test_no_block_glued_to_the_limit_when_the_real_peak_is_later():
-    # 's avonds: vandaag en morgen bekend, grens morgen 13:00. De piek van morgen is 17:00 en de prijs loopt
-    # op naar de grens: rood 12:00-13:00 is alleen het duurst omdat de grens afknipt. Dan nog geen rood blok;
-    # na middernacht valt de grens weg en kiest hij 17:00.
+def test_no_block_against_the_end_of_the_known_prices():
+    # 's avonds: vandaag en morgen bekend. Piek morgen 17:00: dat wordt rood, ook al is het na 13:00.
     p = [5] * 24 + [5] * 10 + [6, 7, 8] + [9, 10, 11, 12, 13] + [8] * 6
     c = _Coordinator(p)
+    assert _starts(c, EXPENSIVE, 1, _h(20)) == [_h(41)]
+    # loopt de prijs op tot het einde van wat bekend is, dan nog geen rood blok (wachten op 13:00)
+    c = _Coordinator([5] * 24 + [5] * 18 + [6, 7, 8, 9, 10, 11])
     assert _starts(c, EXPENSIVE, 1, _h(20)) == []
     assert _starts(c, CHEAP, 1, _h(20)) != []                              # groen gewoon wel
-    c.data = {date(2026, 12, 14): None}                                    # na middernacht: alleen "vandaag"
-    c.prices = p[24:]
-    c.day = lambda _d: [type("S", (), {"start": s + timedelta(days=1), "end": e + timedelta(days=1), "p": q})()
-                        for s, e, q in _points(c.prices)]
-    assert _starts(c, EXPENSIVE, 1, _h(24.5)) == [_h(41)]
-
 
 def test_new_block_only_with_twelve_hours_of_prices_ahead():
     c = _Coordinator([3, 1, 1, 5] + [4] * 8)                              # 12 uur bekend
@@ -195,10 +184,10 @@ def test_red_never_overlaps_green_and_none_without_room():
     assert (green.start, red.start) == (_h(0), _h(2))                     # zonder regel: rood 01:00-03:00
     c = _Coordinator([5] * 12)                                            # vlak: niet allebei het vroegste blok
     assert c.block(CHEAP, 2, _h(0)).start == _h(0) and c.block(EXPENSIVE, 2, _h(0)).start == _h(2)
-    c = _Coordinator([1] * 12)
+    c = _Coordinator([1] * 13)
     assert c.blocks(CHEAP, 6, _h(0)) == [Block(_h(0), _h(6), 1.0)]
     assert c.blocks(EXPENSIVE, 6, _h(0)) == [Block(_h(6), _h(12), 1.0)]
-    c.prices = [1] * 16                                                   # nieuwe prijzen: groen 2 niet in rood 1
+    c.prices = [1] * 17                                                   # nieuwe prijzen: groen 2 niet in rood 1
     g, r = c.blocks(CHEAP, 6, _h(0)), c.blocks(EXPENSIVE, 6, _h(0))
     assert not any(a.start < b.end and b.start < a.end for a in g for b in r)
     c = _Coordinator([1] * 16)

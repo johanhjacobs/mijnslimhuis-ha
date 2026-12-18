@@ -16,7 +16,7 @@ De beursprijs is zonder btw; opslagen en energiebelasting zijn inclusief btw.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 import logging
 from typing import Any
 
@@ -53,7 +53,6 @@ NORDPOOL = "nordpool"
 AREA = "NL"
 TIMEZONE = "Europe/Amsterdam"     # Nord Pool levert per leverdag in CET/CEST
 TOMORROW_FROM_HOUR = 12           # de prijzen voor morgen komen rond 13:00
-PLAN_UNTIL_HOUR = 13              # blokken beginnen vóór 13:00 op de laatst bekende dag
 ISSUE_NO_NORDPOOL = "nordpool_missing"
 
 
@@ -165,23 +164,16 @@ def best_block(
 
 def pick(
     points: list[tuple[datetime, datetime, float]], hours: int, cheap: bool, now: datetime,
-    not_before: datetime | None, avoid: tuple[Block, ...], limit: datetime | None,
+    not_before: datetime | None, avoid: tuple[Block, ...],
 ) -> Block | None:
-    """best_block met de grens (begin vóór 13:00 op de laatst bekende dag), maar zonder een blok dat tegen
-    die grens aan geplakt zit terwijl het beste blok erachter ligt.
-
-    Zo'n blok is alleen het beste omdat de grens het afknipt (bv. rood 12:45-14:45 terwijl de piek om 17:00
-    ligt). Dan liever nog geen blok: na middernacht valt de grens weg en wordt het echte blok gekozen,
-    of om 13:00 bij de nieuwe prijzen.
+    """Het beste blok uit alle bekende prijzen, maar niet als het tegen het einde van de bekende prijzen
+    (de daggrens) aan loopt: dan kan het echte blok nog doorlopen in prijzen die we niet kennen. Dan nog geen
+    blok; bij de nieuwe prijzen (rond 13:00) wordt opnieuw gepland (Johan 19-12).
     """
-    found = best_block(points, hours, cheap, now, not_before=not_before, avoid=avoid, before=limit)
-    if found is None or limit is None:
+    found = best_block(points, hours, cheap, now, not_before=not_before, avoid=avoid)
+    if found is None or not points or found.end < points[-1][1]:
         return found
-    starts = [p[0] for p in points if p[0] < limit]
-    if not starts or found.start < starts[-1]:
-        return found                            # niet het laatst toegestane begin: echt het beste
-    free = best_block(points, hours, cheap, now, not_before=not_before, avoid=avoid)
-    return found if free is None or free.start < limit else None
+    return None
 
 
 class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
@@ -389,9 +381,9 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
         """Het goedkoopste of duurste blok (lopend of komend) op inkoopprijs, als lijst van hooguit één.
 
         Plannen gebeurt als er nieuwe prijzen zijn (rond 13:00 de prijzen van morgen): een blok dat nog niet
-        begonnen is wordt dan opnieuw gekozen, een lopend blok blijft staan. Zijn de prijzen van morgen bekend,
-        dan begint het blok vóór 13:00 morgen; is alleen vandaag bekend, dan uit heel vandaag. Tussen twee
-        planningen ligt het blok vast; is het klaar, dan wordt binnen dezelfde grens een nieuw blok gekozen.
+        begonnen is wordt dan opnieuw gekozen, een lopend blok blijft staan. Gekozen wordt uit alle bekende
+        prijzen, maar een blok dat tegen het einde daarvan aan loopt wordt niet gepland (zie pick). Tussen twee
+        planningen ligt het blok vast; is het klaar, dan wordt een nieuw blok gekozen.
         Eerst groen, rood daarbuiten. Een nieuw blok alleen met minstens BLOCK_MIN_AHEAD aan prijzen vooruit.
         """
         now = now or dt_util.utcnow()
@@ -415,10 +407,6 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
                 chain[:] = [b for b in chain if b.start <= now]
             changed = True
         if horizon and horizon - now >= BLOCK_MIN_AHEAD and (plan or any(not c for c in chains.values())):
-            last_day = (horizon - timedelta(seconds=1)).astimezone(dt_util.get_time_zone(TIMEZONE)).date()
-            # zonder de prijzen van morgen geen grens: dan uit heel vandaag kiezen (om 13:00 volgt een nieuwe planning)
-            limit = (dt_util.as_utc(datetime.combine(last_day, time(PLAN_UNTIL_HOUR), dt_util.get_time_zone(TIMEZONE)))
-                     if last_day > now.astimezone(dt_util.get_time_zone(TIMEZONE)).date() else None)
             points = [(s.start, s.end, self.buy(s)) for s in slots]
             green, red = chains[CHEAP], chains[EXPENSIVE]
             for _ in range(2):                      # nog een keer als groen een rood blok verdrong
@@ -432,9 +420,9 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
                         # eerder gekozen wordt (groen 2 niet in rood 1)
                         avoid = tuple(green) if k == EXPENSIVE else tuple(
                             b for i, b in enumerate(red) if b.start <= now or i < n)
-                        found = pick(points, hours, k == CHEAP, now, not_before, avoid, limit)
+                        found = pick(points, hours, k == CHEAP, now, not_before, avoid)
                         if found and k == CHEAP and red:  # even goed buiten rood (vlakke prijzen): dat dan
-                            free = pick(points, hours, True, now, not_before, tuple(red), limit)
+                            free = pick(points, hours, True, now, not_before, tuple(red))
                             if free and free.average <= found.average:
                                 found = free
                         if not found:
