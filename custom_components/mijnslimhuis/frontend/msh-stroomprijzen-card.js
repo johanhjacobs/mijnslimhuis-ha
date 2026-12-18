@@ -298,8 +298,10 @@ class MshStroomprijzenCard extends LitElement {
       <section class="box">
         <div class="row between"><span class="lab">Nu${n.t ? ` · ${f.hm(n.t.s)}–${f.hm(n.t.e)}` : ""}</span>
           <span class="pill" style="background:${n.lvBg}">${n.lvText}</span></div>
-        <div class="row" style="margin-top:6px"><span class="big buy">${n.b === null ? "–" : f1(n.b)}</span><span class="unit">ct inkoop</span></div>
-        ${n.s !== null ? html`<div class="sell" style="margin-top:2px">${f1(n.s)} ct verkoop</div>` : nothing}
+        <div class="pair">
+          <div><span class="big buy">${n.b === null ? "–" : f1(n.b)}</span><div class="unit">ct inkoop</div></div>
+          ${n.s !== null ? html`<div><span class="big selltxt">${f1(n.s)}</span><div class="unit">ct verkoop</div></div>` : nothing}
+        </div>
         ${this._warnings(n)}
         <div class="sub divided">${m === null ? "De prijzen voor morgen komen rond 13:00."
           : `Morgen gemiddeld ${f1(m)} ct, ${pct((m - n.avg) / Math.max(Math.abs(n.avg), 10))} ten opzichte van vandaag`}</div>
@@ -730,6 +732,7 @@ class MshStroomprijzenCard extends LitElement {
     .unit { font-size: 15px; color: var(--secondary-text-color); }
     .buy { color: #488fc2; }
     .sell, .selltxt { color: #b48ee6; }
+    .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 6px; }
     .sell { font-size: 15px; font-variant-numeric: tabular-nums; }
     .pill { font-size: 12px; padding: 2px 8px; border-radius: 10px; color: #f0f0f0; }
     .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; font-size: 12px; color: var(--secondary-text-color); }
