@@ -122,6 +122,8 @@ class MshStartCard extends LitElement {
     const needle = [[100 + 62 * ca, 100 + 62 * sa], [100 - 5.5 * sa - 10 * ca, 100 + 5.5 * ca - 10 * sa],
       [100 + 5.5 * sa - 10 * ca, 100 - 5.5 * ca - 10 * sa]].map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
     const [lx, ly] = this._pt(0, 50), [rx, ry] = this._pt(1, 50);
+    // bij een wijzer vanuit het midden krijgt het woord aan de actieve kant de kleur van die kant
+    const endCol = (active) => (min < 0 && active && Math.abs(v) >= 10 ? `fill:${colour};font-weight:500` : "");
     return html`<div class="tile gauge">
       <span class="lab">${label}</span>
       <svg viewBox="0 0 200 162" role="img" aria-label="${typeof label === "string" ? label : "Batterij"}: ${text ?? watt(v)} ${unit}">
@@ -129,8 +131,8 @@ class MshStartCard extends LitElement {
         ${Math.abs(t - tz) > 0.002 ? svg`<path d=${this._arc(Math.min(t, tz), Math.max(t, tz), 79)} fill="none" stroke=${colour}
           stroke-width="22"></path>` : nothing}
         ${ticks}
-        <text x=${lx - 4} y="160" class="end" text-anchor="middle">${ends[0]}</text>
-        <text x=${rx + 4} y="160" class="end" text-anchor="middle">${ends[1]}</text>
+        <text x=${lx - 4} y="160" class="end" text-anchor="middle" style=${endCol(v < 0)}>${ends[0]}</text>
+        <text x=${rx + 4} y="160" class="end" text-anchor="middle" style=${endCol(v > 0)}>${ends[1]}</text>
         <polygon points=${needle} fill="var(--primary-text-color)"></polygon>
         <circle cx="100" cy="100" r="9" fill="var(--primary-text-color)"></circle>
         <circle cx="100" cy="100" r="3.5" fill="var(--msh-card)"></circle>
