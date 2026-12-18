@@ -18,6 +18,11 @@ const COLOURS = {
   normal: { g2: "#4fae7f", g1: "#3a7559", d1: "#9c7342", d2: "#cf5c43" },
   colourblind: { g2: "#3d8fd1", g1: "#2c6690", d1: "#b9801f", d2: "#e0661a" },   // Okabe-Ito-achtig
 };
+// Licht thema: alle niveaus fel (Johan 18-12).
+const COLOURS_LIGHT = {
+  normal: { g2: "#16a34a", g1: "#4ade80", d1: "#f59e0b", d2: "#dc2626" },
+  colourblind: { g2: "#0072b2", g1: "#56b4e9", d1: "#e69f00", d2: "#d55e00" },  // Okabe-Ito
+};
 const NOW_COLOURBLIND = "#CC79A7";
 const SOLAR_LOW = "#8a8a8a", SOLAR_HIGH = "#e3b341";
 
@@ -132,7 +137,8 @@ class MshStroomprijzenCard extends LitElement {
     if (!buy) return null;
     const cb = this._st(c.colourblind)?.state === "on";
     const dark = !!this.hass.themes?.darkMode;
-    const col = { ...(cb ? COLOURS.colourblind : COLOURS.normal), n: dark ? "#3b4450" : "#c3ccd5",
+    const pal = dark ? COLOURS : COLOURS_LIGHT;
+    const col = { ...(cb ? pal.colourblind : pal.normal), n: dark ? "#3b4450" : "#c3ccd5",
       grey: dark ? "#5f6368" : "#d5d8dc" };
     const nowCol = cb ? NOW_COLOURBLIND : "var(--primary-text-color)";
 
