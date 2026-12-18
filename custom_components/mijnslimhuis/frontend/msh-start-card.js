@@ -113,21 +113,21 @@ class MshStartCard extends LitElement {
     const t = T(v), tz = T(Math.min(max, Math.max(min, 0)));
     const ticks = [];
     for (let i = 0; i <= 20; i++) {
-      const major = i % 5 === 0, [x0, y0] = this._pt(i / 20, major ? 56 : 61), [x1, y1] = this._pt(i / 20, 68);
+      const major = i % 5 === 0, [x0, y0] = this._pt(i / 20, major ? 54 : 59), [x1, y1] = this._pt(i / 20, 65);
       ticks.push(svg`<line x1=${x0} y1=${y0} x2=${x1} y2=${y1} stroke="var(--secondary-text-color)"
         stroke-width=${major ? 1.6 : 0.9} opacity=${major ? 0.9 : 0.5}></line>`);
     }
     // robuuste wijzer: driehoek van 9 breed bij de as naar een punt
     const a = (150 + 240 * t) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
-    const needle = [[100 + 62 * ca, 100 + 62 * sa], [100 - 4.5 * sa - 10 * ca, 100 + 4.5 * ca - 10 * sa],
-      [100 + 4.5 * sa - 10 * ca, 100 - 4.5 * ca - 10 * sa]].map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+    const needle = [[100 + 62 * ca, 100 + 62 * sa], [100 - 5.5 * sa - 10 * ca, 100 + 5.5 * ca - 10 * sa],
+      [100 + 5.5 * sa - 10 * ca, 100 - 5.5 * ca - 10 * sa]].map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
     const [lx, ly] = this._pt(0, 50), [rx, ry] = this._pt(1, 50);
     return html`<div class="tile gauge">
       <span class="lab">${label}</span>
       <svg viewBox="0 0 200 162" role="img" aria-label="${typeof label === "string" ? label : "Batterij"}: ${text ?? watt(v)} ${unit}">
-        <path d=${this._arc(0, 1, 82)} fill="none" stroke="var(--msh-field)" stroke-width="16"></path>
-        ${Math.abs(t - tz) > 0.002 ? svg`<path d=${this._arc(Math.min(t, tz), Math.max(t, tz), 82)} fill="none" stroke=${colour}
-          stroke-width="16"></path>` : nothing}
+        <path d=${this._arc(0, 1, 79)} fill="none" stroke="var(--msh-field)" stroke-width="22"></path>
+        ${Math.abs(t - tz) > 0.002 ? svg`<path d=${this._arc(Math.min(t, tz), Math.max(t, tz), 79)} fill="none" stroke=${colour}
+          stroke-width="22"></path>` : nothing}
         ${ticks}
         <text x=${lx - 4} y="160" class="end" text-anchor="middle">${ends[0]}</text>
         <text x=${rx + 4} y="160" class="end" text-anchor="middle">${ends[1]}</text>
