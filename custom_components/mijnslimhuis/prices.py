@@ -163,6 +163,27 @@ def best_block(
     return best
 
 
+def pick(
+    points: list[tuple[datetime, datetime, float]], hours: int, cheap: bool, now: datetime,
+    not_before: datetime | None, avoid: tuple[Block, ...], limit: datetime | None,
+) -> Block | None:
+    """best_block met de grens (begin vóór 13:00 op de laatst bekende dag), maar zonder een blok dat tegen
+    die grens aan geplakt zit terwijl het beste blok erachter ligt.
+
+    Zo'n blok is alleen het beste omdat de grens het afknipt (bv. rood 12:45-14:45 terwijl de piek om 17:00
+    ligt). Dan liever nog geen blok: na middernacht valt de grens weg en wordt het echte blok gekozen,
+    of om 13:00 bij de nieuwe prijzen.
+    """
+    found = best_block(points, hours, cheap, now, not_before=not_before, avoid=avoid, before=limit)
+    if found is None or limit is None:
+        return found
+    starts = [p[0] for p in points if p[0] < limit]
+    if not starts or found.start < starts[-1]:
+        return found                            # niet het laatst toegestane begin: echt het beste
+    free = best_block(points, hours, cheap, now, not_before=not_before, avoid=avoid)
+    return found if free is None or free.start < limit else None
+
+
 class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
     """Haalt de beursprijzen van vandaag en (vanaf de middag) morgen op en onthoudt ze.
 
@@ -411,11 +432,9 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
                         # eerder gekozen wordt (groen 2 niet in rood 1)
                         avoid = tuple(green) if k == EXPENSIVE else tuple(
                             b for i, b in enumerate(red) if b.start <= now or i < n)
-                        found = best_block(points, hours, k == CHEAP, now, not_before=not_before, avoid=avoid,
-                                           before=limit)
+                        found = pick(points, hours, k == CHEAP, now, not_before, avoid, limit)
                         if found and k == CHEAP and red:  # even goed buiten rood (vlakke prijzen): dat dan
-                            free = best_block(points, hours, True, now, not_before=not_before, avoid=tuple(red),
-                                              before=limit)
+                            free = pick(points, hours, True, now, not_before, tuple(red), limit)
                             if free and free.average <= found.average:
                                 found = free
                         if not found:

@@ -102,10 +102,28 @@ def test_block_is_the_real_best_before_the_limit():
         for h in (1, 2, 3, 4, 6):
             g, r = c.blocks(CHEAP, h, _h(0.5)), c.blocks(EXPENSIVE, h, _h(0.5))
             pts = _points(c.prices)
-            # groen: het echte optimum dat vóór 13:00 morgen begint; rood nooit in groen
-            assert g[0].average == best_block(pts, h, True, _h(0.5), before=_h(37)).average
+            # groen: het echte optimum dat vóór 13:00 morgen begint, of nog geen blok als dat optimum
+            # tegen de grens aan geplakt zit terwijl het beste blok erachter ligt; rood nooit in groen
+            lim = best_block(pts, h, True, _h(0.5), before=_h(37))
+            edge = lim.start == _h(36) and best_block(pts, h, True, _h(0.5)).start >= _h(37)
+            assert (g == []) if edge else (g[0].average == lim.average)
             assert all(b.start < _h(37) for b in g + r)
             assert not any(a.start < b.end and b.start < a.end for a in g for b in r)
+
+
+def test_no_block_glued_to_the_limit_when_the_real_peak_is_later():
+    # 's avonds: vandaag en morgen bekend, grens morgen 13:00. De piek van morgen is 17:00 en de prijs loopt
+    # op naar de grens: rood 12:00-13:00 is alleen het duurst omdat de grens afknipt. Dan nog geen rood blok;
+    # na middernacht valt de grens weg en kiest hij 17:00.
+    p = [5] * 24 + [5] * 10 + [6, 7, 8] + [9, 10, 11, 12, 13] + [8] * 6
+    c = _Coordinator(p)
+    assert _starts(c, EXPENSIVE, 1, _h(20)) == []
+    assert _starts(c, CHEAP, 1, _h(20)) != []                              # groen gewoon wel
+    c.data = {date(2026, 12, 14): None}                                    # na middernacht: alleen "vandaag"
+    c.prices = p[24:]
+    c.day = lambda _d: [type("S", (), {"start": s + timedelta(days=1), "end": e + timedelta(days=1), "p": q})()
+                        for s, e, q in _points(c.prices)]
+    assert _starts(c, EXPENSIVE, 1, _h(24.5)) == [_h(41)]
 
 
 def test_new_block_only_with_twelve_hours_of_prices_ahead():
