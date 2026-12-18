@@ -9,7 +9,8 @@ import {
 const HOUR = 3600000;
 const MAX_W = 5000;                       // volle meter
 const STATS_EVERY = 10 * 60000;
-const COCKPIT_KEY = "mijnslimhuis_cockpit";           // uurstatistieken elke 10 minuten opnieuw ophalen
+const MODE_KEY = "mijnslimhuis_cockpit";   // 0 getallen, 1 wijzers, 2 energiestroom (per apparaat)
+const MODES = ["Getallen", "Wijzers", "Energiestroom"];           // uurstatistieken elke 10 minuten opnieuw ophalen
 
 class MshStartCard extends LitElement {
   static properties = {
@@ -17,13 +18,13 @@ class MshStartCard extends LitElement {
     _config: { state: true },
     _stats: { state: true },              // {start, hours: [{t, sun, buy, sell}]} afgelopen 24 uur
     _hover: { state: true },              // index in _stats.hours
-    _cockpit: { state: true },            // wijzers in de Nu-strook; per apparaat bewaard (localStorage)
+    _mode: { state: true },               // Nu-strook: 0 getallen, 1 wijzers, 2 energiestroom; per apparaat (localStorage)
   };
 
   constructor() {
     super();
     this._stats = null; this._hover = null; this._tip = null; this._fetched = 0;
-    try { this._cockpit = localStorage.getItem(COCKPIT_KEY) === "1"; } catch (e) { this._cockpit = false; }
+    try { this._mode = Math.min(2, Math.max(0, parseInt(localStorage.getItem(MODE_KEY) || "0", 10) || 0)); } catch (e) { this._mode = 0; }
   }
 
   setConfig(config) { this._config = config || {}; }
@@ -37,15 +38,16 @@ class MshStartCard extends LitElement {
   }
 
   /** Cockpit aan/uit per apparaat: iedereen logt in als familie, dus niet per gebruiker. */
-  _toggleCockpit() {
-    this._cockpit = !this._cockpit;
-    try { localStorage.setItem(COCKPIT_KEY, this._cockpit ? "1" : "0"); } catch (e) { /* privévenster */ }
+  _nextMode() {
+    this._mode = (this._mode + 1) % 3;
+    try { localStorage.setItem(MODE_KEY, String(this._mode)); } catch (e) { /* privévenster */ }
   }
 
   _switch() {
-    return html`<button class="mode" @click=${() => this._toggleCockpit()}
-      title=${this._cockpit ? "Wijzers (tik voor getallen)" : "Getallen (tik voor wijzers)"} aria-label=${this._cockpit ? "Getallen tonen" : "Wijzers tonen"}>
-      <i class=${this._cockpit ? "round" : "square"}></i></button>`;
+    const next = MODES[(this._mode + 1) % 3];
+    return html`<button class="mode" @click=${() => this._nextMode()}
+      title="${MODES[this._mode]} (tik voor ${next.toLowerCase()})" aria-label="${next} tonen">
+      <i class=${["square", "round", "flow"][this._mode]}></i></button>`;
   }
 
   /** Energie per uur uit de statistieken van Home Assistant (zelfde bron als het Energiedashboard). */
@@ -165,8 +167,142 @@ class MshStartCard extends LitElement {
     return html`<section class="box hero cockpit" style="--n:${tiles.length}">${tiles}${this._switch()}</section>`;
   }
 
+
+  // ---------- energiestroom ----------
+
+  /** Zonsopkomst en -ondergang van vandaag uit sun.sun (next_rising/next_setting liggen soms morgen). */
+  _sunTimes() {
+    const sun = this.hass.states["sun.sun"], f = timeFmt(this.hass), now = Date.now();
+    if (!sun) return null;
+    const today = f.day(now);
+    const fix = (t) => { if (t === null) return null; while (f.day(t) > today) t -= 86400000; return t; };
+    const rise = fix(ms(sun.attributes.next_rising)), set = fix(ms(sun.attributes.next_setting));
+    return rise && set && set > rise ? { rise, set } : null;
+  }
+
+  _flowSvg(W, H, m, P) {
+    const s = m.s, cx = m.hx ?? W / 2, cy = m.hy, { ax0, ax1, ay, peak, bx, gx, hw, hh } = m;
+    const f = timeFmt(this.hass), out = [];
+    const width = (w) => (2 + 12 * Math.sqrt(Math.min(Math.abs(w), 5000) / 5000)) * s;
+    const fx1 = (v) => v.toFixed(1);
+    const id = `f${W}`;
+    /** Dichte lijn d, dan recht in een pijlpunt op end in richting dir. */
+    const dash = (d, col, w, end, dir) => {
+      const sw = width(w), [ex, ey] = end, [dx, dy] = dir;
+      const L = Math.max(16 * s, sw * 1.9), stub = 10 * s, half = Math.max(7 * s, sw * 1.25);
+      const bx_ = ex - dx * L, by_ = ey - dy * L, sx_ = bx_ - dx * stub, sy_ = by_ - dy * stub;
+      const tri = `${fx1(ex)},${fx1(ey)} ${fx1(bx_ + dy * half)},${fx1(by_ - dx * half)} ${fx1(bx_ - dy * half)},${fx1(by_ + dx * half)}`;
+      return svg`<path d="${d} L${fx1(sx_)} ${fx1(sy_)}" fill="none" stroke=${col} stroke-width=${sw}></path>
+        <line x1=${sx_} y1=${sy_} x2=${bx_ + dx} y2=${by_ + dy} stroke=${col} stroke-width=${sw}></line>
+        <polygon points=${tri} fill=${col}></polygon>`;
+    };
+    const pill = (x, y, text, col, tint) => {
+      const pw = (text.length * 9.6 + 26) * s;   // breedte naar de tekst, zodat hij op de telefoon tussen batterij en huis past
+      return svg`<rect x=${x - pw / 2} y=${y - 17 * s} width=${pw} height=${34 * s} rx=${17 * s}
+        fill=${tint} stroke=${col} stroke-opacity=".6"></rect>
+      <text x=${x} y=${y + 6 * s} text-anchor="middle" font-size=${17 * s} font-weight="500" fill=${col}>${text}</text>`;
+    };
+    // zon
+    if (P.sunTimes) {
+      const qx = W / 2, qy = 2 * peak - ay, { rise, set } = P.sunTimes, now = Date.now();
+      const up = now > rise && now < set, t = Math.min(1, Math.max(0, (now - rise) / (set - rise)));
+      const sx = (1 - t) ** 2 * ax0 + 2 * (1 - t) * t * qx + t * t * ax1, sy = (1 - t) ** 2 * ay + 2 * (1 - t) * t * qy + t * t * ay;
+      const q0x = (1 - t) * ax0 + t * qx, q0y = (1 - t) * ay + t * qy;
+      out.push(svg`<path d="M${ax0} ${ay} Q${qx} ${qy} ${ax1} ${ay} Z" fill="url(#${id}sky)"></path>
+        <path d="M${ax0} ${ay} Q${qx} ${qy} ${ax1} ${ay}" fill="none" stroke="var(--msh-field)" stroke-width=${2 * s}></path>
+        <line x1=${ax0 - 20 * s} x2=${ax1 + 20 * s} y1=${ay} y2=${ay} stroke="var(--msh-line)" stroke-dasharray="${3 * s} ${5 * s}"></line>`);
+      if (up) out.push(svg`<path d="M${ax0} ${ay} Q${fx1(q0x)} ${fx1(q0y)} ${fx1(sx)} ${fx1(sy)}" fill="none" stroke=${SUN} stroke-width=${2.5 * s} opacity=".8"></path>`);
+      for (const [x, tm] of [[ax0, rise], [ax1, set]]) {
+        out.push(svg`<circle cx=${x} cy=${ay} r=${4 * s} fill="#a08850"></circle>
+          <text x=${x} y=${ay + 20 * s} text-anchor="middle" font-size=${12 * s} class="ft">${f.hm(tm)}</text>`);
+      }
+      if (up) {
+        out.push(svg`<circle cx=${sx} cy=${sy} r=${34 * s} fill="url(#${id}glow)"></circle>
+          <circle cx=${sx} cy=${sy} r=${9 * s} fill=${SUN} stroke="#fff3c4" stroke-width=${2 * s}></circle>`);
+        if (P.sun !== null) {
+          const px = sx > cx ? sx - 72 * s : sx + 72 * s;
+          out.push(pill(px, sy, `${watt(P.sun)} W`, SUN, "rgba(227,179,65,.15)"));
+          if (P.sun >= 10) {
+            const top = cy - hh / 2 - 6 * s, stopy = top - 40 * s;
+            out.push(dash(`M${fx1(sx)} ${fx1(sy + 12 * s)} C${fx1(sx)} ${fx1((sy + stopy) / 2 + 20 * s)} ${cx} ${fx1((sy + stopy) / 2 - 10 * s)} ${cx} ${fx1(stopy)}`,
+              SUN, P.sun, [cx, top], [0, 1]));
+          }
+        }
+      }
+    }
+    // batterij
+    if (P.bat !== null) {
+      const charging = P.bat < -10, dis = P.bat > 10, col = charging ? BATT_CHARGE : BATT_DISCHARGE;
+      const mid = (bx + 30 * s + cx - hw / 2) / 2;
+      if (charging) out.push(dash(`M${cx - hw / 2} ${cy}`, col, P.bat, [bx + 36 * s, cy], [-1, 0]));
+      if (dis) out.push(dash(`M${bx + 40 * s} ${cy}`, col, P.bat, [cx - hw / 2 - 4 * s, cy], [1, 0]));
+      if (charging || dis) {
+        out.push(pill(mid, cy - 29 * s, `${watt(P.bat)} W`, col, charging ? "rgba(240,98,146,.15)" : "rgba(77,182,172,.15)"));
+        out.push(svg`<text x=${mid} y=${cy + 26 * s} text-anchor="middle" font-size=${12 * s} class="ft">${charging ? "laden" : "ontladen"}</text>`);
+      }
+      const soc = P.soc === null ? 0 : Math.max(0, Math.min(100, P.soc)) / 100;
+      out.push(svg`<g transform="translate(${bx} ${cy}) scale(${s})">
+          <rect x="-10" y="-58" width="20" height="8" rx="2" fill="var(--secondary-text-color)" opacity=".7"></rect>
+          <rect x="-26" y="-48" width="52" height="96" rx="8" fill="var(--msh-field)" stroke="var(--secondary-text-color)" stroke-width="2"></rect>
+          <g clip-path="url(#${id}bat)"><rect x="-26" y=${48 - 96 * soc} width="52" height=${96 * soc} fill=${charging ? BATT_CHARGE : BATT_DISCHARGE} opacity=".85"></rect></g>
+          ${charging ? svg`<path d="M3 -22 L-9 4 H1 L-3 24 L10 -4 H0 Z" fill="#fff" opacity=".9"></path>` : nothing}
+        </g>
+        <text x=${bx} y=${cy + 76 * s} text-anchor="middle" font-size=${16 * s} class="fv">${P.soc === null ? "" : `${Math.round(P.soc)}%`}</text>
+        <text x=${bx} y=${cy + 94 * s} text-anchor="middle" font-size=${12 * s} class="ft">batterij</text>`);
+    }
+    // net
+    if (P.net !== null) {
+      const buying = P.net > 10, selling = P.net < -10, col = buying ? BUY : SELL;
+      const mid = (cx + hw / 2 + gx - 30 * s) / 2;
+      if (buying) out.push(dash(`M${gx - 46 * s} ${cy}`, col, P.net, [cx + hw / 2 + 4 * s, cy], [-1, 0]));
+      if (selling) out.push(dash(`M${cx + hw / 2} ${cy}`, col, P.net, [gx - 42 * s, cy], [1, 0]));
+      if (buying || selling) {
+        out.push(pill(mid, cy - 29 * s, `${watt(P.net)} W`, buying ? BUY : SELL_TEXT, buying ? "rgba(72,143,194,.15)" : "rgba(154,111,208,.15)"));
+        out.push(svg`<text x=${mid} y=${cy + 26 * s} text-anchor="middle" font-size=${12 * s} class="ft">${buying ? "inkoop" : "verkoop"}</text>`);
+      }
+      out.push(svg`<g transform="translate(${gx} ${cy}) scale(${s})" fill="none" stroke="var(--secondary-text-color)" stroke-width="2" stroke-linejoin="round">
+          <path d="M-26 50 L-6 -50 H6 L26 50 M-14 10 H14 M-20 30 H20 M-10 -10 H10 M-26 -30 H26 M-18 -18 H18 M-14 10 L20 30 M14 10 L-20 30 M-10 -10 L14 10 M10 -10 L-14 10"></path>
+          <path d="M-26 -30 v8 M26 -30 v8 M-18 -18 v8 M18 -18 v8" stroke-width="2.5"></path></g>
+        <text x=${gx} y=${cy + 76 * s} text-anchor="middle" font-size=${16 * s} class="fv">net</text>`);
+    }
+    // huis
+    const hy0 = cy - hh / 2 + 30 * s;
+    out.push(svg`<rect x=${cx - hw / 2} y=${cy - hh / 2} width=${hw} height=${hh} rx=${18 * s} fill="var(--msh-card)"
+        stroke="var(--msh-house)" stroke-width=${2 * s}></rect>
+      <path d="M${cx - 22 * s} ${hy0 + 8 * s} L${cx} ${hy0 - 12 * s} L${cx + 22 * s} ${hy0 + 8 * s} M${cx - 16 * s} ${hy0 + 3 * s} V${hy0 + 24 * s} H${cx + 16 * s} V${hy0 + 3 * s}"
+        fill="none" stroke="var(--msh-house)" stroke-width=${2.4 * s} stroke-linejoin="round" stroke-linecap="round"></path>
+      <rect x=${cx - 4 * s} y=${hy0 + 12 * s} width=${8 * s} height=${12 * s} fill="var(--msh-house)"></rect>
+      <text x=${cx} y=${cy + 22 * s} text-anchor="middle" font-size=${30 * s} class="fv">${P.house === null ? "–" : watt(P.house)}<tspan
+        font-size=${14 * s} class="ft" dx=${4 * s}>W</tspan></text>
+      <text x=${cx} y=${cy + 44 * s} text-anchor="middle" font-size=${12.5 * s} class="ft">huis verbruikt nu</text>`);
+    return html`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Energiestroom nu">
+      <defs>
+        <radialGradient id="${id}glow"><stop offset="0" stop-color=${SUN} stop-opacity=".55"></stop><stop offset="1" stop-color=${SUN} stop-opacity="0"></stop></radialGradient>
+        <linearGradient id="${id}sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#488fc2" stop-opacity=".16"></stop><stop offset="1" stop-color="#488fc2" stop-opacity="0"></stop></linearGradient>
+        <clipPath id="${id}bat"><rect x="-26" y="-48" width="52" height="96" rx="8"></rect></clipPath>
+      </defs>${out}</svg>`;
+  }
+
+  _flowView() {
+    const c = this._config;
+    const P = {
+      house: c.house ? this._num(c.house) : null, net: c.net ? this._num(c.net) : null,
+      sun: c.solar ? this._num(c.solar) : null, bat: c.battery ? this._num(c.battery) : null,
+      soc: c.soc ? this._num(c.soc) : null, sunTimes: c.solar ? this._sunTimes() : null,
+    };
+    if (P.bat === null && P.soc !== null) P.bat = 0;
+    // zonder batterij schuiven huis en net uit elkaar onder de zonneboog
+    const solo = P.bat === null;
+    const wide = this._flowSvg(1000, 400, { hy: 262, ax0: 170, ax1: 830, ay: 140, peak: 40, s: 1, bx: 150, hw: 190, hh: 150,
+      ...(solo ? { hx: 330, gx: 760 } : { gx: 850 }) }, P);
+    const narrow = this._flowSvg(400, 420, { hy: 290, ax0: 50, ax1: 350, ay: 140, peak: 60, s: 0.78, bx: 52, hw: 124, hh: 124,
+      ...(solo ? { hx: 120, gx: 320 } : { gx: 348 }) }, P);
+    return html`<section class="box hero flowbox"><div class="fl-w">${wide}</div><div class="fl-n">${narrow}</div>${this._switch()}</section>`;
+  }
+
   _hero() {
-    if (this._cockpit) return this._cockpitView();
+    if (this._mode === 1) return this._cockpitView();
+    if (this._mode === 2) return this._flowView();
     const c = this._config, tiles = [];
     const house = this._num(c.house);
     if (c.house && house !== null) tiles.push(this._tile("Huis verbruikt nu", watt(house), "W", this._bar(house, "var(--msh-house)")));
@@ -397,6 +533,13 @@ class MshStartCard extends LitElement {
     .mode i { display: block; width: 12px; height: 12px; border: 2px solid currentColor; }
     .mode i.round { border-radius: 50%; }
     .mode i.square { border-radius: 2px; }
+    .mode i.flow { width: 14px; height: 10px; border: 0; border-top: 2px dashed currentColor; border-bottom: 2px dashed currentColor; }
+    .hero.flowbox { display: block; padding: 10px 16px 6px; }
+    .flowbox svg { width: 100%; display: block; }
+    .fl-n { display: none; }
+    .ft { fill: var(--secondary-text-color); }
+    .fv { fill: var(--primary-text-color); font-weight: 500; }
+    @container (max-width: 700px) { .fl-w { display: none; } .fl-n { display: block; } .hero.flowbox { padding: 8px 6px 4px; } }
     .meter { height: 6px; border-radius: 3px; background: var(--msh-field); position: relative; overflow: hidden; margin-top: 8px; }
     .meter i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
     .meter b { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--secondary-text-color); }
