@@ -271,31 +271,10 @@ def test_price_chart_axes_cover_buy_and_sell_and_stop_at_the_last_known_price(ha
     assert chart_view(hass, {"all_in": "sensor.niets"}, now) == {}
 
 
-async def test_prices_summary_renders_ct_with_comma_and_hour_blocks(hass):
-    from homeassistant.helpers.template import Template
-
-    from custom_components.mijnslimhuis.dashboards import _summary_md
-    await hass.config.async_set_time_zone("Europe/Amsterdam")
-    hass.states.async_set("sensor.in", "0.327", {
-        "laagste_vandaag": 0.256, "gemiddelde_vandaag": 0.317, "hoogste_vandaag": 0.372,
-        "goedkoopste_uur_vandaag": "2026-12-13T03:00:00+00:00", "duurste_uur_vandaag": "2026-12-13T18:00:00+00:00",
-        "laagste_morgen": None, "morgen_bekend": False})
-    hass.states.async_set("sensor.uit", "0.14", {"hoogste_vandaag": 0.2, "duurste_uur_vandaag": "2026-12-13T18:00:00+00:00"})
-    out = Template(_summary_md("sensor.in", "sensor.uit"), hass).async_render(parse_result=False)
-    assert "### Vandaag\n| | Inkoop | Verkoop |" in out
-    assert "| Nu | 32,7 ct | 14,0 ct |" in out and "| Laagste | 25,6 ct | – |" in out
-    assert "| Goedkoopste uur | 04:00–05:00 | – |" in out and "| Duurste uur | 19:00–20:00 | 19:00–20:00 |" in out
-    assert "### Morgen" in out and "komen rond 13:00" in out and out.count("| Laagste") == 1
-    hass.states.async_set("sensor.in", "0.327", {"morgen_bekend": True, "laagste_morgen": 0.315})
-    out = Template(_summary_md("sensor.in", None), hass).async_render(parse_result=False)
-    assert out.count("| Laagste") == 2 and "| Laagste | 31,5 ct |" in out and "Verkoop" not in out
-    assert "Terugleveren kost nu geld" not in out
-
-
 async def test_negative_prices_get_a_zero_line_and_a_warning(hass):
     from homeassistant.helpers.template import Template
 
-    from custom_components.mijnslimhuis.dashboards import _negative_cards, _price_card, _summary_md
+    from custom_components.mijnslimhuis.dashboards import _negative_cards, _price_card
     card = _price_card({"all_in": "sensor.in", "now": "sensor.in", "sell": "sensor.uit"})
     assert card["apex_config"]["annotations"]["yaxis"][0]["y"] == 0
     assert card["yaxis"][0]["apex_config"] == {"forceNiceScale": True}
@@ -305,8 +284,5 @@ async def test_negative_prices_get_a_zero_line_and_a_warning(hass):
         {"condition": "numeric_state", "entity": "sensor.in", "below": 0}]
     hass.states.async_set("sensor.in", "0.05", {})
     hass.states.async_set("sensor.uit", "-0.042", {})
-    out = Template(_summary_md("sensor.in", "sensor.uit"), hass).async_render(parse_result=False)
-    assert "Terugleveren kost nu geld." in out and "(-4,2 ct/kWh)" in out
-    assert "Stroom gebruiken levert nu geld op" not in out
     assert Template(warn[0]["card"]["content"], hass).async_render(parse_result=False).startswith(
         "⚠️ **Terugleveren kost nu geld.** De verkoopprijs is negatief (-4,2 ct/kWh)")

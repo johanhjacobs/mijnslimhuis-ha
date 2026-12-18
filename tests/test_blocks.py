@@ -171,26 +171,6 @@ async def test_block_sensors_and_binary_sensors(hass, admin, aioclient_mock, fre
     assert get("binary_sensor", "msh_block_duur_1h_active").state == "off"
 
 
-def test_blocks_card():
-    from custom_components.mijnslimhuis.dashboards import build_prijzen
-
-    ids = {"msh_dynamic_price": "sensor.in", "msh_dynamic_price_sell": "sensor.uit",
-           **{f"msh_block_{k}_{h}h": f"sensor.{k}_{h}" for k in ("goedkoop", "duur") for h in (1, 2, 3, 4, 6)}}
-    right = build_prijzen(lambda d, u: ids.get(u), apex=True,
-                          view={"blocks_back_h": 3, "blocks_span_h": 35})["views"][0]["sections"][1]["cards"]
-    card = next(c for c in right if c.get("header", {}).get("title") == "Goedkoopste en duurste uren")
-    assert card["span"] == {"start": "hour", "offset": "-3h"} and card["graph_span"] == "35h"
-    assert len(card["series"]) == 10 and {s["type"] for s in card["series"]} == {"rangeArea"}
-    assert [s["name"] for s in card["series"][:2]] == ["Goedkoopste 1 uur", "Duurste 1 uur"]
-    assert not any("volgende" in s["data_generator"] for s in card["series"])   # één groen en één rood per regel
-    assert "[t, [4.65, 5.35]]" in card["series"][0]["data_generator"]   # 1 uur bovenaan
-    assert "5: '1 uur'" in card["yaxis"][0]["apex_config"]["labels"]["formatter"]
-    hover = card["apex_config"]["chart"]["events"]["mouseMove"]
-    assert "ct/kWh" not in hover and card["apex_config"]["tooltip"] == {"enabled": False}   # geen bedragen
-    titles = [c.get("header", {}).get("title") for c in right]
-    assert titles.index("Goedkoopste en duurste uren") == titles.index("Morgen") + 1
-
-
 def test_red_never_overlaps_green_and_none_without_room():
     c = _Coordinator([1, 9, 9, 9] + [6] * 8)
     green, red = c.block(CHEAP, 2, _h(0)), c.block(EXPENSIVE, 2, _h(0))
@@ -208,38 +188,13 @@ def test_red_never_overlaps_green_and_none_without_room():
     assert c.block(CHEAP, 2, _h(2)).start >= _h(3)                        # groen niet in het lopende rood
 
 
-def test_tomorrow_chart_only_when_known():
-    from custom_components.mijnslimhuis.dashboards import build_prijzen
-
-    ids = {"msh_dynamic_price": "sensor.in", "msh_dynamic_price_sell": "sensor.uit",
-           "msh_prices_tomorrow_known": "binary_sensor.morgen"}
-    right = build_prijzen(lambda d, u: ids.get(u), apex=True)["views"][0]["sections"][1]["cards"]
-    tomorrow = next(c for c in right if c.get("header", {}).get("title") == "Morgen")
-    note = next(c for c in right if "komen rond 13:00" in c.get("content", ""))
-    assert tomorrow["visibility"] == [{"condition": "state", "entity": "binary_sensor.morgen", "state": "on"}]
-    assert note["visibility"][0]["state_not"] == "on"
-
-
-def test_now_in_block_card():
-    from custom_components.mijnslimhuis.dashboards import build_prijzen
-
-    ids = {"msh_dynamic_price": "sensor.in", **{f"msh_block_{k}_{h}h_active": f"binary_sensor.{k}_{h}"
-                                                  for k in ("goedkoop", "duur") for h in (1, 2, 3, 4, 6)}}
-    left = build_prijzen(lambda d, u: ids.get(u), apex=True)["views"][0]["sections"][0]["cards"]
-    card = left[0]["content"]
-    assert card.startswith("### Nu in blok") and "| | 1 uur | 2 uur | 3 uur | 4 uur | 6 uur |" in card
-    assert "is_state('binary_sensor.duur_6', 'on')" in card and "mdi:circle-outline" in card
-
-
 def test_colourblind_colours_everywhere():
     import json as _json
     from custom_components.mijnslimhuis.dashboards import (
-        COLOURBLIND_COLOURS, PRICE_COLOURS, build_prijzen, build_systeem, colourblind, price_levels)
+        COLOURBLIND_COLOURS, PRICE_COLOURS, _price_card, build_systeem, colourblind, price_levels)
 
-    ids = {"msh_dynamic_price": "sensor.in", "msh_dynamic_price_sell": "sensor.uit",
-           **{f"msh_block_{k}_{h}h": f"sensor.{k}_{h}" for k in ("goedkoop", "duur") for h in (1, 2, 3, 4, 6)},
-           **{f"msh_block_{k}_{h}h_active": f"binary_sensor.{k}_{h}" for k in ("goedkoop", "duur") for h in (1, 2, 3, 4, 6)}}
-    board = build_prijzen(lambda d, u: ids.get(u), apex=True, levels=price_levels(list(range(24))))
+    # Start: de prijsgrafiek (apexcharts-card); Stroomprijzen kiest zelf de kleuren (eigen kaart)
+    board = _price_card({"all_in": "sensor.in", "now": "sensor.in", "sell": "sensor.uit"}, price_levels(list(range(24))))
     before, after = _json.dumps(board).lower(), _json.dumps(colourblind(board)).lower()
     assert all(c in before for c in PRICE_COLOURS)
     assert not any(c in after for c in PRICE_COLOURS) and all(c in after for c in COLOURBLIND_COLOURS)
@@ -261,18 +216,11 @@ def test_reset_forgets_everything():
     assert c.block(CHEAP, 2, _h(0)).start == _h(0)                        # opnieuw gekozen
 
 
-def test_solar_periods_above_threshold_and_row_on_the_card():
-    from custom_components.mijnslimhuis.dashboards import _blocks_card
+def test_solar_periods_above_threshold():
     from custom_components.mijnslimhuis.solar_forecast import periods_above
 
     w = {_h(i): (_h(i + 1), v) for i, v in enumerate([0, 500, 1200, 2500, 900, 1500])}
     assert periods_above(w, 1000) == [(_h(2), _h(4)), (_h(5), _h(6))]            # hele uren boven de drempel
-    ids = {**{f"msh_block_{k}_{h}h": f"sensor.{k}_{h}" for k in ("goedkoop", "duur") for h in (1, 2, 3, 4, 6)},
-           "msh_solar_above": "binary_sensor.zon"}
-    card = _blocks_card(lambda d, u: ids.get(u))
-    assert card["series"][0]["name"] == "Zon" and "periodes || [])[0]" in card["series"][0]["data_generator"]
-    fmt = card["yaxis"][0]["apex_config"]["labels"]["formatter"]
-    assert card["yaxis"][0]["max"] == 7 and "1: 'Zon'" in fmt and "6: '1 uur'" in fmt     # zon onderaan
 
 
 async def test_solcast_detailed_forecast(hass):
@@ -290,23 +238,3 @@ async def test_solcast_detailed_forecast(hass):
     (start, end), = periods_above(forecast_watts(hass), 1000)
     assert (start.hour, start.minute, end.hour, end.minute) == (11, 0, 12, 0)          # half uur, kW -> Wh per uur
 
-
-def test_solar_band_on_price_charts_has_room_above_the_prices():
-    from custom_components.mijnslimhuis.dashboards import build_prijzen, solar_room
-
-    assert solar_room(0, 40, 0) == (0, 0.0)                         # geen zon: geen ruimte
-    assert solar_room(0, 40, 500) == (10, 0.02)                     # hoogste verwachting vult de strook
-    assert solar_room(-20, 60, 4000) == (20, 0.005)                 # kwart van de prijshoogte
-    ids = {"msh_dynamic_price": "sensor.in", "msh_dynamic_price_sell": "sensor.uit",
-           "msh_solar_above": "binary_sensor.zon", "msh_solar_today": "sensor.zv",
-           "msh_forecast_today_remaining": "sensor.zr", "msh_forecast_tomorrow": "sensor.zm"}
-    view = {"ymin": 0, "ymax": 40, "solar_max_w": 5000}
-    cards = str(build_prijzen(lambda d, u: ids.get(u), True, view=view))
-    assert cards.count("'name': 'Zon ', 'type': 'area'") == 2              # vandaag en morgen
-    assert "'max': '~50'" in cards and "v > 40 + 0.01" in cards
-    # omgekeerde zon-as: 5000 W precies op de bovenkant van de prijzen (40 van 50 ct)
-    assert "{'id': 'zon', 'show': False, 'min': 0, 'max': 25000, 'apex_config': {'reversed': True}}" in cards
-    assert "S = 4, SELL = true" in cards and "msh-dot" in cards and "' kWh'" in cards and "'Zonstrook'" in cards                          # vermogen in de tooltip
-    assert "' W ≈ '" in cards and "states['sensor.zm']" in cards                   # kWh-totalen
-    plain = str(build_prijzen(lambda d, u: ids.get(u), True, view={**view, "solar_max_w": 0}))
-    assert "'name': 'Zon'" not in plain and "'max': '~40'" in plain

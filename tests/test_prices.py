@@ -258,28 +258,47 @@ async def test_start_chart_prefers_own_price_over_enerprice(hass):
 
 
 def test_prices_dashboard():
-    from custom_components.mijnslimhuis.dashboards import build_prijzen
+    """Stroomprijzen is één eigen kaart (geen ApexCharts) met de entiteit-id's in de configuratie."""
+    from custom_components.mijnslimhuis.dashboards import PRICES_CARD, build_prijzen
 
-    ids = {"msh_dynamic_price": "sensor.in", "msh_dynamic_price_sell": "sensor.uit"}
-    cfg = build_prijzen(lambda d, u: ids.get(u), apex=True)
+    ids = {"msh_dynamic_price": "sensor.in", "msh_dynamic_price_sell": "sensor.uit",
+           "msh_solar_above": "binary_sensor.zon", "msh_switch_colourblind": "switch.cb",
+           **{f"msh_block_{k}_{h}h": f"sensor.{k}_{h}" for k in ("goedkoop", "duur") for h in (1, 2, 3, 4, 6)}}
+    cfg = build_prijzen(lambda d, u: ids.get(u))
     view = cfg["views"][0]
-    assert cfg["title"] == "Stroomprijzen" and view["path"] == "stroomprijzen"
-    left, right = (s["cards"] for s in view["sections"])
-    summary = next(c["content"] for c in left if c["type"] == "markdown")
-    assert "| | Inkoop | Verkoop |" in summary and "### Vandaag" in summary and "### Morgen" in summary
-    assert "replace('.', ',')" in summary and "(t + 3600)" in summary          # komma, uurblok
-    assert not [c for c in left if c["type"] == "tile"]
-    charts = [c for c in right if c["type"] == "custom:apexcharts-card"]
-    assert [c["header"]["title"] for c in charts] == ["Vandaag", "Morgen"]
-    assert charts[1]["span"] == {"start": "day", "offset": "+1d"} and charts[0]["now"]["show"] is True
-    explain = next(c for c in right if "Zo is de prijs opgebouwd" in c.get("content", ""))
-    assert "energiebelasting" in explain["content"]
-    link = next(c for c in right if c.get("tap_action", {}).get("action") == "url")
-    assert link["tap_action"]["url_path"] == "https://mijnslimhuis.nl/stroomtarieven" and link["type"] == "button"
-    # zonder apexcharts-card: een tabel met de komende uren
-    no_apex = build_prijzen(lambda d, u: ids.get(u), apex=False)["views"][0]["sections"][1]["cards"]
-    assert no_apex[0]["type"] == "markdown" and "Komende uren" in no_apex[0]["content"]
-    assert "staan uit" in build_prijzen(lambda d, u: None)["views"][0]["sections"][0]["cards"][0]["content"]
+    assert cfg["title"] == "Stroomprijzen" and view["path"] == "stroomprijzen" and view["type"] == "panel"
+    card, = view["cards"]
+    assert card["type"] == f"custom:{PRICES_CARD}" and "apexcharts" not in str(cfg)
+    assert card["buy"] == "sensor.in" and card["sell"] == "sensor.uit" and card["solar"] == "binary_sensor.zon"
+    assert card["colourblind"] == "switch.cb" and card["link"] == "https://mijnslimhuis.nl/stroomtarieven"
+    assert card["blocks"][0] == {"hours": 1, "cheap": "sensor.goedkoop_1", "dear": "sensor.duur_1"}
+    assert [b["hours"] for b in card["blocks"]] == [1, 2, 3, 4, 6]
+    off = build_prijzen(lambda d, u: None)["views"][0]
+    assert "staan uit" in off["sections"][0]["cards"][0]["content"]
+
+
+def test_prices_card_ships_with_the_integration():
+    """De kaart en Lit zitten in frontend/ en de kaart laadt Lit relatief (geen CDN, geen HACS)."""
+    from custom_components.mijnslimhuis.dashboards import CARDS_DIR, PRICES_CARD
+
+    js = (CARDS_DIR / f"{PRICES_CARD}.js").read_text(encoding="utf-8")
+    assert 'from "./lit.js"' in js and f'customElements.define("{PRICES_CARD}"' in js
+    assert "http" not in js.split("import")[1].split(";")[0]
+    assert "LitElement" in (CARDS_DIR / "lit.js").read_text(encoding="utf-8")
+
+
+async def test_prices_card_is_loaded_in_the_frontend(hass):
+    from homeassistant.setup import async_setup_component
+
+    from custom_components.mijnslimhuis.dashboards import PRICES_CARD, _async_register_cards
+
+    await async_setup_component(hass, "frontend", {})
+    remove = await _async_register_cards(hass)
+    urls = list(hass.data["frontend_extra_module_url"].urls)
+    assert any(u.startswith(f"/mijnslimhuis_static/{PRICES_CARD}.js?v=") for u in urls)
+    remove()
+    assert not any(PRICES_CARD in u for u in hass.data["frontend_extra_module_url"].urls)
+
 
 
 async def test_prices_dashboard_registered_only_when_switched_on(hass, admin, aioclient_mock, freezer):
@@ -582,9 +601,3 @@ async def test_after_midnight_the_last_hours_of_yesterday_stay(hass, admin, aioc
     prices = _state(hass, "msh_dynamic_price").attributes["all_in_prices"]
     assert prices[0]["time"].startswith("2026-12-12T17:00") and len(prices) == 24 + 96   # 18:00 lokaal en verder
 
-
-def test_explain_uses_commas():
-    from custom_components.mijnslimhuis.dashboards import _explain_md
-
-    text = _explain_md("sensor.in", "sensor.uit")
-    assert "'%g'" in text and text.count("replace('.', ',')") >= 4

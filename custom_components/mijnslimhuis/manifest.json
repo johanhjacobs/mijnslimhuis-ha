@@ -9,6 +9,7 @@
     "frontend",
     "hassio",
     "homewizard",
+    "http",
     "lovelace",
     "nordpool"
   ],
@@ -26,5 +27,5 @@
   "issue_tracker": "https://github.com/johanhjacobs/mijnslimhuis-ha/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.21.8b8"
+  "version": "0.22.0b1"
 }
