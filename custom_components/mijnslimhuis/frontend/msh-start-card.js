@@ -64,11 +64,10 @@ class MshStartCard extends LitElement {
 
   // ---------- Nu ----------
 
-  _tile(label, value, unit, sub, meter, colour) {
+  _tile(label, value, unit, meter, colour) {
     return html`<div class="tile">
       <span class="lab">${label}</span>
       <div class="row"><span class="big" style=${colour ? `color:${colour}` : ""}>${value}</span><span class="unit">${unit}</span></div>
-      <span class="sub">${sub}</span>
       <div class="meter">${meter}</div>
     </div>`;
   }
@@ -80,41 +79,26 @@ class MshStartCard extends LitElement {
     return html`<i style="left:${v < 0 ? 50 - p : 50}%;width:${p}%;background:${colour}"></i><b></b>`;
   }
 
-  _today(key) {
-    if (!this._stats) return null;
-    const m = timeFmt(this.hass).midnight(Date.now());
-    return this._stats.hours.filter((h) => h.t >= m).reduce((a, h) => a + h[key], 0);
-  }
-
   _hero() {
     const c = this._config, tiles = [];
-    const kwh = (v) => v === null ? "" : `${fx(v)} kWh vandaag`;
     const house = this._num(c.house);
-    if (c.house && house !== null) {
-      const t = this._today("buy"), s = this._today("sun"), e = this._today("sell");
-      tiles.push(this._tile("Huis verbruikt nu", watt(house), "W", t === null ? "" : kwh(t + s - e),
-        this._bar(house, "var(--msh-house)")));
-    }
+    if (c.house && house !== null) tiles.push(this._tile("Huis verbruikt nu", watt(house), "W", this._bar(house, "var(--msh-house)")));
     const net = this._num(c.net);
     if (c.net && net !== null) {
-      const buying = net >= 0, b = this._today("buy"), e = this._today("sell");
+      const buying = net >= 0;
       tiles.push(this._tile(buying ? "Inkoop nu" : "Verkoop nu", watt(net), "W",
-        b === null ? "" : `vandaag inkoop ${fx(b)} · verkoop ${fx(e)} kWh`,
         this._bar(net, buying ? BUY : SELL, true), buying ? BUY : SELL_TEXT));
     }
     const sun = this._num(c.solar);
-    if (c.solar && sun !== null) {
-      tiles.push(this._tile("Zon levert nu", watt(sun), "W", kwh(this._num(c.solar_today)), this._bar(sun, SUN)));
-    }
+    if (c.solar && sun !== null) tiles.push(this._tile("Zon levert nu", watt(sun), "W", this._bar(sun, SUN)));
     const bat = this._num(c.battery), soc = this._num(c.soc);
+    const socTxt = soc !== null ? html` <span class="small">(${Math.round(soc)}%)</span>` : nothing;
     if (c.battery && bat !== null) {
-      const what = Math.abs(bat) < 10 ? "rust" : bat < 0 ? "laadt" : "ontlaadt";
+      const what = Math.abs(bat) < 10 ? "Batterij" : bat < 0 ? "Batterij laadt" : "Batterij ontlaadt";
       const col = bat < 0 ? BATT_CHARGE : BATT_DISCHARGE;
-      tiles.push(this._tile("Batterij", watt(bat), "W",
-        html`<span style="color:${what === "rust" ? "inherit" : col}">${what}</span>${soc !== null ? ` · ${Math.round(soc)}% vol` : ""}`,
-        this._bar(bat, col, true)));
+      tiles.push(this._tile(html`${what}${socTxt}`, watt(bat), "W", this._bar(bat, col, true)));
     } else if (c.soc && soc !== null) {
-      tiles.push(this._tile("Batterij", Math.round(soc), "%", "vol", this._bar(soc / 100 * MAX_W, BATT_DISCHARGE)));
+      tiles.push(this._tile("Batterij", Math.round(soc), "%", this._bar(soc / 100 * MAX_W, BATT_DISCHARGE)));
     }
     if (!tiles.length) return nothing;
     return html`<section class="box hero" style="--n:${tiles.length}">${tiles}</section>`;
@@ -311,6 +295,7 @@ class MshStartCard extends LitElement {
     :host { --msh-house: #c3ccd5; }
     .hero { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 20px 32px; padding: 20px 24px; }
     .tile { display: flex; flex-direction: column; gap: 4px; }
+    .small { font-size: 12px; }
     .meter { height: 6px; border-radius: 3px; background: var(--msh-field); position: relative; overflow: hidden; margin-top: 8px; }
     .meter i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
     .meter b { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--secondary-text-color); }
