@@ -57,5 +57,5 @@ def test_systeem_is_one_card_that_knows_the_admin():
     assert card["admin_id"] == "abc123" and card["show_admin"] == "switch.b" and card["remote_access"] == "switch.a"
     assert (card["dynamic_price"], card["markup"], card["shutdown"], card["supplier"]) == (
         "switch.dyn", "number.op", "button.uit", "select.lev")
-    assert card["logo"].startswith("https://mijnslimhuis.nl/") and card["help_mail"].startswith("mailto:")
+    assert card["logo"] == "/mijnslimhuis_static/logo.svg" and card["logo_dark"].endswith("logo-donker.svg") and card["help_mail"].startswith("mailto:")
     json.dumps(build_systeem(lambda d, u: None, None))

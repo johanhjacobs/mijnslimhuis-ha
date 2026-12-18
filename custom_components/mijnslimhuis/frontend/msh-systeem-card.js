@@ -139,7 +139,7 @@ class MshSysteemCard extends LitElement {
     const until = this._st(c.access_until), untilT = until && !OFF.includes(until.state) ? ms(until.state) : null;
     const remoteOn = this._on(c.remote_access);
     return html`<section class="box">
-      <a class="logo" href=${c.help_mail} title="Mail Mijn Slim Huis"><img src=${c.logo} alt="Mijn Slim Huis de Kempen"></a>
+      <a class="logo" href=${c.help_mail} title="Mail Mijn Slim Huis"><img src=${this.hass.themes?.darkMode ? c.logo_dark : c.logo} alt="Mijn Slim Huis de Kempen"></a>
       <p class="txt">Hulp nodig? Tik op het logo of op de knop om Mijn Slim Huis te mailen.</p>
       <a class="btn" href=${c.help_mail}><ha-icon icon="mdi:email-outline"></ha-icon>Mail Mijn Slim Huis</a>
       ${adm ? html`
@@ -248,8 +248,8 @@ class MshSysteemCard extends LitElement {
     .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
     .col { display: flex; flex-direction: column; gap: 16px; }
     .col:empty { display: none; }
-    .logo { display: grid; place-items: center; border-radius: 10px; background: #1f2b38; padding: 18px 20px; }
-    .logo img { width: 100%; max-width: 280px; height: auto; display: block; }
+    .logo { display: block; padding: 2px 0 4px; }
+    .logo img { width: 100%; max-width: 300px; height: auto; display: block; }
     .txt { font-size: 14px; line-height: 1.45; margin: 14px 0; color: var(--primary-text-color); }
     .txt b { font-weight: 500; }
     .ghd { font-size: 12px; color: var(--secondary-text-color); margin: 22px 0 2px; letter-spacing: .02em; }

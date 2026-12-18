@@ -31,7 +31,6 @@ _LOGGER = logging.getLogger(__name__)
 URL_START = "slimhuis-start"
 URL_SYSTEEM = "slimhuis-systeem"
 URL_PRIJZEN = "slimhuis-stroomprijzen"
-LOGO_URL = "https://mijnslimhuis.nl/images/logo-mijnslimhuis-wit.png"
 # Eigen kaarten (frontend/), door de integratie zelf geserveerd en als module in de frontend geladen.
 CARDS_URL = "/mijnslimhuis_static"
 CARDS_DIR = Path(__file__).parent / "frontend"
@@ -74,7 +73,8 @@ def build_systeem(r: Resolver, admin_id: str | None) -> dict[str, Any]:
         return {k: r(domain, uid) for k, uid in keys.items()}
 
     return _panel("Systeem", "systeem", "mdi:cog", {
-        "type": f"custom:{SYSTEEM_CARD}", "admin_id": admin_id, "logo": LOGO_URL, "help_mail": HELP_MAIL,
+        "type": f"custom:{SYSTEEM_CARD}", "admin_id": admin_id,
+        "logo": f"{CARDS_URL}/logo.svg", "logo_dark": f"{CARDS_URL}/logo-donker.svg", "help_mail": HELP_MAIL,
         **ids("switch", remote_access="msh_switch_remote_access", show_admin="msh_switch_show_admin_fields",
               auto_updates="msh_switch_auto_updates", show_house="msh_switch_show_house_power",
               dynamic_price="msh_switch_dynamic_price", vat_sell="msh_switch_price_vat_sell",
