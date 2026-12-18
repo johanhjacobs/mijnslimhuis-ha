@@ -159,10 +159,10 @@ class MshStartCard extends LitElement {
     const sum = (k) => H.reduce((a, h) => a + h[k], 0);
     const legend = hv
       ? html`<span class="tipline"><b>${f.hm(hv.t)}–${f.hm(hv.t + HOUR)}</b>
-          <span><i style="background:${SUN}"></i>zon gebruikt ${fx(hv.used, 2)}</span>
+          <span><i style="background:${SUN}"></i>zon ${fx(hv.used, 2)}</span>
           <span><i style="background:${BUY}"></i>inkoop ${fx(hv.buy, 2)}</span>
           <span><i style="background:${SELL}"></i>verkoop ${fx(hv.sell, 2)} kWh</span></span>`
-      : html`<span><i style="background:${SUN}"></i>zon gebruikt ${fx(sum("used"))} kWh</span>
+      : html`<span><i style="background:${SUN}"></i>zon ${fx(sum("used"))} kWh</span>
           <span><i style="background:${BUY}"></i>inkoop ${fx(sum("buy"))} kWh</span>
           <span><i style="background:${SELL}"></i>verkoop ${fx(sum("sell"))} kWh</span>`;
     const pick = (e) => {
@@ -181,7 +181,7 @@ class MshStartCard extends LitElement {
         <div class="yax">${ticks.map((v) => html`<span style="top:${y(v) / Hh * 100}%">${fx(v, tick < 1 ? 1 : 0)}</span>`)}</div>
         <div class="area">
           <svg viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" class="c24" role="img"
-            aria-label="Zon gebruikt, inkoop en verkoop per uur, afgelopen 24 uur"
+            aria-label="Zon, inkoop en verkoop per uur, afgelopen 24 uur"
             @pointermove=${pick} @pointerdown=${pick} @pointerup=${release} @pointercancel=${release} @pointerleave=${release}>
             ${ticks.map((v) => svg`<line x1="0" x2=${W} y1=${y(v)} y2=${y(v)} stroke="var(--msh-line)"
               stroke-width=${v === 0 ? 1.5 : 1} vector-effect="non-scaling-stroke"></line>`)}
