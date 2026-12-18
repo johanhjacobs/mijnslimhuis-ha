@@ -9,6 +9,7 @@ import {
 const HOUR = 3600000;
 const MAX_W = 5000;                       // volle meter
 const STATS_EVERY = 10 * 60000;
+const SUN_TEXT_LIGHT = "#b8860b";   // zongeel is te licht als tekst op wit; donkerder goudgeel voor het getal
 const MODE_KEY = "mijnslimhuis_cockpit";   // 0 getallen, 1 wijzers, 2 energiestroom (per apparaat)
 const MODES = ["Getallen", "Wijzers", "Energiestroom"];           // uurstatistieken elke 10 minuten opnieuw ophalen
 
@@ -138,7 +139,7 @@ class MshStartCard extends LitElement {
           style="transform: rotate(${deg.toFixed(2)}deg)"></polygon>
         <circle cx="100" cy="100" r="9" fill="var(--primary-text-color)"></circle>
         <circle cx="100" cy="100" r="3.5" fill="var(--msh-card)"></circle>
-        <text x="100" y="140" text-anchor="middle" class="gv" style=${colour && colour !== SUN ? `fill:${colour}` : ""}>${text ?? watt(v)}<tspan class="gu" dx="4">${unit}</tspan></text>
+        <text x="100" y="140" text-anchor="middle" class="gv" style=${colour ? `fill:${colour === SUN && !this.hass.themes?.darkMode ? SUN_TEXT_LIGHT : colour}` : ""}>${text ?? watt(v)}<tspan class="gu" dx="4">${unit}</tspan></text>
       </svg>
     </div>`;
   }
