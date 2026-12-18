@@ -452,10 +452,10 @@ class MshStroomprijzenCard extends LitElement {
   _isSel(hours, kind) { return !!this._sel && this._sel.hours === hours && this._sel.kinds.includes(kind); }
 
   _pick(hours, kind) {
-    // tikken zet een blok aan of uit; goedkoopste en duurste van dezelfde duur kunnen samen aan
-    const kinds = this._sel && this._sel.hours === hours ? [...this._sel.kinds] : [];
-    const next = kinds.includes(kind) ? kinds.filter((k) => k !== kind) : [...kinds, kind];
-    this._sel = next.length ? { hours, kinds: next } : null;
+    // tikken kiest alleen dit blok (de rest gaat uit); nog eens tikken zet het uit.
+    // Beide van één duur: op de pc tik op de duur, op de telefoon dubbeltik op de duur.
+    const only = this._sel && this._sel.hours === hours && this._sel.kinds.length === 1 && this._sel.kinds[0] === kind;
+    this._sel = only ? null : { hours, kinds: [kind] };
     this._hours = hours;
   }
 
@@ -569,7 +569,13 @@ class MshStroomprijzenCard extends LitElement {
     const r = rows.find((x) => x.hours === hours) ?? rows[0];
     const kinds = this._sel?.kinds ?? null;
     const ax = this._axis(D, true);
-    const pickHours = (h) => { this._hours = h; if (kinds) this._sel = { hours: h, kinds }; };
+    const pickHours = (h) => {
+      // dubbeltik op dezelfde duur: goedkoopste en duurste samen
+      const now = Date.now(), dbl = this._lastTap && this._lastTap.h === h && now - this._lastTap.t < 400;
+      this._lastTap = dbl ? null : { h, t: now };
+      if (dbl) { this._pickBoth(h); return; }
+      this._hours = h; if (kinds) this._sel = { hours: h, kinds };
+    };
     const big = (x, colour, name) => x ? html`<button class="bigb" style="${x.sel ? "background:rgba(127,127,127,.16)" : ""}" aria-pressed=${x.sel ? "true" : "false"} @click=${x.pick}>
       <i class="sq" style="background:${colour}"></i>
       <span class="col"><span class="lab">${name}</span><span class="val">${x.text}</span></span>
@@ -725,6 +731,7 @@ class MshStroomprijzenCard extends LitElement {
     .ask { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; color: var(--primary-text-color); }
     .ab { font: inherit; font-size: 12px; font-weight: 500; padding: 3px 10px; border: 0; border-radius: 6px; cursor: pointer;
       background: var(--secondary-background-color, rgba(127,127,127,.15)); color: var(--primary-text-color); }
+    .segs button { touch-action: manipulation; }   /* dubbeltik kiest beide, niet inzoomen */
     .ab.go { background: var(--primary-color, #03a9f4); color: #fff; }
     .rb:focus-visible { outline: 2px solid var(--primary-text-color); outline-offset: 2px; }
     :host { display: block; --msh-card: var(--ha-card-background, var(--card-background-color, #1c1c1c));
