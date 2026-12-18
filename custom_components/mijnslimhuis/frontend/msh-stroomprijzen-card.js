@@ -218,7 +218,9 @@ class MshStroomprijzenCard extends LitElement {
   }
 
   _renderNarrow(D) {
-    const d = D.days[this._day] ?? D.days[0];
+    // zonder prijzen van morgen is Morgen niet te kiezen (en valt een gekozen Morgen terug op Vandaag)
+    const has = (i) => i === 0 || D.days[i].slots.length > 0;
+    const d = has(this._day) ? D.days[this._day] : D.days[0];
     const seg = (on) => (on ? "seg on" : "seg");
     return html`
       <div class="page narrow">
@@ -226,8 +228,8 @@ class MshStroomprijzenCard extends LitElement {
         ${this._blocksNarrow(D)}
         <section class="box">
           <div class="segs two" role="group" aria-label="Dag">
-            ${D.days.map((x, i) => html`<button class=${seg(i === this._day)} aria-pressed=${i === this._day ? "true" : "false"}
-              @click=${() => { this._day = i; this._hover = null; }}>${x.title}</button>`)}
+            ${D.days.map((x, i) => html`<button class=${seg(d === x)} aria-pressed=${d === x ? "true" : "false"}
+              ?disabled=${!has(i)} @click=${() => { this._day = i; this._hover = null; }}>${has(i) ? x.title : `${x.title} na 13:00`}</button>`)}
           </div>
           ${this._chart(D, d, true)}
           ${this._statsLine(D, d)}
@@ -731,6 +733,7 @@ class MshStroomprijzenCard extends LitElement {
     .ask { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; color: var(--primary-text-color); }
     .ab { font: inherit; font-size: 12px; font-weight: 500; padding: 3px 10px; border: 0; border-radius: 6px; cursor: pointer;
       background: var(--secondary-background-color, rgba(127,127,127,.15)); color: var(--primary-text-color); }
+    .segs button[disabled] { opacity: .55; cursor: default; }
     .segs button { touch-action: manipulation; }   /* dubbeltik kiest beide, niet inzoomen */
     .ab.go { background: var(--primary-color, #03a9f4); color: #fff; }
     .rb:focus-visible { outline: 2px solid var(--primary-text-color); outline-offset: 2px; }
