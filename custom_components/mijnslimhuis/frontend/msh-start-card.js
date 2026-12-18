@@ -138,7 +138,7 @@ class MshStartCard extends LitElement {
           style="transform: rotate(${deg.toFixed(2)}deg)"></polygon>
         <circle cx="100" cy="100" r="9" fill="var(--primary-text-color)"></circle>
         <circle cx="100" cy="100" r="3.5" fill="var(--msh-card)"></circle>
-        <text x="100" y="140" text-anchor="middle" class="gv" style=${colour && colour !== SUN && colour !== "var(--msh-house)" ? `fill:${colour}` : ""}>${text ?? watt(v)}<tspan class="gu" dx="4">${unit}</tspan></text>
+        <text x="100" y="140" text-anchor="middle" class="gv" style=${colour && colour !== SUN ? `fill:${colour}` : ""}>${text ?? watt(v)}<tspan class="gu" dx="4">${unit}</tspan></text>
       </svg>
     </div>`;
   }
@@ -515,7 +515,7 @@ class MshStartCard extends LitElement {
   }
 
   static styles = [baseStyles, css`
-    :host { --msh-house: #c3ccd5; }
+    :host { --msh-house: #f57c00; }   /* huis: warm oranje, nog niet in gebruik */
     .hero { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 20px 32px; padding: 20px 24px; }
     .tile { display: flex; flex-direction: column; gap: 4px; }
     .small { font-size: 12px; }
