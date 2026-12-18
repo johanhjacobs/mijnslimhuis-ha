@@ -8,7 +8,8 @@ import {
 
 const HOUR = 3600000;
 const MAX_W = 5000;                       // volle meter
-const STATS_EVERY = 10 * 60000;           // uurstatistieken elke 10 minuten opnieuw ophalen
+const STATS_EVERY = 10 * 60000;
+const COCKPIT_KEY = "mijnslimhuis_cockpit";           // uurstatistieken elke 10 minuten opnieuw ophalen
 
 class MshStartCard extends LitElement {
   static properties = {
@@ -16,11 +17,13 @@ class MshStartCard extends LitElement {
     _config: { state: true },
     _stats: { state: true },              // {start, hours: [{t, sun, buy, sell}]} afgelopen 24 uur
     _hover: { state: true },              // index in _stats.hours
+    _cockpit: { state: true },            // wijzers in de Nu-strook; per gebruiker bewaard in Home Assistant
   };
 
   constructor() {
     super();
     this._stats = null; this._hover = null; this._tip = null; this._fetched = 0;
+    this._cockpit = localStorage.getItem(COCKPIT_KEY) === "1"; this._cockpitLoaded = false;
   }
 
   setConfig(config) { this._config = config || {}; }
@@ -30,7 +33,28 @@ class MshStartCard extends LitElement {
   _num(id) { const s = this._st(id); return s ? num(s.state) : null; }
 
   updated() {
+    if (this.hass && !this._cockpitLoaded) { this._cockpitLoaded = true; this._loadCockpit(); }
     if (this.hass && Date.now() - this._fetched > STATS_EVERY) { this._fetched = Date.now(); this._loadStats(); }
+  }
+
+  /** Cockpit aan/uit: per gebruiker in Home Assistant (frontend user data), met localStorage als snelle start. */
+  async _loadCockpit() {
+    try {
+      const r = await this.hass.callWS({ type: "frontend/get_user_data", key: COCKPIT_KEY });
+      if (typeof r?.value === "boolean") { this._cockpit = r.value; localStorage.setItem(COCKPIT_KEY, r.value ? "1" : "0"); }
+    } catch (e) { /* oudere HA of geen verbinding: localStorage blijft gelden */ }
+  }
+
+  _toggleCockpit() {
+    this._cockpit = !this._cockpit;
+    localStorage.setItem(COCKPIT_KEY, this._cockpit ? "1" : "0");
+    this.hass.callWS({ type: "frontend/set_user_data", key: COCKPIT_KEY, value: this._cockpit }).catch(() => {});
+  }
+
+  _switch() {
+    return html`<button class="mode" @click=${() => this._toggleCockpit()}
+      title=${this._cockpit ? "Getallen" : "Wijzers"} aria-label=${this._cockpit ? "Getallen tonen" : "Wijzers tonen"}>
+      <ha-icon icon=${this._cockpit ? "mdi:numeric" : "mdi:gauge"}></ha-icon></button>`;
   }
 
   /** Energie per uur uit de statistieken van Home Assistant (zelfde bron als het Energiedashboard). */
@@ -79,7 +103,73 @@ class MshStartCard extends LitElement {
     return html`<i style="left:${v < 0 ? 50 - p : 50}%;width:${p}%;background:${colour}"></i><b></b>`;
   }
 
+  // ---------- cockpit: wijzers ----------
+
+  /** Punt op de boog: t van 0 (linksonder) tot 1 (rechtsonder), 240 graden. */
+  _pt(t, r) {
+    const a = (150 + 240 * t) * Math.PI / 180;
+    return [100 + r * Math.cos(a), 100 + r * Math.sin(a)];
+  }
+
+  _arc(t0, t1, r) {
+    const [x0, y0] = this._pt(t0, r), [x1, y1] = this._pt(t1, r);
+    return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${r} ${r} 0 ${(t1 - t0) * 240 > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+  }
+
+  /** Wijzer van min tot max; de boog kleurt van `zero` tot de waarde in `colour`. */
+  _gauge(label, v, min, max, colour, unit = "W", text = null, ends = ["0", "5 kW"]) {
+    const T = (x) => Math.min(1, Math.max(0, (x - min) / (max - min)));
+    const t = T(v), tz = T(Math.min(max, Math.max(min, 0)));
+    const ticks = [];
+    for (let i = 0; i <= 20; i++) {
+      const major = i % 5 === 0, [x0, y0] = this._pt(i / 20, major ? 62 : 66), [x1, y1] = this._pt(i / 20, 72);
+      ticks.push(svg`<line x1=${x0} y1=${y0} x2=${x1} y2=${y1} stroke="var(--secondary-text-color)"
+        stroke-width=${major ? 1.6 : 0.9} opacity=${major ? 0.9 : 0.5}></line>`);
+    }
+    const [nx, ny] = this._pt(t, 58);
+    const [lx, ly] = this._pt(0, 50), [rx, ry] = this._pt(1, 50);
+    return html`<div class="tile gauge">
+      <span class="lab">${label}</span>
+      <svg viewBox="0 0 200 178" role="img" aria-label="${typeof label === "string" ? label : "Batterij"}: ${text ?? watt(v)} ${unit}">
+        <path d=${this._arc(0, 1, 84)} fill="none" stroke="var(--msh-field)" stroke-width="10" stroke-linecap="butt"></path>
+        ${Math.abs(t - tz) > 0.002 ? svg`<path d=${this._arc(Math.min(t, tz), Math.max(t, tz), 84)} fill="none" stroke=${colour}
+          stroke-width="10"></path>` : nothing}
+        ${ticks}
+        <text x=${lx - 4} y="174" class="end" text-anchor="middle">${ends[0]}</text>
+        <text x=${rx + 4} y="174" class="end" text-anchor="middle">${ends[1]}</text>
+        <line x1="100" y1="100" x2=${nx} y2=${ny} stroke="var(--primary-text-color)" stroke-width="3" stroke-linecap="round"></line>
+        <circle cx="100" cy="100" r="6" fill="var(--primary-text-color)"></circle>
+        <text x="100" y="152" text-anchor="middle" class="gv" style=${colour && colour !== SUN && colour !== "var(--msh-house)" ? `fill:${colour}` : ""}>${text ?? watt(v)}<tspan class="gu" dx="4">${unit}</tspan></text>
+      </svg>
+    </div>`;
+  }
+
+  _cockpitView() {
+    const c = this._config, tiles = [];
+    const house = this._num(c.house);
+    if (c.house && house !== null) tiles.push(this._gauge("Huis verbruikt nu", house, 0, MAX_W, "var(--msh-house)"));
+    const net = this._num(c.net);
+    if (c.net && net !== null) {
+      tiles.push(this._gauge(net >= 0 ? "Inkoop nu" : "Verkoop nu", net, -MAX_W, MAX_W, net >= 0 ? BUY : SELL_TEXT,
+        "W", null, ["verkoop", "inkoop"]));
+    }
+    const sun = this._num(c.solar);
+    if (c.solar && sun !== null) tiles.push(this._gauge("Zon levert nu", sun, 0, MAX_W, SUN));
+    const bat = this._num(c.battery), soc = this._num(c.soc);
+    const socTxt = soc !== null ? html` <span class="small">(${Math.round(soc)}%)</span>` : nothing;
+    if (c.battery && bat !== null) {
+      const what = Math.abs(bat) < 10 ? "Batterij" : bat < 0 ? "Batterij laadt" : "Batterij ontlaadt";
+      tiles.push(this._gauge(html`${what}${socTxt}`, bat, -MAX_W, MAX_W, bat < 0 ? BATT_CHARGE : BATT_DISCHARGE,
+        "W", null, ["laden", "ontladen"]));
+    } else if (c.soc && soc !== null) {
+      tiles.push(this._gauge("Batterij", soc, 0, 100, BATT_DISCHARGE, "%", String(Math.round(soc)), ["0", "100"]));
+    }
+    if (!tiles.length) return nothing;
+    return html`<section class="box hero cockpit" style="--n:${tiles.length}">${tiles}${this._switch()}</section>`;
+  }
+
   _hero() {
+    if (this._cockpit) return this._cockpitView();
     const c = this._config, tiles = [];
     const house = this._num(c.house);
     if (c.house && house !== null) tiles.push(this._tile("Huis verbruikt nu", watt(house), "W", this._bar(house, "var(--msh-house)")));
@@ -101,7 +191,7 @@ class MshStartCard extends LitElement {
       tiles.push(this._tile("Batterij", Math.round(soc), "%", this._bar(soc / 100 * MAX_W, BATT_DISCHARGE)));
     }
     if (!tiles.length) return nothing;
-    return html`<section class="box hero" style="--n:${tiles.length}">${tiles}</section>`;
+    return html`<section class="box hero" style="--n:${tiles.length}">${tiles}${this._switch()}</section>`;
   }
 
   // ---------- negatieve prijs ----------
@@ -296,6 +386,17 @@ class MshStartCard extends LitElement {
     .hero { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 20px 32px; padding: 20px 24px; }
     .tile { display: flex; flex-direction: column; gap: 4px; }
     .small { font-size: 12px; }
+    .gauge svg { width: 100%; max-width: 240px; display: block; margin: 4px auto 0; overflow: visible; }
+    .gauge .lab { text-align: center; }
+    .gauge .gv { font-size: 30px; font-weight: 500; fill: var(--primary-text-color); font-variant-numeric: tabular-nums; }
+    .gauge .gu { font-size: 13px; font-weight: 400; fill: var(--secondary-text-color); }
+    .gauge .end { font-size: 11px; fill: var(--secondary-text-color); }
+    .hero.cockpit { padding: 18px 20px 12px; }
+    .hero { position: relative; }
+    .mode { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; border-radius: 50%; border: 0; padding: 0;
+      background: var(--msh-field); color: var(--secondary-text-color); cursor: pointer; display: grid; place-items: center; }
+    .mode:hover { color: var(--primary-text-color); }
+    .mode ha-icon { --mdc-icon-size: 18px; }
     .meter { height: 6px; border-radius: 3px; background: var(--msh-field); position: relative; overflow: hidden; margin-top: 8px; }
     .meter i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
     .meter b { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--secondary-text-color); }
