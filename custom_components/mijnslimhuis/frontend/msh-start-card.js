@@ -9,6 +9,8 @@ import {
 const HOUR = 3600000;
 const MAX_W = 5000;                       // volle meter
 const STATS_EVERY = 10 * 60000;
+/** kWh in de legenda: drie cijfers, dus onder 10 twee decimalen (0,40), vanaf 10 één (19,3). */
+const kwh = (v) => fx(v, Math.abs(v) < 9.995 ? 2 : 1);
 const SUN_TEXT_LIGHT = "#b8860b";   // zongeel is te licht als tekst op wit; donkerder goudgeel voor het getal
 const MODE_KEY = "mijnslimhuis_cockpit";   // 0 getallen, 1 wijzers, 2 energiestroom (per apparaat)
 const MODES = ["Getallen", "Wijzers", "Energiestroom"];           // uurstatistieken elke 10 minuten opnieuw ophalen
@@ -382,12 +384,12 @@ class MshStartCard extends LitElement {
     const hv = this._hover !== null ? H[this._hover] : null;
     const sum = (k) => H.reduce((a, h) => a + h[k], 0);
     const legend = hv
-      ? html`<span class="tipline"><span><i style="background:${SUN}"></i>zon ${fx(hv.used)} kWh</span>
-          <span><i style="background:${BUY}"></i>inkoop ${fx(hv.buy)} kWh</span>
-          <span><i style="background:${SELL}"></i>verkoop ${fx(hv.sell)} kWh</span></span>`
-      : html`<span><i style="background:${SUN}"></i>zon ${fx(sum("used"))} kWh</span>
-          <span><i style="background:${BUY}"></i>inkoop ${fx(sum("buy"))} kWh</span>
-          <span><i style="background:${SELL}"></i>verkoop ${fx(sum("sell"))} kWh</span>`;
+      ? html`<span class="tipline"><span><i style="background:${SUN}"></i>zon ${kwh(hv.used)} kWh</span>
+          <span><i style="background:${BUY}"></i>inkoop ${kwh(hv.buy)} kWh</span>
+          <span><i style="background:${SELL}"></i>verkoop ${kwh(hv.sell)} kWh</span></span>`
+      : html`<span><i style="background:${SUN}"></i>zon ${kwh(sum("used"))} kWh</span>
+          <span><i style="background:${BUY}"></i>inkoop ${kwh(sum("buy"))} kWh</span>
+          <span><i style="background:${SELL}"></i>verkoop ${kwh(sum("sell"))} kWh</span>`;
     const pick = (e) => {
       const r = e.currentTarget.getBoundingClientRect();
       const i = Math.max(0, Math.min(H.length - 1, Math.floor((e.clientX - r.left) / r.width * H.length)));
