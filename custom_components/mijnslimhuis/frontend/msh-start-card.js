@@ -44,8 +44,8 @@ class MshStartCard extends LitElement {
 
   _switch() {
     return html`<button class="mode" @click=${() => this._toggleCockpit()}
-      title=${this._cockpit ? "Getallen" : "Wijzers"} aria-label=${this._cockpit ? "Getallen tonen" : "Wijzers tonen"}>
-      <ha-icon icon=${this._cockpit ? "mdi:numeric" : "mdi:gauge"}></ha-icon></button>`;
+      title=${this._cockpit ? "Wijzers (tik voor getallen)" : "Getallen (tik voor wijzers)"} aria-label=${this._cockpit ? "Getallen tonen" : "Wijzers tonen"}>
+      <i class=${this._cockpit ? "round" : "square"}></i></button>`;
   }
 
   /** Energie per uur uit de statistieken van Home Assistant (zelfde bron als het Energiedashboard). */
@@ -384,10 +384,13 @@ class MshStartCard extends LitElement {
     .gauge .end { font-size: 11px; fill: var(--secondary-text-color); }
     .hero.cockpit { padding: 18px 20px 12px; }
     .hero { position: relative; }
-    .mode { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; border-radius: 50%; border: 0; padding: 0;
-      background: var(--msh-field); color: var(--secondary-text-color); cursor: pointer; display: grid; place-items: center; }
+    .mode { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; border: 0; padding: 0; background: none;
+      color: var(--secondary-text-color); cursor: pointer; display: grid; place-items: center; }
     .mode:hover { color: var(--primary-text-color); }
-    .mode ha-icon { --mdc-icon-size: 18px; }
+    .mode:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); border-radius: 6px; }
+    .mode i { display: block; width: 12px; height: 12px; border: 2px solid currentColor; }
+    .mode i.round { border-radius: 50%; }
+    .mode i.square { border-radius: 2px; }
     .meter { height: 6px; border-radius: 3px; background: var(--msh-field); position: relative; overflow: hidden; margin-top: 8px; }
     .meter i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
     .meter b { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--secondary-text-color); }
