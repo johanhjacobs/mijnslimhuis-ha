@@ -113,24 +113,28 @@ class MshStartCard extends LitElement {
     const t = T(v), tz = T(Math.min(max, Math.max(min, 0)));
     const ticks = [];
     for (let i = 0; i <= 20; i++) {
-      const major = i % 5 === 0, [x0, y0] = this._pt(i / 20, major ? 62 : 66), [x1, y1] = this._pt(i / 20, 72);
+      const major = i % 5 === 0, [x0, y0] = this._pt(i / 20, major ? 56 : 61), [x1, y1] = this._pt(i / 20, 68);
       ticks.push(svg`<line x1=${x0} y1=${y0} x2=${x1} y2=${y1} stroke="var(--secondary-text-color)"
         stroke-width=${major ? 1.6 : 0.9} opacity=${major ? 0.9 : 0.5}></line>`);
     }
-    const [nx, ny] = this._pt(t, 58);
+    // robuuste wijzer: driehoek van 9 breed bij de as naar een punt
+    const a = (150 + 240 * t) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+    const needle = [[100 + 62 * ca, 100 + 62 * sa], [100 - 4.5 * sa - 10 * ca, 100 + 4.5 * ca - 10 * sa],
+      [100 + 4.5 * sa - 10 * ca, 100 - 4.5 * ca - 10 * sa]].map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
     const [lx, ly] = this._pt(0, 50), [rx, ry] = this._pt(1, 50);
     return html`<div class="tile gauge">
       <span class="lab">${label}</span>
-      <svg viewBox="0 0 200 178" role="img" aria-label="${typeof label === "string" ? label : "Batterij"}: ${text ?? watt(v)} ${unit}">
-        <path d=${this._arc(0, 1, 84)} fill="none" stroke="var(--msh-field)" stroke-width="10" stroke-linecap="butt"></path>
-        ${Math.abs(t - tz) > 0.002 ? svg`<path d=${this._arc(Math.min(t, tz), Math.max(t, tz), 84)} fill="none" stroke=${colour}
-          stroke-width="10"></path>` : nothing}
+      <svg viewBox="0 0 200 162" role="img" aria-label="${typeof label === "string" ? label : "Batterij"}: ${text ?? watt(v)} ${unit}">
+        <path d=${this._arc(0, 1, 82)} fill="none" stroke="var(--msh-field)" stroke-width="16"></path>
+        ${Math.abs(t - tz) > 0.002 ? svg`<path d=${this._arc(Math.min(t, tz), Math.max(t, tz), 82)} fill="none" stroke=${colour}
+          stroke-width="16"></path>` : nothing}
         ${ticks}
-        <text x=${lx - 4} y="174" class="end" text-anchor="middle">${ends[0]}</text>
-        <text x=${rx + 4} y="174" class="end" text-anchor="middle">${ends[1]}</text>
-        <line x1="100" y1="100" x2=${nx} y2=${ny} stroke="var(--primary-text-color)" stroke-width="3" stroke-linecap="round"></line>
-        <circle cx="100" cy="100" r="6" fill="var(--primary-text-color)"></circle>
-        <text x="100" y="152" text-anchor="middle" class="gv" style=${colour && colour !== SUN && colour !== "var(--msh-house)" ? `fill:${colour}` : ""}>${text ?? watt(v)}<tspan class="gu" dx="4">${unit}</tspan></text>
+        <text x=${lx - 4} y="160" class="end" text-anchor="middle">${ends[0]}</text>
+        <text x=${rx + 4} y="160" class="end" text-anchor="middle">${ends[1]}</text>
+        <polygon points=${needle} fill="var(--primary-text-color)"></polygon>
+        <circle cx="100" cy="100" r="9" fill="var(--primary-text-color)"></circle>
+        <circle cx="100" cy="100" r="3.5" fill="var(--msh-card)"></circle>
+        <text x="100" y="140" text-anchor="middle" class="gv" style=${colour && colour !== SUN && colour !== "var(--msh-house)" ? `fill:${colour}` : ""}>${text ?? watt(v)}<tspan class="gu" dx="4">${unit}</tspan></text>
       </svg>
     </div>`;
   }
@@ -150,8 +154,8 @@ class MshStartCard extends LitElement {
     const socTxt = soc !== null ? html` <span class="small">(${Math.round(soc)}%)</span>` : nothing;
     if (c.battery && bat !== null) {
       const what = Math.abs(bat) < 10 ? "Batterij" : bat < 0 ? "Batterij laadt" : "Batterij ontlaadt";
-      tiles.push(this._gauge(html`${what}${socTxt}`, bat, -MAX_W, MAX_W, bat < 0 ? BATT_CHARGE : BATT_DISCHARGE,
-        "W", null, ["laden", "ontladen"]));
+      tiles.push(this._gauge(html`${what}${socTxt}`, -bat, -MAX_W, MAX_W, bat < 0 ? BATT_CHARGE : BATT_DISCHARGE,
+        "W", null, ["ontladen", "laden"]));                                   // laden rechts
     } else if (c.soc && soc !== null) {
       tiles.push(this._gauge("Batterij", soc, 0, 100, BATT_DISCHARGE, "%", String(Math.round(soc)), ["0", "100"]));
     }
@@ -177,7 +181,7 @@ class MshStartCard extends LitElement {
     if (c.battery && bat !== null) {
       const what = Math.abs(bat) < 10 ? "Batterij" : bat < 0 ? "Batterij laadt" : "Batterij ontlaadt";
       const col = bat < 0 ? BATT_CHARGE : BATT_DISCHARGE;
-      tiles.push(this._tile(html`${what}${socTxt}`, watt(bat), "W", this._bar(bat, col, true)));
+      tiles.push(this._tile(html`${what}${socTxt}`, watt(bat), "W", this._bar(-bat, col, true)));   // laden rechts
     } else if (c.soc && soc !== null) {
       tiles.push(this._tile("Batterij", Math.round(soc), "%", this._bar(soc / 100 * MAX_W, BATT_DISCHARGE)));
     }
