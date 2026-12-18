@@ -154,6 +154,10 @@ class MshStroomprijzenCard extends LitElement {
         sub: slots.length ? f.long(slots[0].s) : "" };
     });
 
+    // prijsniveaus (kleuren en woorden) ten opzichte van het gemiddelde van ALLE bekende prijzen (vandaag en morgen)
+    const known = days.flatMap((d) => d.slots);
+    const lvAvg = known.length ? known.reduce((a, x) => a + x.v, 0) / known.length : 0;
+
     // één y-as voor beide dagen, ook voor de verkoopprijs
     const all = days.flatMap((d) => d.slots.flatMap((x) => (x.sv === null ? [x.v] : [x.v, x.sv])));
     const hi = Math.max(0, ...all), lo = Math.min(0, ...all);
@@ -187,7 +191,7 @@ class MshStroomprijzenCard extends LitElement {
     const inWin = allSlots.filter((x) => x.s >= first && x.s < last);
     const wAvg = inWin.length ? inWin.reduce((a, x) => a + x.v, 0) / inWin.length : null;
 
-    return { buy, sell, col, nowCol, days, ymin, ymax, y, grid, perUur, drempel, maxWh, kwh, blocks, first, last, wAvg, now };
+    return { buy, sell, col, nowCol, days, ymin, ymax, y, grid, perUur, drempel, maxWh, kwh, blocks, first, last, wAvg, lvAvg, now };
   }
 
   // ---------- onderdelen ----------
@@ -236,7 +240,7 @@ class MshStroomprijzenCard extends LitElement {
     const b = num(D.buy.state), s = D.sell ? num(D.sell.state) : null;
     const t = D.days[0].slots.find((x) => x.s <= D.now && D.now < x.e);
     const avg = D.days[0].avg;
-    const lv = b === null ? "n" : level(b * 100, avg);
+    const lv = b === null ? "n" : level(b * 100, D.lvAvg);
     return { b: b === null ? null : b * 100, s: s === null ? null : s * 100, t, avg, lv,
       lvText: LABEL[lv][0].toUpperCase() + LABEL[lv].slice(1), lvBg: D.col[lv] };
   }
@@ -336,7 +340,7 @@ class MshStroomprijzenCard extends LitElement {
     d.slots.forEach((x, i) => {
       const yv = D.y(x.v), top = Math.min(yv, y0), h = Math.max(Math.abs(y0 - yv), 0.5);
       const hit = sb && sbs.find((b) => x.s < b.e && x.e > b.s);
-      const key = !sb ? level(x.v, d.avg) : hit ? hit.kind : "grey";
+      const key = !sb ? level(x.v, D.lvAvg) : hit ? hit.kind : "grey";
       paths[key] += `M${i * SW + 1} ${top.toFixed(1)}h${SW - 2}v${h.toFixed(1)}h-${SW - 2}Z`;
     });
     const fills = sb ? [["grey", D.col.grey], ["cheap", D.col.g2], ["dear", D.col.d2]] : LEVELS.map((l) => [l, D.col[l]]);
@@ -377,7 +381,7 @@ class MshStroomprijzenCard extends LitElement {
     const hv = this._hover && this._hover.day === d.d ? this._hover.i : null;
     const tt = hv === null ? null : (() => {
       const x = d.slots[hv], lp = (hv + 0.5) / n * 100;
-      return { x, lp, lv: LABEL[level(x.v, d.avg)],
+      return { x, lp, lv: LABEL[level(x.v, D.lvAvg)],
         shift: lp > 50 ? "calc(-100% - 12px)" : "12px", top: Math.min(D.y(x.v), y0), h: Math.abs(y0 - D.y(x.v)) };
     })();
     const move = (e) => {

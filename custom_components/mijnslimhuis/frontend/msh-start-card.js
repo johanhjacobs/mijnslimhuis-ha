@@ -439,7 +439,10 @@ class MshStartCard extends LitElement {
     const slots = [...byHour.values()].map((x) => ({ s: x.s, e: x.e, v: x.sum / x.n }));
     const avg = slots.length ? slots.reduce((a, p) => a + p.v, 0) / slots.length : 0;
     const b = num(buy.state), s = sell ? num(sell.state) : null;
-    const lv = b !== null && slots.length ? level(b * 100, (buy.attributes.vandaag || []).reduce((a, p) => a + num(p.prijs) * 100, 0) / (buy.attributes.vandaag || []).length) : null;
+    // niveau ten opzichte van het gemiddelde van ALLE bekende prijzen (vandaag en morgen), net als op Stroomprijzen
+    const known = [...(buy.attributes.vandaag || []), ...(buy.attributes.morgen || [])].map((p) => num(p.prijs)).filter((v) => v !== null);
+    const lvAvg = known.length ? known.reduce((a, v) => a + v * 100, 0) / known.length : 0;
+    const lv = b !== null && known.length ? level(b * 100, lvAvg) : null;
     const lo = Math.min(0, ...slots.map((p) => p.v)), hi = Math.max(1, ...slots.map((p) => p.v));
     const blk = this._st(c.cheap3), bs = blk ? ms(blk.state) : null, be = blk ? ms(blk.attributes.eind) : null;
     const span = bs && be ? `${f.wd(bs)} ${f.hm(bs)}–${f.hm(be) === "00:00" ? "24:00" : f.hm(be)}` : null;
@@ -451,7 +454,7 @@ class MshStartCard extends LitElement {
       </div>
       ${slots.length ? html`<div>
         <div class="strip">${slots.map((p) => html`<i class=${p.s <= now && now < p.e ? "now" : ""}
-          style="height:${Math.max(6, (p.v - lo) / (hi - lo) * 44)}px;background:${col[level(p.v, avg)]}"></i>`)}</div>
+          style="height:${Math.max(6, (p.v - lo) / (hi - lo) * 44)}px;background:${col[level(p.v, lvAvg)]}"></i>`)}</div>
         <div class="head sub tiny"><span>00:00</span><span>12:00</span><span>24:00</span></div>
       </div>` : nothing}
       ${span ? html`<div class="line"><span>Goedkoopste 3 uur</span><span class="num">${span}</span></div>` : nothing}
