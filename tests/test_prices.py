@@ -215,46 +215,6 @@ async def test_options_flow_without_dynamic_price_has_one_step(hass, entry, admi
 
 
 # ---- dashboards ----
-def test_start_chart_buy_sell_or_both():
-    from custom_components.mijnslimhuis.dashboards import build_start, chart_prices
-
-    ids = {"msh_dynamic_price": "sensor.in", "msh_dynamic_price_sell": "sensor.uit"}
-    r = lambda d, u: ids.get(u)  # noqa: E731
-
-    def card(mode):
-        cards = build_start(lambda d, u: None, prices=chart_prices(r, mode))["views"][0]["sections"][0]["cards"]
-        (c,) = [c for c in cards if c["type"] == "custom:apexcharts-card"]
-        return c
-
-    both = card("beide")
-    assert [s["name"] for s in both["series"]] == ["Inkoop nu", "Verkoop nu", "Inkoop", "Verkoop (rand)", "Verkoop"]
-    assert both["series"][3]["entity"] == "sensor.uit" and both["series"][3]["type"] == "line"
-    assert both["yaxis"][0]["min"] == "|-2|"                      # uit de data: verkoop kan negatief zijn
-    buy = card("inkoop")
-    assert [s["entity"] for s in buy["series"]] == ["sensor.in", "sensor.in"] and buy["header"]["title"] == "Stroomprijs"
-    sell = card("verkoop")
-    assert sell["header"]["title"] == "Stroomprijs verkoop" and {s["entity"] for s in sell["series"]} == {"sensor.uit"}
-    # alleen verkoop: paarse waarde en paarse lijn op witte band, geen gekleurde inkoopbalken
-    assert [(s["name"], s.get("type"), s.get("color")) for s in sell["series"]] == [
-        ("Verkoop nu", None, "#a280db"), ("Verkoop (rand)", "line", "#a280db"), ("Verkoop", "line", "#a280db")]
-    assert sell["apex_config"]["stroke"]["colors"] == ["var(--card-background-color, #ffffff)", "#a280db"]
-    assert "color_threshold" not in str(sell) and sell["apex_config"]["tooltip"]["enabledOnSeries"] == [1]
-    assert chart_prices(lambda d, u: None) is None
-
-
-async def test_start_chart_prefers_own_price_over_enerprice(hass):
-    from custom_components.mijnslimhuis.dashboards import _chart_prices
-
-    reg = er.async_get(hass)
-    other = MockConfigEntry(domain="nl_day_ahead_prices")
-    other.add_to_hass(hass)
-    good = [{"time": "2026-12-13T00:00:00+01:00", "price": 0.1}]
-    reg.async_get_or_create("sensor", "nl_day_ahead_prices", "a", suggested_object_id="average_all_in_price_today",
-                            config_entry=other)
-    hass.states.async_set("sensor.average_all_in_price_today", "0.1", {"all_in_prices": good})
-    assert _chart_prices(hass)["all_in"] == "sensor.average_all_in_price_today"
-    reg.async_get_or_create("sensor", DOMAIN, "msh_dynamic_price", suggested_object_id="msh_in")
-    assert _chart_prices(hass, "inkoop") == {"all_in": "sensor.msh_in", "now": "sensor.msh_in", "market": None}
 
 
 def test_prices_dashboard():
@@ -279,25 +239,27 @@ def test_prices_dashboard():
 
 def test_prices_card_ships_with_the_integration():
     """De kaart en Lit zitten in frontend/ en de kaart laadt Lit relatief (geen CDN, geen HACS)."""
-    from custom_components.mijnslimhuis.dashboards import CARDS_DIR, PRICES_CARD
+    from custom_components.mijnslimhuis.dashboards import CARDS, CARDS_DIR
 
-    js = (CARDS_DIR / f"{PRICES_CARD}.js").read_text(encoding="utf-8")
-    assert 'from "./lit.js"' in js and f'customElements.define("{PRICES_CARD}"' in js
-    assert "http" not in js.split("import")[1].split(";")[0]
+    for card in CARDS:
+        js = (CARDS_DIR / f"{card}.js").read_text(encoding="utf-8")
+        assert 'from "./lit.js"' in js and f'customElements.define("{card}"' in js
+        assert "http" not in js.split("import")[1].split(";")[0]
     assert "LitElement" in (CARDS_DIR / "lit.js").read_text(encoding="utf-8")
 
 
 async def test_prices_card_is_loaded_in_the_frontend(hass):
     from homeassistant.setup import async_setup_component
 
-    from custom_components.mijnslimhuis.dashboards import PRICES_CARD, _async_register_cards
+    from custom_components.mijnslimhuis.dashboards import CARDS, _async_register_cards
 
     await async_setup_component(hass, "frontend", {})
     remove = await _async_register_cards(hass)
     urls = list(hass.data["frontend_extra_module_url"].urls)
-    assert any(u.startswith(f"/mijnslimhuis_static/{PRICES_CARD}.js?v=") for u in urls)
+    for card in CARDS:
+        assert any(u.startswith(f"/mijnslimhuis_static/{card}.js?v=") for u in urls)
     remove()
-    assert not any(PRICES_CARD in u for u in hass.data["frontend_extra_module_url"].urls)
+    assert not any("mijnslimhuis_static" in u for u in hass.data["frontend_extra_module_url"].urls)
 
 
 

@@ -1,0 +1,353 @@
+// Mijn Slim Huis: dashboard Start als één kaart (Nu, waarschuwing, afgelopen 24 uur, stroomprijs, zon).
+// Wordt door de integratie meegeleverd en geladen; de entiteit-id's komen uit de kaartconfiguratie.
+import { LitElement, html, svg, nothing, css } from "./lit.js";
+import {
+  BUY, SELL, SELL_TEXT, SUN, BATT_CHARGE, BATT_DISCHARGE, num, ms, fx, watt, LEVELS, LABEL, levelColours, level,
+  timeFmt, navigate, baseStyles,
+} from "./msh-common.js";
+
+const HOUR = 3600000;
+const MAX_W = 5000;                       // volle meter
+const STATS_EVERY = 10 * 60000;           // uurstatistieken elke 10 minuten opnieuw ophalen
+
+class MshStartCard extends LitElement {
+  static properties = {
+    hass: { attribute: false },
+    _config: { state: true },
+    _stats: { state: true },              // {start, hours: [{t, sun, buy, sell}]} afgelopen 24 uur
+    _hover: { state: true },              // index in _stats.hours
+  };
+
+  constructor() {
+    super();
+    this._stats = null; this._hover = null; this._tip = null; this._fetched = 0;
+  }
+
+  setConfig(config) { this._config = config || {}; }
+  getCardSize() { return 12; }
+
+  _st(id) { return id ? this.hass?.states[id] : undefined; }
+  _num(id) { const s = this._st(id); return s ? num(s.state) : null; }
+
+  updated() {
+    if (this.hass && Date.now() - this._fetched > STATS_EVERY) { this._fetched = Date.now(); this._loadStats(); }
+  }
+
+  /** Energie per uur uit de statistieken van Home Assistant (zelfde bron als het Energiedashboard). */
+  async _loadStats() {
+    const c = this._config;
+    const ids = [c.solar_energy, c.net_import, c.net_export].filter(Boolean);
+    if (!ids.length) return;
+    const end = Math.floor(Date.now() / HOUR) * HOUR + HOUR;
+    const start = end - 24 * HOUR;
+    try {
+      const res = await this.hass.callWS({
+        type: "recorder/statistics_during_period", start_time: new Date(start).toISOString(),
+        end_time: new Date(end).toISOString(), statistic_ids: ids, period: "hour", types: ["change"],
+      });
+      const per = (id) => {
+        const m = new Map();
+        for (const r of (id && res[id]) || []) m.set(typeof r.start === "number" ? r.start : Date.parse(r.start), Math.max(0, r.change || 0));
+        return m;
+      };
+      const S = per(c.solar_energy), I = per(c.net_import), E = per(c.net_export);
+      const hours = [];
+      for (let t = start; t < end; t += HOUR) {
+        const sun = S.get(t) ?? 0, sell = E.get(t) ?? 0;
+        hours.push({ t, used: Math.max(0, sun - sell), buy: I.get(t) ?? 0, sell, sun, known: S.has(t) || I.has(t) || E.has(t) });
+      }
+      this._stats = { start, hours };
+    } catch (e) {
+      console.warn("Mijn Slim Huis: statistieken niet op te halen", e);
+    }
+  }
+
+  // ---------- Nu ----------
+
+  _tile(label, value, unit, sub, meter, colour) {
+    return html`<div class="tile">
+      <span class="lab">${label}</span>
+      <div class="row"><span class="big" style=${colour ? `color:${colour}` : ""}>${value}</span><span class="unit">${unit}</span></div>
+      <span class="sub">${sub}</span>
+      <div class="meter">${meter}</div>
+    </div>`;
+  }
+
+  /** Meter van 0 naar rechts, of vanuit het midden (net, batterij). */
+  _bar(v, colour, centred = false) {
+    const p = Math.min(1, Math.abs(v) / MAX_W) * (centred ? 50 : 100);
+    if (!centred) return html`<i style="left:0;width:${p}%;background:${colour}"></i>`;
+    return html`<i style="left:${v < 0 ? 50 - p : 50}%;width:${p}%;background:${colour}"></i><b></b>`;
+  }
+
+  _today(key) {
+    if (!this._stats) return null;
+    const m = timeFmt(this.hass).midnight(Date.now());
+    return this._stats.hours.filter((h) => h.t >= m).reduce((a, h) => a + h[key], 0);
+  }
+
+  _hero() {
+    const c = this._config, tiles = [];
+    const kwh = (v) => v === null ? "" : `${fx(v)} kWh vandaag`;
+    const house = this._num(c.house);
+    if (c.house && house !== null) {
+      const t = this._today("buy"), s = this._today("sun"), e = this._today("sell");
+      tiles.push(this._tile("Huis verbruikt nu", watt(house), "W", t === null ? "" : kwh(t + s - e),
+        this._bar(house, "var(--msh-house)")));
+    }
+    const net = this._num(c.net);
+    if (c.net && net !== null) {
+      const buying = net >= 0, b = this._today("buy"), e = this._today("sell");
+      tiles.push(this._tile(buying ? "Inkoop nu" : "Verkoop nu", watt(net), "W",
+        b === null ? "" : `vandaag inkoop ${fx(b)} · verkoop ${fx(e)} kWh`,
+        this._bar(net, buying ? BUY : SELL, true), buying ? BUY : SELL_TEXT));
+    }
+    const sun = this._num(c.solar);
+    if (c.solar && sun !== null) {
+      tiles.push(this._tile("Zon levert nu", watt(sun), "W", kwh(this._num(c.solar_today)), this._bar(sun, SUN)));
+    }
+    const bat = this._num(c.battery), soc = this._num(c.soc);
+    if (c.battery && bat !== null) {
+      const what = Math.abs(bat) < 10 ? "rust" : bat < 0 ? "laadt" : "ontlaadt";
+      const col = bat < 0 ? BATT_CHARGE : BATT_DISCHARGE;
+      tiles.push(this._tile("Batterij", watt(bat), "W",
+        html`<span style="color:${what === "rust" ? "inherit" : col}">${what}</span>${soc !== null ? ` · ${Math.round(soc)}% vol` : ""}`,
+        this._bar(bat, col, true)));
+    } else if (c.soc && soc !== null) {
+      tiles.push(this._tile("Batterij", Math.round(soc), "%", "vol", this._bar(soc / 100 * MAX_W, BATT_DISCHARGE)));
+    }
+    if (!tiles.length) return nothing;
+    return html`<section class="box hero" style="--n:${tiles.length}">${tiles}</section>`;
+  }
+
+  // ---------- negatieve prijs ----------
+
+  /** Tot wanneer de prijs van `id` onder nul blijft (einde van de aaneengesloten negatieve tijdblokken). */
+  _negUntil(st) {
+    const now = Date.now();
+    const slots = [...(st.attributes.vandaag || []), ...(st.attributes.morgen || [])]
+      .map((p) => ({ s: ms(p.start), e: ms(p.eind), v: num(p.prijs) })).filter((p) => p.s !== null);
+    let i = slots.findIndex((p) => p.s <= now && now < p.e);
+    if (i < 0) return null;
+    while (i + 1 < slots.length && slots[i + 1].v < 0 && slots[i + 1].s === slots[i].e) i++;
+    return slots[i].e;
+  }
+
+  _warnings() {
+    const c = this._config, f = timeFmt(this.hass), out = [];
+    for (const [id, cls, title, text] of [
+      [c.sell, "sell", "Verkopen kost nu geld.", "De verkoopprijs is negatief"],
+      [c.buy, "sell", "Stroom gebruiken levert nu geld op.", "De inkoopprijs is negatief"],
+    ]) {
+      const st = this._st(id), v = st ? num(st.state) : null;
+      if (v === null || v >= 0) continue;
+      const until = this._negUntil(st);
+      out.push(html`<div class="alert ${cls}"><ha-icon icon="mdi:alert-outline"></ha-icon>
+        <span><b>${title}</b> ${text} (${fx(v * 100)} ct)${until ? ` tot ${f.hm(until)}` : ""}.</span></div>`);
+    }
+    return out;
+  }
+
+  // ---------- afgelopen 24 uur ----------
+
+  _energy() {
+    const c = this._config;
+    if (!c.solar_energy && !c.net_import) return nothing;
+    const st = this._stats, f = timeFmt(this.hass);
+    if (!st) return html`<section class="box"><h2>Afgelopen 24 uur</h2><p class="sub">Laden…</p></section>`;
+    const H = st.hours, W = 240, top = 4;
+    const up = Math.max(0.5, ...H.map((h) => h.used + h.buy)), down = Math.max(0, ...H.map((h) => h.sell));
+    const tick = up > 4 ? 2 : up > 2 ? 1 : 0.5;
+    const ymax = Math.ceil(up / tick) * tick, ymin = down ? -Math.ceil(down / tick) * tick : 0;
+    const Hh = 200, y = (v) => top + (ymax - v) / (ymax - ymin) * (Hh - top);
+    const bw = W / H.length;
+    const bars = H.map((h, i) => {
+      const x = i * bw + bw * 0.12, w = bw * 0.76, dim = this._hover !== null && this._hover !== i ? 0.45 : 1;
+      return svg`<g opacity=${dim}>
+        ${h.used > 0 ? svg`<rect x=${x} y=${y(h.used)} width=${w} height=${y(0) - y(h.used)} fill=${SUN}></rect>` : nothing}
+        ${h.buy > 0 ? svg`<rect x=${x} y=${y(h.used + h.buy)} width=${w} height=${y(h.used) - y(h.used + h.buy)} fill=${BUY}></rect>` : nothing}
+        ${h.sell > 0 ? svg`<rect x=${x} y=${y(0)} width=${w} height=${y(-h.sell) - y(0)} fill=${SELL}></rect>` : nothing}
+      </g>`;
+    });
+    const ticks = [];
+    for (let v = ymin; v <= ymax + 1e-9; v += tick) ticks.push(v);
+    const hv = this._hover !== null ? H[this._hover] : null;
+    const sum = (k) => H.reduce((a, h) => a + h[k], 0);
+    const legend = hv
+      ? html`<span class="tipline"><b>${f.hm(hv.t)}–${f.hm(hv.t + HOUR)}</b>
+          <span><i style="background:${SUN}"></i>zon gebruikt ${fx(hv.used, 2)}</span>
+          <span><i style="background:${BUY}"></i>inkoop ${fx(hv.buy, 2)}</span>
+          <span><i style="background:${SELL}"></i>verkoop ${fx(hv.sell, 2)} kWh</span></span>`
+      : html`<span><i style="background:${SUN}"></i>zon gebruikt ${fx(sum("used"))} kWh</span>
+          <span><i style="background:${BUY}"></i>inkoop ${fx(sum("buy"))} kWh</span>
+          <span><i style="background:${SELL}"></i>verkoop ${fx(sum("sell"))} kWh</span>`;
+    const pick = (e) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      const i = Math.max(0, Math.min(H.length - 1, Math.floor((e.clientX - r.left) / r.width * H.length)));
+      clearTimeout(this._tip); this._hover = i;
+    };
+    const release = (e) => {
+      clearTimeout(this._tip);
+      if (e.pointerType === "mouse" && e.type === "pointerleave") this._hover = null;
+      else if (e.pointerType !== "mouse") this._tip = setTimeout(() => { this._hover = null; }, 2000);
+    };
+    return html`<section class="box">
+      <div class="head"><h2>Afgelopen 24 uur</h2><div class="legend">${legend}</div></div>
+      <div class="plot">
+        <div class="yax">${ticks.map((v) => html`<span style="top:${y(v) / Hh * 100}%">${fx(v, tick < 1 ? 1 : 0)}</span>`)}</div>
+        <div class="area">
+          <svg viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" class="c24" role="img"
+            aria-label="Zon gebruikt, inkoop en verkoop per uur, afgelopen 24 uur"
+            @pointermove=${pick} @pointerdown=${pick} @pointerup=${release} @pointercancel=${release} @pointerleave=${release}>
+            ${ticks.map((v) => svg`<line x1="0" x2=${W} y1=${y(v)} y2=${y(v)} stroke="var(--msh-line)"
+              stroke-width=${v === 0 ? 1.5 : 1} vector-effect="non-scaling-stroke"></line>`)}
+            ${bars}
+          </svg>
+          <div class="xax">${H.map((h, i) => f.hour(h.t) % 6 === 0
+            ? html`<span style="left:${(i / H.length) * 100}%">${f.hm(h.t)}</span>` : nothing)}</div>
+        </div>
+      </div>
+    </section>`;
+  }
+
+  // ---------- stroomprijs ----------
+
+  _price() {
+    const c = this._config, buy = this._st(c.buy), sell = this._st(c.sell);
+    if (!buy) return nothing;
+    const f = timeFmt(this.hass), now = Date.now();
+    const dark = !!this.hass.themes?.darkMode, cb = this._st(c.colourblind)?.state === "on";
+    const col = levelColours(dark, cb);
+    const strip = c.chart === "verkoop" && sell ? sell : buy;
+    // per uur (gemiddelde van de kwartieren), zodat de strook rustig blijft
+    const byHour = new Map();
+    for (const p of strip.attributes.vandaag || []) {
+      const t = ms(p.start), v = num(p.prijs);
+      if (t === null || v === null) continue;
+      const h = Math.floor(t / HOUR) * HOUR, x = byHour.get(h) || { s: h, e: h + HOUR, sum: 0, n: 0 };
+      x.sum += v * 100; x.n += 1; byHour.set(h, x);
+    }
+    const slots = [...byHour.values()].map((x) => ({ s: x.s, e: x.e, v: x.sum / x.n }));
+    const avg = slots.length ? slots.reduce((a, p) => a + p.v, 0) / slots.length : 0;
+    const b = num(buy.state), s = sell ? num(sell.state) : null;
+    const lv = b !== null && slots.length ? level(b * 100, (buy.attributes.vandaag || []).reduce((a, p) => a + num(p.prijs) * 100, 0) / (buy.attributes.vandaag || []).length) : null;
+    const lo = Math.min(0, ...slots.map((p) => p.v)), hi = Math.max(1, ...slots.map((p) => p.v));
+    const blk = this._st(c.cheap3), bs = blk ? ms(blk.state) : null, be = blk ? ms(blk.attributes.eind) : null;
+    const span = bs && be ? `${f.wd(bs)} ${f.hm(bs)}–${f.hm(be) === "00:00" ? "24:00" : f.hm(be)}` : null;
+    return html`<section class="box price">
+      <div class="head"><h2>Stroomprijs</h2>${lv ? html`<span class="pill" style="background:${col[lv]};color:${lv === "n" ? "var(--primary-text-color)" : "#fff"}">${LABEL[lv]}</span>` : nothing}</div>
+      <div class="pair">
+        <div><span class="big" style="color:${BUY}">${b === null ? "–" : fx(b * 100)}</span><div class="unit">ct inkoop</div></div>
+        ${sell ? html`<div><span class="big" style="color:${SELL_TEXT}">${s === null ? "–" : fx(s * 100)}</span><div class="unit">ct verkoop</div></div>` : nothing}
+      </div>
+      ${slots.length ? html`<div>
+        <div class="strip">${slots.map((p) => html`<i class=${p.s <= now && now < p.e ? "now" : ""}
+          style="height:${Math.max(6, (p.v - lo) / (hi - lo) * 44)}px;background:${col[level(p.v, avg)]}"></i>`)}</div>
+        <div class="head sub tiny"><span>00:00</span><span>12:00</span><span>24:00</span></div>
+      </div>` : nothing}
+      ${span ? html`<div class="line"><span>Goedkoopste 3 uur</span><span class="num">${span}</span></div>` : nothing}
+      ${c.prices_url ? html`<span class="link" role="link" tabindex="0" @click=${() => navigate(c.prices_url)}
+        @keydown=${(e) => e.key === "Enter" && navigate(c.prices_url)}>Alle stroomprijzen ›</span>` : nothing}
+    </section>`;
+  }
+
+  // ---------- zon ----------
+
+  _sun() {
+    const c = this._config;
+    if (!c.solar_today && !c.forecast_today_remaining && !c.solar_above) return nothing;
+    const f = timeFmt(this.hass), now = Date.now(), m = f.midnight(now), hNow = Math.floor(now / HOUR) * HOUR;
+    const done = new Map((this._stats?.hours || []).filter((h) => h.t >= m && h.t < hNow).map((h) => [h.t, h.sun]));
+    const fc = new Map(((this._st(c.solar_above)?.attributes.per_uur) || [])
+      .map(([t, wh]) => [ms(t), wh / 1000]).filter(([t]) => t !== null && t >= hNow && t < m + 24 * HOUR));
+    const hours = [];
+    for (let t = m; t < m + 24 * HOUR; t += HOUR) {
+      const past = t < hNow, v = past ? done.get(t) ?? 0 : fc.get(t) ?? 0;
+      hours.push({ t, v, past });
+    }
+    const lit = hours.filter((h) => h.v > 0.005);
+    const first = lit.length ? Math.max(0, hours.indexOf(lit[0]) - 1) : 7;
+    const last = lit.length ? Math.min(23, hours.indexOf(lit[lit.length - 1]) + 1) : 17;
+    const shown = hours.slice(first, last + 1), max = Math.max(0.1, ...shown.map((h) => h.v));
+    const big = (label, id) => {
+      const v = this._num(id);
+      return id ? html`<div><div class="lab">${label}</div><div class="row"><span class="mid">${v === null ? "–" : fx(v)}</span><span class="unit">kWh</span></div></div>` : nothing;
+    };
+    const W = shown.length * 10;
+    return html`<section class="box">
+      <h2>Zon</h2>
+      <div class="three">${big("Vandaag", c.solar_today)}${big("Nog verwacht", c.forecast_today_remaining)}${big("Morgen", c.forecast_tomorrow)}</div>
+      ${lit.length ? html`
+        <svg viewBox="0 0 ${W} 80" preserveAspectRatio="none" class="sunplot" role="img" aria-label="Zonopwek per uur vandaag">
+          ${shown.map((h, i) => {
+            const hh = h.v / max * 76;
+            return h.past
+              ? svg`<rect x=${i * 10 + 1} y=${79 - hh} width="8" height=${hh} fill=${SUN}></rect>`
+              : svg`<rect x=${i * 10 + 1.5} y=${79.5 - hh} width="7" height=${Math.max(0, hh - 1)} fill="none" stroke=${SUN}
+                  stroke-width="1.2" stroke-dasharray="2.5 2" vector-effect="non-scaling-stroke"></rect>`;
+          })}
+          <line x1="0" x2=${W} y1="79.5" y2="79.5" stroke="var(--msh-line)" vector-effect="non-scaling-stroke"></line>
+        </svg>
+        <div class="xax">${shown.map((h, i) => f.hour(h.t) % 3 === 0
+          ? html`<span style="left:${(i + 0.5) / shown.length * 100}%">${String(f.hour(h.t)).padStart(2, "0")}</span>` : nothing)}</div>
+        <div class="legend" style="margin-top:22px"><span><i style="background:${SUN}"></i>opgewekt</span>
+          <span><i style="border:1.5px dashed ${SUN};width:7px;height:7px"></i>verwacht</span></div>` : nothing}
+    </section>`;
+  }
+
+  render() {
+    if (!this.hass || !this._config) return nothing;
+    return html`<div class="page">
+      ${this._hero()}
+      ${this._warnings()}
+      <div class="cols">
+        <div class="col">${this._energy()}</div>
+        <div class="col">${this._price()}${this._sun()}</div>
+      </div>
+    </div>`;
+  }
+
+  static styles = [baseStyles, css`
+    :host { --msh-house: #c3ccd5; }
+    .hero { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 20px 32px; padding: 20px 24px; }
+    .tile { display: flex; flex-direction: column; gap: 4px; }
+    .meter { height: 6px; border-radius: 3px; background: var(--msh-field); position: relative; overflow: hidden; margin-top: 8px; }
+    .meter i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+    .meter b { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--secondary-text-color); }
+    .cols { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+    .col { display: flex; flex-direction: column; gap: 16px; }
+    .plot { display: grid; grid-template-columns: 30px 1fr; gap: 6px; margin-top: 16px; }
+    .yax { position: relative; height: 250px; font-size: 11px; color: var(--secondary-text-color); }
+    .yax span { position: absolute; right: 0; transform: translateY(-50%); }
+    .c24 { width: 100%; height: 250px; display: block; touch-action: pan-y; cursor: crosshair; }
+    .xax { position: relative; height: 16px; font-size: 11px; color: var(--secondary-text-color); margin-top: 4px; }
+    .xax span { position: absolute; transform: translateX(-50%); }
+    .tipline { display: flex; gap: 6px 14px; flex-wrap: wrap; color: var(--primary-text-color); }
+    .tipline b { font-weight: 500; }
+    .price { display: flex; flex-direction: column; gap: 12px; }
+    .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .strip { display: flex; align-items: flex-end; gap: 2px; height: 46px; }
+    .strip i { flex: 1; border-radius: 1px; }
+    .strip i.now { outline: 2px solid var(--primary-text-color); outline-offset: 1px; z-index: 1; }
+    .tiny { font-size: 11px; margin-top: 4px; }
+    .line { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; padding-top: 10px; border-top: 1px solid var(--msh-line); }
+    .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 12px 0 14px; }
+    .sunplot { width: 100%; height: 90px; display: block; }
+    @container (max-width: 700px) {
+      .page { padding: 12px 8px; gap: 12px; }
+      .hero { grid-template-columns: 1fr 1fr; padding: 18px 16px; }
+      .big { font-size: 32px; }
+      .box { padding: 16px; }
+      .cols { grid-template-columns: 1fr; gap: 12px; }
+      .col { gap: 12px; }
+      .yax, .c24 { height: 170px; }
+    }
+  `];
+}
+
+if (!customElements.get("msh-start-card")) {
+  customElements.define("msh-start-card", MshStartCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({ type: "msh-start-card", name: "Mijn Slim Huis: Start", description: "Dashboard Start van Mijn Slim Huis." });
+}

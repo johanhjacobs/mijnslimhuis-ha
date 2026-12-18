@@ -1,0 +1,311 @@
+// Mijn Slim Huis: dashboard Systeem als één kaart (Mijn Slim Huis en toegang, instellingen, computer, updates).
+// Aan/uit is een vierkantje met vinkje; getallen hebben − en + knoppen; knoppen met gevolgen vragen eerst "Zeker?".
+import { LitElement, html, nothing, css } from "./lit.js";
+import { num, ms, fx, timeFmt, baseStyles } from "./msh-common.js";
+
+const GOOD = "#4fae7f", BAD = "#d9604a", WAIT = "#e3b341";
+const OFF = ["unknown", "unavailable", ""];
+
+class MshSysteemCard extends LitElement {
+  static properties = {
+    hass: { attribute: false },
+    _config: { state: true },
+    _ask: { state: true },        // knop die op bevestiging wacht
+    _busy: { state: true },       // {entity: tekst} tijdens of na een actie
+    _draft: { state: true },      // getallen die nog worden verstuurd
+  };
+
+  constructor() {
+    super();
+    this._ask = null; this._busy = {}; this._draft = {}; this._timers = {};
+  }
+
+  setConfig(config) { this._config = config || {}; }
+  getCardSize() { return 12; }
+
+  _st(id) { return id ? this.hass?.states[id] : undefined; }
+  _on(id) { return this._st(id)?.state === "on"; }
+
+  /** Beheervelden: voor het beheer-account, of voor iedereen als 'beheervelden tonen' aan staat. */
+  get _admin() {
+    const c = this._config;
+    return (c.admin_id && this.hass.user?.id === c.admin_id) || this._on(c.show_admin);
+  }
+
+  _flash(id, text) {
+    this._busy = { ...this._busy, [id]: text };
+    clearTimeout(this._timers[id]);
+    this._timers[id] = setTimeout(() => { const b = { ...this._busy }; delete b[id]; this._busy = b; }, 4000);
+  }
+
+  async _call(id, domain, service, data = {}) {
+    try {
+      await this.hass.callService(domain, service, { entity_id: id, ...data });
+      return true;
+    } catch (e) {
+      this._flash(id, `Lukt niet: ${e?.message || e}`);
+      return false;
+    }
+  }
+
+  // ---------- bouwstenen ----------
+
+  _check(id, label, hint = "", icon = "") {
+    const st = this._st(id);
+    if (!st) return nothing;
+    const on = st.state === "on";
+    return html`<label class="ck">
+      <input type="checkbox" .checked=${on} ?disabled=${OFF.includes(st.state)}
+        @change=${(e) => this._call(id, "switch", e.target.checked ? "turn_on" : "turn_off")}>
+      <span class="grow"><span>${label}</span>
+        ${hint ? html`<div class="hint">${hint}</div>` : nothing}${this._note(id)}</span>
+    </label>`;
+  }
+
+  _note(id) { return this._busy[id] ? html`<div class="hint flash">${this._busy[id]}</div>` : nothing; }
+
+  /** Knop; met `confirm` eerst een vraag met Ja en Nee in de kaart zelf. */
+  _button(id, label, icon, confirm = "", kind = "") {
+    if (!this._st(id)) return nothing;
+    const press = async () => {
+      this._ask = null;
+      if (await this._call(id, "button", "press")) this._flash(id, "Gedaan.");
+    };
+    if (this._ask === id) {
+      return html`<div class="ask"><span>${confirm}</span>
+        <span class="btns"><button class="btn ${kind}" @click=${press}><ha-icon icon=${icon}></ha-icon>Ja, ${label.toLowerCase()}</button>
+        <button class="btn quiet" @click=${() => { this._ask = null; }}>Nee</button></span></div>`;
+    }
+    return html`<button class="btn ${kind}" @click=${() => (confirm ? (this._ask = id) : press())}>
+      <ha-icon icon=${icon}></ha-icon>${label}</button>`;
+  }
+
+  _number(row) {
+    const st = this._st(row.entity);
+    if (!st) return nothing;
+    const a = st.attributes, step = row.step || num(a.step) || 1;
+    const dec = row.decimals ?? (step < 1 ? 2 : 0);
+    const cur = this._draft[row.entity] ?? num(st.state);
+    const clamp = (v) => Math.min(num(a.max) ?? Infinity, Math.max(num(a.min) ?? -Infinity, Math.round(v / 0.01) * 0.01));
+    const send = (v) => {
+      v = clamp(v);
+      this._draft = { ...this._draft, [row.entity]: v };
+      clearTimeout(this._timers["n" + row.entity]);
+      this._timers["n" + row.entity] = setTimeout(async () => {
+        await this._call(row.entity, "number", "set_value", { value: v });
+        const d = { ...this._draft }; delete d[row.entity]; this._draft = d;
+      }, 700);
+    };
+    const typed = (e) => {
+      const v = num(String(e.target.value).replace(/[^\d,.\-−]/g, "").replace("−", "-").replace(",", "."));
+      if (v === null) { e.target.value = cur === null ? "" : fx(cur, dec); return; }
+      send(v);
+    };
+    return html`<div class="field">
+      <span class="grow">${row.icon ? html`<ha-icon icon=${row.icon}></ha-icon>` : nothing}${row.name}
+        ${row.unit ? html`<span class="sub"> ${row.unit}</span>` : nothing}${this._note(row.entity)}</span>
+      <span class="stepper">
+        <button aria-label="Minder" @click=${() => send((cur ?? 0) - step)}>−</button>
+        <input inputmode="decimal" .value=${cur === null ? "" : fx(cur, dec)} @change=${typed}
+          @keydown=${(e) => e.key === "Enter" && e.target.blur()} aria-label=${row.name}>
+        <button aria-label="Meer" @click=${() => send((cur ?? 0) + step)}>+</button>
+      </span>
+    </div>`;
+  }
+
+  _select(row) {
+    const st = this._st(row.entity);
+    if (!st) return nothing;
+    const opts = st.attributes.options || [];
+    const label = (o) => row.labels?.[o] ?? this.hass.formatEntityState?.(st, o) ?? o;
+    const pick = (o) => o !== st.state && this._call(row.entity, "select", "select_option", { option: o });
+    const control = row.style === "seg"
+      ? html`<span class="seg" role="radiogroup" aria-label=${row.name}>${opts.map((o) => html`<button role="radio"
+          aria-checked=${o === st.state ? "true" : "false"} class=${o === st.state ? "on" : ""} @click=${() => pick(o)}>${label(o)}</button>`)}</span>`
+      : html`<span class="selwrap"><select @change=${(e) => pick(e.target.value)} aria-label=${row.name}>
+          ${opts.map((o) => html`<option value=${o} ?selected=${o === st.state}>${label(o)}</option>`)}</select></span>`;
+    return html`<div class="field"><span class="grow">${row.icon ? html`<ha-icon icon=${row.icon}></ha-icon>` : nothing}${row.name}${this._note(row.entity)}</span>${control}</div>`;
+  }
+
+  _status(label, value, colour, icon) {
+    return html`<div class="item"><span class="dot" style="background:${colour || "transparent"}"></span>
+      ${icon ? html`<ha-icon icon=${icon}></ha-icon>` : nothing}<span class="grow">${label}</span><span class="val">${value}</span></div>`;
+  }
+
+  // ---------- kolommen ----------
+
+  _mijnSlimHuis() {
+    const c = this._config, adm = this._admin, f = timeFmt(this.hass);
+    const until = this._st(c.access_until), untilT = until && !OFF.includes(until.state) ? ms(until.state) : null;
+    const remoteOn = this._on(c.remote_access);
+    return html`<section class="box">
+      <a class="logo" href=${c.help_mail} title="Mail Mijn Slim Huis"><img src=${c.logo} alt="Mijn Slim Huis de Kempen"></a>
+      <p class="txt">Hulp nodig? Tik op het logo of op de knop om Mijn Slim Huis te mailen.</p>
+      <a class="btn" href=${c.help_mail}><ha-icon icon="mdi:email-outline"></ha-icon>Mail Mijn Slim Huis</a>
+      ${adm ? html`
+        <div class="ghd">Toegang op afstand</div>
+        ${this._check(c.remote_access, "Mijn Slim Huis mag op afstand beheren", "", "mdi:remote-desktop")}
+        ${untilT ? html`<p class="txt"><b>Tijdelijke toegang</b> tot ${f.dm(untilT)} om ${f.hm(untilT)}</p>
+          <div class="btns">${this._button(c.access_stop, "Tijdelijke toegang stoppen", "mdi:account-cancel")}</div>${this._note(c.access_stop)}`
+        : !remoteOn ? html`<div class="btns">${this._button(c.access_start, "24 uur toegang geven", "mdi:account-clock",
+          "Mijn Slim Huis 24 uur toegang geven? Daarna gaat de toegang vanzelf weer dicht.")}</div>${this._note(c.access_start)}` : nothing}
+        <div class="sp"></div>
+        ${this._check(c.show_admin, "Beheervelden ook voor familie tonen", "", "mdi:account-group-outline")}` : nothing}
+    </section>`;
+  }
+
+  _settings() {
+    const c = this._config, adm = this._admin, dynOn = this._on(c.dynamic_price);
+    if (!c.show_house && !c.dynamic_price) return nothing;
+    const n = (r) => this._number(r), s = (r) => this._select(r);
+    return html`<section class="box">
+      <h2>Instellingen</h2>
+      ${c.show_house ? html`<div class="ghd">Start</div>${this._check(c.show_house, "Huisverbruik tonen", "", "mdi:home-lightning-bolt-outline")}` : nothing}
+      ${c.dynamic_price ? html`
+        <div class="ghd">Stroomprijzen</div>
+        ${this._check(c.dynamic_price, "Dynamische stroomprijzen tonen", dynOn ? ""
+          : "Heb je een dynamisch contract? Zet dit aan voor de actuele stroomprijs op Start en een eigen dashboard Stroomprijzen.", "mdi:cash-clock")}
+        ${dynOn ? html`
+          ${s({ entity: c.supplier, name: "Leverancier", icon: "mdi:domain" })}
+          <p class="hint block">De opslagen komen van mijnslimhuis.nl/stroomtarieven en worden bijgewerkt als die tarieven
+            veranderen. Klopt iets niet met je contract, pas het dan hieronder aan (inclusief btw); jouw getallen blijven dan staan.
+            Staat je leverancier er niet tussen? Kies Eigen opslag.</p>
+          ${n({ entity: c.markup, name: "Inkoopopslag", unit: "ct/kWh", step: 0.1, decimals: 2, icon: "mdi:cash-plus" })}
+          ${n({ entity: c.markup_sell, name: "Verkoopopslag", unit: "ct/kWh", step: 0.1, decimals: 2, icon: "mdi:cash-minus" })}
+          ${n({ entity: c.vat, name: "Btw", unit: "%", step: 1, decimals: 0, icon: "mdi:percent-outline" })}
+          ${this._check(c.vat_sell, "Btw ook over verkoop", "", "mdi:percent-circle-outline")}
+          ${s({ entity: c.resolution, name: "Prijs per", style: "seg", labels: { uur: "uur", kwartier: "kwartier" }, icon: "mdi:clock-outline" })}
+          ${s({ entity: c.start_chart, name: "Prijs op Start", style: "seg", labels: { inkoop: "inkoop", verkoop: "verkoop", beide: "beide" }, icon: "mdi:chart-bar" })}
+          ${n({ entity: c.solar_threshold, name: "Zon-drempel", unit: "W", step: 100, decimals: 0, icon: "mdi:solar-power-variant" })}
+          ${adm ? this._check(c.colourblind, "Kleurenblind-vriendelijke kleuren", "", "mdi:eye-outline") : nothing}
+          <div class="btns">
+            ${this._button(c.tariffs_fill, "Tarieven invullen", "mdi:auto-fix", "De opslagen voor je leverancier opnieuw invullen met de tarieven van Mijn Slim Huis? Getallen die je zelf hebt aangepast worden overschreven.")}
+            ${adm ? this._button(c.blocks_reset, "Blokken opnieuw plannen", "mdi:calendar-refresh", "Alle goedkoopste en duurste blokken vergeten en opnieuw kiezen? Ook blokken die nu lopen.") : nothing}
+          </div>${this._note(c.tariffs_fill)}${this._note(c.blocks_reset)}` : nothing}` : nothing}
+    </section>`;
+  }
+
+  _computer() {
+    const c = this._config, f = timeFmt(this.hass), adm = this._admin;
+    const online = (id, label, icon) => {
+      const st = this._st(id);
+      return st ? this._status(label, st.state === "on" ? "verbonden" : "niet verbonden", st.state === "on" ? GOOD : BAD, icon) : nothing;
+    };
+    const val = (id, label, icon, d = 0) => {
+      const st = this._st(id), v = st ? num(st.state) : null;
+      return st ? this._status(label, v === null ? "–" : `${fx(v, d)} ${st.attributes.unit_of_measurement || ""}`.trim(), null, icon) : nothing;
+    };
+    const boot = this._st(c.booted), bootT = boot ? ms(boot.state) : null;
+    const age = (t) => {
+      const h = (Date.now() - t) / 3600000;
+      return h < 1 ? "minder dan een uur" : h < 48 ? `${Math.floor(h)} uur` : `${Math.floor(h / 24)} dagen`;
+    };
+    const bk = this._st(c.last_backup), bkT = bk ? ms(bk.state) : null;
+    const bkCol = bkT === null ? BAD : Date.now() - bkT < 2 * 86400000 ? GOOD : WAIT;
+    const upd = this._st(c.updates), n = upd ? num(upd.state) : null;
+    const lines = String(upd?.attributes.lijst || "").split("\n").map((l) => l.replace(/^-\s*/, "").replace(/\*/g, "")).filter(Boolean);
+    return html`
+      ${this._on(c.restart_required) ? html`<div class="alert warn"><ha-icon icon="mdi:restart-alert"></ha-icon>
+        <span><b>Herstart nodig.</b> Er zijn instellingen gewijzigd die pas werken na Herstarten. Home Assistant is dan een paar minuten weg.</span></div>` : nothing}
+      <section class="box">
+        <h2>Computer</h2>
+        <div class="list">
+          ${online(c.p1_online, "P1-meter", "mdi:meter-electric-outline")}
+          ${online(c.tunnel, "Toegang van buiten", "mdi:cloud-lock-outline")}
+          ${bk ? this._status("Laatste backup", bkT === null ? "geen" : f.when(bkT), bkCol, "mdi:content-save-outline") : nothing}
+          ${val(c.cpu_temp, "Temperatuur", "mdi:thermometer")}
+          ${val(c.disk_free, "Schijf vrij", "mdi:harddisk", 1)}
+          ${boot ? this._status("Draait sinds", bootT === null ? "–" : age(bootT), null, "mdi:timer-outline") : nothing}
+        </div>
+        <div class="btns">
+          ${this._button(c.backup, "Backup maken", "mdi:content-save", "Nu een backup maken?")}
+          ${this._button(c.reboot, "Herstarten", "mdi:restart", "Computer herstarten? Home Assistant is een paar minuten weg.")}
+          ${this._button(c.shutdown, "Uitzetten", "mdi:power", "Computer uitzetten? Hij gaat pas weer aan als je op de aan-knop van het kastje drukt.", "danger")}
+        </div>${this._note(c.backup)}${this._note(c.reboot)}${this._note(c.shutdown)}
+      </section>
+      ${adm && upd ? html`<section class="box">
+        <div class="head"><h2>Updates</h2><span class="pill" style="background:${n ? "#3b78b0" : "#5f6368"}">${n ? `${n} beschikbaar` : "bijgewerkt"}</span></div>
+        <p class="txt">${upd.attributes.advies || ""}</p>
+        ${lines.length ? html`<div class="list">${lines.map((l) => {
+          const [name, ver] = l.split(": ");
+          return this._status(name, ver || "", null, "mdi:package-up");
+        })}</div>` : nothing}
+        ${this._check(c.auto_updates, "’s Nachts automatisch bijwerken", "", "mdi:weather-night")}
+        <div class="btns">${this._button(c.updates_now, "Nu bijwerken", "mdi:download", "Alle veilige updates nu installeren? Home Assistant kan een paar keer herstarten.")}</div>${this._note(c.updates_now)}
+      </section>` : nothing}`;
+  }
+
+  render() {
+    if (!this.hass || !this._config) return nothing;
+    return html`<div class="page"><div class="cols">
+      <div class="col">${this._mijnSlimHuis()}</div>
+      <div class="col">${this._settings()}</div>
+      <div class="col">${this._computer()}</div>
+    </div></div>`;
+  }
+
+  static styles = [baseStyles, css`
+    .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+    .col { display: flex; flex-direction: column; gap: 16px; }
+    .col:empty { display: none; }
+    .logo { display: grid; place-items: center; border-radius: 10px; background: #1f2b38; padding: 18px 20px; }
+    .logo img { width: 100%; max-width: 280px; height: auto; display: block; }
+    .txt { font-size: 14px; line-height: 1.45; margin: 14px 0; color: var(--primary-text-color); }
+    .txt b { font-weight: 500; }
+    .ghd { font-size: 12px; color: var(--secondary-text-color); margin: 22px 0 2px; letter-spacing: .02em; }
+    h2 + .ghd { margin-top: 10px; }
+    .sp { height: 6px; }
+    ha-icon { --mdc-icon-size: 20px; color: var(--secondary-text-color); flex: none; }
+    .btn ha-icon { color: inherit; }
+    .ck, .field, .item { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--msh-line); font-size: 14px; }
+    .ck { align-items: flex-start; cursor: pointer; }
+    .ck:last-child, .field:last-child, .item:last-child { border-bottom: 0; }
+    .grow { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
+    .grow > .hint, .grow > .flash { flex-basis: 100%; }
+    .ck .grow { padding-top: 1px; }
+    .ck input { appearance: none; -webkit-appearance: none; flex: none; width: 22px; height: 22px; margin: 0; cursor: pointer;
+      border: 2px solid var(--secondary-text-color); border-radius: 4px; display: grid; place-items: center; background: transparent; }
+    .ck input:checked { background: var(--primary-color, #03a9f4); border-color: var(--primary-color, #03a9f4); }
+    .ck input:checked::after { content: ""; width: 6px; height: 11px; border: solid #fff; border-width: 0 2.5px 2.5px 0;
+      transform: translateY(-1px) rotate(45deg); }
+    .ck input:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); outline-offset: 2px; }
+    .hint { font-size: 12.5px; color: var(--secondary-text-color); line-height: 1.4; }
+    .hint.block { margin: 6px 0 4px; }
+    .flash { color: var(--primary-color, #03a9f4); }
+    .stepper { display: inline-flex; align-items: center; border-radius: 8px; background: var(--msh-field); overflow: hidden; flex: none; }
+    .stepper button { font: inherit; font-size: 18px; width: 36px; height: 36px; border: 0; background: transparent;
+      color: var(--primary-text-color); cursor: pointer; }
+    .stepper button:hover { background: rgba(127, 127, 127, .15); }
+    .stepper input { width: 64px; height: 36px; border: 0; background: transparent; color: var(--primary-text-color);
+      font: inherit; font-size: 14px; text-align: center; font-variant-numeric: tabular-nums; }
+    .seg { display: inline-flex; background: var(--msh-field); border-radius: 8px; padding: 3px; gap: 2px; flex: none; }
+    .seg button { font: inherit; font-size: 13px; padding: 6px 11px; border-radius: 6px; border: 0; background: transparent;
+      color: var(--secondary-text-color); cursor: pointer; }
+    .seg button.on { background: var(--msh-card); color: var(--primary-text-color); box-shadow: 0 1px 2px rgba(0, 0, 0, .25); }
+    .selwrap { position: relative; flex: none; }
+    .selwrap::after { content: ""; position: absolute; right: 12px; top: 50%; width: 6px; height: 6px; margin-top: -5px;
+      border: solid var(--secondary-text-color); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none; }
+    select { appearance: none; -webkit-appearance: none; font: inherit; font-size: 14px; color: var(--primary-text-color);
+      background: var(--msh-field); border: 0; border-radius: 8px; padding: 9px 32px 9px 12px; min-width: 150px; max-width: 210px; }
+    select option { color: #000; }
+    .item .val { color: var(--secondary-text-color); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+    .list { margin-top: 8px; }
+    .ask { display: flex; flex-direction: column; gap: 4px; font-size: 14px; padding: 12px; border-radius: 10px;
+      background: var(--msh-field); flex-basis: 100%; }
+    .ask .btns { margin-top: 6px; }
+    @container (max-width: 1000px) { .cols { grid-template-columns: 1fr 1fr; } .col:last-child { grid-column: 1 / -1; } }
+    @container (max-width: 700px) {
+      .page { padding: 12px 8px; }
+      .cols { grid-template-columns: 1fr; gap: 12px; } .col { gap: 12px; }
+      .box { padding: 16px; }
+      select { min-width: 0; max-width: 170px; }
+    }
+  `];
+}
+
+if (!customElements.get("msh-systeem-card")) {
+  customElements.define("msh-systeem-card", MshSysteemCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({ type: "msh-systeem-card", name: "Mijn Slim Huis: Systeem", description: "Dashboard Systeem van Mijn Slim Huis." });
+}

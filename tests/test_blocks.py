@@ -188,22 +188,6 @@ def test_red_never_overlaps_green_and_none_without_room():
     assert c.block(CHEAP, 2, _h(2)).start >= _h(3)                        # groen niet in het lopende rood
 
 
-def test_colourblind_colours_everywhere():
-    import json as _json
-    from custom_components.mijnslimhuis.dashboards import (
-        COLOURBLIND_COLOURS, PRICE_COLOURS, _price_card, build_systeem, colourblind, price_levels)
-
-    # Start: de prijsgrafiek (apexcharts-card); Stroomprijzen kiest zelf de kleuren (eigen kaart)
-    board = _price_card({"all_in": "sensor.in", "now": "sensor.in", "sell": "sensor.uit"}, price_levels(list(range(24))))
-    before, after = _json.dumps(board).lower(), _json.dumps(colourblind(board)).lower()
-    assert all(c in before for c in PRICE_COLOURS)
-    assert not any(c in after for c in PRICE_COLOURS) and all(c in after for c in COLOURBLIND_COLOURS)
-    assert '"label": "nu", "color": "#cc79a7"' in after                 # Nu-lijn niet blauw
-    systeem = build_systeem(lambda d, u: {"msh_switch_colourblind": "switch.cb", "msh_switch_dynamic_price": "switch.dyn"}.get(u),
-                            "admin")
-    tile = next(c for s in systeem["views"][0]["sections"] for c in s["cards"] if c.get("entity") == "switch.cb")
-    assert {"condition": "user", "users": ["admin"]} in _json.loads(_json.dumps(tile["visibility"]))[1]["conditions"]
-
 
 def test_reset_forgets_everything():
     c = _Coordinator([3, 1, 1, 5] + [4] * 8)

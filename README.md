@@ -54,13 +54,13 @@ Installaties van vóór versie 0.9 die hun omvormers in de opties hadden gekozen
 
 ## Batterij
 
-Er is niets in te stellen: de integratie leest alle batterijen uit het Energiedashboard en telt ze op. Op Start komen twee meters: **Batterij** (vermogen met wijzer, laden roze en ontladen blauwgroen, zoals in het Energiedashboard) en **Laadniveau** (van alle batterijen samen, gewogen naar capaciteit). Daarvoor bestaan de sensoren *Batterij vermogen* (som, positief = ontladen, zoals in Home Assistant) en *Batterij laadniveau*.
+Er is niets in te stellen: de integratie leest alle batterijen uit het Energiedashboard en telt ze op. Op Start toont de tegel **Batterij** het vermogen in W (laden roze, ontladen blauwgroen, zoals in het Energiedashboard) met het laadniveau eronder (van alle batterijen samen, gewogen naar capaciteit). Daarvoor bestaan de sensoren *Batterij vermogen* (som, positief = ontladen, zoals in Home Assistant) en *Batterij laadniveau*.
 
 Het vermogen komt uit het vermogensveld van de batterij in het Energiedashboard. Het laadniveau en de capaciteit zoekt de integratie in dezelfde batterijbron, op soort en niet op veldnaam: een sensor met eenheid % is het laadniveau, een getal is de handmatig ingevulde capaciteit in kWh en een niet-cumulatieve sensor in Wh, kWh of MWh is de capaciteitssensor. Met de capaciteit van alle batterijen telt een grote batterij zwaarder mee; ontbreekt de capaciteit bij een van de batterijen, dan is het het gewone gemiddelde. Stel je in het Energiedashboard geen vermogen of laadniveau in, dan ontbreekt die sensor en die meter. Een batterij erbij of eraf wordt binnen tien minuten opgepikt.
 
 ## Stroomprijzen
 
-Staan de eigen **dynamische stroomprijzen** aan (zie hieronder), dan gebruikt de grafiek die (inkoop, verkoop of beide); ook dan is apexcharts-card nodig. Anders: is de integratie **EnerPrice** (`nl_day_ahead_prices`) ingesteld én staat de HACS-kaart **apexcharts-card** als bron geregistreerd, dan komt op Start een grafiek **Stroomprijs** (all-in, in ct/kWh, 30 uur) met de huidige prijs in de kop en een lijn bij "Nu". De staven zijn gekleurd naar prijsniveau, relatief aan de prijzen die de grafiek toont (van 2 uur geleden tot 28 uur vooruit): de goedkoopste 20% groen, tot de mediaan lichtgroen, tot 80% oranje en de duurste 20% rood. De grenzen worden berekend zodra het dashboard wordt geopend, dus elke dag is bruikbaar, ook als alle prijzen hoog of laag liggen. Kleuren en percentages staan als `PRICE_COLOURS` en `PRICE_PERCENTILES` bovenin `dashboards.py`. Met te weinig prijzen vallen de kleuren terug op vaste grenzen (`PRICE_LEVELS`).
+Staan de eigen **dynamische stroomprijzen** aan (zie hieronder), dan toont Start een blok **Stroomprijs**: inkoop en verkoop nu, het prijsniveau, een strook met de prijs per uur van vandaag (zelfde kleuren als Stroomprijzen; met Grafiek op Start = verkoop de verkoopprijs), het goedkoopste blok van 3 uur en een link naar Stroomprijzen. Is de prijs negatief, dan staat er bovenaan een melding tot wanneer. EnerPrice wordt niet meer gebruikt.
 
 De sensoren worden herkend aan hun attributen, niet aan hun naam: `all_in_prices` voor de all-in prijs en een entiteit die eindigt op `current_all_in_price` voor de huidige prijs. Is er geen all-in sensor, dan toont de grafiek de marktprijs (attribuut `prices`, EUR/kWh). Ontbreekt EnerPrice of de kaart, dan blijft de grafiek weg.
 
@@ -88,7 +88,7 @@ In de opties staat ook **Dynamische stroomprijzen tonen** (standaard uit). Aange
 - **Zon in de prijsgrafieken** Vandaag en Morgen: de verwachte opwek per uur als staande balken in een dunne strook boven de prijzen (het zonnigste uur van vandaag en morgen vult de strook), grijs tot de Zon-drempel en geel erboven; erboven de regel "Zon ≈ x kWh · boven drempel W ≈ y kWh" (vandaag: opwek tot nu plus resterend). Attribuut `per_uur` van `msh_solar_above`: [uur, Wh] van vandaag en morgen; `periodes` (hele uren boven de drempel) geven de gele balk op de rij Zon van de blokken. Prijzen morgen bekend gaat om middernacht uit.
 - **Goedkoopste en duurste uren** (kaart op Stroomprijzen, sensoren voor automatiseringen): per blokduur van 1, 2, 3, 4 en 6 uur één goedkoopste (groen) en één duurste (rood) aaneengesloten blok op de inkoopprijs. Sensoren `msh_block_goedkoop_{N}h` / `msh_block_duur_{N}h` (timestamp = begin, attributen `eind`, `uren`, `gemiddelde_prijs`) en binaire sensoren `msh_block_..._{N}h_active` ("Nu in goedkoopste N uur"). Plannen gebeurt als er nieuwe prijzen zijn (rond 13:00 de prijzen van morgen): een blok dat nog niet begonnen is wordt opnieuw gekozen, een lopend blok blijft staan. Zijn de prijzen van morgen bekend, dan begint elk blok vóór 13:00 morgen (`PLAN_UNTIL_HOUR`); is alleen vandaag bekend ('s ochtends), dan geldt geen grens. Tussen twee planningen ligt alles vast; is een blok klaar, dan wordt binnen dezelfde grens een nieuw blok gekozen. Eerst groen, rood buiten groen (bij gelijke prijs kiest groen buiten rood). Nieuwe blokken alleen als er minstens 12 uur aan prijzen vooruit bekend is (`BLOCK_MIN_AHEAD`). Gekozen blokken worden bewaard (`.storage/mijnslimhuis_blocks`) en blijven staan na een herstart of update, ook uit een ouder opslagformaat. Knop `msh_button_blocks_reset` (beheer, op Systeem) vergeet alles en plant opnieuw. Achter elk blok staat de tijd en het verschil van de gemiddelde inkoopprijs van het blok met het gemiddelde over de hele tijdlijn ("−17%", "+11%"), en "nu" als het blok loopt.
 - Na middernacht blijven de prijzen van gisteren bewaard (de laatste 6 uur staan in `all_in_prices`), zodat de grafieken ook dan terugkijken. Zolang morgen er niet is, staat op Stroomprijzen een melding in plaats van de grafiek Morgen (binaire sensor `msh_prices_tomorrow_known`). De x-as toont de dag van de week ("Ma 03:00").
-- Grafieken zijn voor **apexcharts-card 3.x**: `layout: classic` en de tooltip van ApexCharts zelf (`modern_tooltip.enabled: false`), code in `apex_config` als `[[[ return ...; ]]]`.
+- Start, Systeem en Stroomprijzen zijn eigen kaarten (frontend/, met Lit); apexcharts-card, energy-custom-graph en card-mod zijn niet meer nodig.
 - Uitgezet verdwijnen de sensoren en het dashboard weer.
 
 #### stroomtarieven.json op mijnslimhuis.nl
@@ -105,7 +105,7 @@ De opslagen, de energiebelasting en de standaard-btw komen uit `https://mijnslim
 
 ## Huisverbruik
 
-De sensor **Huisverbruik** (W) is in de opties aan of uit te zetten (standaard aan). Uitgezet verdwijnen de sensor en de meter. Hij toont wat het huis nu in totaal gebruikt: afname van het net min teruglevering, plus wat de zonnepanelen op dat moment opwekken. Zonder zonnepanelen is het de afname. Op Start staat hij als meter naast het netvermogen.
+De sensor **Huisverbruik** (W) is in de opties aan of uit te zetten (standaard aan). Uitgezet verdwijnen de sensor en de tegel. Hij toont wat het huis nu in totaal gebruikt: inkoop min verkoop, plus wat de zonnepanelen op dat moment opwekken. Zonder zonnepanelen is het de inkoop.
 
 ## Supervisor
 
@@ -117,10 +117,10 @@ Voor een gebruiker die nog geen zijbalk heeft ingesteld, zet de integratie eenma
 
 ## Dashboards
 
-De integratie voegt twee dashboards toe in de zijbalk: **Start** (`/slimhuis-start`: huisverbruik, netvermogen, zon, 24-uurs grafiek, verwachting) en **Systeem** (`/slimhuis-systeem`: toegang op afstand, updates, computerstatus, knoppen voor backup, herstarten en uitzetten).
+De integratie voegt twee dashboards toe in de zijbalk, elk één eigen kaart: **Start** (`/slimhuis-start`, `custom:msh-start-card`: Nu-strook met huis, inkoop of verkoop nu, zon en batterij; de afgelopen 24 uur per uur uit de statistieken (zon gebruikt, inkoop, verkoop); stroomprijs; zon vandaag, nog verwacht en morgen) en **Systeem** (`/slimhuis-systeem`, `custom:msh-systeem-card`: logo en hulp, toegang op afstand, instellingen, computerstatus en updates). Aan/uit is daar een vierkantje met vinkje, getallen hebben − en + (ook te typen), en knoppen met gevolgen vragen eerst in de kaart om bevestiging. Beheervelden ziet alleen het beheer-account, of iedereen als *Beheervelden ook voor familie tonen* aan staat. Teksten zeggen overal inkoop en verkoop.
 Ze worden bij het openen samengesteld uit de entiteiten van die installatie (via het entiteitenregister) en zijn alleen-lezen voor de klant. Een nieuwe versie van de integratie werkt ze dus bij elke klant vanzelf bij.
 De velden voor beheer op afstand en updates zijn alleen zichtbaar voor het beheer-account (instelling `admin_user`), of voor iedereen als de schakelaar "Beheervelden ook voor familie tonen" aan staat.
-Is de HACS-kaart `energy-custom-graph` als dashboardbron geregistreerd, dan gebruikt Start die voor de 24-uurs grafiek (zoals in de golden machine); anders de ingebouwde statistiekenkaart.
+
 Een kaart verschijnt alleen als de bijbehorende entiteit bestaat (zonder zonnepanelen geen zonnemeter). In een klant die uit de golden machine is gekloond staan nog de oude dashboards "Start" en "Systeem"; verwijder die dan, anders staan er twee met dezelfde naam in de zijbalk.
 Dit gebruikt interne onderdelen van Home Assistant (Lovelace). Mislukt de registratie na een HA-update, dan werkt de rest van de integratie gewoon door en staat er een waarschuwing in het log.
 

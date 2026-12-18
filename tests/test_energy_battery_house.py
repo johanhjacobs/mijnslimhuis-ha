@@ -1,10 +1,8 @@
 """Energiedashboard-koppeling, batterijmeter en de optie voor huisverbruik."""
-import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from homeassistant.helpers import entity_registry as er
 
-from custom_components.mijnslimhuis.dashboards import build_start
 from custom_components.mijnslimhuis.energy_link import async_link_energy_dashboard, build_sources
 
 from .conftest import setup
@@ -58,13 +56,6 @@ async def test_existing_energy_setup_is_left_alone(hass, entry, admin):
     own.async_update.assert_not_awaited()
 
 
-def test_start_has_the_energy_solar_graph():
-    cards = build_start(lambda d, u: IDS.get(u))["views"][0]["sections"][0]["cards"]
-    assert {"type": "energy-solar-graph"} in cards
-    none = build_start(lambda d, u: None)["views"][0]["sections"][0]["cards"]
-    assert {"type": "energy-solar-graph"} not in none
-
-
 async def test_house_power_can_be_switched_off_in_the_options(hass, entry, admin):
     await setup(hass, entry)
     reg = er.async_get(hass)
@@ -94,27 +85,6 @@ async def test_house_power_switch_on_systeem_dashboard(hass, entry, admin):
     await hass.services.async_call("switch", "turn_on", {"entity_id": switch}, blocking=True)
     await hass.async_block_till_done()
     assert reg.async_get_entity_id("sensor", "mijnslimhuis", "msh_house_power")
-
-
-def test_start_house_on_own_row_then_net_and_solar_then_battery():
-    ids = {**IDS, "msh_house_power": "sensor.h", "msh_battery_power": "sensor.b", "msh_battery_soc": "sensor.s"}
-    cards = build_start(lambda d, u: ids.get(u))["views"][0]["sections"][0]["cards"]
-    gauges = [c for c in cards if c["type"] == "gauge"]
-    names = [g["name"] for g in gauges]
-    assert names == ["🏠 Huisverbruik", "⚡ Naar / van het net", "☀️ Zonopwek", "🔋 Batterij", "🔋 Laadniveau"]
-    assert gauges[0]["grid_options"]["columns"] == "full"
-    assert all(g["grid_options"]["columns"] == 6 for g in gauges[1:])
-
-
-def test_net_gauge_shows_current_power_with_energy_colours_and_opens_more_info():
-    cards = build_start(lambda d, u: IDS.get(u))["views"][0]["sections"][0]["cards"]
-    assert not any(c["type"] == "energy-grid-neutrality-gauge" for c in cards)
-    net = next(c for c in cards if c.get("entity") == "sensor.p")
-    assert net["type"] == "gauge" and net["needle"] is True and net["min"] == -5000
-    assert net["segments"][0]["from"] == -5000 and net["segments"][1]["from"] == 0   # paars export, blauw import
-    assert "tap_action" not in net                      # aanklikbaar zoals de buren
-    sol = next(c for c in cards if c.get("entity") == "sensor.zp")
-    assert sol["type"] == "gauge" and sol["needle"] is True
 
 
 INFO = {
@@ -170,17 +140,6 @@ async def test_no_battery_sensors_without_batteries_in_the_energy_dashboard(hass
     reg = er.async_get(hass)
     assert reg.async_get_entity_id("sensor", "mijnslimhuis", "msh_battery_power") is None
     assert reg.async_get_entity_id("sensor", "mijnslimhuis", "msh_battery_soc") is None
-
-
-def test_start_has_summed_battery_gauges_in_energy_colours():
-    ids = {"msh_battery_power": "sensor.bp", "msh_battery_soc": "sensor.bs"}
-    cards = build_start(lambda d, u: ids.get(u))["views"][0]["sections"][0]["cards"]
-    power = next(c for c in cards if c.get("entity") == "sensor.bp")
-    assert power["needle"] and power["segments"] == [
-        {"from": -5000, "color": "#f06292"}, {"from": 0, "color": "#4db6ac"}]      # laden roze, ontladen blauwgroen
-    assert "tap_action" not in power
-    soc = next(c for c in cards if c.get("entity") == "sensor.bs")
-    assert soc["type"] == "gauge" and soc["max"] == 100
 
 
 def test_solar_is_read_from_the_energy_dashboard():

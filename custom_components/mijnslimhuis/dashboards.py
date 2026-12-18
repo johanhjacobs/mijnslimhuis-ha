@@ -8,10 +8,7 @@ Ze zijn alleen-lezen voor de klant; Mijn Slim Huis past ze aan via een nieuwe ve
 from __future__ import annotations
 
 import logging
-import math
-import re
 from pathlib import Path
-from datetime import datetime, timedelta
 from collections.abc import Callable
 from typing import Any
 
@@ -19,12 +16,9 @@ from homeassistant.components import frontend
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.json import json_bytes, json_fragment
-from homeassistant.helpers.storage import Store
-from homeassistant.util import dt as dt_util
 
 from .const import (
     CHART_BOTH,
-    CHART_SELL,
     CONF_DYNAMIC_PRICE,
     CONF_PRICE_START_CHART,
     DOMAIN,
@@ -42,440 +36,62 @@ LOGO_URL = "https://mijnslimhuis.nl/images/logo-mijnslimhuis-wit.png"
 CARDS_URL = "/mijnslimhuis_static"
 CARDS_DIR = Path(__file__).parent / "frontend"
 PRICES_CARD = "msh-stroomprijzen-card"
+START_CARD = "msh-start-card"
+SYSTEEM_CARD = "msh-systeem-card"
+CARDS = (PRICES_CARD, START_CARD, SYSTEEM_CARD)
 HELP_MAIL = "mailto:info@mijnslimhuis.nl?subject=Hulp%20nodig%20met%20Home%20Assistant"
 
 # Zoekt een entiteit-id bij (domein, unique_id van deze integratie); None als hij niet bestaat.
 Resolver = Callable[[str, str], str | None]
 
 
-def _admin_only(admin_id: str | None, show_switch: str | None) -> list[dict[str, Any]]:
-    """Zichtbaar voor het beheer-account, of voor iedereen als de schakelaar 'beheervelden tonen' aan staat."""
-    conditions: list[dict[str, Any]] = []
-    if admin_id:
-        conditions.append({"condition": "user", "users": [admin_id]})
-    if show_switch:
-        conditions.append({"condition": "state", "entity": show_switch, "state": "on"})
-    if not conditions:
-        return [{"condition": "user", "users": ["-"]}]  # niemand: liever te weinig dan te veel tonen
-    return [{"condition": "or", "conditions": conditions}]
+def _panel(title: str, path: str, icon: str, card: dict[str, Any]) -> dict[str, Any]:
+    return {"title": title, "views": [{"title": title, "path": path, "icon": icon, "type": "panel", "cards": [card]}]}
 
 
-def _press(entity: str | None, text: str | None = None) -> dict[str, Any]:
-    action: dict[str, Any] = {
-        "action": "perform-action",
-        "perform_action": "button.press",
-        "target": {"entity_id": entity},
-    }
-    if text:
-        action["confirmation"] = {"text": text}
-    return action
+def build_start(r: Resolver, chart: str = CHART_BOTH) -> dict[str, Any]:
+    """Dashboard Start: één eigen kaart (custom:msh-start-card) met Nu (huis, inkoop/verkoop, zon, batterij),
+    een melding bij een negatieve prijs, de afgelopen 24 uur, de stroomprijs en de zon. De kaart laat
+    weg wat er niet is; hier krijgt hij de entiteit-id's mee."""
+    s = lambda uid: r("sensor", uid)  # noqa: E731
+    return _panel("Start", "start", "mdi:lightning-bolt-circle", {
+        "type": f"custom:{START_CARD}",
+        "house": s("msh_house_power"), "net": s("msh_net_power"), "solar": s("msh_solar_power"),
+        "battery": s("msh_battery_power"), "soc": s("msh_battery_soc"),
+        "solar_energy": s("msh_solar_energy"), "net_import": s("msh_net_import"), "net_export": s("msh_net_export"),
+        "solar_today": s("msh_solar_today"), "forecast_today_remaining": s("msh_forecast_today_remaining"),
+        "forecast_tomorrow": s("msh_forecast_tomorrow"), "solar_above": r("binary_sensor", "msh_solar_above"),
+        "buy": s("msh_dynamic_price"), "sell": s("msh_dynamic_price_sell"), "chart": chart,
+        "cheap3": s(f"msh_block_{CHEAP}_3h"), "colourblind": r("switch", "msh_switch_colourblind"),
+        "prices_url": f"/{URL_PRIJZEN}",
+    })
 
 
-# Kleuren van goedkoop naar duur. De grenzen volgen de prijzen die de grafiek toont (zie price_levels):
-# goedkoopste 20% groen, tot de mediaan lichtgroen, tot 80% oranje, duurste 20% rood.
-PRICE_COLOURS = ("#2e7d32", "#9ccc65", "#ffb300", "#e53935")
-PRICE_PERCENTILES = (0.2, 0.5, 0.8)
-# Kleurenblind-vriendelijk (Okabe-Ito), zelfde volgorde: donkerblauw, lichtblauw, geel-oranje, rood-oranje.
-# Ook goed te onderscheiden bij rood-groenblindheid. Schakelaar msh_switch_colourblind (beheer, op Systeem).
-COLOURBLIND_COLOURS = ("#0072b2", "#56b4e9", "#e69f00", "#d55e00")
-COLOURBLIND_NOW = "#cc79a7"       # Okabe-Ito roze-paars voor de Nu-lijn
-# Terugval als er te weinig prijzen zijn: vaste grenzen in ct/kWh.
-PRICE_LEVELS: tuple[tuple[float, str], ...] = (
-    (-1000, "#2e7d32"), (30, "#9ccc65"), (35, "#ffb300"), (38, "#e53935"),
-)
-_LOW = -1000    # onder alle mogelijke prijzen, ook negatieve
+def build_systeem(r: Resolver, admin_id: str | None) -> dict[str, Any]:
+    """Dashboard Systeem: één eigen kaart (custom:msh-systeem-card). Beheervelden ziet alleen het
+    beheer-account, of iedereen als 'beheervelden tonen' aan staat; dat regelt de kaart zelf."""
+    def ids(domain: str, **keys: str) -> dict[str, str | None]:
+        return {k: r(domain, uid) for k, uid in keys.items()}
 
-
-def colourblind(config: Any) -> Any:
-    """Het hele dashboard met de kleurenblind-vriendelijke kleuren in plaats van groen tot rood
-    (prijsbalken, blokken, bolletjes; inkoop blauw en verkoop paars blijven)."""
-    if isinstance(config, dict):
-        out = {k: colourblind(v) for k, v in config.items()}
-        if out.get("label") == "Nu" and "show" in out:     # de Nu-lijn niet blauw tussen de blauwe balken
-            out["color"] = COLOURBLIND_NOW
-        if out.get("id") == "msh-now":                     # eigen Nu-lijn (prijsgrafiek met zon)
-            out["borderColor"] = COLOURBLIND_NOW
-            out["label"] = {**out["label"], "style": {**out["label"]["style"], "background": COLOURBLIND_NOW}}
-        return out
-    if isinstance(config, (list, tuple)):
-        return type(config)(colourblind(v) for v in config)
-    if isinstance(config, str):
-        for old, new in zip(PRICE_COLOURS, COLOURBLIND_COLOURS):
-            config = re.sub(re.escape(old), new, config, flags=re.IGNORECASE)
-    return config
-
-
-def _quantile(sorted_values: list[float], q: float) -> float:
-    pos = q * (len(sorted_values) - 1)
-    lo = int(pos)
-    hi = min(lo + 1, len(sorted_values) - 1)
-    return sorted_values[lo] + (sorted_values[hi] - sorted_values[lo]) * (pos - lo)
-
-
-def price_levels(values: list[float]) -> tuple[tuple[float, str], ...]:
-    """Kleurgrenzen (ct/kWh) uit de getoonde prijzen: relatief, dus elke dag even bruikbaar."""
-    if len(values) < 8:
-        return PRICE_LEVELS
-    ordered = sorted(values)
-    if ordered[-1] - ordered[0] < 0.5:          # vrijwel vlak: geen onderscheid te maken
-        return ((_LOW, PRICE_COLOURS[0]),)
-    cuts = [round(_quantile(ordered, p), 2) for p in PRICE_PERCENTILES]
-    levels = [(_LOW, PRICE_COLOURS[0])]
-    for cut, colour in zip(cuts, PRICE_COLOURS[1:]):
-        if cut > levels[-1][0]:                  # dubbele grenzen overslaan
-            levels.append((cut, colour))
-    return tuple(levels)
-
-
-def _window_values(hass: HomeAssistant, entity_id: str | None, now: datetime) -> list[float]:
-    """Prijzen (ct/kWh) in het getoonde venster: van 2 uur geleden tot 28 uur vooruit."""
-    st = hass.states.get(entity_id) if entity_id else None
-    values: list[float] = []
-    for e in (st.attributes.get("all_in_prices") if st else None) or []:
-        try:
-            t = dt_util.parse_datetime(str(e["time"]))
-            if t and now - timedelta(hours=2) <= t <= now + timedelta(hours=28):
-                values.append(round(float(e["price"]) * 100, 2))
-        except (KeyError, TypeError, ValueError):
-            continue
-    return values
-
-
-def _points(hass: HomeAssistant, entity_id: str | None) -> list[tuple[datetime, float]]:
-    """(tijd, prijs in ct/kWh) uit all_in_prices."""
-    st = hass.states.get(entity_id) if entity_id else None
-    out: list[tuple[datetime, float]] = []
-    for e in (st.attributes.get("all_in_prices") if st else None) or []:
-        try:
-            t = dt_util.parse_datetime(str(e["time"]))
-            if t:
-                out.append((t, round(float(e["price"]) * 100, 2)))
-        except (KeyError, TypeError, ValueError):
-            continue
-    return out
-
-
-def _tick(ymin: float, ymax: float) -> int:
-    """Stap op de y-as: 5 ct, bij een groot bereik 10 (alleen als de as dan op ronde tientallen staat)."""
-    return 10 if ymax - ymin > 40 and ymin % 10 == 0 and ymax % 10 == 0 else 5
-
-
-def _yaxis(prices: dict[str, Any]) -> dict[str, Any]:
-    """Y-as met ruimte onder en boven de data (inkoop én verkoop, ook de witte band).
-
-    Vaste grenzen (ymin/ymax, dashboard Stroomprijzen: zelfde schaal voor vandaag en morgen) zijn
-    zacht (~): komen er later lagere of hogere prijzen bij, dan schuift de as mee. Zonder vaste
-    grenzen (Start) rekent de kaart ze zelf uit de getoonde data, met 2 ct marge; de pagina wordt
-    niet opnieuw opgebouwd als morgen binnenkomt, dus vaste getallen zouden daar verouderen.
-    """
-    # forceNiceScale: ronde stappen (10, 20, ...) en 0 als streep zodra prijzen negatief worden
-    nice = {"apex_config": {"forceNiceScale": True}}
-    if "ymin" in prices:
-        # stappen van 5 ct (bij een groot bereik 10), zodat de as niet naar een ronder getal uitloopt
-        span = prices["ymax"] - prices["ymin"]
-        ticks = span // _tick(prices["ymin"], prices["ymax"])
-        return {"decimals": 0, "min": f"~{prices['ymin']}", "max": f"~{prices['ymax']}",
-                "apex_config": {"tickAmount": max(1, int(ticks))}}
-    return {"decimals": 0, "min": "|-2|", "max": "|+2|", **nice}
-
-
-# Balken zoals de Energie-grafieken van HA: tegen elkaar, rechte bovenkant (afgerond oogt bij
-# kwartierprijzen als een kam), rand in de kleur van de balk en de vulling iets lichter (BAR_OPACITY).
-# De kleur per prijs komt uit plotOptions.bar.colors.ranges (niet color_threshold van de kaart: dat is een
-# verloop over de hele serie en dan kan de rand niet meekleuren).
-BAR_OPACITY = 0.8
-BAR_STROKE = 1.5
-
-
-def _bars(levels: tuple[tuple[float, str], ...] = ()) -> dict[str, Any]:
-    bar: dict[str, Any] = {"columnWidth": "100%", "borderRadius": 0}
-    if levels:
-        bar["colors"] = {"ranges": [
-            {"from": lo, "to": (levels[i + 1][0] - 0.001) if i + 1 < len(levels) else 100000, "color": colour}
-            for i, (lo, colour) in enumerate(levels)]}
-    return {"bar": bar}
-
-# nul-lijn: alleen zichtbaar als de as onder 0 komt (negatieve prijzen)
-_ZERO = {"yaxis": [{"y": 0, "borderColor": "#616161", "borderWidth": 1, "strokeDashArray": 0}]}
-
-
-# streepjes bij de datums: donkerder dan de standaard (#e0e0e0) en onder de balken
-# (zonder offset tekent apexcharts ze achter de onderkant van de balken)
-# labels: dag van de week en tijd ("Ma 03:00") in plaats van de datum
-# geen verticale stippellijn bij het aanwijzen (crosshairs)
-_XAXIS = {"axisTicks": {"show": True, "color": "#9e9e9e", "height": 6, "offsetY": 6}, "crosshairs": {"show": False},
-          "labels": {"formatter": (
-              "[[[ return (v, ts) => { const d = new Date(ts ?? v);"
-              " return ['Zo', 'Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za'][d.getDay()] + ' '"
-              " + d.toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'}); }; ]]]")}}
-
-
-def _x(span_h: int, step: int | None = None) -> dict[str, Any]:
-    """Tijdas met streepjes op hele uren: om de 3 uur (een dag), 6 uur (tot 36 uur) of 8 uur.
-    ApexCharts verdeelt de as anders in gelijke stukken (03:25, 06:51 ...)."""
-    step = step or tick_step(span_h)
-    return {**_XAXIS, "tickAmount": max(1, span_h // step)}
-
-
-def tick_step(span_h: int) -> int:
-    return 3 if span_h <= 24 else 6 if span_h <= 36 else 8
-
-
-def chart_view(hass: HomeAssistant, prices: dict[str, Any], now: datetime, window: bool = True) -> dict[str, Any]:
-    """Asgrenzen (inkoop én verkoop) en, voor Start, hoe ver de grafiek loopt: tot de laatst bekende prijs.
-
-    window=True: venster van Start (2 uur terug tot hooguit 28 uur vooruit); anders alle prijzen.
-    """
-    start = now.replace(minute=0, second=0, microsecond=0) - timedelta(hours=2)
-    pts = [p for e in (prices.get("all_in"), prices.get("sell")) for p in _points(hass, e)]
-    if window:
-        pts = [p for p in pts if start <= p[0] <= start + timedelta(hours=30)]
-    if not pts:
-        return {}
-    values = [v for _, v in pts]
-    if window:
-        view: dict[str, Any] = {"ymin": math.floor(min(values)) - 2, "ymax": math.ceil(max(values)) + 2}
-    else:   # Stroomprijzen: één schaal voor vandaag en morgen, strak op 5 ct boven en onder de prijzen
-        view = {"ymin": math.floor(min(values) / 5) * 5, "ymax": math.ceil(max(values) / 5) * 5}
-    if window:
-        times = sorted({t for t, _ in pts})
-        slot = min((b - a for a, b in zip(times, times[1:])), default=timedelta(hours=1))
-        last = times[-1] + slot                                    # tot het eind van de laatste balk
-        view["span_h"] = max(6, min(30, math.ceil((last - start).total_seconds() / 3600)))
-    return view
-
-
-# apexcharts-card 3.x: de klassieke opmaak en de tooltip van ApexCharts zelf, zoals we de grafieken hebben
-# afgesteld (rasterlijnen, hoverpunten). Code in apex_config als [[[ return ...; ]]] (EVAL: is verouderd).
-# section_mode: false: zo hoog als de grafiek, niet de vaste 6 rijen die 3.x in een sectie vraagt.
-# Vaste hoogte: zonder section_mode volgt ApexCharts anders de breedte (brede kaart = veel te hoog).
-PRICE_CHART_HEIGHT = 280
-_APEX_BASE: dict[str, Any] = {"layout": "classic", "modern_tooltip": {"enabled": False}, "section_mode": False}
-
-SELL_COLOUR = "#a280db"      # paars, zoals teruglevering in het Energiedashboard en op de netmeter
-# band onder de paarse lijn en rand van het hoverpunt: kaartachtergrond (wit, in donkere modus donkergrijs)
-SELL_BAND_COLOUR = "var(--card-background-color, #ffffff)"
-# Inkoop overal blauw zoals netafname in het Energiedashboard van HA ("Inkoop nu", tooltip); verkoop paars.
-BUY_COLOUR = "#488fc2"
-# Elke prijs staat midden in zijn uur (of kwartier): een balk loopt dan van 15:00 tot 16:00 en de
-# Nu-lijn valt altijd in de balk van het lopende uur. Filteren op het begin: niets buiten de grafiek,
-# en 00:00 van morgen hoort niet bij vandaag.
-_ALL_IN_GENERATOR = (
-    "const p = entity.attributes.all_in_prices ?? [];\n"
-    "const a = new Date(start).getTime(), b = new Date(end).getTime();\n"
-    "const d = p.length > 1 ? new Date(p[1].time).getTime() - new Date(p[0].time).getTime() : 3600000;\n"
-    "return p.map(e => [new Date(e.time).getTime(), +(e.price * 100).toFixed(2)])\n"
-    "        .filter(([t]) => t >= a && t < b).map(([t, v]) => [t + d / 2, v]);\n"
-)
-# Tooltip: het blok van de balk (zo 15:00–16:00), niet het midden ervan.
-_TOOLTIP_X = {"formatter": (
-    "[[[ return (v, o) => { const xs = ((o && o.w && o.w.globals.seriesX) || []).find(x => x && x.length > 1);"
-    " const h = xs ? (xs[1] - xs[0]) / 2 : 1800000; const s = new Date(v - h), e = new Date(v + h);"
-    " const f = d => d.toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'});"
-    " return s.toLocaleDateString('nl-NL', {weekday: 'short'}).replace(/^./, c => c.toUpperCase()) + ' ' + f(s) + '–' + f(e); }; ]]]"
-)}
-
-
-def _price_card(
-    prices: dict[str, Any], levels: tuple[tuple[float, str], ...] = PRICE_LEVELS
-) -> dict[str, Any] | None:
-    """Stroomprijskaart (apexcharts-card), alles in het Nederlands."""
-    if prices.get("sell_only") and (sell := prices.get("sell")):
-        return _sell_card(sell, prices)
-    if all_in := prices.get("all_in"):
-        sell = prices.get("sell")
-        series: list[dict[str, Any]] = []
-        if now := prices.get("now"):
-            series.append({
-                "entity": now, "name": "Inkoop nu" if sell else "Nu", "unit": " ct/kWh", "float_precision": 1,
-                "color": BUY_COLOUR,
-                "transform": "return x * 100;", "show": {"in_chart": False, "in_header": True},
-            })
-        if sell:
-            series.append({
-                "entity": sell, "name": "Verkoop nu", "unit": " ct/kWh", "float_precision": 1, "color": SELL_COLOUR,
-                "transform": "return x * 100;", "show": {"in_chart": False, "in_header": True},
-            })
-        series.append({
-            "entity": all_in, "name": "Inkoop" if sell else "Prijs", "unit": " ct/kWh", "type": "column",
-            "float_precision": 1, "show": {"in_header": False},
-            # vaste kleur voor het bolletje in de tooltip; de balken zelf kleuren via colors.ranges
-            "color": BUY_COLOUR, "stroke_width": BAR_STROKE, "opacity": BAR_OPACITY,
-            "data_generator": _ALL_IN_GENERATOR,
-        })
-        if sell:
-            series += _sell_lines(sell)
-        return {
-            "type": "custom:apexcharts-card", **_APEX_BASE,
-            "header": {"show": True, "title": prices.get("title") or "Stroomprijs", "show_states": True,
-                       "colorize_states": True},
-            "graph_span": f"{prices.get('span_h', 30)}h", "span": {"start": "hour", "offset": "-2h"},
-            "now": {"show": True, "label": "Nu"},
-            "yaxis": [_yaxis(prices)],
-            "apex_config": {"chart": {"height": PRICE_CHART_HEIGHT}, "legend": {"show": False}, "xaxis": _x(prices.get('span_h', 30)), "annotations": _ZERO, "plotOptions": _bars(levels),
-                            **(_SELL_APEX([BUY_COLOUR]) if sell else {}),
-                            "tooltip": {
-                "x": _TOOLTIP_X,
-                # de witte rand (serie 1 in de grafiek) niet in de tooltip
-                **({"enabledOnSeries": [0, 2]} if sell else {}),
-            }},
-            "series": series, "grid_options": {"columns": 24},
-        }
-    if market := prices.get("market"):                     # zonder all-in: de marktprijs
-        return {
-            "type": "custom:apexcharts-card", **_APEX_BASE, "graph_span": "48h", "span": {"start": "day"},
-            "now": {"show": True, "label": "Nu"},
-            "header": {"show": True, "title": "Stroomprijs"},
-            "yaxis": [{"decimals": 0}],
-            "apex_config": {"chart": {"height": PRICE_CHART_HEIGHT}, "xaxis": _x(48), "annotations": _ZERO,
-                            "plotOptions": _bars()},
-            "series": [{
-                "entity": market, "name": "Marktprijs", "unit": " ct/kWh", "stroke_width": BAR_STROKE, "float_precision": 1,
-                "type": "column", "opacity": BAR_OPACITY, "color": BUY_COLOUR,
-                "data_generator": (
-                    "return entity.attributes.prices.map((entry) => {\n"
-                    "  return [new Date(entry.time), +(entry.price * 100).toFixed(2)];\n"
-                    "});\n"
-                ),
-            }],
-            "grid_options": {"columns": 24},
-        }
-    return None
-
-
-def _SELL_APEX(before: list[str]) -> dict[str, Any]:  # noqa: N802
-    """Witte band onder de paarse lijn. De band-serie heeft zelf de paarse kleur (dan is ook haar
-    hover-punt paars met witte rand); alleen de lijn wordt via stroke.colors wit getekend.
-    before: lijnkleuren van de series in de grafiek vóór de band (bijv. de inkoopbalken)."""
-    return {
-        "stroke": {"colors": [*before, SELL_BAND_COLOUR, SELL_COLOUR]},
-        "markers": {"strokeColors": SELL_BAND_COLOUR, "strokeWidth": 2},
-    }
-
-
-def _sell_lines(sell: str) -> list[dict[str, Any]]:
-    """Verkoopprijs: dikke witte lijn met een dunnere paarse erover, recht van punt naar punt.
-    extend_to: false = niet doortrekken waar nog geen prijzen zijn (morgen voor ~13:00)."""
-    line = {"entity": sell, "unit": " ct/kWh", "type": "line", "curve": "straight", "float_precision": 1,
-            "extend_to": False, "show": {"in_header": False}, "data_generator": _ALL_IN_GENERATOR}
-    return [{**line, "name": "Verkoop (rand)", "stroke_width": 6, "color": SELL_COLOUR},   # wit via stroke.colors
-            {**line, "name": "Verkoop", "stroke_width": 2, "color": SELL_COLOUR}]
-
-
-def _sell_card(sell: str, prices: dict[str, Any]) -> dict[str, Any]:
-    """Alleen de verkoopprijs (teruglevering): paarse lijn op witte band, paarse waarde in de kop."""
-    return {
-        "type": "custom:apexcharts-card", **_APEX_BASE,
-        "header": {"show": True, "title": prices.get("title") or "Stroomprijs verkoop", "show_states": True,
-                   "colorize_states": True},
-        "graph_span": f"{prices.get('span_h', 30)}h", "span": {"start": "hour", "offset": "-2h"},
-        "now": {"show": True, "label": "Nu"},
-        "yaxis": [_yaxis(prices)],
-        "apex_config": {
-            "chart": {"height": PRICE_CHART_HEIGHT},
-            "legend": {"show": False}, "xaxis": _x(prices.get('span_h', 30)), "annotations": _ZERO, **_SELL_APEX([]),
-            "tooltip": {"x": _TOOLTIP_X, "enabledOnSeries": [1]},
-        },
-        "series": [
-            {"entity": sell, "name": "Verkoop nu", "unit": " ct/kWh", "float_precision": 1, "color": SELL_COLOUR,
-             "transform": "return x * 100;", "show": {"in_chart": False, "in_header": True}},
-            *_sell_lines(sell),
-        ],
-        "grid_options": {"columns": 24},
-    }
-
-
-def build_start(
-    r: Resolver,
-    custom_graph: bool = False,
-    prices: dict[str, Any] | None = None,
-    levels: tuple[tuple[float, str], ...] = PRICE_LEVELS,
-) -> dict[str, Any]:
-    cards: list[dict[str, Any]] = []
-    if house := r("sensor", "msh_house_power"):
-        cards.append({
-            "type": "gauge", "entity": house, "name": "🏠 Huisverbruik", "min": 0, "max": 5000, "needle": True,
-            "severity": {"green": 0, "yellow": 2500, "red": 4000},
-            "grid_options": {"columns": "full", "rows": 3},     # eigen regel; daaronder net + zon, dan batterij
-        })
-    if net := r("sensor", "msh_net_power"):
-        # huidig vermogen in W met wijzer; kleuren van het Energiedashboard: blauw = afname, paars = teruglevering
-        cards.append({
-            "type": "gauge", "entity": net, "name": "⚡ Naar / van het net", "min": -5000, "max": 5000,
-            "needle": True,
-            "segments": [{"from": -5000, "color": "#a280db"}, {"from": 0, "color": "#488fc2"}],
-            "grid_options": {"columns": 6, "rows": 3},      # aanklikbaar zoals de buren (meer info)
-        })
-    if sol := r("sensor", "msh_solar_power"):
-        cards.append({
-            "type": "gauge", "entity": sol, "name": "☀️ Zonopwek", "min": 0, "max": 5000, "needle": True,
-            "severity": {"red": 0, "yellow": 500, "green": 1500},
-            "grid_options": {"columns": 6, "rows": 3},
-        })
-    # alle batterijen uit het Energiedashboard opgeteld; laden = roze, ontladen = blauwgroen
-    # (zelfde kleuren als daar; positief vermogen = ontladen)
-    if power := r("sensor", "msh_battery_power"):
-        cards.append({
-            "type": "gauge", "entity": power, "name": "🔋 Batterij", "min": -5000, "max": 5000, "needle": True,
-            "segments": [{"from": -5000, "color": "#f06292"}, {"from": 0, "color": "#4db6ac"}],
-            "grid_options": {"columns": 6, "rows": 3},
-        })
-    if soc := r("sensor", "msh_battery_soc"):
-        cards.append({
-            "type": "gauge", "entity": soc, "name": "🔋 Laadniveau", "min": 0, "max": 100,
-            "severity": {"red": 0, "yellow": 20, "green": 50}, "grid_options": {"columns": 6, "rows": 3},
-        })
-    solar, imp, exp = r("sensor", "msh_solar_energy"), r("sensor", "msh_net_import"), r("sensor", "msh_net_export")
-    if custom_graph and solar and imp and exp:
-        # dezelfde grafiek als in de golden machine (HACS-kaart energy-custom-graph)
-        cards.append({
-            "type": "custom:energy-custom-graph-card", "hide_legend": False,
-            "timespan": {"mode": "relative", "period": "last_24_hours"},
-            "y_axes": [{"id": "left", "unit": "kWh", "center_zero": False, "fit_y_data": False}],
-            "show_stack_sums": True, "show_tooltip": True, "expand_legend": True, "legend_sort": "none",
-            "show_x_axis_pointer": True, "show_y_axis_pointer": False,
-            "series": [
-                {"name": "Zonverbruik", "id": "zonverbruik", "chart_type": "bar", "color": "--energy-solar-color",
-                 "stack": "energy", "clip_min": 0,
-                 "calculation": {"unit": "kWh", "terms": [
-                     {"statistic_id": solar, "operation": "add", "stat_type": "change"},
-                     {"statistic_id": exp, "operation": "subtract", "stat_type": "change"}]}},
-                {"name": "Verbruik", "id": "verbruik", "statistic_id": imp, "stat_type": "change",
-                 "chart_type": "bar", "color": "--energy-grid-consumption-color", "stack": "energy"},
-                {"name": "Export", "id": "export", "statistic_id": exp, "stat_type": "change", "chart_type": "bar",
-                 "color": "--energy-grid-return-color", "stack": "energy", "multiply": -1, "show_value_labels": False},
-            ],
-        })
-    else:
-        graph = [e for e in (solar, imp, exp) if e]
-        if graph:
-            cards.append({
-                "type": "statistics-graph", "title": "Afgelopen 24 uur", "entities": graph,
-                "stat_types": ["change"], "chart_type": "bar", "period": "hour", "days_to_show": 1,
-            })
-    if solar:
-        cards.append({"type": "energy-solar-graph"})   # ingebouwde kaart; gebruikt het Energiedashboard
-    if prices and (price_card := _price_card(prices, levels)):
-        cards.append(price_card)
-        cards += _negative_cards(prices.get("now") or prices.get("all_in"), prices.get("sell"))
-    rows = [
-        {"entity": e, "name": n, "icon": i}
-        for uid, n, i in (
-            ("msh_solar_today", "Zonne-opwek vandaag", "mdi:solar-power"),
-            ("msh_forecast_today_remaining", "Resterend vandaag (schatting)", "mdi:solar-power"),
-            ("msh_forecast_tomorrow", "Verwacht morgen", "mdi:weather-sunny"),
-        )
-        if (e := r("sensor", uid))
-    ]
-    if rows:
-        cards.append({"type": "entities", "entities": rows})
-    return {
-        "title": "Start",
-        "views": [{
-            "title": "Start", "path": "start", "icon": "mdi:lightning-bolt-circle", "type": "sections",
-            "max_columns": 4, "sections": [{"type": "grid", "cards": cards}],
-        }],
-    }
+    return _panel("Systeem", "systeem", "mdi:cog", {
+        "type": f"custom:{SYSTEEM_CARD}", "admin_id": admin_id, "logo": LOGO_URL, "help_mail": HELP_MAIL,
+        **ids("switch", remote_access="msh_switch_remote_access", show_admin="msh_switch_show_admin_fields",
+              auto_updates="msh_switch_auto_updates", show_house="msh_switch_show_house_power",
+              dynamic_price="msh_switch_dynamic_price", vat_sell="msh_switch_price_vat_sell",
+              colourblind="msh_switch_colourblind"),
+        **ids("button", access_start="msh_button_temp_access_start", access_stop="msh_button_temp_access_stop",
+              updates_now="msh_button_updates_now", backup="msh_button_backup", reboot="msh_button_reboot",
+              shutdown="msh_button_shutdown", tariffs_fill="msh_button_tariffs_fill",
+              blocks_reset="msh_button_blocks_reset"),
+        **ids("sensor", access_until="msh_temp_access_until", updates="msh_updates_available",
+              cpu_temp="msh_cpu_temp", disk_free="msh_disk_free", booted="msh_booted", last_backup="msh_last_backup"),
+        **ids("binary_sensor", p1_online="msh_p1_online", tunnel="msh_cloudflare_tunnel",
+              restart_required="msh_restart_required"),
+        **ids("select", supplier="msh_select_price_supplier", resolution="msh_select_price_resolution",
+              start_chart="msh_select_price_start_chart"),
+        **ids("number", markup="msh_number_price_markup", markup_sell="msh_number_price_markup_sell",
+              vat="msh_number_price_vat", solar_threshold="msh_number_solar_threshold"),
+    })
 
 
 def build_prijzen(r: Resolver) -> dict[str, Any]:
@@ -502,230 +118,6 @@ def build_prijzen(r: Resolver) -> dict[str, Any]:
         view = {"type": "panel", "cards": [card]}
     return {"title": "Stroomprijzen",
             "views": [{"title": "Stroomprijzen", "path": "stroomprijzen", "icon": "mdi:chart-bar", **view}]}
-
-
-
-# Templates (Jinja) voor de markdownkaarten: alles in ct/kWh, tijden lokaal.
-
-
-def _ct(expr: str) -> str:
-    """Jinja: EUR/kWh naar ct/kWh met een komma, of een streepje als er (nog) niets is."""
-    return ("{% set v = " + expr + " %}{{ ('%.1f' | format(v * 100)) | replace('.', ',') ~ ' ct' "
-            "if v is number else '–' }}")
-
-
-
-_SELL_NEGATIVE = ("**Terugleveren kost nu geld.** De verkoopprijs is negatief (%s/kWh): voor elke kWh die je nu "
-                  "teruglevert, betaal je. Gebruik de stroom nu liever zelf, bijvoorbeeld voor de wasmachine, "
-                  "de auto of de batterij.")
-_BUY_NEGATIVE = ("**Stroom gebruiken levert nu geld op.** De inkoopprijs is negatief (%s/kWh), inclusief "
-                 "energiebelasting.")
-
-
-def _negative_cards(buy: str | None, sell: str | None) -> list[dict[str, Any]]:
-    """Start: een duidelijke melding zolang de prijs onder nul is (verdwijnt vanzelf)."""
-    out = []
-    for e, text in ((sell, _SELL_NEGATIVE), (buy, _BUY_NEGATIVE)):
-        if e:
-            out.append({
-                "type": "conditional",
-                "conditions": [{"condition": "numeric_state", "entity": e, "below": 0}],
-                "card": {"type": "markdown", "content": "⚠️ " + text % _ct(f"states('{e}') | float(none)")},
-                "grid_options": {"columns": "full"},
-            })
-    return out
-
-
-def build_systeem(r: Resolver, admin_id: str | None) -> dict[str, Any]:
-    show = r("switch", "msh_switch_show_admin_fields")
-    adm = _admin_only(admin_id, show)
-
-    def tile(domain: str, uid: str, name: str, **extra: Any) -> dict[str, Any] | None:
-        e = r(domain, uid)
-        return {"type": "tile", "entity": e, "name": name, **extra} if e else None
-
-    # --- sectie 1: Mijn Slim Huis + toegang op afstand ---
-    s1: list[dict[str, Any] | None] = [
-        {"type": "heading", "heading": "Mijn Slim Huis", "icon": "mdi:home-heart"},
-        {"type": "picture", "image": LOGO_URL, "alt_text": "Mijn Slim Huis de Kempen",
-         "tap_action": {"action": "url", "url_path": HELP_MAIL}},
-        {"type": "markdown", "text_only": True,
-         "content": "Hulp nodig? Tik op het logo om **Mijn Slim Huis** te mailen."},
-        {"type": "heading", "heading": "Toegang op afstand", "heading_style": "subtitle", "visibility": adm},
-    ]
-    switch = r("switch", "msh_switch_remote_access")
-    until = r("sensor", "msh_temp_access_until")
-    start_btn, stop_btn = r("button", "msh_button_temp_access_start"), r("button", "msh_button_temp_access_stop")
-    if switch:
-        s1.append({
-            "type": "tile", "entity": switch, "name": "Mijn Slim Huis mag op afstand beheren",
-            "visibility": adm, "features_position": "bottom", "features": [{"type": "toggle"}],
-            "grid_options": {"columns": "full"},
-        })
-    if start_btn and switch and until:
-        s1.append({
-            "type": "button", "entity": start_btn, "name": "24 uur toegang geven", "icon": "mdi:account-clock",
-            "show_state": False,
-            "visibility": [
-                {"condition": "state", "entity": switch, "state": "off"},
-                {"condition": "state", "entity": until, "state": ["unknown", "unavailable"]},
-                *adm,
-            ],
-            "tap_action": _press(start_btn, "Mijn Slim Huis 24 uur toegang geven? Daarna gaat de toegang vanzelf weer dicht."),
-        })
-    if until:
-        s1.append({
-            "type": "markdown",
-            "visibility": [{"condition": "state", "entity": until, "state_not": ["unknown", "unavailable"]}, *adm],
-            "content": "**Tijdelijke toegang** tot {{ as_timestamp(states('%s')) | timestamp_custom('%%d-%%m om %%H:%%M') }}" % until,
-        })
-    if stop_btn and until:
-        s1.append({
-            "type": "button", "entity": stop_btn, "name": "Tijdelijke toegang nu stoppen", "icon": "mdi:account-cancel",
-            "show_state": False,
-            "visibility": [{"condition": "state", "entity": until, "state_not": ["unknown", "unavailable"]}, *adm],
-            "tap_action": _press(stop_btn),
-        })
-    if show:
-        s1.append({
-            "type": "tile", "entity": show, "name": "Beheervelden ook voor familie tonen",
-            "visibility": adm, "features_position": "bottom", "features": [{"type": "toggle"}],
-            "grid_options": {"columns": "full"},
-        })
-
-    # --- sectie 2: updates + computer ---
-    s2: list[dict[str, Any] | None] = []
-    upd = r("sensor", "msh_updates_available")
-    if upd:
-        s2 += [
-            {"type": "heading", "heading": "Updates", "icon": "mdi:package-up", "visibility": adm},
-            {"type": "markdown", "visibility": adm, "content": (
-                "### Updates: {{ states('%s') }}\n{{ state_attr('%s', 'advies') }}\n{{ state_attr('%s', 'lijst') }}\n"
-                % (upd, upd, upd))},
-        ]
-    auto, now = r("switch", "msh_switch_auto_updates"), r("button", "msh_button_updates_now")
-    if auto:
-        s2.append({
-            "type": "tile", "entity": auto, "name": "'s Nachts automatisch bijwerken", "visibility": adm,
-            "features_position": "bottom", "features": [{"type": "toggle"}], "grid_options": {"columns": "full"},
-        })
-    if now:
-        s2.append({
-            "type": "button", "entity": now, "name": "Nu bijwerken", "icon": "mdi:download", "show_state": False,
-            "visibility": adm, "grid_options": {"columns": "full"},
-            "tap_action": _press(now, "Alle veilige updates nu installeren? Home Assistant kan een paar keer herstarten."),
-        })
-    s2.append({"type": "heading", "heading": "Computer", "icon": "mdi:server"})
-    restart = r("binary_sensor", "msh_restart_required")
-    if restart:
-        s2.append({
-            "type": "markdown", "text_only": True, "grid_options": {"columns": "full"},
-            "visibility": [{"condition": "state", "entity": restart, "state": "on"}],
-            "content": '<ha-alert alert-type="warning" title="Herstart nodig"> Er zijn instellingen gewijzigd die pas '
-                       "werken na een herstart. Druk op Herstarten (Home Assistant is dan een paar minuten weg). </ha-alert>",
-        })
-    s2 += [
-        tile("binary_sensor", "msh_p1_online", "P1-meter"),
-        tile("binary_sensor", "msh_cloudflare_tunnel", "Toegang van buiten"),
-        tile("sensor", "msh_cpu_temp", "CPU-temperatuur"),
-        tile("sensor", "msh_disk_free", "Schijf vrij"),
-        tile("sensor", "msh_booted", "Draait sinds"),
-        tile("sensor", "msh_last_backup", "Laatste backup"),
-    ]
-    for uid, name, icon, text in (
-        ("msh_button_backup", "Backup", "mdi:content-save", "Nu een backup maken?"),
-        ("msh_button_reboot", "Herstarten", "mdi:restart", "Computer herstarten? Home Assistant is een paar minuten weg."),
-        ("msh_button_shutdown", "Uitzetten", "mdi:power",
-         "Computer uitzetten? Hij gaat pas weer aan als je op de aan-knop van het kastje drukt."),
-    ):
-        if b := r("button", uid):
-            s2.append({
-                "type": "button", "entity": b, "name": name, "icon": icon, "show_state": False,
-                "grid_options": {"columns": 4}, "tap_action": _press(b, text),
-            })
-
-    # --- sectie 3: wat de klant zelf aan/uit zet: huisverbruik op Start, dynamische stroomprijzen ---
-    s3: list[dict[str, Any] | None] = []
-    if house := r("switch", "msh_switch_show_house_power"):
-        s3 += [
-            {"type": "heading", "heading": "Start", "icon": "mdi:home-circle"},
-            {"type": "tile", "entity": house, "name": "Huisverbruik tonen",
-             "features_position": "bottom", "features": [{"type": "toggle"}], "grid_options": {"columns": "full"}},
-        ]
-    if dyn := r("switch", "msh_switch_dynamic_price"):
-        on = [{"condition": "state", "entity": dyn, "state": "on"}]
-        s3 += [
-            {"type": "heading", "heading": "Stroomprijzen", "icon": "mdi:cash-clock"},
-            {"type": "tile", "entity": dyn, "name": "Dynamische stroomprijzen tonen",
-             "features_position": "bottom", "features": [{"type": "toggle"}], "grid_options": {"columns": "full"}},
-            {"type": "markdown", "text_only": True, "visibility": [{"condition": "state", "entity": dyn, "state": "off"}],
-             "content": "Heb je een dynamisch contract? Zet dit aan voor de actuele stroomprijs op Start "
-                        "en een eigen dashboard Stroomprijzen."},
-        ]
-        def select(uid: str, name: str) -> None:
-            if sel := r("select", uid):
-                s3.append({"type": "tile", "entity": sel, "name": name, "visibility": on,
-                           "features_position": "bottom", "features": [{"type": "select-options"}],
-                           "grid_options": {"columns": "full"}})
-
-        select("msh_select_price_supplier", "Leverancier")
-        s3.append({"type": "markdown", "text_only": True, "visibility": on,
-                   "content": "Kies je leverancier: dan worden de opslagen ingevuld met de tarieven van "
-                              "mijnslimhuis.nl/stroomtarieven, en bijgewerkt als die tarieven veranderen. Kloppen ze niet "
-                              "met je contract, pas ze dan hieronder aan (inclusief btw); jouw getallen blijven dan staan. "
-                              "Staat je leverancier er niet tussen? Kies **Eigen opslag** en vul ze zelf in."})
-        if fill := r("button", "msh_button_tariffs_fill"):
-            s3.append({
-                "type": "button", "entity": fill, "name": "Tarieven van Mijn Slim Huis invullen", "icon": "mdi:auto-fix",
-                "show_state": False, "visibility": on, "grid_options": {"columns": "full"},
-                "tap_action": _press(fill, "De opslagen voor je leverancier opnieuw invullen met de tarieven van "
-                                           "Mijn Slim Huis? Getallen die je zelf hebt aangepast worden overschreven."),
-            })
-        # Getallen in een entities-kaart: de velden (mode box) zijn daar gewoon in te typen, ook op de
-        # telefoon met het cijfertoetsenbord. Met +/- knoppen kost 2,00 naar 0,00 ct 200 tikken.
-        rows = [{"entity": e, "name": name} for uid, name in (
-            ("msh_number_price_markup", "Inkoopopslag (ct/kWh incl. btw)"),
-            ("msh_number_price_markup_sell", "Terugleveropslag (ct/kWh incl. btw, min = kosten)"),
-            ("msh_number_price_vat", "Btw-percentage"),
-        ) if (e := r("number", uid))]
-        if rows:
-            s3.append({"type": "entities", "entities": rows, "visibility": on, "grid_options": {"columns": "full"}})
-        if e := r("switch", "msh_switch_price_vat_sell"):
-            s3.append({"type": "tile", "entity": e, "name": "Btw ook over teruglevering", "visibility": on,
-                       "grid_options": {"columns": "full"}, "features_position": "bottom",
-                       "features": [{"type": "toggle"}]})
-        if e := r("number", "msh_number_solar_threshold"):
-            s3.append({"type": "entities", "entities": [{"entity": e, "name": "Zon-drempel voor de gele balk (W)"}],
-                       "visibility": on, "grid_options": {"columns": "full"}})
-        select("msh_select_price_resolution", "Prijs per uur of kwartier")
-        select("msh_select_price_start_chart", "Grafiek op Start")
-        if reset := r("button", "msh_button_blocks_reset"):
-            s3.append({
-                "type": "button", "entity": reset, "name": "Blokschema opnieuw plannen", "icon": "mdi:calendar-refresh",
-                "show_state": False, "visibility": on + adm, "grid_options": {"columns": "full"},
-                "tap_action": _press(reset, "Alle goedkoopste en duurste blokken vergeten en opnieuw kiezen? "
-                                            "Ook blokken die nu lopen."),
-            })
-        if cb := r("switch", "msh_switch_colourblind"):
-            s3.append({"type": "tile", "entity": cb, "name": "Kleurenblind-vriendelijke kleuren", "visibility": on + adm,
-                       "grid_options": {"columns": "full"}, "features_position": "bottom",
-                       "features": [{"type": "toggle"}]})
-
-    def clean(cards: list[dict[str, Any] | None]) -> list[dict[str, Any]]:
-        return [c for c in cards if c]
-
-    # instellingen van de klant eerst, updates en computer als laatste
-    sections = [{"type": "grid", "cards": clean(s1)}]
-    if s3:
-        sections.append({"type": "grid", "cards": clean(s3)})
-    sections.append({"type": "grid", "cards": clean(s2)})
-    return {
-        "title": "Systeem",
-        "views": [{
-            "title": "Systeem", "path": "systeem", "icon": "mdi:cog", "type": "sections", "max_columns": 3,
-            "sections": sections,
-        }],
-    }
 
 
 # ---------------------------------------------------------------------------
@@ -762,96 +154,13 @@ def _make_class() -> type:
     return MshDashboard
 
 
-def _is_resource(url: Any, needle: str) -> bool:
-    return needle in str(url).replace("-", "").lower()
-
-
-async def _has_resource(hass: HomeAssistant, needle: str) -> bool:
-    """Is een HACS-kaart als dashboardbron geregistreerd (naam zonder streepjes, kleine letters)?
-
-    Twee wegen, want een mislukte detectie betekent stilletjes een andere kaart: de
-    lovelace-resources zelf en de opslag daarvan (.storage/lovelace_resources).
-    """
-    try:
-        from homeassistant.components.lovelace.const import LOVELACE_DATA  # noqa: PLC0415
-
-        resources = hass.data[LOVELACE_DATA].resources
-        if not getattr(resources, "loaded", True):
-            await resources.async_load()
-            resources.loaded = True
-        if any(_is_resource(i.get("url", ""), needle) for i in resources.async_items()):
-            return True
-    except Exception:  # noqa: BLE001
-        _LOGGER.debug("Lovelace-resources niet te lezen via de API", exc_info=True)
-    try:
-        stored = await Store(hass, 1, "lovelace_resources").async_load() or {}
-        if any(_is_resource(i.get("url", ""), needle) for i in stored.get("items", [])):
-            return True
-    except Exception:  # noqa: BLE001
-        _LOGGER.debug("Lovelace-resources niet te lezen uit de opslag", exc_info=True)
-    return False
-
-
-async def _has_custom_graph(hass: HomeAssistant) -> bool:
-    """energy-custom-graph (HACS) beschikbaar?"""
-    return await _has_resource(hass, "energycustomgraph")
-
-
-def _has_list(st: Any, attribute: str) -> bool:
-    prices = st.attributes.get(attribute) if st else None
-    return isinstance(prices, list) and bool(prices) and isinstance(prices[0], dict) and {"time", "price"} <= set(prices[0])
-
-
-def _price_entities(hass: HomeAssistant) -> dict[str, str | None]:
-    """Sensoren van EnerPrice (domein nl_day_ahead_prices), herkend aan hun attributen.
-
-    all_in : sensor met all_in_prices (wat de klant betaalt), bij voorkeur "average_all_in_price_today"
-    now    : huidige all-in prijs (entiteit-id eindigt op current_all_in_price), voor in de kop
-    market : sensor met prices (marktprijs), bij voorkeur "average_price_today"
-    """
-    reg = er.async_get(hass)
-    ids = sorted(
-        e.entity_id for e in reg.entities.values()
-        if e.platform == "nl_day_ahead_prices" and e.domain == "sensor" and not e.disabled_by
-    )
-
-    def pick(attribute: str, prefer: str) -> str | None:
-        found = [i for i in ids if _has_list(hass.states.get(i), attribute)]
-        return next((i for i in found if prefer in i), found[0] if found else None)
-
-    return {
-        "all_in": pick("all_in_prices", "average_all_in_price_today"),
-        "now": next((i for i in ids if i.endswith("current_all_in_price")), None),
-        "market": pick("prices", "average_price_today"),
-    }
-
-
-def chart_prices(r: Resolver, mode: str = CHART_BOTH) -> dict[str, str | None] | None:
-    """De eigen dynamische prijzen voor de grafiek op Start: inkoop, verkoop of beide."""
-    buy, sell = r("sensor", "msh_dynamic_price"), r("sensor", "msh_dynamic_price_sell")
-    if mode == CHART_SELL and sell:
-        return {"all_in": None, "now": None, "market": None, "sell": sell, "sell_only": True,
-                "title": "Stroomprijs verkoop"}
-    if mode == CHART_BOTH and buy and sell:
-        return {"all_in": buy, "now": buy, "market": None, "sell": sell}
-    if buy:
-        return {"all_in": buy, "now": buy, "market": None}
-    return None
-
-
-def _chart_prices(hass: HomeAssistant, mode: str = CHART_BOTH) -> dict[str, str | None]:
-    """Welke prijssensoren de grafiek gebruikt: de eigen dynamische prijzen (Nord Pool met
-    opslag en btw, als die in de opties aan staan) gaan voor EnerPrice."""
-    return chart_prices(_resolver(hass), mode) or _price_entities(hass)
-
-
 def _resolver(hass: HomeAssistant) -> Resolver:
     reg = er.async_get(hass)
     return lambda domain, uid: reg.async_get_entity_id(domain, DOMAIN, uid)
 
 
 async def _async_register_cards(hass: HomeAssistant) -> Callable[[], None]:
-    """Serveer frontend/ op CARDS_URL en laad de kaart Stroomprijzen als module in de frontend
+    """Serveer frontend/ op CARDS_URL en laad de eigen kaarten als module in de frontend
     (met de versie in de url, zodat een update meteen de nieuwe kaart geeft). Geeft een functie terug
     die de module weer uit de frontend haalt; het statische pad blijft tot een herstart."""
     try:
@@ -863,17 +172,19 @@ async def _async_register_cards(hass: HomeAssistant) -> Callable[[], None]:
             await hass.http.async_register_static_paths(
                 [StaticPathConfig(CARDS_URL, str(CARDS_DIR), cache_headers=False)])
             hass.data[f"{DOMAIN}_static"] = True
-        url = f"{CARDS_URL}/{PRICES_CARD}.js?v={version}"
-        frontend.add_extra_js_url(hass, url)
+        urls = [f"{CARDS_URL}/{card}.js?v={version}" for card in CARDS]
+        for url in urls:
+            frontend.add_extra_js_url(hass, url)
     except Exception:  # noqa: BLE001
-        _LOGGER.warning("Kaart Stroomprijzen kon niet worden geladen", exc_info=True)
+        _LOGGER.warning("Kaarten van Mijn Slim Huis konden niet worden geladen", exc_info=True)
         return lambda: None
 
     def remove() -> None:
         try:
-            frontend.remove_extra_js_url(hass, url)
+            for url in urls:
+                frontend.remove_extra_js_url(hass, url)
         except Exception:  # noqa: BLE001
-            _LOGGER.debug("Kaart Stroomprijzen niet uit de frontend te halen", exc_info=True)
+            _LOGGER.debug("Kaarten niet uit de frontend te halen", exc_info=True)
 
     return remove
 
@@ -889,22 +200,8 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
             return lambda: None
         cls = _make_class()
 
-        def _colours(config: dict[str, Any]) -> dict[str, Any]:
-            cb = _resolver(hass)("switch", "msh_switch_colourblind")
-            on = cb and (st := hass.states.get(cb)) and st.state == "on"
-            return colourblind(config) if on else config
-
         async def build_start_() -> dict[str, Any]:
-            mode = entry.options.get(CONF_PRICE_START_CHART, CHART_BOTH)
-            prices = _chart_prices(hass, mode) if await _has_resource(hass, "apexchartscard") else None
-            levels = (
-                price_levels(_window_values(hass, prices.get("all_in"), dt_util.utcnow()))
-                if prices else PRICE_LEVELS
-            )
-            if prices:
-                view = chart_view(hass, prices, dt_util.utcnow())
-                prices = {**prices, **({"span_h": view["span_h"]} if "span_h" in view else {})}
-            return _colours(build_start(_resolver(hass), await _has_custom_graph(hass), prices, levels))
+            return build_start(_resolver(hass), entry.options.get(CONF_PRICE_START_CHART, CHART_BOTH))
 
         async def build_systeem_() -> dict[str, Any]:
             return build_systeem(_resolver(hass), await admin_user_id())
