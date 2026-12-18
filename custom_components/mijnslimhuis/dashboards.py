@@ -94,7 +94,7 @@ def build_systeem(r: Resolver, admin_id: str | None) -> dict[str, Any]:
     })
 
 
-def build_prijzen(r: Resolver) -> dict[str, Any]:
+def build_prijzen(r: Resolver, admin_id: str | None = None) -> dict[str, Any]:
     """Dashboard Stroomprijzen: één eigen kaart (custom:msh-stroomprijzen-card, meegeleverd in frontend/)
     die alles zelf tekent: Nu, blokken, grafieken van vandaag en morgen, cijfers en prijsopbouw.
     Geen ApexCharts of card-mod nodig. De kaart krijgt hier de entiteit-id's mee."""
@@ -114,6 +114,9 @@ def build_prijzen(r: Resolver) -> dict[str, Any]:
             "blocks": [{"hours": h, "cheap": r("sensor", f"msh_block_{CHEAP}_{h}h"),
                         "dear": r("sensor", f"msh_block_{EXPENSIVE}_{h}h")} for h in BLOCK_HOURS],
             "link": STROOMTARIEVEN_PAGE,
+            # knopje "Herschik blokken" (zelfde knop als op Systeem), alleen voor beheer
+            "blocks_reset": r("button", "msh_button_blocks_reset"), "admin_id": admin_id,
+            "show_admin": r("switch", "msh_switch_show_admin_fields"),
         }
         view = {"type": "panel", "cards": [card]}
     return {"title": "Stroomprijzen",
@@ -207,7 +210,7 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
             return build_systeem(_resolver(hass), await admin_user_id())
 
         async def build_prijzen_() -> dict[str, Any]:
-            return build_prijzen(_resolver(hass))
+            return build_prijzen(_resolver(hass), await admin_user_id())
 
         boards = [
             (URL_START, "Start", "mdi:home-circle", build_start_),

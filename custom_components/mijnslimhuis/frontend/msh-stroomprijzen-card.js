@@ -51,7 +51,8 @@ class MshStroomprijzenCard extends LitElement {
     hass: { attribute: false },
     _config: { state: true },
     _hover: { state: true },     // {day, i}
-    _sel: { state: true },       // {hours, kinds: ["cheap"|"dear"]}: goedkoopste, duurste of allebei van één duur
+    _sel: { state: true },
+    _askReset: { state: true },  // "Herschik blokken" wacht op bevestiging       // {hours, kinds: ["cheap"|"dear"]}: goedkoopste, duurste of allebei van één duur
     _day: { state: true },       // smal scherm: 0 vandaag, 1 morgen
     _open: { state: true },      // uitgeklapte delen van de prijsopbouw
     _narrow: { state: true },
@@ -60,7 +61,7 @@ class MshStroomprijzenCard extends LitElement {
 
   constructor() {
     super();
-    this._hover = null; this._sel = null; this._day = 0; this._open = {}; this._narrow = false; this._hours = 3; this._tipTimer = null;
+    this._hover = null; this._sel = null; this._askReset = false; this._day = 0; this._open = {}; this._narrow = false; this._hours = 3; this._tipTimer = null;
     this._memo = { key: null, data: null };
   }
 
@@ -517,6 +518,17 @@ class MshStroomprijzenCard extends LitElement {
     </button>`;
   }
 
+  /** Klein knopje "Herschik blokken" (zelfde knop als op Systeem), alleen voor beheer; vraagt eerst om bevestiging. */
+  _resetButton() {
+    const c = this._config, id = c.blocks_reset;
+    const admin = (c.admin_id && this.hass.user?.id === c.admin_id) || this._st(c.show_admin)?.state === "on";
+    if (!id || !this._st(id) || !admin) return nothing;
+    const press = () => { this._askReset = false; this._sel = null; this.hass.callService("button", "press", { entity_id: id }); };
+    return this._askReset
+      ? html`<span class="reset"><button class="rb go" @click=${press}>Ja, herschik</button><button class="rb" @click=${() => { this._askReset = false; }}>Nee</button></span>`
+      : html`<span class="reset"><button class="rb" @click=${() => { this._askReset = true; }}>Herschik blokken</button></span>`;
+  }
+
   _blocksCard(D) {
     const rows = this._blockRows(D);
     if (!rows.length) return nothing;
@@ -526,7 +538,7 @@ class MshStroomprijzenCard extends LitElement {
     return html`
       <section class="box">
         <div class="head"><h2>Goedkoopste en duurste blokken</h2>
-          <span class="sub">${nowDear ? "Nu in het duurste blok, voor elke duur" : nowCheap ? "Nu in het goedkoopste blok, voor elke duur" : "Tik op een blok, of op de duur voor allebei"}</span></div>
+          <span class="sub">${nowDear ? "Nu in het duurste blok, voor elke duur" : nowCheap ? "Nu in het goedkoopste blok, voor elke duur" : "Tik op een blok, of op de duur voor allebei"}${this._resetButton()}</span></div>
         <div class="brow bhead"><span></span><span></span><span style="color:${D.col.g2}">Goedkoopste</span><span style="color:${D.col.d2}">Duurste</span></div>
         ${rows.map((r) => html`<div class="brow">
           <button class="bb muted" aria-label="Goedkoopste en duurste blok van ${r.hours} uur samen" @click=${() => this._pickBoth(r.hours)}>${r.hours} uur</button>
@@ -562,7 +574,7 @@ class MshStroomprijzenCard extends LitElement {
     </button>` : nothing;
     return html`
       <section class="box">
-        <div class="head"><h2>Blokken</h2><span class="sub">tik op een blok</span></div>
+        <div class="head"><h2>Blokken</h2><span class="sub">tik op een blok${this._resetButton()}</span></div>
         <div class="segs five" role="group" aria-label="Duur">
           ${rows.map((x) => html`<button class=${x.hours === r.hours ? "seg on" : "seg"} aria-pressed=${x.hours === r.hours ? "true" : "false"}
             @click=${() => pickHours(x.hours)}>${x.hours} u</button>`)}
@@ -703,6 +715,11 @@ class MshStroomprijzenCard extends LitElement {
   }
 
   static styles = css`
+    .reset { display: inline-flex; gap: 6px; margin-left: 12px; vertical-align: middle; }
+    .rb { font: inherit; font-size: 12px; font-weight: 500; padding: 3px 10px; border-radius: 6px; border: 0; cursor: pointer;
+      background: var(--secondary-background-color, rgba(127,127,127,.15)); color: var(--primary-text-color); }
+    .rb.go { background: var(--primary-color, #03a9f4); color: #fff; }
+    .rb:focus-visible { outline: 2px solid var(--primary-text-color); outline-offset: 2px; }
     :host { display: block; --msh-card: var(--ha-card-background, var(--card-background-color, #1c1c1c));
       --msh-line: var(--divider-color, rgba(127, 127, 127, .2)); color: var(--primary-text-color);
       font-family: var(--paper-font-body1_-_font-family, Roboto, system-ui, sans-serif); }
