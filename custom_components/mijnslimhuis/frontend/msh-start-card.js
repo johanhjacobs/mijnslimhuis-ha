@@ -382,9 +382,9 @@ class MshStartCard extends LitElement {
     const hv = this._hover !== null ? H[this._hover] : null;
     const sum = (k) => H.reduce((a, h) => a + h[k], 0);
     const legend = hv
-      ? html`<span class="tipline"><span><i style="background:${SUN}"></i>zon ${fx(hv.used, 2)} kWh</span>
-          <span><i style="background:${BUY}"></i>inkoop ${fx(hv.buy, 2)} kWh</span>
-          <span><i style="background:${SELL}"></i>verkoop ${fx(hv.sell, 2)} kWh</span></span>`
+      ? html`<span class="tipline"><span><i style="background:${SUN}"></i>zon ${fx(hv.used)} kWh</span>
+          <span><i style="background:${BUY}"></i>inkoop ${fx(hv.buy)} kWh</span>
+          <span><i style="background:${SELL}"></i>verkoop ${fx(hv.sell)} kWh</span></span>`
       : html`<span><i style="background:${SUN}"></i>zon ${fx(sum("used"))} kWh</span>
           <span><i style="background:${BUY}"></i>inkoop ${fx(sum("buy"))} kWh</span>
           <span><i style="background:${SELL}"></i>verkoop ${fx(sum("sell"))} kWh</span>`;
