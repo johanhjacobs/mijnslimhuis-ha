@@ -1,7 +1,6 @@
 # Mijn Slim Huis (Home Assistant-integratie)
 
-Vervangt de golden machine: één integratie in plaats van `packages/mijnslimhuis.yaml`,
-`msh_systeem.py`, `beheer_toegang.py`, helpers, timer, counter en automations.
+Vervangt de golden machine: één integratie in plaats van losse helpers, timer, counter en automations.
 
 **Versie 0.12.0.** Getest in een echte Home Assistant (zie "Tests"), nog niet bij een klant.
 
