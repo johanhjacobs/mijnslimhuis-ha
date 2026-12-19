@@ -7,6 +7,7 @@ import {
 } from "./msh-common.js";
 
 const HOUR = 3600000;
+const MAX_KWH = 50; // meer dan dit in één uur kan een woning niet: telt niet mee
 const MAX_W = 5000;                       // volle meter
 const NEEDLE_V = 3500, NEEDLE_A = 4000;   // wijzer: W/s en W/s²
 const STATS_EVERY = 5 * 60000;
@@ -114,7 +115,7 @@ class MshStartCard extends LitElement {
     const start = end - 24 * HOUR;
     try {
       const res = await this.hass.callWS({
-        type: "recorder/statistics_during_period", start_time: new Date(start).toISOString(),
+        type: "recorder/statistics_during_period", start_time: new Date(start - HOUR).toISOString(),
         end_time: new Date(end).toISOString(), statistic_ids: ids, period: "hour", types: ["change"],
       });
       // het lopende uur staat nog niet in de uurstatistiek: optellen uit de 5-minutenstatistiek,
@@ -127,11 +128,21 @@ class MshStartCard extends LitElement {
           end_time: new Date(end).toISOString(), statistic_ids: ids, period: "5minute", types: ["change"],
         });
       } catch (e) { /* zonder 5-minutenstatistiek blijft het lopende uur leeg */ }
+      // Het eerste uur van een nieuwe meter telt als "verandering" vaak de hele meterstand
+      // (bij een nieuwe klant 34302 kWh in één uur). Daarom een uur extra ophalen: begint de
+      // statistiek pas binnen het venster, dan telt dat eerste uur niet mee. Daarnaast is
+      // meer dan MAX_KWH in een uur bij een woning onmogelijk (meterwissel, reset).
+      const t0 = (r) => (typeof r.start === "number" ? r.start : Date.parse(r.start));
+      const ok = (v) => (v > 0 && v <= MAX_KWH ? v : 0);
       const per = (id) => {
-        const m = new Map();
-        for (const r of (id && res[id]) || []) m.set(typeof r.start === "number" ? r.start : Date.parse(r.start), Math.max(0, r.change || 0));
+        const m = new Map(), rows = (id && res[id]) || [];
+        rows.forEach((r, i) => {
+          const t = t0(r);
+          if (t < start) return;
+          m.set(t, i === 0 ? 0 : ok(r.change || 0));
+        });
         const now = (id && short[id]) || [];
-        if (!m.has(cur) && now.length) m.set(cur, now.reduce((a, r) => a + Math.max(0, r.change || 0), 0));
+        if (!m.has(cur) && now.length) m.set(cur, now.reduce((a, r) => a + ok(r.change || 0), 0));
         return m;
       };
       const S = per(c.solar_energy), I = per(c.net_import), E = per(c.net_export);
@@ -652,7 +663,8 @@ class MshStartCard extends LitElement {
     if (!st) return html`<section class="box"><h2>Afgelopen 24 uur</h2><p class="sub">Laden…</p></section>`;
     const H = st.hours, W = 240, top = 4;
     const up = Math.max(0.5, ...H.map((h) => h.used + h.buy)), down = Math.max(0, ...H.map((h) => h.sell));
-    const tick = up > 4 ? 2 : up > 2 ? 1 : 0.5;
+    // zelfde stappen als altijd, maar nooit meer dan 6 streepjes (bij veel stroom 5, 10, 20)
+    const tick = [up > 4 ? 2 : up > 2 ? 1 : 0.5, 5, 10, 20, 50].find((t) => (up + down) / t <= 6) || 100;
     const ymax = Math.ceil(up / tick) * tick, ymin = down ? -Math.ceil(down / tick) * tick : 0;
     const Hh = 200, y = (v) => top + (ymax - v) / (ymax - ymin) * (Hh - top);
     const bw = W / H.length;
