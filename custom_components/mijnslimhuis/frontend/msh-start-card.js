@@ -826,8 +826,8 @@ class MshStartCard extends LitElement {
     }
     const wide = this._flowSvg(1000, 470, { s: 1, hz: 250, ax0: 150, ax1: 850, peak: 50, hx: 500, hy: 390, gx: 180, bx: 820,
       moon: [700, 80], clouds: [[300, 130, 1], [780, 175, .8], [690, 95, .55]], wx: 24, wy: 20, nh: 3, tx: 930, ty: 20, tpanel: 164 }, P);
-    const narrow = this._flowSvg(400, 385, { s: .74, hz: 190, ax0: 40, ax1: 360, peak: 100, hx: 200, hy: 318, gx: 52, bx: 348,
-      moon: [312, 92], clouds: [[80, 128, .7], [320, 150, .55]], wx: 12, wy: 12, nh: 3, tx: 336, ty: 12, tpanel: 124 }, P);
+    const narrow = this._flowSvg(400, 352, { s: .74, hz: 165, ax0: 40, ax1: 360, peak: 80, hx: 200, hy: 293, gx: 52, bx: 348,
+      moon: [312, 74], clouds: [[80, 106, .7], [320, 128, .55]], wx: 12, wy: 12, nh: 3, tx: 336, ty: 12, tpanel: 124 }, P);
     return html`<section class="box hero flowbox"><div class="fl-w">${wide}</div><div class="fl-n">${narrow}</div>${this._switch()}</section>`;
   }
 
