@@ -525,13 +525,17 @@ class MshStroomprijzenCard extends LitElement {
   _blockRows(D) {
     const span = D.last - D.first;
     const pos = (x) => ({ l: Math.max(0, (x.s - D.first) / span * 100), w: Math.max(0.4, (Math.min(x.e, D.last) - Math.max(x.s, D.first)) / span * 100) });
+    // Percentage bij het duurste blok: hoeveel je van de dure prijs bespaart met stroom van het goedkoopste
+    // blok (1 - goedkoop/duur). Een batterij met x% verlies is rendabel als dit getal boven x% ligt
+    // (duur x (1 - verlies) > goedkoop). Het goedkoopste blok krijgt geen eigen percentage.
+    const gain = (b) => (b.cheap?.avg != null && b.dear?.avg > 0 ? pct(1 - b.cheap.avg / b.dear.avg) : "");
     return D.blocks.map((b) => {
       const one = (kind) => {
         const x = b[kind];
         if (!x) return null;
         const sel = this._isSel(b.hours, kind);
         return { ...x, ...pos(x), kind, sel, text: this._span(x.s, x.e), now: x.s <= D.now && D.now < x.e,
-          p: x.avg !== null && D.wAvg ? pct(x.avg / D.wAvg - 1) : "", pick: () => this._pick(b.hours, kind) };
+          p: kind === "dear" ? gain(b) : "", pick: () => this._pick(b.hours, kind) };
       };
       return { hours: b.hours, cheap: one("cheap"), dear: one("dear") };
     });
