@@ -1158,7 +1158,11 @@ class MshStartCard extends LitElement {
           <div class="hseg" role="group" aria-label="Periode">${ranges.map(([r, t]) => html`<button class=${r === h.range ? "on" : ""}
             @click=${() => this._openHist(h.key, r)}>${t}</button>`)}</div>
           <button class="hclose" aria-label="Sluiten" @click=${close}>×</button></div>
-        ${chart}${facts}
+        ${chart}
+        <div class="hfoot">${facts}<button class="btn quiet" @click=${() => {   // HA's eigen geschiedenis: elke meting, zonder middeling
+          const t1 = new Date(), t0 = new Date(t1 - h.range * HOUR);
+          close(); navigate(`/history?entity_id=${encodeURIComponent(d.id)}&start_date=${t0.toISOString()}&end_date=${t1.toISOString()}`);
+        }}><ha-icon icon="mdi:chart-line"></ha-icon>Alle metingen</button></div>
       </div></div>`;
   }
 
@@ -1197,6 +1201,8 @@ class MshStartCard extends LitElement {
       border: 1px solid var(--msh-line); border-radius: 8px; padding: 6px 10px; font-size: 13px; box-shadow: 0 4px 14px rgba(0, 0, 0, .25); }
     .hempty { height: 240px; display: grid; place-items: center; color: var(--secondary-text-color); }
     .hfacts { display: flex; flex-wrap: wrap; gap: 12px 40px; }
+    .hfoot { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+    .hfoot .btn { margin-left: auto; }
     .hval { font-size: 22px; font-weight: 500; font-variant-numeric: tabular-nums; }
     @media (max-width: 600px) { .ov { place-items: end center; padding: 0; } .sheet { border-radius: 16px 16px 0 0; } .hseg button { padding: 5px 7px; } }
     .small { font-size: 12px; }
