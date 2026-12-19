@@ -341,8 +341,8 @@ class MshStroomprijzenCard extends LitElement {
         <div class="row between"><span class="lab">Nu${n.t ? ` · ${f.hm(n.t.s)}–${f.hm(n.t.e)}` : ""}</span>
           <span class="pill" style="background:${n.lvBg}">${n.lvText}</span></div>
         <div class="pair">
-          <div><span class="big buy">${n.b === null ? "–" : f1(n.b)}</span><div class="unit">ct inkoop</div></div>
-          ${n.s !== null ? html`<div><span class="big selltxt">${f1(n.s)}</span><div class="unit">ct verkoop</div></div>` : nothing}
+          <div><span class="big buy">${n.b === null ? "–" : f1(n.b)}</span><span class="unit ctu">ct</span><div class="unit">inkoop</div></div>
+          ${n.s !== null ? html`<div><span class="big selltxt">${f1(n.s)}</span><span class="unit ctu">ct</span><div class="unit">verkoop</div></div>` : nothing}
         </div>
         ${this._warnings(n)}
         <div class="sub divided">${m === null ? "De prijzen voor morgen komen rond 13:00."
@@ -859,6 +859,7 @@ class MshStroomprijzenCard extends LitElement {
     .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; font-size: 12px; color: var(--secondary-text-color); }
     .legend .row { align-items: center; }
     .sw { display: flex; gap: 2px; } .sw i { width: 10px; height: 10px; display: block; }
+    .ctu { margin-left: 6px; }
     i.line { width: 19px; height: 5px; background: #9a6fd0; display: block; }   /* zelfde maat als met de oude witte rand */
     i.line.buyl { background: #488fc2; }
     .cols { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
