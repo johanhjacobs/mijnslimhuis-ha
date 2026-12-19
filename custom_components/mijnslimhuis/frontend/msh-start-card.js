@@ -414,16 +414,17 @@ class MshStartCard extends LitElement {
         <line x1="-46" x2="-46" y1="-38" y2="-12" stroke="#fff" stroke-width="2"></line>
         <rect x="22" y="-38" width="48" height="26" fill=${win} stroke="#fff" stroke-width="3"></rect>
         <line x1="46" x2="46" y1="-38" y2="-12" stroke="#fff" stroke-width="2"></line>`;
-    } else if (v === 6) {     // kasteel: hoge burcht tussen twee torens met kantelen, panelen op het dak
+    } else if (v === 6) {     // kasteel: hoge burcht tussen twee torens met kantelen en spitse daken erachter, panelen op het dak
       const stone = "#a7a39a", dark = "#8a867d";
       const crenels = (x0, x1, y) => { const out = []; for (let x = x0; x < x1 - 1; x += 8) out.push(svg`<rect x=${x} y=${y - 7} width="5" height="7" fill=${stone}></rect>`); return out; };
       body = svg`<rect x="-46" y="-100" width="92" height="100" fill=${stone}></rect>
         ${[-84, -68, -52, -36, -20].map((y) => svg`<line x1="-46" x2="46" y1=${y} y2=${y} stroke=${dark} stroke-width=".8"></line>`)}
         ${crenels(-46, 46, -100)}
+        ${[-58, 58].map((x) => svg`<path d="M${x - 11} -118 L${x} -152 L${x + 11} -118Z" fill="#3f4a5a"></path>`)}
         <rect x="-72" y="-118" width="28" height="118" fill=${stone}></rect><rect x="44" y="-118" width="28" height="118" fill=${stone}></rect>
         ${crenels(-72, -44, -118)}${crenels(44, 72, -118)}
-        <line x1="-58" x2="-58" y1="-125" y2="-146" stroke="#eceff1" stroke-width="1.5"></line>
-        <path d="M-58 -146 L-42 -141 L-58 -136Z" fill="var(--msh-house)"></path>
+        <line x1="-58" x2="-58" y1="-151" y2="-168" stroke="#eceff1" stroke-width="1.5"></line>
+        <path d="M-58 -168 L-43 -163.5 L-58 -159Z" fill="var(--msh-house)"></path>
         ${solar ? [-40, -14, 12].map((x) => svg`<polygon points="${x},-101 ${x + 24},-101 ${x + 20},-114 ${x + 4},-114" fill="#1b2d4f" stroke="#6f93c4" stroke-width=".8"></polygon>`) : nothing}
         <path d="M-14 0 V-30 A14 14 0 0 1 14 -30 V0Z" fill="var(--msh-house)"></path>
         <path d="M-14 0 V-30 A14 14 0 0 1 14 -30 V0" fill="none" stroke=${dark} stroke-width="2.5"></path>`;
