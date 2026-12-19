@@ -618,9 +618,9 @@ class MshStartCard extends LitElement {
     if (c.battery && bat !== null) {
       const what = Math.abs(bat) < 10 ? "Batterij" : bat < 0 ? "Batterij laadt" : "Batterij ontlaadt";
       const col = bat < 0 ? BATT_CHARGE : BATT_DISCHARGE;
-      tiles.push(this._tile(html`${what}${socTxt}`, watt(bat), "W", this._bar(-bat, col, true)));   // laden rechts
+      tiles.push(this._tile(html`${what}${socTxt}`, watt(bat), "W", this._bar(-bat, col, true), col));   // laden rechts
     } else if (c.soc && soc !== null) {
-      tiles.push(this._tile("Batterij", Math.round(soc), "%", this._bar(soc / 100 * MAX_W, BATT_DISCHARGE)));
+      tiles.push(this._tile("Batterij", Math.round(soc), "%", this._bar(soc / 100 * MAX_W, BATT_DISCHARGE), BATT_DISCHARGE));
     }
     if (!tiles.length) return nothing;
     return html`<section class="box hero" style="--n:${tiles.length}">${tiles}${this._switch()}</section>`;
