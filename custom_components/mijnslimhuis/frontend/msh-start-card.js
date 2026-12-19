@@ -1098,7 +1098,7 @@ class MshStartCard extends LitElement {
     const unit = d.unit, fmt = (v) => (unit === "%" ? `${Math.round(v)}%` : `${watt(Math.abs(v))} W`);
     const big = (v) => (unit === "%" ? `${Math.round(v)}%` : `${wattBig(v)} W`);   // kerngetallen zonder punt
     const ranges = [[6, "6 uur"], [24, "24 uur"], [168, "7 dagen"]];
-    let chart = html`<div class="hempty">${data === null ? "Even laden…" : "Nog geen gegevens."}</div>`, facts = nothing;
+    let chart = html`<div class="hempty">${data === null ? "Even laden…" : "Nog geen gegevens."}</div>`, facts = html`<div class="hfacts"></div>`;
     if (data && data.length > 1) {
       const rng = h.drange;   // periode van de getoonde gegevens
       const W = 640, H = 220, L = 46, B = 24, T = 8, t0 = Date.now() - rng * HOUR, t1 = Date.now();
@@ -1114,7 +1114,7 @@ class MshStartCard extends LitElement {
       const grid = []; for (let v = lo; v <= hi + 1e-9; v += step) grid.push(v);
       const ticks = []; const every = rng > 24 ? 24 * HOUR : rng > 6 ? 6 * HOUR : HOUR;
       for (let t = Math.ceil(t0 / every) * every; t <= t1; t += every) ticks.push(t);
-      const tl = (v) => (unit === "%" ? `${v}%` : Math.abs(v) >= 1000 ? `${fx(v / 1000, step < 1000 ? 1 : 0)} kW` : `${v}`);
+      const tl = (v) => (unit === "%" ? `${v}%` : Math.abs(v) >= 1000 ? `${fx(v / 1000, step < 1000 ? 1 : 0)} kW` : v ? `${v} W` : "0");   // onder 1 kW met W erachter
       const id = `hc${h.key}`, neg = d.neg && lo < 0;
       const hv = h.hv === null ? null : data[h.hv];
       const move = (e) => {
@@ -1158,11 +1158,7 @@ class MshStartCard extends LitElement {
           <div class="hseg" role="group" aria-label="Periode">${ranges.map(([r, t]) => html`<button class=${r === h.range ? "on" : ""}
             @click=${() => this._openHist(h.key, r)}>${t}</button>`)}</div>
           <button class="hclose" aria-label="Sluiten" @click=${close}>×</button></div>
-        ${chart}
-        <div class="hfoot">${facts}<button class="btn quiet" @click=${() => {   // HA's eigen geschiedenis: elke meting, zonder middeling
-          const t1 = new Date(), t0 = new Date(t1 - h.range * HOUR);
-          close(); navigate(`/history?entity_id=${encodeURIComponent(d.id)}&start_date=${t0.toISOString()}&end_date=${t1.toISOString()}`);
-        }}><ha-icon icon="mdi:chart-line"></ha-icon>Alle metingen</button></div>
+        ${chart}${facts}
       </div></div>`;
   }
 
@@ -1186,9 +1182,11 @@ class MshStartCard extends LitElement {
     .clk { cursor: pointer; }
     .ov { position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, .45); display: grid; place-items: center; padding: 16px; }
     .sheet { width: min(760px, 100%); display: flex; flex-direction: column; gap: 14px; box-shadow: 0 12px 40px rgba(0, 0, 0, .35); }
-    .sheet .head { flex-wrap: nowrap; }
+    .sheet .head { flex-wrap: nowrap; gap: 8px 12px; }
+    .sheet .head h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* kop altijd één regel */
+    .hseg { flex: none; } .hclose { flex: none; }
     .hseg { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--msh-field); margin-left: auto; }
-    .hseg button { font: inherit; font-size: 13px; border: 0; background: transparent; color: var(--secondary-text-color); padding: 5px 10px; border-radius: 8px; cursor: pointer; }
+    .hseg button { font: inherit; font-size: 13px; white-space: nowrap; border: 0; background: transparent; color: var(--secondary-text-color); padding: 5px 10px; border-radius: 8px; cursor: pointer; }
     .hseg button.on { background: var(--msh-card); color: var(--primary-text-color); box-shadow: 0 1px 3px rgba(0, 0, 0, .2); }
     .hclose { font: inherit; font-size: 22px; line-height: 1; width: 32px; height: 32px; border-radius: 50%; border: 0; cursor: pointer;
       background: var(--msh-field); color: var(--primary-text-color); flex: none; }
@@ -1199,10 +1197,8 @@ class MshStartCard extends LitElement {
     .hdot { position: absolute; width: 10px; height: 10px; border-radius: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 0 2px var(--msh-card); pointer-events: none; }
     .htip { position: absolute; pointer-events: none; white-space: nowrap; background: var(--card-background-color, #2a2a2a);
       border: 1px solid var(--msh-line); border-radius: 8px; padding: 6px 10px; font-size: 13px; box-shadow: 0 4px 14px rgba(0, 0, 0, .25); }
-    .hempty { height: 240px; display: grid; place-items: center; color: var(--secondary-text-color); }
-    .hfacts { display: flex; flex-wrap: wrap; gap: 12px 40px; }
-    .hfoot { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
-    .hfoot .btn { margin-left: auto; }
+    .hempty { height: 240px; margin: 4px 0 18px; display: grid; place-items: center; color: var(--secondary-text-color); }
+    .hfacts { display: flex; flex-wrap: wrap; gap: 12px 40px; min-height: 66px; }   /* venster blijft even groot, ook zonder verkoop of gegevens */
     .hval { font-size: 22px; font-weight: 500; font-variant-numeric: tabular-nums; }
     @media (max-width: 600px) { .ov { place-items: end center; padding: 0; } .sheet { border-radius: 16px 16px 0 0; } .hseg button { padding: 5px 7px; } }
     .small { font-size: 12px; }
