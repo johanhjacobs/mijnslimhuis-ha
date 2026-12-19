@@ -186,6 +186,15 @@
           "uur": "Per uur (uurgemiddelde)",
           "kwartier": "Per kwartier"
         }
+      },
+      "house_style": {
+        "name": "Huis in energiestroom",
+        "state": {
+          "modern": "Modern plat dak",
+          "hollands": "Hollands baksteen",
+          "schuur": "Schuurwoning",
+          "aanbouw": "Kap met aanbouw"
+        }
       }
     },
     "number": {

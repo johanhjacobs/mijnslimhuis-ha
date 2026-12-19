@@ -186,6 +186,15 @@
           "uur": "Per hour (hourly average)",
           "kwartier": "Per quarter hour"
         }
+      },
+      "house_style": {
+        "name": "House in energy flow",
+        "state": {
+          "modern": "Modern flat roof",
+          "hollands": "Dutch brick",
+          "schuur": "Barn house",
+          "aanbouw": "Gable with extension"
+        }
       }
     },
     "number": {

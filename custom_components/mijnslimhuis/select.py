@@ -15,6 +15,9 @@ from .const import (
     CONF_PRICE_RESOLUTION,
     CONF_PRICE_START_CHART,
     CONF_PRICE_SUPPLIER,
+    CONF_HOUSE_STYLE,
+    DEFAULT_HOUSE_STYLE,
+    HOUSE_STYLES,
     DOMAIN,
     RES_HOUR,
     RES_QUARTER,
@@ -26,6 +29,7 @@ OWN_LABEL = "Eigen opslag"
 UNIQUE_SUPPLIER = "msh_select_price_supplier"
 UNIQUE_CHART = "msh_select_price_start_chart"
 UNIQUE_RESOLUTION = "msh_select_price_resolution"
+UNIQUE_HOUSE = "msh_select_house_style"
 
 
 def _set_option(hass: HomeAssistant, entry: ConfigEntry, key: str, value: str) -> None:
@@ -125,10 +129,35 @@ class ResolutionSelect(SelectEntity):
         self.async_write_ha_state()
 
 
+class HouseStyleSelect(SelectEntity):
+    """Welk huisje er in de energiestroom op Start staat."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "house_style"
+    _attr_icon = "mdi:home-variant-outline"
+    _attr_should_poll = False
+    _attr_options = HOUSE_STYLES
+
+    def __init__(self, entry: ConfigEntry, data: MshData) -> None:
+        self._entry = entry
+        self._attr_unique_id = UNIQUE_HOUSE
+        self._attr_device_info = data.hub.device_info
+
+    @property
+    def current_option(self) -> str | None:
+        return self._entry.options.get(CONF_HOUSE_STYLE, DEFAULT_HOUSE_STYLE)
+
+    async def async_select_option(self, option: str) -> None:
+        # de Start-kaart leest de toestand van deze entiteit; herladen is niet nodig
+        _set_option(self.hass, self._entry, CONF_HOUSE_STYLE, option)
+        self.async_write_ha_state()
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: MshConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     data = entry.runtime_data
+    async_add_entities([HouseStyleSelect(entry, data)])
     if data.prices is not None:
         async_add_entities([
             SupplierSelect(entry, data, data.prices), ResolutionSelect(entry, data, data.prices),

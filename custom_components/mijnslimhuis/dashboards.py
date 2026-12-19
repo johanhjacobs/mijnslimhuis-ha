@@ -62,7 +62,7 @@ def build_start(r: Resolver, chart: str = CHART_BOTH) -> dict[str, Any]:
         "forecast_tomorrow": s("msh_forecast_tomorrow"), "solar_above": r("binary_sensor", "msh_solar_above"),
         "buy": s("msh_dynamic_price"), "sell": s("msh_dynamic_price_sell"), "chart": chart,
         "cheap3": s(f"msh_block_{CHEAP}_3h"), "colourblind": r("switch", "msh_switch_colourblind"),
-        "prices_url": f"/{URL_PRIJZEN}",
+        "prices_url": f"/{URL_PRIJZEN}", "house_style": r("select", "msh_select_house_style"),
     })
 
 
@@ -88,7 +88,7 @@ def build_systeem(r: Resolver, admin_id: str | None) -> dict[str, Any]:
         **ids("binary_sensor", p1_online="msh_p1_online", tunnel="msh_cloudflare_tunnel",
               restart_required="msh_restart_required"),
         **ids("select", supplier="msh_select_price_supplier", resolution="msh_select_price_resolution",
-              start_chart="msh_select_price_start_chart"),
+              start_chart="msh_select_price_start_chart", house_style="msh_select_house_style"),
         **ids("number", markup="msh_number_price_markup", markup_sell="msh_number_price_markup_sell",
               vat="msh_number_price_vat", solar_threshold="msh_number_solar_threshold"),
     })
