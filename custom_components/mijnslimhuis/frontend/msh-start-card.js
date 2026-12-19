@@ -206,7 +206,8 @@ class MshStartCard extends LitElement {
   _bar(v, colour, centred = false) {
     const p = Math.min(1, Math.abs(v) / MAX_W) * (centred ? 50 : 100);
     if (!centred) return html`<i style="left:0;width:${p}%;background:${colour}"></i>`;
-    return html`<i style="left:${v < 0 ? 50 - p : 50}%;width:${p}%;background:${colour}"></i><b></b>`;
+    // recht tegen de nulstreep, rond aan de buitenkant
+    return html`<i style="left:${v < 0 ? 50 - p : 50}%;width:${p}%;background:${colour};border-radius:${v < 0 ? "6px 0 0 6px" : "0 6px 6px 0"}"></i><b></b>`;
   }
 
   // ---------- cockpit: wijzers ----------
@@ -1223,7 +1224,7 @@ class MshStartCard extends LitElement {
     .meter { height: 12px; border-radius: 6px; background: var(--msh-field); position: relative; overflow: hidden; margin-top: 2px; }   /* dikker, zelfde ruimte: extra hoogte gaat van de marge erboven af */
     .meter i { position: absolute; top: 0; bottom: 0; border-radius: 6px; transition: left .6s ease, width .6s ease, background-color .3s; }
     @media (prefers-reduced-motion: reduce) { .meter i { transition: none; } }
-    .meter b { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--secondary-text-color); }
+    .meter b { position: absolute; left: calc(50% - 1.5px); top: 0; bottom: 0; width: 3px; background: var(--primary-text-color); }
     .cols { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
     .col { display: flex; flex-direction: column; gap: 16px; }
     .plot { display: grid; grid-template-columns: 30px 1fr; gap: 6px; margin-top: 16px; }
