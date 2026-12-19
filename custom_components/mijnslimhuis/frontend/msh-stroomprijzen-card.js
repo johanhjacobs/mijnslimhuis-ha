@@ -417,7 +417,7 @@ class MshStroomprijzenCard extends LitElement {
           ${fills.map(([k, c]) => svg`<path d=${paths[k] || "M0 0"} fill=${c}></path>`)}
           ${tt ? svg`<rect x=${hv * SW + 1} y=${tt.top} width=${SW - 2} height=${Math.max(tt.h, 0.5)} fill="#ffffff" opacity="0.25"></rect>` : nothing}
           ${[[buyLine, BUY], [line, SELL]].filter(([p]) => p).map(([p, c]) => svg`
-            <polyline points=${p} fill="none" stroke="rgba(255,255,255,.85)" stroke-width="4" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline>
+            <polyline points=${p} fill="none" stroke=${this.hass.themes?.darkMode ? "var(--msh-card)" : "rgba(255,255,255,.85)"} stroke-width="4" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline>
             <polyline points=${p} fill="none" stroke=${c} stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline>`)}
         </svg>
         ${nowLeft !== null ? html`<div class="now" style="left:${nowLeft}%;border-color:${D.nowCol};top:${D.maxWh > 0 ? -30 : 0}px">

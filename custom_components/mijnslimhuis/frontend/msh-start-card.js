@@ -8,7 +8,7 @@ import {
 
 const HOUR = 3600000;
 const MAX_W = 5000;                       // volle meter
-const STATS_EVERY = 10 * 60000;
+const STATS_EVERY = 5 * 60000;
 /** kWh in de legenda: drie cijfers, dus onder 10 twee decimalen (0,40), vanaf 10 één (19,3). */
 const kwh = (v) => fx(v, Math.abs(v) < 9.995 ? 2 : 1);
 const SUN_TEXT_LIGHT = "#b8860b";   // zongeel is te licht als tekst op wit; donkerder goudgeel voor het getal
@@ -65,9 +65,21 @@ class MshStartCard extends LitElement {
         type: "recorder/statistics_during_period", start_time: new Date(start).toISOString(),
         end_time: new Date(end).toISOString(), statistic_ids: ids, period: "hour", types: ["change"],
       });
+      // het lopende uur staat nog niet in de uurstatistiek: optellen uit de 5-minutenstatistiek,
+      // zodat er echt 24 balken staan (de laatste groeit nog)
+      const cur = end - HOUR;
+      let short = {};
+      try {
+        short = await this.hass.callWS({
+          type: "recorder/statistics_during_period", start_time: new Date(cur).toISOString(),
+          end_time: new Date(end).toISOString(), statistic_ids: ids, period: "5minute", types: ["change"],
+        });
+      } catch (e) { /* zonder 5-minutenstatistiek blijft het lopende uur leeg */ }
       const per = (id) => {
         const m = new Map();
         for (const r of (id && res[id]) || []) m.set(typeof r.start === "number" ? r.start : Date.parse(r.start), Math.max(0, r.change || 0));
+        const now = (id && short[id]) || [];
+        if (!m.has(cur) && now.length) m.set(cur, now.reduce((a, r) => a + Math.max(0, r.change || 0), 0));
         return m;
       };
       const S = per(c.solar_energy), I = per(c.net_import), E = per(c.net_export);
@@ -449,8 +461,8 @@ class MshStartCard extends LitElement {
     return html`<section class="box price">
       <div class="head"><h2>Stroomprijs</h2>${lv ? html`<span class="pill" style="background:${col[lv]};color:${lv === "n" ? "var(--primary-text-color)" : "#fff"}">${LABEL[lv]}</span>` : nothing}</div>
       <div class="pair">
-        <div><span class="big" style="color:${BUY}">${b === null ? "–" : fx(b * 100)}</span><div class="unit">ct inkoop</div></div>
-        ${sell ? html`<div><span class="big" style="color:${SELL_TEXT}">${s === null ? "–" : fx(s * 100)}</span><div class="unit">ct verkoop</div></div>` : nothing}
+        <div><span class="big" style="color:${BUY}">${b === null ? "–" : fx(b * 100)}</span><span class="unit">ct inkoop</span></div>
+        ${sell ? html`<div><span class="big" style="color:${SELL_TEXT}">${s === null ? "–" : fx(s * 100)}</span><span class="unit">ct verkoop</span></div>` : nothing}
       </div>
       ${slots.length ? html`<div>
         <div class="strip">${slots.map((p) => html`<i class=${p.s <= now && now < p.e ? "now" : ""}
@@ -561,6 +573,7 @@ class MshStartCard extends LitElement {
     .tiptime { margin-left: 10px; font-size: .8em; font-weight: 500; color: var(--secondary-text-color); white-space: nowrap; }
     .price { display: flex; flex-direction: column; gap: 12px; }
     .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .pair > div { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }   /* eenheid naast de prijs */
     .strip { display: flex; align-items: flex-end; gap: 2px; height: 46px; }
     .strip i { flex: 1; border-radius: 1px; }
     .strip i.now { outline: 2px solid var(--primary-text-color); outline-offset: 1px; z-index: 1; }
