@@ -245,7 +245,7 @@ class MshStartCard extends LitElement {
         ${ticks}
         <text x=${lx - 4} y="160" class="end" text-anchor="middle" style=${endCol(v < 0)}>${ends[0]}</text>
         <text x=${rx + 4} y="160" class="end" text-anchor="middle" style=${endCol(v > 0)}>${ends[1]}</text>
-        ${info ? svg`<text x=${infoLeft ? 4 : 196} y="16" text-anchor=${infoLeft ? "start" : "end"} class="gp">${info}</text>` : nothing}
+        ${info ? svg`<text x=${infoLeft ? 4 : 196} y="26" text-anchor=${infoLeft ? "start" : "end"} class="gp">${info}</text>` : nothing}
         ${icon ? svg`<path d=${icon} transform="translate(90 148) scale(.83)" fill="var(--primary-text-color)"></path>` : nothing}
         <g opacity=".85"><polygon class="needle" points="163,100 88,92 88,108" fill="var(--primary-text-color)"
           data-k=${key} data-v=${v} data-min=${min} data-max=${max} data-unit=${unit}></polygon>
