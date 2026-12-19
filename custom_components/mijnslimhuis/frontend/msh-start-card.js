@@ -2,7 +2,7 @@
 // Wordt door de integratie meegeleverd en geladen; de entiteit-id's komen uit de kaartconfiguratie.
 import { LitElement, html, svg, nothing, css } from "./lit.js";
 import {
-  BUY, SELL, SELL_TEXT, SUN, BATT_CHARGE, BATT_DISCHARGE, num, ms, fx, watt, LEVELS, LABEL, levelColours, level,
+  BUY, SELL, SELL_TEXT, SUN, BATT_CHARGE, BATT_DISCHARGE, num, ms, fx, watt, wattBig, LEVELS, LABEL, levelColours, level,
   timeFmt, navigate, baseStyles,
 } from "./msh-common.js";
 
@@ -255,7 +255,7 @@ class MshStartCard extends LitElement {
           data-k=${key} data-v=${v} data-min=${min} data-max=${max} data-unit=${unit}></polygon>
         <circle cx="100" cy="100" r="11" fill="var(--primary-text-color)"></circle></g>
         <circle cx="100" cy="100" r="4" fill="var(--msh-card)"></circle>
-        <text x="100" y="140" text-anchor="middle" class="gv" style=${colour ? `fill:${colour === SUN && !this.hass.themes?.darkMode ? SUN_TEXT_LIGHT : colour}` : ""}>${text ?? String(Math.round(Math.abs(v)))}<tspan class="gu" dx="4">${unit}</tspan></text>
+        <text x="100" y="140" text-anchor="middle" class="gv" style=${colour ? `fill:${colour === SUN && !this.hass.themes?.darkMode ? SUN_TEXT_LIGHT : colour}` : ""}>${text ?? wattBig(v)}<tspan class="gu" dx="4">${unit}</tspan></text>
       </svg>
     </div>`;
   }
@@ -838,21 +838,21 @@ class MshStartCard extends LitElement {
     if (this._mode === 2) return this._flowView();
     const c = this._config, tiles = [];
     const house = this._num(c.house);
-    if (c.house && house !== null) tiles.push(this._tile("Huis verbruikt nu", watt(house), "W", this._bar(house, "var(--msh-house)"), "var(--msh-house)", "house"));
+    if (c.house && house !== null) tiles.push(this._tile("Huis verbruikt nu", wattBig(house), "W", this._bar(house, "var(--msh-house)"), "var(--msh-house)", "house"));
     const net = this._num(c.net);
     if (c.net && net !== null) {
       const buying = net >= 0;
-      tiles.push(this._tile(this._netLabel(buying), watt(net), "W",
+      tiles.push(this._tile(this._netLabel(buying), wattBig(net), "W",
         this._bar(net, buying ? BUY : SELL, true), buying ? BUY : SELL_TEXT, "net"));
     }
     const sun = this._num(c.solar);
-    if (c.solar && sun !== null) tiles.push(this._tile("Zon levert nu", watt(sun), "W", this._bar(sun, SUN), this.hass.themes?.darkMode ? SUN : SUN_TEXT_LIGHT, "sun"));
+    if (c.solar && sun !== null) tiles.push(this._tile("Zon levert nu", wattBig(sun), "W", this._bar(sun, SUN), this.hass.themes?.darkMode ? SUN : SUN_TEXT_LIGHT, "sun"));
     const bat = this._num(c.battery), soc = this._num(c.soc);
     const socTxt = soc !== null ? html` <span class="small">(${Math.round(soc)}%)</span>` : nothing;
     if (c.battery && bat !== null) {
       const what = Math.abs(bat) < 10 ? "Batterij" : bat < 0 ? "Batterij laadt" : "Batterij ontlaadt";
       const col = bat < 0 ? BATT_CHARGE : BATT_DISCHARGE;
-      tiles.push(this._tile(html`${what}${socTxt}`, watt(bat), "W", this._bar(-bat, col, true), col, "bat"));   // laden rechts
+      tiles.push(this._tile(html`${what}${socTxt}`, wattBig(bat), "W", this._bar(-bat, col, true), col, "bat"));   // laden rechts
     } else if (c.soc && soc !== null) {
       tiles.push(this._tile("Batterij", Math.round(soc), "%", this._bar(soc / 100 * MAX_W, BATT_DISCHARGE), BATT_DISCHARGE, "soc"));
     }
@@ -1060,7 +1060,9 @@ class MshStartCard extends LitElement {
   _openHist(key, range = this._hist?.range || 24) {
     const d = this._histDef(key);
     if (!d?.id) return;
-    this._hist = { key, range, data: null, hv: null };
+    // bij een andere periode blijft de oude grafiek staan tot de nieuwe binnen is, anders springt het venster
+    const keep = this._hist?.key === key ? this._hist : null;
+    this._hist = { key, range, data: keep?.data ?? null, drange: keep?.drange ?? range, hv: null };
     this._loadHist();
   }
 
@@ -1085,7 +1087,7 @@ class MshStartCard extends LitElement {
     }
     const now = this._num(d.id);
     if (now !== null) pts.push({ t: end, v: now });
-    if (this._hist === h) this._hist = { ...h, data: pts };
+    if (this._hist === h) this._hist = { ...h, data: pts, drange: h.range, hv: null };
   }
 
   _histView() {
@@ -1094,10 +1096,12 @@ class MshStartCard extends LitElement {
     const d = this._histDef(h.key), f = timeFmt(this.hass), data = h.data;
     const close = () => { this._hist = null; };
     const unit = d.unit, fmt = (v) => (unit === "%" ? `${Math.round(v)}%` : `${watt(Math.abs(v))} W`);
+    const big = (v) => (unit === "%" ? `${Math.round(v)}%` : `${wattBig(v)} W`);   // kerngetallen zonder punt
     const ranges = [[6, "6 uur"], [24, "24 uur"], [168, "7 dagen"]];
     let chart = html`<div class="hempty">${data === null ? "Even laden…" : "Nog geen gegevens."}</div>`, facts = nothing;
     if (data && data.length > 1) {
-      const W = 640, H = 220, L = 46, B = 24, T = 8, t0 = Date.now() - h.range * HOUR, t1 = Date.now();
+      const rng = h.drange;   // periode van de getoonde gegevens
+      const W = 640, H = 220, L = 46, B = 24, T = 8, t0 = Date.now() - rng * HOUR, t1 = Date.now();
       const vals = data.map((p) => p.v);
       let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
       if (unit === "%") { lo = 0; hi = 100; }
@@ -1108,7 +1112,7 @@ class MshStartCard extends LitElement {
       const line = data.map((p, i) => `${i ? "L" : "M"}${X(p.t).toFixed(1)} ${Y(p.v).toFixed(1)}`).join("");
       const area = `${line}L${X(data[data.length - 1].t).toFixed(1)} ${y0}L${X(data[0].t).toFixed(1)} ${y0}Z`;
       const grid = []; for (let v = lo; v <= hi + 1e-9; v += step) grid.push(v);
-      const ticks = []; const every = h.range > 24 ? 24 * HOUR : h.range > 6 ? 6 * HOUR : HOUR;
+      const ticks = []; const every = rng > 24 ? 24 * HOUR : rng > 6 ? 6 * HOUR : HOUR;
       for (let t = Math.ceil(t0 / every) * every; t <= t1; t += every) ticks.push(t);
       const tl = (v) => (unit === "%" ? `${v}%` : Math.abs(v) >= 1000 ? `${fx(v / 1000, step < 1000 ? 1 : 0)} kW` : `${v}`);
       const id = `hc${h.key}`, neg = d.neg && lo < 0;
@@ -1132,20 +1136,20 @@ class MshStartCard extends LitElement {
             <path d=${line} fill="none" stroke=${d.neg} stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"></path></g>` : nothing}
         </svg>
         ${grid.map((v) => html`<span class="hy" style="top:${Y(v) / H * 100}%">${tl(v)}</span>`)}
-        ${ticks.map((t) => html`<span class="hx" style="left:${X(t) / W * 100}%">${h.range > 24 ? f.wd(t) : f.hm(t)}</span>`)}
+        ${ticks.map((t) => html`<span class="hx" style="left:${X(t) / W * 100}%">${rng > 24 ? f.wd(t) : f.hm(t)}</span>`)}
         ${hv ? html`<i class="hdot" style="left:${X(hv.t) / W * 100}%;top:${Y(hv.v) / H * 100}%;background:${colAt(hv.v)}"></i>
           <div class="tip htip" style="left:${X(hv.t) / W * 100}%;top:${Y(hv.v) / H * 100}%;transform:translate(${X(hv.t) / W > .6 ? "calc(-100% - 12px)" : "12px"}, -50%)">
-            <div class="sub">${h.range > 24 ? `${f.wd(hv.t)} ` : ""}${f.hm(hv.t)}</div>
+            <div class="sub">${rng > 24 ? `${f.wd(hv.t)} ` : ""}${f.hm(hv.t)}</div>
             <div style="color:${colAt(hv.v)};font-weight:500">${fmt(hv.v)}${d.neg && Math.abs(hv.v) >= 10 ? html` <span class="sub">${hv.v < 0 ? d.negLab : d.posLab}</span>` : nothing}</div></div>` : nothing}
       </div>`;
       // kerngetallen
       const mx = data.reduce((a, p) => (p.v > a.v ? p : a)), mn = data.reduce((a, p) => (p.v < a.v ? p : a));
       const avg = vals.reduce((a, v) => a + v, 0) / vals.length;
-      const at = (p) => `${h.range > 24 ? `${f.wd(p.t)} ` : ""}${f.hm(p.t)}`;
+      const at = (p) => `${rng > 24 ? `${f.wd(p.t)} ` : ""}${f.hm(p.t)}`;
       const fact = (lab, val, col, sub) => html`<div><div class="lab">${lab}</div><div class="hval" style="color:${col}">${val}</div>${sub ? html`<div class="sub">${sub}</div>` : nothing}</div>`;
       facts = html`<div class="hfacts">
-        ${d.neg ? html`${mx.v >= 10 ? fact(`Meeste ${d.posLab}`, fmt(mx.v), d.pos, at(mx)) : nothing}${mn.v <= -10 ? fact(`Meeste ${d.negLab}`, fmt(mn.v), d.neg, at(mn)) : nothing}`
-          : html`${fact("Hoogste", fmt(mx.v), d.pos, at(mx))}${fact("Gemiddeld", fmt(avg), d.pos)}${unit === "%" ? fact("Laagste", fmt(mn.v), d.pos, at(mn)) : nothing}`}
+        ${d.neg ? html`${mx.v >= 10 ? fact(`Meeste ${d.posLab}`, big(mx.v), d.pos, at(mx)) : nothing}${mn.v <= -10 ? fact(`Meeste ${d.negLab}`, big(mn.v), d.neg, at(mn)) : nothing}`
+          : html`${fact("Hoogste", big(mx.v), d.pos, at(mx))}${fact("Gemiddeld", big(avg), d.pos)}${unit === "%" ? fact("Laagste", big(mn.v), d.pos, at(mn)) : nothing}`}
       </div>`;
     }
     return html`<div class="ov" @click=${(e) => { if (e.target === e.currentTarget) close(); }}>
