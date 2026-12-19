@@ -16,6 +16,7 @@ const ICON = {
   battery: "M16 4H14V2H10V4H8C7.45 4 7 4.45 7 5V21C7 21.55 7.45 22 8 22H16C16.55 22 17 21.55 17 21V5C17 4.45 16.55 4 16 4M15 20H9V6H15V20Z",
 };
 const MAX_W = 5000;                       // volle meter
+const ZERO = "var(--secondary-text-color)";   // 0 W bij net en batterij: grijs zoals de W, geen richting
 const NEEDLE_V = 3500, NEEDLE_A = 4000;   // wijzer: W/s en W/s²
 const STATS_EVERY = 5 * 60000;
 const HOT = 30;   // °C: boven deze temperatuur staat er bij Feestelijk een ligbedje met parasol
@@ -267,7 +268,7 @@ class MshStartCard extends LitElement {
     const net = this._num(c.net);
     if (c.net && net !== null) {
       const ct = this._ctNow(net >= 0 ? c.buy : c.sell);   // prijs van nu linksboven (verkoop) of rechtsboven (inkoop), niet onder 10 W
-      tiles.push(this._gauge(net >= 0 ? "Inkoop nu" : "Verkoop nu", net, -MAX_W, MAX_W, net >= 0 ? BUY : SELL_TEXT,
+      tiles.push(this._gauge(net >= 0 ? "Inkoop nu" : "Verkoop nu", net, -MAX_W, MAX_W, Math.round(net) === 0 ? ZERO : net >= 0 ? BUY : SELL_TEXT,
         "W", null, ["verkoop", "inkoop"], "net", ICON.grid, Math.abs(net) >= 10 && ct !== null ? `${fx(ct, 1)} ct` : null, net < 0, [SELL_TEXT, BUY]));   // prijs aan de kant van inkoop of verkoop; zachte binnenrand per kant in zijn kleur
     }
     const sun = this._num(c.solar);
@@ -275,7 +276,7 @@ class MshStartCard extends LitElement {
     const bat = this._num(c.battery), soc = this._num(c.soc);
     if (c.battery && bat !== null) {
       const what = Math.abs(bat) < 10 ? "Batterij" : bat < 0 ? "Batterij laadt" : "Batterij ontlaadt";
-      tiles.push(this._gauge(what, -bat, -MAX_W, MAX_W, bat < 0 ? BATT_CHARGE : BATT_DISCHARGE,
+      tiles.push(this._gauge(what, -bat, -MAX_W, MAX_W, Math.round(bat) === 0 ? ZERO : bat < 0 ? BATT_CHARGE : BATT_DISCHARGE,
         "W", null, ["ontladen", "laden"], "bat", ICON.battery, soc !== null ? `${Math.round(soc)}%` : null, true, [BATT_DISCHARGE, BATT_CHARGE]));   // laadniveau linksboven, laden rechts
     } else if (c.soc && soc !== null) {
       tiles.push(this._gauge("Batterij", soc, 0, 100, BATT_DISCHARGE, "%", String(Math.round(soc)), ["0", "100"], "soc", ICON.battery));
@@ -843,7 +844,7 @@ class MshStartCard extends LitElement {
     if (c.net && net !== null) {
       const buying = net >= 0;
       tiles.push(this._tile(this._netLabel(buying), wattBig(net), "W",
-        this._bar(net, buying ? BUY : SELL, true), buying ? BUY : SELL_TEXT, "net"));
+        this._bar(net, buying ? BUY : SELL, true), Math.round(net) === 0 ? ZERO : buying ? BUY : SELL_TEXT, "net"));
     }
     const sun = this._num(c.solar);
     if (c.solar && sun !== null) tiles.push(this._tile("Zon levert nu", wattBig(sun), "W", this._bar(sun, SUN), this.hass.themes?.darkMode ? SUN : SUN_TEXT_LIGHT, "sun"));
@@ -852,7 +853,7 @@ class MshStartCard extends LitElement {
     if (c.battery && bat !== null) {
       const what = Math.abs(bat) < 10 ? "Batterij" : bat < 0 ? "Batterij laadt" : "Batterij ontlaadt";
       const col = bat < 0 ? BATT_CHARGE : BATT_DISCHARGE;
-      tiles.push(this._tile(html`${what}${socTxt}`, wattBig(bat), "W", this._bar(-bat, col, true), col, "bat"));   // laden rechts
+      tiles.push(this._tile(html`${what}${socTxt}`, wattBig(bat), "W", this._bar(-bat, col, true), Math.round(bat) === 0 ? ZERO : col, "bat"));   // laden rechts
     } else if (c.soc && soc !== null) {
       tiles.push(this._tile("Batterij", Math.round(soc), "%", this._bar(soc / 100 * MAX_W, BATT_DISCHARGE), BATT_DISCHARGE, "soc"));
     }
@@ -1200,7 +1201,8 @@ class MshStartCard extends LitElement {
     .hempty { height: 240px; margin: 4px 0 18px; display: grid; place-items: center; color: var(--secondary-text-color); }
     .hfacts { display: flex; flex-wrap: wrap; gap: 12px 40px; min-height: 66px; }   /* venster blijft even groot, ook zonder verkoop of gegevens */
     .hval { font-size: 22px; font-weight: 500; font-variant-numeric: tabular-nums; }
-    @media (max-width: 600px) { .ov { place-items: end center; padding: 0; } .sheet { border-radius: 16px 16px 0 0; } .hseg button { padding: 5px 7px; } }
+    @media (max-width: 600px) { .ov { place-items: end center; padding: 0; } .sheet { border-radius: 16px 16px 0 0; }
+      .sheet .head { flex-wrap: wrap; } .sheet .head h2 { flex: 1; } .hseg { order: 3; flex: 1 1 100%; margin: 0; } .hseg button { flex: 1; } }   /* telefoon: titel heel, periodes eronder */
     .small { font-size: 12px; }
     .gauge svg { width: 100%; max-width: 240px; display: block; margin: 4px auto 0; overflow: visible; }
     .gauge .lab { text-align: center; }
