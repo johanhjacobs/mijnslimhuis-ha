@@ -14,7 +14,7 @@ async def test_loads_and_creates_all_entities(hass, entry, admin):
         "sensor": ["net_import", "net_export", "net_power", "solar_energy", "solar_power", "solar_self_use", "house_power",
                    "forecast_today_remaining", "forecast_tomorrow", "cpu_temp", "disk_free", "booted", "last_backup",
                    "solar_today", "updates_available", "temp_access_until"],
-        "binary_sensor": ["p1_online", "restart_required", "cloudflare_tunnel"],
+        "binary_sensor": ["p1_online", "restart_required", "cloudflare_tunnel", "solar_above"],  # zon ook zonder dynamische prijs
         "button": ["button_backup", "button_updates_now", "button_reboot", "button_shutdown", "button_temp_access_start", "button_temp_access_stop"],
         "switch": ["switch_remote_access", "switch_auto_updates", "switch_show_admin_fields"],
     }

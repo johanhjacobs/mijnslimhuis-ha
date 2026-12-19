@@ -9,7 +9,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.helpers.event import async_track_time_change
+from homeassistant.helpers.event import async_call_later, async_track_time_change
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
@@ -18,7 +18,7 @@ from .const import CONF_SOLAR_THRESHOLD, DEFAULT_SOLAR_THRESHOLD, DOMAIN, P1_ONL
 from .coordinator import SystemCoordinator
 from .hub import MshHub
 from .prices import BLOCK_HOURS, CHEAP, EXPENSIVE, PriceCoordinator, local_today
-from .solar_forecast import forecast_watts, has_forecast, hourly, periods_above
+from .solar_forecast import forecast_watts, hourly, periods_above
 
 SCAN_INTERVAL = timedelta(seconds=60)
 
@@ -159,16 +159,20 @@ class TomorrowKnown(CoordinatorEntity[PriceCoordinator], BinarySensorEntity):
         self.async_write_ha_state()
 
 
-class SolarAbove(CoordinatorEntity[PriceCoordinator], BinarySensorEntity):
-    """Aan als de verwachte zonnestroom (Forecast.Solar, alle vlakken) nu boven de zon-drempel ligt.
-    Attribuut periodes: alle verwachte periodes boven de drempel, voor de gele balk op de blokkenkaart."""
+class SolarAbove(BinarySensorEntity):
+    """Aan als de verwachte zonnestroom (Forecast.Solar of Solcast) nu boven de zon-drempel ligt.
+    Attribuut periodes: alle verwachte periodes boven de drempel, voor de gele balk op de blokkenkaart;
+    per_uur: de verwachting per uur, ook voor de zonbalken op Start. Bestaat altijd, ook zonder
+    dynamische prijs en als de zonverwachting pas later wordt toegevoegd (dan eerst leeg)."""
 
     _attr_has_entity_name = True
     _attr_name = "Zon verwacht boven drempel"
     _attr_icon = "mdi:white-balance-sunny"
 
-    def __init__(self, coordinator: PriceCoordinator, hub: MshHub) -> None:
-        super().__init__(coordinator)
+    _attr_should_poll = False
+
+    def __init__(self, entry: MshConfigEntry, hub: MshHub) -> None:
+        self._entry = entry
         self._attr_unique_id = "msh_solar_above"
         self._attr_device_info = hub.device_info
 
@@ -176,7 +180,7 @@ class SolarAbove(CoordinatorEntity[PriceCoordinator], BinarySensorEntity):
     _unrecorded_attributes = frozenset({"periodes", "per_uur"})
 
     def _periods(self) -> list[tuple[Any, Any]]:
-        threshold = float(self.coordinator.config_entry.options.get(CONF_SOLAR_THRESHOLD, DEFAULT_SOLAR_THRESHOLD))
+        threshold = float(self._entry.options.get(CONF_SOLAR_THRESHOLD, DEFAULT_SOLAR_THRESHOLD))
         return periods_above(forecast_watts(self.hass), threshold)
 
     @property
@@ -192,13 +196,15 @@ class SolarAbove(CoordinatorEntity[PriceCoordinator], BinarySensorEntity):
         per_uur = [[t.isoformat(), round(wh)] for t, wh in hourly(forecast_watts(self.hass)) if today <= t < until]
         return {"periodes": [[s.isoformat(), e.isoformat()] for s, e in self._periods()],
                 "per_uur": per_uur,
-                "drempel": self.coordinator.config_entry.options.get(CONF_SOLAR_THRESHOLD, DEFAULT_SOLAR_THRESHOLD)}
+                "drempel": self._entry.options.get(CONF_SOLAR_THRESHOLD, DEFAULT_SOLAR_THRESHOLD)}
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         self.async_on_remove(
             async_track_time_change(self.hass, self._tick, minute=(0, 15, 30, 45), second=1)
         )
+        # na een herstart laadt de zonverwachting vaak later dan wij: kort daarna nog eens bijwerken
+        self.async_on_remove(async_call_later(self.hass, 60, self._tick))
 
     @callback
     def _tick(self, _now: Any) -> None:
@@ -206,7 +212,7 @@ class SolarAbove(CoordinatorEntity[PriceCoordinator], BinarySensorEntity):
 
 
 BLOCK_ACTIVE_IDS = tuple(f"msh_block_{k}_{h}h_active" for k in (CHEAP, EXPENSIVE) for h in BLOCK_HOURS) + (
-    "msh_prices_tomorrow_known", "msh_solar_above")
+    "msh_prices_tomorrow_known",)
 
 
 async def async_setup_entry(
@@ -214,7 +220,8 @@ async def async_setup_entry(
 ) -> None:
     data = entry.runtime_data
     async_add_entities(
-        [P1Online(data.hub), RestartRequired(data.coordinator, data.hub), TunnelConnected(data.coordinator, data.hub)],
+        [P1Online(data.hub), RestartRequired(data.coordinator, data.hub), TunnelConnected(data.coordinator, data.hub),
+         SolarAbove(entry, data.hub)],
         update_before_add=True,
     )
     if data.prices is None:             # dynamische prijs uit: ook uit het register halen
@@ -225,5 +232,3 @@ async def async_setup_entry(
     else:
         async_add_entities([PriceBlockActive(data.prices, data.hub, k, h)
                             for k in (CHEAP, EXPENSIVE) for h in BLOCK_HOURS] + [TomorrowKnown(data.prices, data.hub)])
-        if has_forecast(hass):
-            async_add_entities([SolarAbove(data.prices, data.hub)])
