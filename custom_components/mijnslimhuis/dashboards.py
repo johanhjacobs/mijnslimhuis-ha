@@ -164,18 +164,23 @@ def _resolver(hass: HomeAssistant) -> Resolver:
 
 async def _async_register_cards(hass: HomeAssistant) -> Callable[[], None]:
     """Serveer frontend/ op CARDS_URL en laad de eigen kaarten als module in de frontend
-    (met de versie in de url, zodat een update meteen de nieuwe kaart geeft). Geeft een functie terug
+    (met de versie in het pad, zodat een update meteen de nieuwe kaarten en hun imports geeft). Geeft een functie terug
     die de module weer uit de frontend haalt; het statische pad blijft tot een herstart."""
     try:
         from homeassistant.components.http import StaticPathConfig  # noqa: PLC0415
         from homeassistant.loader import async_get_integration  # noqa: PLC0415
 
         version = (await async_get_integration(hass, DOMAIN)).version
-        if hass.http is not None and not hass.data.get(f"{DOMAIN}_static"):
-            await hass.http.async_register_static_paths(
-                [StaticPathConfig(CARDS_URL, str(CARDS_DIR), cache_headers=False)])
-            hass.data[f"{DOMAIN}_static"] = True
-        urls = [f"{CARDS_URL}/{card}.js?v={version}" for card in CARDS]
+        # Ook onder een pad met de versie (eigen voorvoegsel, botst niet met CARDS_URL): de kaarten importeren msh-common.js en lit.js relatief, en zo
+        # haalt de browser na een update ook die bestanden opnieuw op in plaats van een oude kopie te gebruiken.
+        done = hass.data.setdefault(f"{DOMAIN}_static", set())
+        if hass.http is not None:
+            paths = [p for p in (CARDS_URL, f"{CARDS_URL}_{version}") if p not in done]
+            if paths:
+                await hass.http.async_register_static_paths(
+                    [StaticPathConfig(p, str(CARDS_DIR), cache_headers=False) for p in paths])
+                done.update(paths)
+        urls = [f"{CARDS_URL}_{version}/{card}.js" for card in CARDS]
         for url in urls:
             frontend.add_extra_js_url(hass, url)
     except Exception:  # noqa: BLE001

@@ -257,7 +257,7 @@ async def test_prices_card_is_loaded_in_the_frontend(hass):
     remove = await _async_register_cards(hass)
     urls = list(hass.data["frontend_extra_module_url"].urls)
     for card in CARDS:
-        assert any(u.startswith(f"/mijnslimhuis_static/{card}.js?v=") for u in urls)
+        assert any(u.startswith("/mijnslimhuis_static_") and u.endswith(f"/{card}.js") for u in urls)
     remove()
     assert not any("mijnslimhuis_static" in u for u in hass.data["frontend_extra_module_url"].urls)
 
