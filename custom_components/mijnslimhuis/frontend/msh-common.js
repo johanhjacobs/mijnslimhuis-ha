@@ -107,3 +107,7 @@ export const baseStyles = css`
   .btn[disabled] { opacity: .5; cursor: default; }
   .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 `;
+
+/* HA tekent zonne-energie standaard oranje (#ff9800); bij Mijn Slim Huis is zon geel en het huis oranje.
+   Deze module laadt op elke pagina, dus ook HA's eigen energiedashboard krijgt ons geel. */
+if (typeof document !== "undefined") document.documentElement.style.setProperty("--energy-solar-color", SUN);
