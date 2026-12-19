@@ -612,7 +612,7 @@ class MshStartCard extends LitElement {
         this._bar(net, buying ? BUY : SELL, true), buying ? BUY : SELL_TEXT));
     }
     const sun = this._num(c.solar);
-    if (c.solar && sun !== null) tiles.push(this._tile("Zon levert nu", watt(sun), "W", this._bar(sun, SUN)));
+    if (c.solar && sun !== null) tiles.push(this._tile("Zon levert nu", watt(sun), "W", this._bar(sun, SUN), this.hass.themes?.darkMode ? SUN : SUN_TEXT_LIGHT));
     const bat = this._num(c.battery), soc = this._num(c.soc);
     const socTxt = soc !== null ? html` <span class="small">(${Math.round(soc)}%)</span>` : nothing;
     if (c.battery && bat !== null) {
