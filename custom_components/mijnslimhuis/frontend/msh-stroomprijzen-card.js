@@ -25,6 +25,7 @@ const COLOURS_LIGHT = {
 };
 const NOW_COLOURBLIND = "#CC79A7";
 const SOLAR_LOW = "#8a8a8a", SOLAR_HIGH = "#e3b341";
+const SUN_BAR = SOLAR_HIGH;   // gekozen zonperiodes in de prijsgrafiek
 
 const num = (v) => { const x = parseFloat(v); return Number.isFinite(x) ? x : null; };
 const ms = (v) => { const t = Date.parse(v); return Number.isNaN(t) ? null : t; };
@@ -54,6 +55,7 @@ class MshStroomprijzenCard extends LitElement {
     _config: { state: true },
     _hover: { state: true },     // {day, i}
     _sunHover: { state: true },  // {day, t}: aangewezen zonbalkje
+    _sunSel: { state: true },    // true: zonperiodes gekozen (grafiek geel in die uren)
     _sel: { state: true },       // {hours, kinds: ["cheap"|"dear"]}: goedkoopste, duurste of allebei van één duur
     _askReset: { state: true },  // reload-icoontje wacht op "Zeker?"
     _day: { state: true },       // smal scherm: 0 vandaag, 1 morgen
@@ -64,7 +66,7 @@ class MshStroomprijzenCard extends LitElement {
 
   constructor() {
     super();
-    this._hover = null; this._sel = null; this._askReset = false; this._day = 0; this._open = {}; this._narrow = false; this._hours = 3; this._tipTimer = null;
+    this._hover = null; this._sel = null; this._sunSel = false; this._askReset = false; this._day = 0; this._open = {}; this._narrow = false; this._hours = 3; this._tipTimer = null;
     this._memo = { key: null, data: null };
     this._done = new Map(); this._doneAt = 0;   // gemeten zonopwek per afgelopen uur (kWh), uit de statistiek
   }
@@ -367,15 +369,16 @@ class MshStroomprijzenCard extends LitElement {
     }
     const f = this._fmt(), n = d.slots.length, W = n * SW, y0 = D.y(0);
     // balken per prijsniveau, één pad per kleur; met een gekozen blok alles grijs behalve dat blok
-    const sbs = this._selBlocks(D), sb = sbs.length ? sbs : null;
-    const paths = Object.fromEntries([...LEVELS, "grey", "cheap", "dear"].map((l) => [l, ""]));
+    const sunSel = this._sunSel ? (this._sunPeriods(D) || []).map((p) => ({ s: p.a, e: p.b, kind: "sun" })) : [];
+    const sbs = sunSel.length ? sunSel : this._selBlocks(D), sb = sbs.length || this._sunSel ? sbs : null;
+    const paths = Object.fromEntries([...LEVELS, "grey", "cheap", "dear", "sun"].map((l) => [l, ""]));
     d.slots.forEach((x, i) => {
       const yv = D.y(x.v), top = Math.min(yv, y0), h = Math.max(Math.abs(y0 - yv), 0.5);
       const hit = sb && sbs.find((b) => x.s < b.e && x.e > b.s);
       const key = !sb ? level(x.v, D.lvAvg) : hit ? hit.kind : "grey";
       paths[key] += `M${i * SW + 1} ${top.toFixed(1)}h${SW - 2}v${h.toFixed(1)}h-${SW - 2}Z`;
     });
-    const fills = sb ? [["grey", D.col.grey], ["cheap", D.col.g2], ["dear", D.col.d2]] : LEVELS.map((l) => [l, D.col[l]]);
+    const fills = sb ? [["grey", D.col.grey], ["cheap", D.col.g2], ["dear", D.col.d2], ["sun", SUN_BAR]] : LEVELS.map((l) => [l, D.col[l]]);
     const pts = (k) => d.slots.map((x, i) => (x[k] === null ? null : `${i * SW + SW / 2},${D.y(x[k]).toFixed(1)}`))
       .filter(Boolean).join(" ");
     const buyLine = pts("v"), line = D.sell ? pts("sv") : "";
@@ -504,6 +507,7 @@ class MshStroomprijzenCard extends LitElement {
   _pickBoth(hours) {
     const both = this._isSel(hours, "cheap") && this._isSel(hours, "dear");
     this._sel = both ? null : { hours, kinds: ["cheap", "dear"] };
+    this._sunSel = false;
     this._hours = hours;
   }
 
@@ -514,6 +518,7 @@ class MshStroomprijzenCard extends LitElement {
     // Beide van één duur: op de pc tik op de duur, op de telefoon dubbeltik op de duur.
     const only = this._sel && this._sel.hours === hours && this._sel.kinds.length === 1 && this._sel.kinds[0] === kind;
     this._sel = only ? null : { hours, kinds: [kind] };
+    this._sunSel = false;
     this._hours = hours;
   }
 
@@ -552,15 +557,15 @@ class MshStroomprijzenCard extends LitElement {
     const span = D.last - D.first;
     return (st.attributes?.periodes || []).map(([a, b]) => [ms(a), ms(b)])
       .filter(([a, b]) => a !== null && b !== null && b > D.first && a < D.last)
-      .map(([a, b]) => ({ l: (Math.max(a, D.first) - D.first) / span * 100, w: (Math.min(b, D.last) - Math.max(a, D.first)) / span * 100 }));
+      .map(([a, b]) => ({ a, b, l: (Math.max(a, D.first) - D.first) / span * 100, w: (Math.min(b, D.last) - Math.max(a, D.first)) / span * 100 }));
   }
 
   _track(D, r, ax, small) {
     const nowLeft = (D.now - D.first) / (D.last - D.first) * 100;
-    const anySel = !!this._sel;
+    const anySel = !!this._sel || this._sunSel;
     const blk = (x, colour, name) => x ? html`<button class="tb" style="left:${x.l}%;width:${x.w}%;background:${anySel && !x.sel ? D.col.grey : colour};z-index:${x.sel ? 2 : 1};${x.sel ? "box-shadow:0 0 0 2px var(--msh-card),0 0 0 4px var(--primary-text-color)" : ""}"
       aria-label="${name} blok van ${r.hours} uur, ${x.text}" aria-pressed=${x.sel ? "true" : "false"} @click=${x.pick}></button>` : nothing;
-    const clear = (e) => { if (e.target === e.currentTarget) this._sel = null; };
+    const clear = (e) => { if (e.target === e.currentTarget) { this._sel = null; this._sunSel = false; } };
     return html`<div class="track ${small ? "small" : ""}" @click=${clear}>
       ${ax.mids.map((m) => html`<div class="mid" style="left:${m}%"></div>`)}
       ${blk(r.cheap, D.col.g2, "Goedkoopste")}${blk(r.dear, D.col.d2, "Duurste")}
@@ -595,6 +600,7 @@ class MshStroomprijzenCard extends LitElement {
     if (!rows.length) return nothing;
     const ax = this._axis(D, false), sun = this._sunPeriods(D);
     const drempel = Math.round(num(this._st(this._config.solar)?.attributes?.drempel) ?? 0);
+    const pickSun = () => { this._sunSel = !this._sunSel; if (this._sunSel) this._sel = null; };
     const nowDear = rows.length && rows.every((r) => r.dear?.now), nowCheap = rows.length && rows.every((r) => r.cheap?.now);
     return html`
       <section class="box">
@@ -608,9 +614,11 @@ class MshStroomprijzenCard extends LitElement {
           ${this._blockText(D, r.dear, D.col.d2)}
         </div>`)}
         ${sun ? html`<div class="brow">
-          <span class="muted">Zon</span>
-          <div class="track">
-            ${sun.map((p) => html`<div class="sunp" style="left:${p.l}%;width:${p.w}%"></div>`)}
+          <button class="bb muted" ?disabled=${!sun.length} aria-pressed=${this._sunSel ? "true" : "false"}
+            style="${this._sunSel ? "background:rgba(127,127,127,.16)" : ""}" @click=${pickSun}>Zon</button>
+          <div class="track" @click=${(e) => { if (e.target === e.currentTarget) { this._sunSel = false; } }}>
+            ${sun.map((p) => html`<button class="tb sunp" aria-label="Zon boven ${drempel} W" aria-pressed=${this._sunSel ? "true" : "false"} @click=${pickSun}
+              style="left:${p.l}%;width:${p.w}%;background:${this._sel ? D.col.grey : SUN_BAR};${this._sunSel ? "box-shadow:0 0 0 2px var(--msh-card),0 0 0 4px var(--primary-text-color)" : ""}"></button>`)}
             ${sun.length ? nothing : html`<span class="tnote">geen zon boven ${drempel} W</span>`}
           </div><span></span><span></span>
         </div>` : nothing}
