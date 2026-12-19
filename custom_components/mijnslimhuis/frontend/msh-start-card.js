@@ -736,8 +736,9 @@ class MshStartCard extends LitElement {
       const soc = P.soc === null ? 0 : Math.max(0, Math.min(100, P.soc)) / 100, laden = (P.bat ?? 0) < -10;
       out.push(svg`<g transform="translate(${bx} ${cy - 48 * s}) scale(${s})"><ellipse cx="0" cy="52" rx="34" ry="7" fill="#000" opacity=".18"></ellipse>
           <rect x="-10" y="-58" width="20" height="8" rx="2" fill="#dfe6ee"></rect>
-          <rect x="-26" y="-48" width="52" height="96" rx="8" fill="#0b1220" fill-opacity=".55" stroke="#dfe6ee" stroke-width="2.5"></rect>
+          <rect x="-26" y="-48" width="52" height="96" rx="8" fill="#0b1220" fill-opacity=".55"></rect>
           <g clip-path="url(#${id}bat)"><rect x="-26" y=${48 - 96 * soc} width="52" height=${96 * soc} fill=${laden ? BATT_CHARGE : BATT_DISCHARGE}></rect></g>
+          <rect x="-26" y="-48" width="52" height="96" rx="8" fill="none" stroke="#dfe6ee" stroke-width="2.5"></rect>
           ${laden ? svg`<path d="M3 -22 L-9 4 H1 L-3 24 L10 -4 H0 Z" fill="#fff"></path>` : nothing}</g>`);
       if (P.soc !== null) {
         out.push(svg`<text x=${bx} y=${cy + 28 * s} text-anchor="middle" font-size=${17 * s} font-weight="500" fill="#fff"

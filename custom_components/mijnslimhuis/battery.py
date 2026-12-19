@@ -7,7 +7,8 @@ positief = ontladen, negatief = laden), het laadniveau en de capaciteit.
 De veldnamen voor laadniveau en capaciteit staan niet in de documentatie, dus herkennen we ze
 aan hun soort: een entiteit met eenheid % is het laadniveau, een getal is de handmatig
 ingevulde capaciteit (kWh), en een niet-cumulatieve sensor in Wh/kWh/MWh is de capaciteitssensor.
-Is dat niet eenduidig, dan telt de capaciteit van die batterij niet mee.
+Is dat niet eenduidig, dan telt de capaciteit van die batterij niet mee. Staat er geen
+laadniveau bij, dan nemen we de enige batterijsensor (%) van het apparaat van de batterij.
 """
 from __future__ import annotations
 
@@ -108,4 +109,33 @@ def batteries_from(hass: HomeAssistant, sources: list[dict[str, Any]]) -> tuple[
             return None
         return st.attributes.get("unit_of_measurement"), st.attributes.get("state_class")
 
-    return extract(sources, info_of)
+    found = extract(sources, info_of)
+    if not any(b.soc is None for b in found):
+        return found
+    # Geen (eenduidig) laadniveau in het Energiedashboard: zoek op het apparaat van de batterij
+    # een sensor in % met device_class battery.
+    batt = [s for s in sources if s.get("type") == "battery"]
+    return tuple(
+        b if b.soc is not None else b._replace(soc=_soc_on_device(hass, src))
+        for b, src in zip(found, batt, strict=True)
+    )
+
+
+def _soc_on_device(hass: HomeAssistant, src: dict[str, Any]) -> str | None:
+    from homeassistant.helpers import entity_registry as er  # noqa: PLC0415
+
+    reg = er.async_get(hass)
+    for key in ("stat_rate", "stat_energy_from", "stat_energy_to"):
+        eid = src.get(key)
+        entry = reg.async_get(eid) if isinstance(eid, str) else None
+        if entry is None or entry.device_id is None:
+            continue
+        socs = []
+        for e in er.async_entries_for_device(reg, entry.device_id):
+            st = hass.states.get(e.entity_id)
+            if (e.domain == "sensor" and st is not None and st.attributes.get("unit_of_measurement") == "%"
+                    and st.attributes.get("device_class") == "battery"):
+                socs.append(e.entity_id)
+        if len(socs) == 1:
+            return socs[0]
+    return None

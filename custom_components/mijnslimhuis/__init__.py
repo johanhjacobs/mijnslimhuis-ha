@@ -1,6 +1,7 @@
 """Mijn Slim Huis: standaardinrichting voor klant-installaties."""
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -22,6 +23,8 @@ from .prices import PriceCoordinator
 from .sidebar import async_apply_default_sidebar
 from .updater import UpdateManager
 from .weer import async_setup_hourly_weather
+
+_LOGGER = logging.getLogger(__name__)
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.NUMBER, Platform.SELECT, Platform.SENSOR, Platform.SWITCH]
 
@@ -73,6 +76,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
             hass.config_entries.async_schedule_reload(entry.entry_id)
 
     entry.async_on_unload(async_track_time_interval(hass, _check_batteries, timedelta(minutes=10)))
+    await _listen_energy(hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(await async_setup_dashboards(hass, entry, access.async_admin_user_id))
     await async_apply_default_sidebar(hass)
@@ -85,6 +89,27 @@ async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
         )
     )
     return True
+
+
+async def _listen_energy(hass: HomeAssistant) -> None:
+    """Eén luisteraar per HA-start (HA kent geen afmelden): Energiedashboard opgeslagen, dan meteen
+    kijken of er een batterij of zonnepaneel veranderde en zo nodig opnieuw laden."""
+    key = f"{DOMAIN}_energy_listener"
+    if hass.data.get(key):
+        return
+
+    async def _saved() -> None:
+        for entry in hass.config_entries.async_loaded_entries(DOMAIN):
+            if await entry.runtime_data.hub.async_load_energy():
+                hass.config_entries.async_schedule_reload(entry.entry_id)
+
+    try:
+        from homeassistant.components.energy.data import async_get_manager  # noqa: PLC0415
+
+        (await async_get_manager(hass)).async_listen_updates(_saved)
+        hass.data[key] = True
+    except Exception:  # noqa: BLE001
+        _LOGGER.debug("Energiedashboard: geen meldingen bij opslaan", exc_info=True)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:

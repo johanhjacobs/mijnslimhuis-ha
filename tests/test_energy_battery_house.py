@@ -204,3 +204,23 @@ async def test_solar_power_from_the_same_device_when_the_energy_dashboard_has_no
                AsyncMock(return_value=_manager({"energy_sources": sources}))):
         await setup(hass, entry)
     assert entry.runtime_data.hub.solar_power_ids == ("sensor.beneden_power", "sensor.boven_power")
+
+
+async def test_soc_from_the_battery_device_when_the_energy_dashboard_has_none(hass, entry, admin):
+    """Geen laadniveau in het Energiedashboard: de batterijsensor (%) van hetzelfde apparaat."""
+    from homeassistant.helpers import device_registry as dr  # noqa: PLC0415
+
+    hass.config.components.add("energy")
+    devreg, reg = dr.async_get(hass), er.async_get(hass)
+    dev = devreg.async_get_or_create(config_entry_id=entry.entry_id, identifiers={("test", "accu")})
+    reg.async_get_or_create("sensor", "test", "accu_p", suggested_object_id="accu_power", device_id=dev.id)
+    reg.async_get_or_create("sensor", "test", "accu_soc", suggested_object_id="accu_soc", device_id=dev.id)
+    hass.states.async_set("sensor.accu_power", "-300", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.accu_soc", "62", {"unit_of_measurement": "%", "device_class": "battery"})
+    sources = [{"type": "battery", "stat_energy_from": "sensor.x", "stat_energy_to": "sensor.y",
+                "stat_rate": "sensor.accu_power"}]
+    with patch("homeassistant.components.energy.data.async_get_manager",
+               AsyncMock(return_value=_manager({"energy_sources": sources}))):
+        await setup(hass, entry)
+    assert entry.runtime_data.hub.battery_socs == ("sensor.accu_soc",)
+    assert entry.runtime_data.hub.battery_soc() == 62
