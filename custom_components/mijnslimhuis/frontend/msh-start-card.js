@@ -223,7 +223,8 @@ class MshStartCard extends LitElement {
   }
 
   /** Wijzer van min tot max; de boog kleurt van `zero` tot de waarde in `colour`. */
-  _gauge(label, v, min, max, colour, unit = "W", text = null, ends = ["0", "5 kW"], key = "", icon = null, info = null, infoLeft = false) {
+  // rim: kleuren van de zachte binnenrand, [links van nul, rechts van nul]; zonder rim de hele rand in `colour`.
+  _gauge(label, v, min, max, colour, unit = "W", text = null, ends = ["0", "5 kW"], key = "", icon = null, info = null, infoLeft = false, rim = null) {
     const T = (x) => Math.min(1, Math.max(0, (x - min) / (max - min)));
     const t = T(v), tz = T(Math.min(max, Math.max(min, 0)));
     const ticks = [];
@@ -242,6 +243,8 @@ class MshStartCard extends LitElement {
         <path d=${this._arc(0, 1, 79)} fill="none" stroke="var(--msh-field)" stroke-width="22"></path>
         ${Math.abs(t - tz) > 0.002 ? svg`<path d=${this._arc(Math.min(t, tz), Math.max(t, tz), 79)} fill="none" stroke=${colour}
           stroke-width="22"></path>` : nothing}
+        ${(rim ?? [colour]).map((col, i, all) => svg`<path d=${this._arc(all.length > 1 ? (i ? tz : 0) : 0, all.length > 1 && !i ? tz : 1, 66.5)}
+          fill="none" stroke=${col} stroke-width="5" opacity=".35"></path>`)}
         ${ticks}
         <text x=${lx - 4} y="160" class="end" text-anchor="middle" style=${endCol(v < 0)}>${ends[0]}</text>
         <text x=${rx + 4} y="160" class="end" text-anchor="middle" style=${endCol(v > 0)}>${ends[1]}</text>
@@ -264,7 +267,7 @@ class MshStartCard extends LitElement {
     if (c.net && net !== null) {
       const ct = this._ctNow(net >= 0 ? c.buy : c.sell);   // prijs van nu linksboven (verkoop) of rechtsboven (inkoop), niet onder 10 W
       tiles.push(this._gauge(net >= 0 ? "Inkoop nu" : "Verkoop nu", net, -MAX_W, MAX_W, net >= 0 ? BUY : SELL_TEXT,
-        "W", null, ["verkoop", "inkoop"], "net", ICON.grid, Math.abs(net) >= 10 && ct !== null ? `${fx(ct, 1)} ct` : null, net < 0));   // prijs aan de kant van inkoop of verkoop
+        "W", null, ["verkoop", "inkoop"], "net", ICON.grid, Math.abs(net) >= 10 && ct !== null ? `${fx(ct, 1)} ct` : null, net < 0, [SELL_TEXT, BUY]));   // prijs aan de kant van inkoop of verkoop; zachte binnenrand per kant in zijn kleur
     }
     const sun = this._num(c.solar);
     if (c.solar && sun !== null) tiles.push(this._gauge("Zon levert nu", sun, 0, MAX_W, SUN, "W", null, undefined, "sun", ICON.sun));
@@ -272,7 +275,7 @@ class MshStartCard extends LitElement {
     if (c.battery && bat !== null) {
       const what = Math.abs(bat) < 10 ? "Batterij" : bat < 0 ? "Batterij laadt" : "Batterij ontlaadt";
       tiles.push(this._gauge(what, -bat, -MAX_W, MAX_W, bat < 0 ? BATT_CHARGE : BATT_DISCHARGE,
-        "W", null, ["ontladen", "laden"], "bat", ICON.battery, soc !== null ? `${Math.round(soc)}%` : null, true));   // laadniveau linksboven                            // laden rechts
+        "W", null, ["ontladen", "laden"], "bat", ICON.battery, soc !== null ? `${Math.round(soc)}%` : null, true, [BATT_DISCHARGE, BATT_CHARGE]));   // laadniveau linksboven, laden rechts
     } else if (c.soc && soc !== null) {
       tiles.push(this._gauge("Batterij", soc, 0, 100, BATT_DISCHARGE, "%", String(Math.round(soc)), ["0", "100"], "soc", ICON.battery));
     }
