@@ -143,23 +143,14 @@ class MshStartCard extends LitElement {
     const c = this._config;
     const ids = [c.solar_energy, c.net_import, c.net_export].filter(Boolean);
     if (!ids.length) return;
-    const end = Math.floor(Date.now() / HOUR) * HOUR + HOUR;
+    // de 24 afgeronde uren vóór het lopende uur (Johan 19-12: het lopende uur niet tonen)
+    const end = Math.floor(Date.now() / HOUR) * HOUR;
     const start = end - 24 * HOUR;
     try {
       const res = await this.hass.callWS({
         type: "recorder/statistics_during_period", start_time: new Date(start - HOUR).toISOString(),
         end_time: new Date(end).toISOString(), statistic_ids: ids, period: "hour", types: ["change"],
       });
-      // het lopende uur staat nog niet in de uurstatistiek: optellen uit de 5-minutenstatistiek,
-      // zodat er echt 24 balken staan (de laatste groeit nog)
-      const cur = end - HOUR;
-      let short = {};
-      try {
-        short = await this.hass.callWS({
-          type: "recorder/statistics_during_period", start_time: new Date(cur).toISOString(),
-          end_time: new Date(end).toISOString(), statistic_ids: ids, period: "5minute", types: ["change"],
-        });
-      } catch (e) { /* zonder 5-minutenstatistiek blijft het lopende uur leeg */ }
       // Het eerste uur van een nieuwe meter telt als "verandering" vaak de hele meterstand
       // (bij een nieuwe klant 34302 kWh in één uur). Daarom een uur extra ophalen: begint de
       // statistiek pas binnen het venster, dan telt dat eerste uur niet mee. Daarnaast is
@@ -173,8 +164,6 @@ class MshStartCard extends LitElement {
           if (t < start) return;
           m.set(t, i === 0 ? 0 : ok(r.change || 0));
         });
-        const now = (id && short[id]) || [];
-        if (!m.has(cur) && now.length) m.set(cur, now.reduce((a, r) => a + ok(r.change || 0), 0));
         return m;
       };
       const S = per(c.solar_energy), I = per(c.net_import), E = per(c.net_export);

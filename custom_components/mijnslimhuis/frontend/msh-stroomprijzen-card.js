@@ -204,7 +204,11 @@ class MshStroomprijzenCard extends LitElement {
     const perUur = (solar?.attributes?.per_uur || []).map(([t, wh]) => [ms(t), num(wh)]).filter(([t, w]) => t !== null && w !== null);
     const drempel = num(solar?.attributes?.drempel) ?? 0;
     const done = this._done;
-    const maxWh = Math.max(0, ...perUur.map(([, w]) => w), ...[...done.values()].map((k) => k * 1000));
+    // schaal: gemeten afgeronde uren en de verwachting van uren die nog komen; een oude, verkeerde
+    // verwachting van een voorbij uur mag de schaal niet bepalen (Johan 19-12)
+    const curHour = Math.floor(Date.now() / 3600000) * 3600000;
+    const maxWh = Math.max(0, ...perUur.filter(([t]) => t >= curHour && !done.has(t)).map(([, w]) => w),
+      ...[...done.values()].map((k) => k * 1000));
     const kwh = (id) => num(this._st(id)?.state);
 
     // blokken: van het vroegste lopende blok (of een uur terug) tot de laatst bekende prijs
@@ -394,7 +398,7 @@ class MshStroomprijzenCard extends LitElement {
         const meas = D.done.has(t), wh = meas ? D.done.get(t) * 1000 : fc.get(t);
         if (t < ds || t >= de || !(wh > 0)) continue;
         const x = (t - ds) / (de - ds) * W, w = 3600000 / (de - ds) * W;
-        const hLow = Math.min(wh, D.drempel) / D.maxWh * 23, hAll = wh / D.maxWh * 23;
+        const hAll = Math.min(wh / D.maxWh, 1) * 23, hLow = Math.min(Math.min(wh, D.drempel) / D.maxWh * 23, hAll);
         const x0 = (x + w * 0.125).toFixed(1), bw = (w * 0.75).toFixed(1);
         sunHours.push([t, wh, x, w, meas, fc.get(t) ?? null]);
         sunLow += `M${x0} 24h${bw}v-${hLow.toFixed(1)}h-${bw}Z`;
