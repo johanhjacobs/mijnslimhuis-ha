@@ -251,7 +251,7 @@ class MshStartCard extends LitElement {
           data-k=${key} data-v=${v} data-min=${min} data-max=${max} data-unit=${unit}></polygon>
         <circle cx="100" cy="100" r="11" fill="var(--primary-text-color)"></circle></g>
         <circle cx="100" cy="100" r="4" fill="var(--msh-card)"></circle>
-        <text x="100" y="140" text-anchor="middle" class="gv" style=${colour ? `fill:${colour === SUN && !this.hass.themes?.darkMode ? SUN_TEXT_LIGHT : colour}` : ""}>${text ?? watt(v)}<tspan class="gu" dx="4">${unit}</tspan></text>
+        <text x="100" y="140" text-anchor="middle" class="gv" style=${colour ? `fill:${colour === SUN && !this.hass.themes?.darkMode ? SUN_TEXT_LIGHT : colour}` : ""}>${text ?? String(Math.round(Math.abs(v)))}<tspan class="gu" dx="4">${unit}</tspan></text>
       </svg>
     </div>`;
   }
