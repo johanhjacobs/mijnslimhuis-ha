@@ -63,6 +63,7 @@ class MshStartCard extends LitElement {
     _stats: { state: true },              // {start, hours: [{t, sun, buy, sell}]} afgelopen 24 uur
     _hover: { state: true },              // index in _stats.hours
     _mode: { state: true },               // Nu-strook: 0 getallen, 1 wijzers, 2 energiestroom; per apparaat (localStorage)
+    _hist: { state: true },               // geopend historievenster: {key, range, data: [{t, v}] | null, hv}
   };
 
   constructor() {
@@ -193,8 +194,8 @@ class MshStartCard extends LitElement {
     return `${buying ? "Inkoop" : "Verkoop"} nu${ct === null ? "" : ` (${fx(ct, 1)} ct)`}`;
   }
 
-  _tile(label, value, unit, meter, colour) {
-    return html`<div class="tile">
+  _tile(label, value, unit, meter, colour, key = "") {
+    return html`<div class="tile ${key ? "clk" : ""}" @click=${() => key && this._openHist(key)}>
       <span class="lab">${label}</span>
       <div class="row"><span class="big" style=${colour ? `color:${colour}` : ""}>${value}</span><span class="unit">${unit}</span></div>
       <div class="meter">${meter}</div>
@@ -236,7 +237,7 @@ class MshStartCard extends LitElement {
     const [lx, ly] = this._pt(0, 50), [rx, ry] = this._pt(1, 50);
     // bij een wijzer vanuit het midden krijgt het woord aan de actieve kant de kleur van die kant
     const endCol = (active) => (min < 0 && active && Math.abs(v) >= 10 ? `fill:${colour};font-weight:500` : "");
-    return html`<div class="tile gauge">
+    return html`<div class="tile gauge clk" @click=${() => this._openHist(key)}>
       <svg viewBox="0 0 200 172" role="img" aria-label="${label}: ${text ?? watt(v)} ${unit}">
         <path d=${this._arc(0, 1, 79)} fill="none" stroke="var(--msh-field)" stroke-width="22"></path>
         ${Math.abs(t - tz) > 0.002 ? svg`<path d=${this._arc(Math.min(t, tz), Math.max(t, tz), 79)} fill="none" stroke=${colour}
@@ -690,18 +691,18 @@ class MshStartCard extends LitElement {
     };
     // waarde-labels: licht thema wit vlak met donkerdere tekstkleur (leesbaar op wit), donker thema donker vlak
     const light = !this.hass.themes?.darkMode;
-    const pill = (x, y, text, col) => {
+    const pill = (x, y, text, col, key = "") => {
       const w = (text.length * 10 + 26) * s;
       const tc = light ? ({ [SUN]: SUN_TEXT_LIGHT, [SELL_TEXT]: SELL, "#c3a6ee": SELL, [BATT_CHARGE]: "#d81b60", [BATT_DISCHARGE]: "#00897b" }[col] || col) : col;
-      return svg`<rect x=${x - w / 2} y=${y - 17 * s} width=${w} height=${34 * s} rx=${17 * s}
+      return svg`<g class="clk" @click=${() => key && this._openHist(key)}><rect x=${x - w / 2} y=${y - 17 * s} width=${w} height=${34 * s} rx=${17 * s}
           fill=${light ? "#fff" : "#0b1220"} fill-opacity=${light ? .92 : .55} stroke=${col} stroke-opacity=".8" stroke-width="2"></rect>
-        <text x=${x} y=${y + 6 * s} text-anchor="middle" font-size=${17 * s} font-weight="700" fill=${tc}>${text}</text>`;
+        <text x=${x} y=${y + 6 * s} text-anchor="middle" font-size=${17 * s} font-weight="700" fill=${tc}>${text}</text></g>`;
     };
     const word = (x, y, t) => svg`<text x=${x} y=${y} text-anchor="middle" font-size=${13 * s} font-weight="500" fill="#fff" fill-opacity=".92"
       style="paint-order:stroke" stroke="#000" stroke-opacity=".25" stroke-width=${3 * s}>${t}</text>`;
-    const link = (nx, w, col, tcol, intoHouse, label, sub = null) => {
+    const link = (nx, w, col, tcol, intoHouse, label, sub = null, key = "") => {
       const sg = nx > cx ? 1 : -1, he = cx + sg * (this._houseSide()[sg > 0 ? 1 : 0] + 8) * s, ne = nx - sg * 36 * s, mid = (he + ne) / 2;
-      out.push(intoHouse ? arrow(ne, he, col, w) : arrow(he, ne, col, w), pill(mid, ly - 30 * s, `${watt(w)} W`, tcol), word(mid, ly + 30 * s, label));
+      out.push(intoHouse ? arrow(ne, he, col, w) : arrow(he, ne, col, w), pill(mid, ly - 30 * s, `${watt(w)} W`, tcol, key), word(mid, ly + 30 * s, label));
       if (sub) out.push(svg`<text x=${mid} y=${ly + 47 * s} text-anchor="middle" font-size=${12 * s} fill="#fff" fill-opacity=".8"
         style="paint-order:stroke" stroke="#000" stroke-opacity=".25" stroke-width=${3 * s}>${sub}</text>`);
     };
@@ -718,24 +719,24 @@ class MshStartCard extends LitElement {
             <path d=${d} fill="none" stroke=${SUN} stroke-width=${sw} stroke-linecap="round"></path>
             <polygon points=${pts} fill=${SUN}></polygon>`);
         }
-        if (P.sun >= 10) out.push(pill(sx + (sx < W / 2 ? 80 : -80) * s, sy - 2 * s, `${watt(P.sun)} W`, SUN));   // onder 10 W geen label
+        if (P.sun >= 10) out.push(pill(sx + (sx < W / 2 ? 80 : -80) * s, sy - 2 * s, `${watt(P.sun)} W`, SUN, "sun"));   // onder 10 W geen label
       }
     }
     if (P.net !== null && Math.abs(P.net) >= 10) {
       const buy = P.net > 0;
       const ct = buy ? P.buyCt : P.sellCt;     // prijs van nu onder het woord (alleen met dynamische prijzen)
-      link(gx, P.net, buy ? BUY : SELL, buy ? BUY : "#c3a6ee", buy, buy ? "inkoop" : "verkoop", ct === null ? null : `${fx(ct, 1)} ct`);
+      link(gx, P.net, buy ? BUY : SELL, buy ? BUY : "#c3a6ee", buy, buy ? "inkoop" : "verkoop", ct === null ? null : `${fx(ct, 1)} ct`, "net");
     }
     if (P.bat !== null && Math.abs(P.bat) >= 10) {
       const laden = P.bat < 0;
-      link(bx, P.bat, laden ? BATT_CHARGE : BATT_DISCHARGE, laden ? BATT_CHARGE : BATT_DISCHARGE, !laden, laden ? "laden" : "ontladen");
+      link(bx, P.bat, laden ? BATT_CHARGE : BATT_DISCHARGE, laden ? BATT_CHARGE : BATT_DISCHARGE, !laden, laden ? "laden" : "ontladen", null, "bat");
     }
     // huis met zonnepanelen; ramen branden 's nachts
     out.push(this._house(cx, cy, s, night, id, P.solar));
     // pakjesavond: cadeautjes voor het huis, linksvoor (los van de lijnen en hun woorden)
     if (P.festive.includes("pakjes")) out.push(this._presents(cx - (this._houseSide()[0] - 2) * s, cy + 7 * s, 1.4 * s));
     if (P.house !== null) {
-      out.push(pill(cx, cy + 34 * s, `${watt(P.house)} W`, "var(--msh-house)"));   // zelfde label als zon en net
+      out.push(pill(cx, cy + 34 * s, `${watt(P.house)} W`, "var(--msh-house)", "house"));   // zelfde label als zon en net
     }
     // batterij
     if (P.soc !== null || P.bat !== null) {
@@ -833,23 +834,23 @@ class MshStartCard extends LitElement {
     if (this._mode === 2) return this._flowView();
     const c = this._config, tiles = [];
     const house = this._num(c.house);
-    if (c.house && house !== null) tiles.push(this._tile("Huis verbruikt nu", watt(house), "W", this._bar(house, "var(--msh-house)"), "var(--msh-house)"));
+    if (c.house && house !== null) tiles.push(this._tile("Huis verbruikt nu", watt(house), "W", this._bar(house, "var(--msh-house)"), "var(--msh-house)", "house"));
     const net = this._num(c.net);
     if (c.net && net !== null) {
       const buying = net >= 0;
       tiles.push(this._tile(this._netLabel(buying), watt(net), "W",
-        this._bar(net, buying ? BUY : SELL, true), buying ? BUY : SELL_TEXT));
+        this._bar(net, buying ? BUY : SELL, true), buying ? BUY : SELL_TEXT, "net"));
     }
     const sun = this._num(c.solar);
-    if (c.solar && sun !== null) tiles.push(this._tile("Zon levert nu", watt(sun), "W", this._bar(sun, SUN), this.hass.themes?.darkMode ? SUN : SUN_TEXT_LIGHT));
+    if (c.solar && sun !== null) tiles.push(this._tile("Zon levert nu", watt(sun), "W", this._bar(sun, SUN), this.hass.themes?.darkMode ? SUN : SUN_TEXT_LIGHT, "sun"));
     const bat = this._num(c.battery), soc = this._num(c.soc);
     const socTxt = soc !== null ? html` <span class="small">(${Math.round(soc)}%)</span>` : nothing;
     if (c.battery && bat !== null) {
       const what = Math.abs(bat) < 10 ? "Batterij" : bat < 0 ? "Batterij laadt" : "Batterij ontlaadt";
       const col = bat < 0 ? BATT_CHARGE : BATT_DISCHARGE;
-      tiles.push(this._tile(html`${what}${socTxt}`, watt(bat), "W", this._bar(-bat, col, true), col));   // laden rechts
+      tiles.push(this._tile(html`${what}${socTxt}`, watt(bat), "W", this._bar(-bat, col, true), col, "bat"));   // laden rechts
     } else if (c.soc && soc !== null) {
-      tiles.push(this._tile("Batterij", Math.round(soc), "%", this._bar(soc / 100 * MAX_W, BATT_DISCHARGE), BATT_DISCHARGE));
+      tiles.push(this._tile("Batterij", Math.round(soc), "%", this._bar(soc / 100 * MAX_W, BATT_DISCHARGE), BATT_DISCHARGE, "soc"));
     }
     if (!tiles.length) return nothing;
     return html`<section class="box hero" style="--n:${tiles.length}">${tiles}${this._switch()}</section>`;
@@ -1038,6 +1039,121 @@ class MshStartCard extends LitElement {
     </section>`;
   }
 
+  // ---------- historie (Johan 19-12: klik op een wattage) ----------
+
+  /** Wat er bij elk getal hoort: sensor, titel en kleuren boven en onder nul. */
+  _histDef(key) {
+    const c = this._config, dark = this.hass.themes?.darkMode;
+    return {
+      house: { id: c.house, title: "Huis verbruikt", pos: "var(--msh-house)", unit: "W" },
+      net: { id: c.net, title: "Inkoop en verkoop", pos: BUY, neg: SELL, posLab: "inkoop", negLab: "verkoop", unit: "W" },
+      sun: { id: c.solar, title: "Zon levert", pos: dark ? SUN : SUN_TEXT_LIGHT, fill: SUN, unit: "W" },
+      bat: { id: c.battery, title: "Batterij", pos: BATT_DISCHARGE, neg: BATT_CHARGE, posLab: "ontladen", negLab: "laden", unit: "W" },
+      soc: { id: c.soc, title: "Batterij laadniveau", pos: BATT_DISCHARGE, unit: "%" },
+    }[key] || null;
+  }
+
+  _openHist(key, range = this._hist?.range || 24) {
+    const d = this._histDef(key);
+    if (!d?.id) return;
+    this._hist = { key, range, data: null, hv: null };
+    this._loadHist();
+  }
+
+  /** Vijfminutengemiddelden uit de statistiek (bij 7 dagen uurgemiddelden); zonder statistiek de geschiedenis. */
+  async _loadHist() {
+    const h = this._hist, d = h && this._histDef(h.key);
+    if (!d) return;
+    const end = Date.now(), start = end - h.range * HOUR;
+    let pts = [];
+    try {
+      const res = await this.hass.callWS({ type: "recorder/statistics_during_period", start_time: new Date(start).toISOString(),
+        end_time: new Date(end).toISOString(), statistic_ids: [d.id], period: h.range > 24 ? "hour" : "5minute", types: ["mean"] });
+      pts = (res[d.id] || []).map((r) => ({ t: (typeof r.start === "number" ? r.start : Date.parse(r.start)) + (h.range > 24 ? HOUR : 300000) / 2, v: r.mean }))
+        .filter((x) => Number.isFinite(x.v));
+    } catch (e) { /* valt terug op de geschiedenis */ }
+    if (!pts.length) {
+      try {
+        const res = await this.hass.callWS({ type: "history/history_during_period", start_time: new Date(start).toISOString(),
+          end_time: new Date(end).toISOString(), entity_ids: [d.id], minimal_response: true, no_attributes: true, significant_changes_only: false });
+        pts = (res[d.id] || []).map((r) => ({ t: (r.lu ?? r.lc ?? 0) * 1000, v: parseFloat(r.s) })).filter((x) => Number.isFinite(x.v));
+      } catch (e) { /* geen gegevens */ }
+    }
+    const now = this._num(d.id);
+    if (now !== null) pts.push({ t: end, v: now });
+    if (this._hist === h) this._hist = { ...h, data: pts };
+  }
+
+  _histView() {
+    const h = this._hist;
+    if (!h) return nothing;
+    const d = this._histDef(h.key), f = timeFmt(this.hass), data = h.data;
+    const close = () => { this._hist = null; };
+    const unit = d.unit, fmt = (v) => (unit === "%" ? `${Math.round(v)}%` : `${watt(Math.abs(v))} W`);
+    const ranges = [[6, "6 uur"], [24, "24 uur"], [168, "7 dagen"]];
+    let chart = html`<div class="hempty">${data === null ? "Even laden…" : "Nog geen gegevens."}</div>`, facts = nothing;
+    if (data && data.length > 1) {
+      const W = 640, H = 220, L = 46, B = 24, T = 8, t0 = Date.now() - h.range * HOUR, t1 = Date.now();
+      const vals = data.map((p) => p.v);
+      let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+      if (unit === "%") { lo = 0; hi = 100; }
+      const span = Math.max(hi - lo, unit === "%" ? 100 : 100);
+      const raw = span / 4, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((k) => k >= raw);
+      lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step; if (hi === lo) hi = lo + step;
+      const X = (t) => L + (t - t0) / (t1 - t0) * (W - L), Y = (v) => T + (hi - v) / (hi - lo) * (H - B - T), y0 = Y(0);
+      const line = data.map((p, i) => `${i ? "L" : "M"}${X(p.t).toFixed(1)} ${Y(p.v).toFixed(1)}`).join("");
+      const area = `${line}L${X(data[data.length - 1].t).toFixed(1)} ${y0}L${X(data[0].t).toFixed(1)} ${y0}Z`;
+      const grid = []; for (let v = lo; v <= hi + 1e-9; v += step) grid.push(v);
+      const ticks = []; const every = h.range > 24 ? 24 * HOUR : h.range > 6 ? 6 * HOUR : HOUR;
+      for (let t = Math.ceil(t0 / every) * every; t <= t1; t += every) ticks.push(t);
+      const tl = (v) => (unit === "%" ? `${v}%` : Math.abs(v) >= 1000 ? `${fx(v / 1000, step < 1000 ? 1 : 0)} kW` : `${v}`);
+      const id = `hc${h.key}`, neg = d.neg && lo < 0;
+      const hv = h.hv === null ? null : data[h.hv];
+      const move = (e) => {
+        const r = e.currentTarget.getBoundingClientRect(), t = t0 + ((e.clientX - r.left) / r.width * W - L) / (W - L) * (t1 - t0);
+        let bi = 0; data.forEach((p, i) => { if (Math.abs(p.t - t) < Math.abs(data[bi].t - t)) bi = i; });
+        if (bi !== h.hv) this._hist = { ...h, hv: bi };
+      };
+      const colAt = (v) => (d.neg && v < 0 ? d.neg : d.pos);
+      chart = html`<div class="hchart">
+        <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" @pointermove=${move} @pointerdown=${move}
+          @pointerleave=${(e) => { if (e.pointerType === "mouse") this._hist = { ...h, hv: null }; }}>
+          <defs><clipPath id="${id}p"><rect x="0" y="0" width=${W} height=${y0}></rect></clipPath>
+            <clipPath id="${id}n"><rect x="0" y=${y0} width=${W} height=${H}></rect></clipPath></defs>
+          ${grid.map((v) => svg`<line x1=${L} x2=${W} y1=${Y(v)} y2=${Y(v)} stroke="var(--msh-line)" stroke-width=${v === 0 ? 1.5 : 1}
+            vector-effect="non-scaling-stroke"></line>`)}
+          <g clip-path="url(#${id}p)"><path d=${area} fill=${d.fill || d.pos} fill-opacity=".22"></path>
+            <path d=${line} fill="none" stroke=${d.fill || d.pos} stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"></path></g>
+          ${neg ? svg`<g clip-path="url(#${id}n)"><path d=${area} fill=${d.neg} fill-opacity=".22"></path>
+            <path d=${line} fill="none" stroke=${d.neg} stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"></path></g>` : nothing}
+        </svg>
+        ${grid.map((v) => html`<span class="hy" style="top:${Y(v) / H * 100}%">${tl(v)}</span>`)}
+        ${ticks.map((t) => html`<span class="hx" style="left:${X(t) / W * 100}%">${h.range > 24 ? f.wd(t) : f.hm(t)}</span>`)}
+        ${hv ? html`<i class="hdot" style="left:${X(hv.t) / W * 100}%;top:${Y(hv.v) / H * 100}%;background:${colAt(hv.v)}"></i>
+          <div class="tip htip" style="left:${X(hv.t) / W * 100}%;top:${Y(hv.v) / H * 100}%;transform:translate(${X(hv.t) / W > .6 ? "calc(-100% - 12px)" : "12px"}, -50%)">
+            <div class="sub">${h.range > 24 ? `${f.wd(hv.t)} ` : ""}${f.hm(hv.t)}</div>
+            <div style="color:${colAt(hv.v)};font-weight:500">${fmt(hv.v)}${d.neg && Math.abs(hv.v) >= 10 ? html` <span class="sub">${hv.v < 0 ? d.negLab : d.posLab}</span>` : nothing}</div></div>` : nothing}
+      </div>`;
+      // kerngetallen
+      const mx = data.reduce((a, p) => (p.v > a.v ? p : a)), mn = data.reduce((a, p) => (p.v < a.v ? p : a));
+      const avg = vals.reduce((a, v) => a + v, 0) / vals.length;
+      const at = (p) => `${h.range > 24 ? `${f.wd(p.t)} ` : ""}${f.hm(p.t)}`;
+      const fact = (lab, val, col, sub) => html`<div><div class="lab">${lab}</div><div class="hval" style="color:${col}">${val}</div>${sub ? html`<div class="sub">${sub}</div>` : nothing}</div>`;
+      facts = html`<div class="hfacts">
+        ${d.neg ? html`${mx.v >= 10 ? fact(`Meeste ${d.posLab}`, fmt(mx.v), d.pos, at(mx)) : nothing}${mn.v <= -10 ? fact(`Meeste ${d.negLab}`, fmt(mn.v), d.neg, at(mn)) : nothing}`
+          : html`${fact("Hoogste", fmt(mx.v), d.pos, at(mx))}${fact("Gemiddeld", fmt(avg), d.pos)}${unit === "%" ? fact("Laagste", fmt(mn.v), d.pos, at(mn)) : nothing}`}
+      </div>`;
+    }
+    return html`<div class="ov" @click=${(e) => { if (e.target === e.currentTarget) close(); }}>
+      <div class="sheet box" role="dialog" aria-label=${d.title}>
+        <div class="head"><h2>${d.title}</h2>
+          <div class="hseg" role="group" aria-label="Periode">${ranges.map(([r, t]) => html`<button class=${r === h.range ? "on" : ""}
+            @click=${() => this._openHist(h.key, r)}>${t}</button>`)}</div>
+          <button class="hclose" aria-label="Sluiten" @click=${close}>×</button></div>
+        ${chart}${facts}
+      </div></div>`;
+  }
+
   render() {
     if (!this.hass || !this._config) return nothing;
     return html`<div class="page">
@@ -1047,6 +1163,7 @@ class MshStartCard extends LitElement {
         <div class="col">${this._energy()}</div>
         <div class="col">${this._price()}${this._sun()}</div>
       </div>
+      ${this._histView()}
     </div>`;
   }
 
@@ -1054,6 +1171,26 @@ class MshStartCard extends LitElement {
     :host { --msh-house: #f57c00; }   /* huis: warm oranje, nog niet in gebruik */
     .hero { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 20px 32px; padding: 20px 24px; }
     .tile { display: flex; flex-direction: column; gap: 4px; }
+    .clk { cursor: pointer; }
+    .ov { position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, .45); display: grid; place-items: center; padding: 16px; }
+    .sheet { width: min(760px, 100%); display: flex; flex-direction: column; gap: 14px; box-shadow: 0 12px 40px rgba(0, 0, 0, .35); }
+    .sheet .head { flex-wrap: nowrap; }
+    .hseg { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--msh-field); margin-left: auto; }
+    .hseg button { font: inherit; font-size: 13px; border: 0; background: transparent; color: var(--secondary-text-color); padding: 5px 10px; border-radius: 8px; cursor: pointer; }
+    .hseg button.on { background: var(--msh-card); color: var(--primary-text-color); box-shadow: 0 1px 3px rgba(0, 0, 0, .2); }
+    .hclose { font: inherit; font-size: 22px; line-height: 1; width: 32px; height: 32px; border-radius: 50%; border: 0; cursor: pointer;
+      background: var(--msh-field); color: var(--primary-text-color); flex: none; }
+    .hchart { position: relative; height: 240px; margin: 4px 0 18px; }
+    .hchart svg { width: 100%; height: 100%; display: block; touch-action: pan-y; }
+    .hy { position: absolute; left: 0; transform: translateY(-50%); font-size: 11px; color: var(--secondary-text-color); }
+    .hx { position: absolute; bottom: -18px; transform: translateX(-50%); font-size: 11px; color: var(--secondary-text-color); white-space: nowrap; }
+    .hdot { position: absolute; width: 10px; height: 10px; border-radius: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 0 2px var(--msh-card); pointer-events: none; }
+    .htip { position: absolute; pointer-events: none; white-space: nowrap; background: var(--card-background-color, #2a2a2a);
+      border: 1px solid var(--msh-line); border-radius: 8px; padding: 6px 10px; font-size: 13px; box-shadow: 0 4px 14px rgba(0, 0, 0, .25); }
+    .hempty { height: 240px; display: grid; place-items: center; color: var(--secondary-text-color); }
+    .hfacts { display: flex; flex-wrap: wrap; gap: 12px 40px; }
+    .hval { font-size: 22px; font-weight: 500; font-variant-numeric: tabular-nums; }
+    @media (max-width: 600px) { .ov { place-items: end center; padding: 0; } .sheet { border-radius: 16px 16px 0 0; } .hseg button { padding: 5px 7px; } }
     .small { font-size: 12px; }
     .gauge svg { width: 100%; max-width: 240px; display: block; margin: 4px auto 0; overflow: visible; }
     .gauge .lab { text-align: center; }
