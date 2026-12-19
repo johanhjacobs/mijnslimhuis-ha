@@ -148,6 +148,12 @@ class MshStartCard extends LitElement {
 
   // ---------- Nu ----------
 
+  /** "Inkoop nu (25,8 ct)": met dynamische prijzen de prijs van nu erbij. */
+  _netLabel(buying) {
+    const c = this._config, ct = this._ctNow(buying ? c.buy : c.sell);
+    return `${buying ? "Inkoop" : "Verkoop"} nu${ct === null ? "" : ` (${fx(ct, 1)} ct)`}`;
+  }
+
   _tile(label, value, unit, meter, colour) {
     return html`<div class="tile">
       <span class="lab">${label}</span>
@@ -215,7 +221,7 @@ class MshStartCard extends LitElement {
     if (c.house && house !== null) tiles.push(this._gauge("Huis verbruikt nu", house, 0, MAX_W, "var(--msh-house)", "W", null, undefined, "house"));
     const net = this._num(c.net);
     if (c.net && net !== null) {
-      tiles.push(this._gauge(net >= 0 ? "Inkoop nu" : "Verkoop nu", net, -MAX_W, MAX_W, net >= 0 ? BUY : SELL_TEXT,
+      tiles.push(this._gauge(this._netLabel(net >= 0), net, -MAX_W, MAX_W, net >= 0 ? BUY : SELL_TEXT,
         "W", null, ["verkoop", "inkoop"], "net"));
     }
     const sun = this._num(c.solar);
@@ -591,7 +597,7 @@ class MshStartCard extends LitElement {
     const net = this._num(c.net);
     if (c.net && net !== null) {
       const buying = net >= 0;
-      tiles.push(this._tile(buying ? "Inkoop nu" : "Verkoop nu", watt(net), "W",
+      tiles.push(this._tile(this._netLabel(buying), watt(net), "W",
         this._bar(net, buying ? BUY : SELL, true), buying ? BUY : SELL_TEXT));
     }
     const sun = this._num(c.solar);
