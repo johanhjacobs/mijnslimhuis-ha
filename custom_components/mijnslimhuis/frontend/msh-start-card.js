@@ -11,6 +11,7 @@ const MAX_KWH = 50; // meer dan dit in één uur kan een woning niet: telt niet 
 const MAX_W = 5000;                       // volle meter
 const NEEDLE_V = 3500, NEEDLE_A = 4000;   // wijzer: W/s en W/s²
 const STATS_EVERY = 5 * 60000;
+const HOT = 27;   // °C: vanaf hier staat er bij Feestelijk een ligbedje met parasol
 
 /** Eerste paasdag (gregoriaans, anonieme methode). */
 function easter(y) {
@@ -24,7 +25,8 @@ function easter(y) {
 /** Feestelijke thema's die nu gelden (schakelaar Feestelijk op Systeem), op lokale datum:
  * sint: van de landelijke intocht (de zaterdag van 10 t/m 16 november) t/m pakjesavond 5 december;
  * kerst: 6 t/m 30 december; nieuwjaar: 31 december en 1 januari;
- * pasen: Goede Vrijdag t/m tweede paasdag; koningsdag: 27 april (26 april als de 27e op zondag valt). */
+ * pasen: Goede Vrijdag t/m tweede paasdag; koningsdag: 27 april (26 april als de 27e op zondag valt);
+ * halloween: 29 t/m 31 oktober. Los van de datum: zomer (ligbedje) bij 27 °C of meer, zie HOT. */
 export function festiveThemes(on, now) {
   if (!on) return [];
   const d = new Date(now), y = d.getFullYear(), day = new Date(y, d.getMonth(), d.getDate());
@@ -37,6 +39,7 @@ export function festiveThemes(on, now) {
   if (day >= goedeVrijdag && day <= tweede) out.push("pasen");
   const k = from(3, 27), koning = k.getDay() === 0 ? from(3, 26) : k;
   if (day.getTime() === koning.getTime()) out.push("koningsdag");
+  if (day >= from(9, 29) && day <= from(9, 31)) out.push("halloween");
   return out;
 }
 /** kWh in de legenda: drie cijfers, dus onder 10 twee decimalen (0,40), vanaf 10 één (19,3). */
@@ -484,6 +487,39 @@ class MshStartCard extends LitElement {
     </g>`;
   }
 
+  /** Pompoen met gezicht (halloween); 's avonds brandt er een lichtje in. */
+  _pumpkin(x, y, k, night) {
+    const glow = night ? "#ffe082" : "#3e2723";
+    return svg`<g transform="translate(${x} ${y}) scale(${k})">
+      <ellipse cx="0" cy="0.5" rx="9" ry="1.5" fill="#000" opacity=".15"></ellipse>
+      ${night ? svg`<circle cx="0" cy="-6" r="13" fill="#ffb300" opacity=".18"></circle>` : nothing}
+      <ellipse cx="-3.6" cy="-6" rx="4.6" ry="6" fill="#e66a00"></ellipse><ellipse cx="3.6" cy="-6" rx="4.6" ry="6" fill="#e66a00"></ellipse>
+      <ellipse cx="0" cy="-6" rx="4.8" ry="6.3" fill="#f57c00"></ellipse>
+      <path d="M-0.6 -12 q0 -3 2.2 -3.6" stroke="#4e7a2e" stroke-width="1.4" fill="none" stroke-linecap="round"></path>
+      <path d="M-4.5 -8 l1.6 -2.2 l1.6 2.2Z M1.3 -8 l1.6 -2.2 l1.6 2.2Z M-4.6 -4.6 q4.6 3.6 9.2 0 l-1.6 .9 l-1 -1 l-1 1.2 l-1 -1.2 l-1 1.2 l-1 -1.2 l-1 1Z" fill=${glow}></path>
+    </g>`;
+  }
+
+  /** Ligbedje met parasol (bij hitte). */
+  _lounger(x, y, k, night) {
+    return svg`<g transform="translate(${x} ${y}) scale(${k})" opacity=${night ? .8 : 1}>
+      <ellipse cx="0" cy="0.5" rx="13" ry="1.8" fill="#000" opacity=".15"></ellipse>
+      <line x1="-2" y1="0" x2="-4" y2="-27" stroke="#eceff1" stroke-width="1"></line>
+      <path d="M-18 -21 Q-4 -34 10 -27 Z" fill="#e53935"></path>
+      <path d="M-13.3 -24.6 Q-8 -30.5 -3 -30 L-4 -27.6Z M-1.6 -29.6 Q3 -30 6 -28.4 L-4.1 -27.3Z" fill="#fff"></path>
+      <path d="M-11 -2.5 L6 -2.5 L11 -9" stroke="#90a4ae" stroke-width="1" fill="none"></path>
+      <path d="M-11 -4 L6 -4 L11 -10.5" stroke="#4fc3f7" stroke-width="2.2" fill="none" stroke-linejoin="round" stroke-linecap="round"></path>
+      <path d="M-9.5 -2.5 L-10.5 0 M4.5 -2.5 L5.5 0" stroke="#90a4ae" stroke-width="1"></path>
+      <rect x="-15" y="-4" width="2.6" height="4" rx=".5" fill="#ffd54f"></rect>
+    </g>`;
+  }
+
+  /** Vleermuis (halloween). */
+  _bat(x, y, k, night) {
+    return svg`<path transform="translate(${x} ${y}) scale(${k * 1.6})" fill=${night ? "#1a1f2b" : "#263238"} stroke=${night ? "#6b7b96" : "none"} stroke-width=".4" opacity=".95"
+      d="M0 -1.5 C2 -4 6 -5 11 -2.5 C9 -1.5 8.5 0 8.6 1.4 C7 .2 5.5 .2 4.2 1.6 C3.2 .4 1.6 .3 0 1.8 C-1.6 .3 -3.2 .4 -4.2 1.6 C-5.5 .2 -7 .2 -8.6 1.4 C-8.5 0 -9 -1.5 -11 -2.5 C-6 -5 -2 -4 0 -1.5Z"></path>`;
+  }
+
   /** Vuurpijl die openspat (nieuwjaar). */
   _burst(x, y, r, c, night) {
     const rays = [];
@@ -552,6 +588,9 @@ class MshStartCard extends LitElement {
       const [mx, my] = m.moon;
       out.push(this._moon(mx, my, 16 * s, Date.now()));
     }
+    if (P.festive.includes("halloween")) {
+      for (const [bx_, by, k] of [[.3, .45, 1], [.38, .33, .75], [.62, .52, .9]]) out.push(this._bat(W * bx_, hz * by, k * s, night));
+    }
     if (P.festive.includes("nieuwjaar")) {
       for (const [fx_, fy, r, c] of [[.3, .5, 30, "#ffd54f"], [.55, .38, 24, "#f06292"], [.72, .62, 26, "#4fc3f7"], [.44, .72, 16, "#aed581"]]) {
         out.push(this._burst(W * fx_, hz * fy, r * s, c, night));
@@ -568,6 +607,8 @@ class MshStartCard extends LitElement {
     if (fe.includes("sint")) out.push(this._sint(W * .706, hz - 25 * s, .95 * s, night));
     if (fe.includes("kerst")) out.push(this._tree(W * .3, hz - 14.7 * s, 1.1 * s, night));
     if (fe.includes("koningsdag")) out.push(this._flag(W * .3, hz - 14.7 * s, 1.1 * s));
+    if (fe.includes("halloween")) out.push(this._pumpkin(W * .3, hz - 14.7 * s, 1.1 * s, night));
+    if (fe.includes("zomer")) out.push(this._lounger(W * .3, hz - 14.7 * s, 1.15 * s, night));
     if (fe.includes("pasen")) {
       out.push(this._bunny(W * .706, hz - 25 * s, 1 * s, night));
       for (const [ex, ey, c, r] of [[.07, 26, "#f06292", -20], [.16, 14, "#ffd54f", 15], [.37, 16, "#4fc3f7", -8], [.63, 12, "#aed581", 12], [.9, 22, "#ba68c8", -15]]) {
@@ -716,6 +757,8 @@ class MshStartCard extends LitElement {
         hi: today ? num(today.temperature) : null, lo: today ? num(today.templow) : null,
         hours,
       };
+      // feestelijk bij hitte: ligbedje met parasol als het vandaag 27 °C of warmer wordt (of nu is)
+      if (c.festive && this._st(c.festive)?.state === "on" && Math.max(P.wx.hi ?? -99, P.wx.temp ?? -99) >= HOT) P.festive.push("zomer");
     }
     const wide = this._flowSvg(1000, 470, { s: 1, hz: 250, ax0: 150, ax1: 850, peak: 50, hx: 500, hy: 390, gx: 180, bx: 820,
       moon: [700, 80], clouds: [[300, 130, 1], [780, 175, .8], [690, 95, .55]], wx: 24, wy: 20, nh: 3, tx: 930, ty: 20, tpanel: 164 }, P);
