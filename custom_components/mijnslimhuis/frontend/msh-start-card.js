@@ -644,6 +644,17 @@ class MshStartCard extends LitElement {
         out.push(this._burst(W * fx_, hz * fy, r * s, c, night));
       }
     }
+    // zon (achter de heuvels): de boog loopt aan beide kanten door tot onder de horizon, zodat de zon
+    // bij op- en ondergang half achter de heuvel staat in plaats van erboven te zweven
+    let sunAt = null;
+    if (!night && P.sunTimes) {
+      const u = Math.min(1, Math.max(0, (Date.now() - P.sunTimes.rise) / (P.sunTimes.set - P.sunTimes.rise)));
+      const drop = 24 * s, D = 2 * (ay - qy), e = (-1 + Math.sqrt(1 + 2 * drop / D)) / 2;   // 2e(1+e)D = drop
+      sunAt = onArc(-e + u * (1 + 2 * e));
+      const [sx, sy] = sunAt;
+      out.push(svg`<circle cx=${sx} cy=${sy} r=${60 * s} fill="url(#${id}glow)"></circle>
+        <circle cx=${sx} cy=${sy} r=${15 * s} fill=${SUN} stroke="#fff3c4" stroke-width=${3 * s}></circle>`);
+    }
     // heuvels en gras
     out.push(svg`<path d="M0 ${hz} C${W * .15} ${hz - 26 * s} ${W * .3} ${hz - 8 * s} ${W * .45} ${hz - 18 * s} S${W * .8} ${hz - 30 * s} ${W} ${hz - 10 * s} V${hz + 4} H0Z"
         fill=${night ? "#16301d" : grass[1]} opacity=".85"></path>
@@ -697,11 +708,8 @@ class MshStartCard extends LitElement {
         style="paint-order:stroke" stroke="#000" stroke-opacity=".25" stroke-width=${3 * s}>${sub}</text>`);
     };
     // zon met lijn naar de panelen
-    if (!night && P.sunTimes) {
-      const now = Date.now(), t = Math.min(1, Math.max(0, (now - P.sunTimes.rise) / (P.sunTimes.set - P.sunTimes.rise)));
-      const [sx, sy] = onArc(t);
-      out.push(svg`<circle cx=${sx} cy=${sy} r=${60 * s} fill="url(#${id}glow)"></circle>
-        <circle cx=${sx} cy=${sy} r=${15 * s} fill=${SUN} stroke="#fff3c4" stroke-width=${3 * s}></circle>`);
+    if (sunAt) {
+      const [sx, sy] = sunAt;
       if (P.sun !== null) {
         if (P.sun >= 10) {
           const [tx, ty] = this._houseTip(), ex = cx + tx * s, ey = cy + ty * s, sw = width(P.sun), half = Math.max(8 * s, sw * 1.3);
