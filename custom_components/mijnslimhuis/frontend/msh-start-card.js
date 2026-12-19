@@ -33,6 +33,7 @@ export function festiveThemes(on, now) {
   const from = (m, dd) => new Date(y, m, dd), out = [];
   const nov10 = from(10, 10), intocht = from(10, 10 + ((6 - nov10.getDay() + 7) % 7));
   if (day >= intocht && day <= from(11, 5)) out.push("sint");
+  if (day.getTime() === from(11, 5).getTime()) out.push("pakjes");
   if (day >= from(11, 6) && day <= from(11, 30)) out.push("kerst");
   if (day >= from(11, 31) || day <= from(0, 1)) out.push("nieuwjaar");
   const e = easter(y), goedeVrijdag = new Date(y, e.getMonth(), e.getDate() - 2), tweede = new Date(y, e.getMonth(), e.getDate() + 1);
@@ -497,6 +498,17 @@ class MshStartCard extends LitElement {
     </g>`;
   }
 
+  /** Pakjes voor het huis (5 december); x = linkerkant van de stapel, y = grond. */
+  _presents(x, y, k) {
+    const box = (bx, w, h, c, r) => svg`<rect x=${bx} y=${-h} width=${w} height=${h} rx="1" fill=${c}></rect>
+      <rect x=${bx + w / 2 - 1.3} y=${-h} width="2.6" height=${h} fill=${r}></rect><rect x=${bx} y=${-h / 2 - 1.3} width=${w} height="2.6" fill=${r}></rect>
+      <path d="M${bx + w / 2} ${-h} c-4 -5 -7 -1 0 0 c7 -1 4 -5 0 0" fill="none" stroke=${r} stroke-width="1.6"></path>`;
+    return svg`<g transform="translate(${x} ${y}) scale(${k})">
+      <ellipse cx="18" cy="1.5" rx="22" ry="2.5" fill="#000" opacity=".15"></ellipse>
+      ${box(0, 16, 16, "#e53935", "#ffd54f")}${box(17, 13, 11, "#1e88e5", "#fff")}${box(4, 10, 9, "#8e24aa", "#ffd54f")}
+    </g>`;
+  }
+
   /** Paashaas, zittend, van opzij. */
   _bunny(x, y, k, night) {
     const fur = night ? "#8d7b6a" : "#b89f86", ear = "#f3b8c4";
@@ -709,6 +721,8 @@ class MshStartCard extends LitElement {
     }
     // huis met zonnepanelen; ramen branden 's nachts
     out.push(this._house(cx, cy, s, night, id, P.solar));
+    // pakjesavond: cadeautjes voor het huis, linksvoor (los van de lijnen en hun woorden)
+    if (P.festive.includes("pakjes")) out.push(this._presents(cx - (this._houseSide()[0] - 2) * s, cy + 7 * s, 1.4 * s));
     if (P.house !== null) {
       out.push(pill(cx, cy + 34 * s, `${watt(P.house)} W`, "var(--msh-house)"));   // zelfde label als zon en net
     }
