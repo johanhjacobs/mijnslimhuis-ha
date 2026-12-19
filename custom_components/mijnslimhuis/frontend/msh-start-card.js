@@ -386,6 +386,9 @@ class MshStartCard extends LitElement {
       <path d=${lit} fill="#f4f1de"></path></g>`;
   }
 
+  /** Prijs van nu in ct/kWh (sensor in EUR/kWh), of null. */
+  _ctNow(id) { const v = id ? num(this._st(id)?.state) : null; return v === null ? null : v * 100; }
+
   /** De energiestroom als plaatje: lucht (dag/nacht), gras, net links, huis midden, batterij rechts, weer bovenin.
    *  Alleen de woorden inkoop, verkoop, laden en ontladen (Johan 19-12). */
   _flowSvg(W, H, m, P) {
@@ -452,9 +455,11 @@ class MshStartCard extends LitElement {
     };
     const word = (x, y, t) => svg`<text x=${x} y=${y} text-anchor="middle" font-size=${13 * s} font-weight="500" fill="#fff" fill-opacity=".92"
       style="paint-order:stroke" stroke="#000" stroke-opacity=".25" stroke-width=${3 * s}>${t}</text>`;
-    const link = (nx, w, col, tcol, intoHouse, label) => {
+    const link = (nx, w, col, tcol, intoHouse, label, sub = null) => {
       const sg = nx > cx ? 1 : -1, he = cx + sg * (this._houseSide()[sg > 0 ? 1 : 0] + 8) * s, ne = nx - sg * 36 * s, mid = (he + ne) / 2;
       out.push(intoHouse ? arrow(ne, he, col, w) : arrow(he, ne, col, w), pill(mid, ly - 30 * s, `${watt(w)} W`, tcol), word(mid, ly + 30 * s, label));
+      if (sub) out.push(svg`<text x=${mid} y=${ly + 47 * s} text-anchor="middle" font-size=${12 * s} fill="#fff" fill-opacity=".8"
+        style="paint-order:stroke" stroke="#000" stroke-opacity=".25" stroke-width=${3 * s}>${sub}</text>`);
     };
     // zon met lijn naar de panelen
     if (!night && P.sunTimes) {
@@ -477,7 +482,8 @@ class MshStartCard extends LitElement {
     }
     if (P.net !== null && Math.abs(P.net) >= 10) {
       const buy = P.net > 0;
-      link(gx, P.net, buy ? BUY : SELL, buy ? BUY : "#c3a6ee", buy, buy ? "inkoop" : "verkoop");
+      const ct = buy ? P.buyCt : P.sellCt;     // prijs van nu onder het woord (alleen met dynamische prijzen)
+      link(gx, P.net, buy ? BUY : SELL, buy ? BUY : "#c3a6ee", buy, buy ? "inkoop" : "verkoop", ct === null ? null : `${fx(ct, 1)} ct`);
     }
     if (P.bat !== null && Math.abs(P.bat) >= 10) {
       const laden = P.bat < 0;
@@ -548,6 +554,7 @@ class MshStartCard extends LitElement {
       sun: c.solar ? this._num(c.solar) : null, bat: c.battery ? this._num(c.battery) : null,
       soc: c.soc ? this._num(c.soc) : null, sunTimes: this._sunTimes(), solar: !!c.solar,
       night: sun ? sun.state === "below_horizon" : false, wx: null, cond: null,
+      buyCt: this._ctNow(c.buy), sellCt: this._ctNow(c.sell),
     };
     const wid = this._weatherId(), w = this._st(wid);
     if (w) {
