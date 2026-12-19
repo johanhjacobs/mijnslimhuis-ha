@@ -8,6 +8,13 @@ import {
 
 const HOUR = 3600000;
 const MAX_KWH = 50; // meer dan dit in één uur kan een woning niet: telt niet mee
+/** Symbolen onder het getal in de wijzers (Material Design Icons, 24x24). */
+const ICON = {
+  house: "M10 20V14H14V20H19V12H22L12 3L2 12H5V20H10Z",
+  grid: "M8.28 5.45L6.5 4.55L7.76 2H16.23L17.5 4.55L15.72 5.45L15 4H9L8.28 5.45M18.62 8H14.09L13.3 5H10.7L9.91 8H5.38L4.1 10.55L5.89 11.44L6.62 10H17.38L18.1 11.44L19.89 10.55L18.62 8M17.77 22H15.7L15.46 21.1L12 15.9L8.53 21.1L8.3 22H6.23L9.12 11H11.19L10.83 12.35L12 14.1L13.16 12.35L12.81 11H14.88L17.77 22M11.4 15L10.5 13.65L9.32 18.13L11.4 15M14.68 18.12L13.5 13.64L12.6 15L14.68 18.12Z",
+  sun: "M12 7A5 5 0 0 1 17 12A5 5 0 0 1 12 17A5 5 0 0 1 7 12A5 5 0 0 1 12 7M12 9A3 3 0 0 0 9 12A3 3 0 0 0 12 15A3 3 0 0 0 15 12A3 3 0 0 0 12 9M12 2L14.39 5.42C13.65 5.15 12.84 5 12 5C11.16 5 10.35 5.15 9.61 5.42L12 2M3.34 7L7.5 6.65C6.9 7.16 6.36 7.78 5.94 8.5C5.5 9.24 5.25 10 5.11 10.79L3.34 7M3.36 17L5.12 13.23C5.26 14 5.53 14.78 5.95 15.5C6.37 16.24 6.91 16.86 7.5 17.37L3.36 17M20.65 7L18.88 10.79C18.74 10 18.47 9.23 18.05 8.5C17.63 7.78 17.1 7.15 16.5 6.64L20.65 7M20.64 17L16.5 17.36C17.09 16.85 17.62 16.22 18.04 15.5C18.46 14.77 18.73 14 18.87 13.21L20.64 17M12 22L9.59 18.56C10.33 18.83 11.14 19 12 19C12.82 19 13.63 18.83 14.37 18.56L12 22Z",
+  battery: "M16 4H14V2H10V4H8C7.45 4 7 4.45 7 5V21C7 21.55 7.45 22 8 22H16C16.55 22 17 21.55 17 21V5C17 4.45 16.55 4 16 4M15 20H9V6H15V20Z",
+};
 const MAX_W = 5000;                       // volle meter
 const NEEDLE_V = 3500, NEEDLE_A = 4000;   // wijzer: W/s en W/s²
 const STATS_EVERY = 5 * 60000;
@@ -215,7 +222,7 @@ class MshStartCard extends LitElement {
   }
 
   /** Wijzer van min tot max; de boog kleurt van `zero` tot de waarde in `colour`. */
-  _gauge(label, v, min, max, colour, unit = "W", text = null, ends = ["0", "5 kW"], key = "") {
+  _gauge(label, v, min, max, colour, unit = "W", text = null, ends = ["0", "5 kW"], key = "", icon = null, info = null) {
     const T = (x) => Math.min(1, Math.max(0, (x - min) / (max - min)));
     const t = T(v), tz = T(Math.min(max, Math.max(min, 0)));
     const ticks = [];
@@ -224,24 +231,25 @@ class MshStartCard extends LitElement {
       ticks.push(svg`<line x1=${x0} y1=${y0} x2=${x1} y2=${y1} stroke="var(--secondary-text-color)"
         stroke-width=${major ? 1.6 : 0.9} opacity=${major ? 0.9 : 0.5}></line>`);
     }
-    // robuuste wijzer: driehoek van 11 breed bij de as naar een punt, getekend naar rechts en dan gedraaid.
+    // robuuste wijzer: driehoek van 16 breed bij de as naar een punt, getekend naar rechts en dan gedraaid.
     // De balk staat direct op de waarde; de wijzer gaat er met beperkte snelheid achteraan (zie _needles).
     const [lx, ly] = this._pt(0, 50), [rx, ry] = this._pt(1, 50);
     // bij een wijzer vanuit het midden krijgt het woord aan de actieve kant de kleur van die kant
     const endCol = (active) => (min < 0 && active && Math.abs(v) >= 10 ? `fill:${colour};font-weight:500` : "");
     return html`<div class="tile gauge">
-      <span class="lab">${label}</span>
-      <svg viewBox="0 0 200 162" role="img" aria-label="${typeof label === "string" ? label : "Batterij"}: ${text ?? watt(v)} ${unit}">
+      <svg viewBox="0 0 200 172" role="img" aria-label="${label}: ${text ?? watt(v)} ${unit}">
         <path d=${this._arc(0, 1, 79)} fill="none" stroke="var(--msh-field)" stroke-width="22"></path>
         ${Math.abs(t - tz) > 0.002 ? svg`<path d=${this._arc(Math.min(t, tz), Math.max(t, tz), 79)} fill="none" stroke=${colour}
           stroke-width="22"></path>` : nothing}
         ${ticks}
         <text x=${lx - 4} y="160" class="end" text-anchor="middle" style=${endCol(v < 0)}>${ends[0]}</text>
         <text x=${rx + 4} y="160" class="end" text-anchor="middle" style=${endCol(v > 0)}>${ends[1]}</text>
-        <polygon class="needle" points="162,100 90,94.5 90,105.5" fill="var(--primary-text-color)"
+        ${info ? svg`<text x="100" y="68" text-anchor="middle" class="gp">${info}</text>` : nothing}
+        ${icon ? svg`<path d=${icon} transform="translate(90 148) scale(.83)" fill="var(--primary-text-color)"></path>` : nothing}
+        <g opacity=".85"><polygon class="needle" points="163,100 88,92 88,108" fill="var(--primary-text-color)"
           data-k=${key} data-v=${v} data-min=${min} data-max=${max} data-unit=${unit}></polygon>
-        <circle cx="100" cy="100" r="9" fill="var(--primary-text-color)"></circle>
-        <circle cx="100" cy="100" r="3.5" fill="var(--msh-card)"></circle>
+        <circle cx="100" cy="100" r="11" fill="var(--primary-text-color)"></circle></g>
+        <circle cx="100" cy="100" r="4" fill="var(--msh-card)"></circle>
         <text x="100" y="140" text-anchor="middle" class="gv" style=${colour ? `fill:${colour === SUN && !this.hass.themes?.darkMode ? SUN_TEXT_LIGHT : colour}` : ""}>${text ?? watt(v)}<tspan class="gu" dx="4">${unit}</tspan></text>
       </svg>
     </div>`;
@@ -250,22 +258,22 @@ class MshStartCard extends LitElement {
   _cockpitView() {
     const c = this._config, tiles = [];
     const house = this._num(c.house);
-    if (c.house && house !== null) tiles.push(this._gauge("Huis verbruikt nu", house, 0, MAX_W, "var(--msh-house)", "W", null, undefined, "house"));
+    if (c.house && house !== null) tiles.push(this._gauge("Huis verbruikt nu", house, 0, MAX_W, "var(--msh-house)", "W", null, undefined, "house", ICON.house));
     const net = this._num(c.net);
     if (c.net && net !== null) {
-      tiles.push(this._gauge(this._netLabel(net >= 0), net, -MAX_W, MAX_W, net >= 0 ? BUY : SELL_TEXT,
-        "W", null, ["verkoop", "inkoop"], "net"));
+      const ct = this._ctNow(net >= 0 ? c.buy : c.sell);   // prijs van nu boven het draaipunt, niet onder 10 W
+      tiles.push(this._gauge(net >= 0 ? "Inkoop nu" : "Verkoop nu", net, -MAX_W, MAX_W, net >= 0 ? BUY : SELL_TEXT,
+        "W", null, ["verkoop", "inkoop"], "net", ICON.grid, Math.abs(net) >= 10 && ct !== null ? `${fx(ct, 1)} ct` : null));
     }
     const sun = this._num(c.solar);
-    if (c.solar && sun !== null) tiles.push(this._gauge("Zon levert nu", sun, 0, MAX_W, SUN, "W", null, undefined, "sun"));
+    if (c.solar && sun !== null) tiles.push(this._gauge("Zon levert nu", sun, 0, MAX_W, SUN, "W", null, undefined, "sun", ICON.sun));
     const bat = this._num(c.battery), soc = this._num(c.soc);
-    const socTxt = soc !== null ? html` <span class="small">(${Math.round(soc)}%)</span>` : nothing;
     if (c.battery && bat !== null) {
       const what = Math.abs(bat) < 10 ? "Batterij" : bat < 0 ? "Batterij laadt" : "Batterij ontlaadt";
-      tiles.push(this._gauge(html`${what}${socTxt}`, -bat, -MAX_W, MAX_W, bat < 0 ? BATT_CHARGE : BATT_DISCHARGE,
-        "W", null, ["ontladen", "laden"], "bat"));                            // laden rechts
+      tiles.push(this._gauge(what, -bat, -MAX_W, MAX_W, bat < 0 ? BATT_CHARGE : BATT_DISCHARGE,
+        "W", null, ["ontladen", "laden"], "bat", ICON.battery, soc !== null ? `${Math.round(soc)}%` : null));                            // laden rechts
     } else if (c.soc && soc !== null) {
-      tiles.push(this._gauge("Batterij", soc, 0, 100, BATT_DISCHARGE, "%", String(Math.round(soc)), ["0", "100"], "soc"));
+      tiles.push(this._gauge("Batterij", soc, 0, 100, BATT_DISCHARGE, "%", String(Math.round(soc)), ["0", "100"], "soc", ICON.battery));
     }
     if (!tiles.length) return nothing;
     return html`<section class="box hero cockpit" style="--n:${tiles.length}">${tiles}${this._switch()}</section>`;
@@ -1050,6 +1058,7 @@ class MshStartCard extends LitElement {
     .gauge svg { width: 100%; max-width: 240px; display: block; margin: 4px auto 0; overflow: visible; }
     .gauge .lab { text-align: center; }
     .gauge .gv { font-size: 30px; font-weight: 500; fill: var(--primary-text-color); font-variant-numeric: tabular-nums; }
+    .gauge .gp { font-size: 15px; font-weight: 500; fill: var(--primary-text-color); }
     .gauge .gu { font-size: 13px; font-weight: 400; fill: var(--secondary-text-color); }
     .gauge .end { font-size: 11px; fill: var(--secondary-text-color); }
     .hero.cockpit { padding: 18px 20px 12px; }
