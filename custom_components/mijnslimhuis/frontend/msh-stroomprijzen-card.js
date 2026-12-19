@@ -33,6 +33,8 @@ const f1 = (v) => {
   const r = Math.round(v * 10) / 10;
   return (r === 0 ? "0,0" : r.toFixed(1).replace(".", ",").replace("-", "−"));
 };
+/** kWh met drie cijfers: onder 10 twee decimalen (0,42), anders één (12,3). */
+const f2 = (v) => (v < 10 ? (Math.round(v * 100) / 100).toFixed(2) : (Math.round(v * 10) / 10).toFixed(1)).replace(".", ",");
 const pct = (r) => {
   const p = Math.round(r * 100);
   return p === 0 ? "±0%" : (p > 0 ? "+" : "−") + Math.abs(p) + "%";
@@ -51,6 +53,7 @@ class MshStroomprijzenCard extends LitElement {
     hass: { attribute: false },
     _config: { state: true },
     _hover: { state: true },     // {day, i}
+    _sunHover: { state: true },  // {day, t}: aangewezen zonbalkje
     _sel: { state: true },       // {hours, kinds: ["cheap"|"dear"]}: goedkoopste, duurste of allebei van één duur
     _askReset: { state: true },  // reload-icoontje wacht op "Zeker?"
     _day: { state: true },       // smal scherm: 0 vandaag, 1 morgen
@@ -353,12 +356,14 @@ class MshStroomprijzenCard extends LitElement {
     // zon
     const ds = d.slots[0].s, de = d.slots[n - 1].e;
     let sunLow = "", sunHigh = "", high = 0;
+    const sunHours = [];   // [begin, Wh, x, breedte] per uur met zon, voor het aanwijzen
     if (D.maxWh > 0) {
       for (const [t, wh] of D.perUur) {
         if (t < ds || t >= de || !(wh > 0)) continue;
         const x = (t - ds) / (de - ds) * W, w = 3600000 / (de - ds) * W;
         const hLow = Math.min(wh, D.drempel) / D.maxWh * 23, hAll = wh / D.maxWh * 23;
         const x0 = (x + w * 0.125).toFixed(1), bw = (w * 0.75).toFixed(1);
+        sunHours.push([t, wh, x, w]);
         sunLow += `M${x0} 24h${bw}v-${hLow.toFixed(1)}h-${bw}Z`;
         if (wh > D.drempel) { sunHigh += `M${x0} ${(24 - hLow).toFixed(1)}h${bw}v-${(hAll - hLow).toFixed(1)}h-${bw}Z`; high += wh - D.drempel; }
       }
@@ -401,6 +406,23 @@ class MshStroomprijzenCard extends LitElement {
     const leave = (e) => { if (e.pointerType === "mouse") { clearTimeout(this._tipTimer); this._hover = null; } };
     // na loslaten (tik of klik) verdwijnt de popup na 2 seconden
     const up = () => { clearTimeout(this._tipTimer); this._tipTimer = setTimeout(() => { this._hover = null; }, 2000); };
+    // zonbalkje aanwijzen: uur en verwachte kWh
+    const sh = this._sunHover && this._sunHover.day === d.d ? sunHours.find(([t]) => t === this._sunHover.t) : null;
+    const sunMove = (e) => {
+      clearTimeout(this._tipTimer);
+      const r = e.currentTarget.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * W;
+      const hit = sunHours.find(([, , x, w]) => px >= x && px < x + w);
+      if (hit && (!this._sunHover || this._sunHover.day !== d.d || this._sunHover.t !== hit[0])) this._sunHover = { day: d.d, t: hit[0] };
+      else if (!hit && this._sunHover) this._sunHover = null;
+    };
+    const sunLeave = (e) => { if (e.pointerType === "mouse") { clearTimeout(this._tipTimer); this._sunHover = null; } };
+    const sunUp = () => { clearTimeout(this._tipTimer); this._tipTimer = setTimeout(() => { this._sunHover = null; }, 2000); };
+    const sunTip = sh ? (() => {
+      const lp = (sh[2] + sh[3] / 2) / W * 100;
+      return html`<div class="tip stip" style="left:${lp}%;transform:translateX(${lp > 50 ? "calc(-100% - 12px)" : "12px"})">
+        <div class="sub">${f.hm(sh[0])}–${f.hm(sh[0] + 3600000)} · zon verwacht</div>
+        <div class="tr" style="color:${this.hass.themes?.darkMode ? "#e3b341" : "#b8860b"}"><span>Opwek</span><span>${f2(sh[1] / 1000)} kWh</span></div></div>`;
+    })() : nothing;
     const gut = narrow ? 26 : 30;
     return html`
       ${D.maxWh > 0 ? html`
@@ -408,7 +430,10 @@ class MshStroomprijzenCard extends LitElement {
         <div class="sun" style="margin-left:${gut}px">
           <svg viewBox="0 0 ${W} 24" preserveAspectRatio="none" aria-hidden="true">
             <path d=${sunLow || "M0 0"} fill=${SOLAR_LOW}></path><path d=${sunHigh || "M0 0"} fill=${SOLAR_HIGH}></path>
+            ${sh ? svg`<rect x=${sh[2] + sh[3] * 0.125} y="0" width=${sh[3] * 0.75} height="24" fill="var(--primary-text-color)" opacity="0.12"></rect>` : nothing}
           </svg>
+          <div class="hit" @pointermove=${sunMove} @pointerdown=${sunMove} @pointerup=${sunUp} @pointercancel=${sunUp} @pointerleave=${sunLeave}></div>
+          ${sunTip}
         </div>` : nothing}
       <div class="plot" style="margin-left:${gut}px;height:${narrow ? 180 : 210}px">
         ${D.grid.map((g) => html`<div class="gl" style="top:${g.top}%"><span style="left:-${gut}px;width:${gut - 6}px">${Math.round(g.v)}</span></div>`)}
@@ -796,6 +821,7 @@ class MshStroomprijzenCard extends LitElement {
       box-shadow: 0 4px 14px rgba(0, 0, 0, .35); z-index: 2; }
     .tr { display: flex; justify-content: space-between; gap: 16px; color: #488fc2; font-variant-numeric: tabular-nums; }
     .tr.sv { color: #b48ee6; }
+    .stip { top: 28px; z-index: 3; }
     .xax, .bax { position: relative; height: 18px; margin-top: 6px; }
     .xax span, .bax span { position: absolute; font-size: 11px; color: var(--secondary-text-color); white-space: nowrap; }
     .xax span { transform: translateX(-50%); }

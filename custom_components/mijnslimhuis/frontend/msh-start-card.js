@@ -509,8 +509,7 @@ class MshStartCard extends LitElement {
     // huis met zonnepanelen; ramen branden 's nachts
     out.push(this._house(cx, cy, s, night, id, P.solar));
     if (P.house !== null) {
-      out.push(svg`<rect x=${cx - 50 * s} y=${cy + 14 * s} width=${100 * s} height=${40 * s} rx=${20 * s} fill="#0b1220" fill-opacity=".6" stroke="var(--msh-house)" stroke-width=${1.5 * s}></rect>
-        <text x=${cx} y=${cy + 41 * s} text-anchor="middle" font-size=${22 * s} font-weight="500" fill="#fff">${watt(P.house)}<tspan font-size=${13 * s} fill-opacity=".8" dx=${3 * s}>W</tspan></text>`);
+      out.push(pill(cx, cy + 34 * s, `${watt(P.house)} W`, "var(--msh-house)"));   // zelfde label als zon en net
     }
     // batterij
     if (P.soc !== null || P.bat !== null) {

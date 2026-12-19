@@ -27,5 +27,5 @@
   "issue_tracker": "https://github.com/johanhjacobs/mijnslimhuis-ha/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.23.7"
+  "version": "0.23.8b1"
 }
