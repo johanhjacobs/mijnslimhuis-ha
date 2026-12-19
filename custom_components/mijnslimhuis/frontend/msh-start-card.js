@@ -685,7 +685,7 @@ class MshStartCard extends LitElement {
       const w = (text.length * 10 + 26) * s;
       const tc = light ? ({ [SUN]: SUN_TEXT_LIGHT, [SELL_TEXT]: SELL, "#c3a6ee": SELL, [BATT_CHARGE]: "#d81b60", [BATT_DISCHARGE]: "#00897b" }[col] || col) : col;
       return svg`<rect x=${x - w / 2} y=${y - 17 * s} width=${w} height=${34 * s} rx=${17 * s}
-          fill=${light ? "#fff" : "#0b1220"} fill-opacity=${light ? .92 : .55} stroke=${col} stroke-opacity=".8"></rect>
+          fill=${light ? "#fff" : "#0b1220"} fill-opacity=${light ? .92 : .55} stroke=${col} stroke-opacity=".8" stroke-width="2"></rect>
         <text x=${x} y=${y + 6 * s} text-anchor="middle" font-size=${17 * s} font-weight="700" fill=${tc}>${text}</text>`;
     };
     const word = (x, y, t) => svg`<text x=${x} y=${y} text-anchor="middle" font-size=${13 * s} font-weight="500" fill="#fff" fill-opacity=".92"
