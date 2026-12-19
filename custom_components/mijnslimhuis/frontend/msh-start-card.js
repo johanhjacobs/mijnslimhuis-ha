@@ -272,7 +272,7 @@ class MshStartCard extends LitElement {
     if (c.battery && bat !== null) {
       const what = Math.abs(bat) < 10 ? "Batterij" : bat < 0 ? "Batterij laadt" : "Batterij ontlaadt";
       tiles.push(this._gauge(what, -bat, -MAX_W, MAX_W, bat < 0 ? BATT_CHARGE : BATT_DISCHARGE,
-        "W", null, ["ontladen", "laden"], "bat", ICON.battery, soc !== null ? `${Math.round(soc)}%` : null));                            // laden rechts
+        "W", null, ["ontladen", "laden"], "bat", ICON.battery, soc !== null ? `${Math.round(soc)}%` : null, true));   // laadniveau linksboven                            // laden rechts
     } else if (c.soc && soc !== null) {
       tiles.push(this._gauge("Batterij", soc, 0, 100, BATT_DISCHARGE, "%", String(Math.round(soc)), ["0", "100"], "soc", ICON.battery));
     }
