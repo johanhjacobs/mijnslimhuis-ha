@@ -251,7 +251,9 @@ class MshStartCard extends LitElement {
   _weatherId() {
     const c = this._config;
     if (c.weather && this._st(c.weather)) return c.weather;
-    return Object.keys(this.hass?.states || {}).find((id) => id.startsWith("weather.")) || null;
+    // liefst een weerdienst met verwachting per uur (supported_features bit 2)
+    const ids = Object.keys(this.hass?.states || {}).filter((id) => id.startsWith("weather."));
+    return ids.find((id) => (this._st(id).attributes.supported_features || 0) & 2) || ids[0] || null;
   }
 
   _subscribeWeather() {
@@ -537,18 +539,24 @@ class MshStartCard extends LitElement {
     if (w) {
       const isNight = (t) => { const tt = this._sunTimes(); if (!tt) return false; const h = new Date(t), r = new Date(tt.rise), st = new Date(tt.set);
         const mins = (d) => d.getHours() * 60 + d.getMinutes(); return mins(h) < mins(r) || mins(h) >= mins(st); };
-      const hourly = (this._wx?.hourly || []).filter((x) => ms(x.datetime) > Date.now()).filter((_, i) => i % 3 === 2);
-      const today = (this._wx?.daily || [])[0];
+      const daily = this._wx?.daily || [], today = daily[0];
+      // komende 3x3 uur; kent de weerdienst geen uurverwachting, dan de komende dagen
+      let hours = (this._wx?.hourly || []).filter((x) => ms(x.datetime) > Date.now()).filter((_, i) => i % 3 === 2)
+        .map((x) => ({ cond: x.condition, label: f.hm(ms(x.datetime)).slice(0, 2), night: isNight(ms(x.datetime)) }));
+      if (!hours.length) {
+        hours = daily.filter((x) => f.day(ms(x.datetime)) > f.day(Date.now()))
+          .map((x) => ({ cond: x.condition, label: f.wd(ms(x.datetime)), night: false }));
+      }
       P.cond = w.state;
       P.wx = {
         cond: w.state, temp: num(w.attributes.temperature),
         hi: today ? num(today.temperature) : null, lo: today ? num(today.templow) : null,
-        hours: hourly.map((x) => ({ cond: x.condition, label: f.hm(ms(x.datetime)).slice(0, 2), night: isNight(ms(x.datetime)) })),
+        hours,
       };
     }
     const wide = this._flowSvg(1000, 470, { s: 1, hz: 250, ax0: 150, ax1: 850, peak: 50, hx: 500, hy: 390, gx: 180, bx: 820,
       moon: [700, 80], clouds: [[300, 130, 1], [780, 175, .8], [690, 95, .55]], wx: 24, wy: 20, nh: 3, tx: 930, ty: 20, tpanel: 164 }, P);
-    const narrow = this._flowSvg(400, 470, { s: .74, hz: 240, ax0: 40, ax1: 360, peak: 105, hx: 200, hy: 385, gx: 52, bx: 348,
+    const narrow = this._flowSvg(400, 470, { s: .74, hz: 240, ax0: 40, ax1: 360, peak: 150, hx: 200, hy: 385, gx: 52, bx: 348,
       moon: [300, 120], clouds: [[80, 175, .7], [320, 210, .55]], wx: 12, wy: 12, nh: 3, tx: 336, ty: 12, tpanel: 124 }, P);
     return html`<section class="box hero flowbox"><div class="fl-w">${wide}</div><div class="fl-n">${narrow}</div>${this._switch()}</section>`;
   }
