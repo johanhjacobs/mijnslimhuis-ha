@@ -610,6 +610,7 @@ class MshStartCard extends LitElement {
     let seed = 3; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     // lucht
     out.push(svg`<rect width=${W} height=${hz + 2} fill="url(#${id}sky)"></rect>`);
+    const behindClouds = out.length;   // de zon komt hier, achter de wolken
     if (night) {
       for (let i = 0; i < 70 * W / 1000; i++) {
         out.push(svg`<circle cx=${rnd() * W} cy=${rnd() * (hz - 30 * s)} r=${[.6, .8, 1, 1.3][Math.floor(rnd() * 4)] * s} fill="#fff" opacity=${.35 + rnd() * .6}></circle>`);
@@ -644,7 +645,7 @@ class MshStartCard extends LitElement {
         out.push(this._burst(W * fx_, hz * fy, r * s, c, night));
       }
     }
-    // zon (achter de heuvels): de boog loopt aan beide kanten door tot onder de horizon, zodat de zon
+    // zon (achter de wolken en de heuvels): de boog loopt aan beide kanten door tot onder de horizon, zodat de zon
     // bij op- en ondergang half achter de heuvel staat in plaats van erboven te zweven
     let sunAt = null;
     if (!night && P.sunTimes) {
@@ -652,7 +653,7 @@ class MshStartCard extends LitElement {
       const drop = 24 * s, D = 2 * (ay - qy), e = (-1 + Math.sqrt(1 + 2 * drop / D)) / 2;   // 2e(1+e)D = drop
       sunAt = onArc(-e + u * (1 + 2 * e));
       const [sx, sy] = sunAt;
-      out.push(svg`<circle cx=${sx} cy=${sy} r=${60 * s} fill="url(#${id}glow)"></circle>
+      out.splice(behindClouds, 0, svg`<circle cx=${sx} cy=${sy} r=${60 * s} fill="url(#${id}glow)"></circle>
         <circle cx=${sx} cy=${sy} r=${15 * s} fill=${SUN} stroke="#fff3c4" stroke-width=${3 * s}></circle>`);
     }
     // heuvels en gras
@@ -720,7 +721,7 @@ class MshStartCard extends LitElement {
             <path d=${d} fill="none" stroke=${SUN} stroke-width=${sw} stroke-linecap="round"></path>
             <polygon points=${pts} fill=${SUN}></polygon>`);
         }
-        out.push(pill(sx + (sx < W / 2 ? 80 : -80) * s, sy - 2 * s, `${watt(P.sun)} W`, SUN));
+        if (P.sun >= 10) out.push(pill(sx + (sx < W / 2 ? 80 : -80) * s, sy - 2 * s, `${watt(P.sun)} W`, SUN));   // onder 10 W geen label
       }
     }
     if (P.net !== null && Math.abs(P.net) >= 10) {
