@@ -372,6 +372,20 @@ class MshStartCard extends LitElement {
       <g style="filter:${dim}">${body}</g>${glass}</g>`;
   }
 
+  /** De maan in de stand van vandaag: verlicht deel uit de maanfase (synodische maand vanaf de nieuwe maan van
+   *  6 januari 2000), wassend rechts verlicht en afnemend links, zoals je hem in Nederland ziet. */
+  _moon(cx, cy, r, now) {
+    const SYN = 29.530588853 * 86400000, NEW = Date.UTC(2000, 0, 6, 18, 14);
+    const p = (((now - NEW) % SYN) + SYN) % SYN / SYN;          // 0 nieuw, 0,5 vol
+    const q = p < .5 ? p : 1 - p;                                 // gespiegeld naar wassend
+    const rx = Math.abs(Math.cos(2 * Math.PI * q)) * r;
+    const lit = `M${cx} ${cy - r} A${r} ${r} 0 0 1 ${cx} ${cy + r} A${rx} ${r} 0 0 ${q < .25 ? 0 : 1} ${cx} ${cy - r}Z`;
+    return svg`<g transform=${p < .5 ? "" : `translate(${2 * cx} 0) scale(-1 1)`}>
+      <circle cx=${cx} cy=${cy} r=${r * 2.2} fill="#f4f1de" opacity=${.05 + .1 * (1 - 2 * Math.abs(.5 - p))}></circle>
+      <circle cx=${cx} cy=${cy} r=${r} fill="#f4f1de" opacity=".12"></circle>
+      <path d=${lit} fill="#f4f1de"></path></g>`;
+  }
+
   /** De energiestroom als plaatje: lucht (dag/nacht), gras, net links, huis midden, batterij rechts, weer bovenin.
    *  Alleen de woorden inkoop, verkoop, laden en ontladen (Johan 19-12). */
   _flowSvg(W, H, m, P) {
@@ -407,7 +421,7 @@ class MshStartCard extends LitElement {
     }
     if (night) {
       const [mx, my] = m.moon;
-      out.push(svg`<circle cx=${mx} cy=${my} r=${16 * s} fill="#f4f1de"></circle><circle cx=${mx + 7 * s} cy=${my - 5 * s} r=${14 * s} fill=${sky[0]}></circle>`);
+      out.push(this._moon(mx, my, 16 * s, Date.now()));
     }
     // heuvels en gras
     out.push(svg`<path d="M0 ${hz} C${W * .15} ${hz - 26 * s} ${W * .3} ${hz - 8 * s} ${W * .45} ${hz - 18 * s} S${W * .8} ${hz - 30 * s} ${W} ${hz - 10 * s} V${hz + 4} H0Z"
