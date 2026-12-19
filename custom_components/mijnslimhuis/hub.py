@@ -222,7 +222,7 @@ class MshHub:
         return calc.solar_self_use(self.solar_power(), self.net_power())
 
     def house_power(self) -> float | None:
-        return calc.house_power(self.net_power(), self.solar_power())
+        return calc.house_power(self.net_power(), self.solar_power(), self.battery_power())
 
     def battery_power(self) -> float | None:
         """Som van alle batterijen in W: positief = ontladen, negatief = laden."""

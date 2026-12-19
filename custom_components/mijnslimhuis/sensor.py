@@ -48,6 +48,10 @@ def _watch_all(hub: MshHub) -> tuple[str, ...]:
     return (*(hub.p1.watched if hub.p1 else ()), *hub.solar_power_ids)
 
 
+def _watch_house(hub: MshHub) -> tuple[str, ...]:
+    return (*_watch_all(hub), *hub.battery_rates)
+
+
 CALC_SENSORS: tuple[CalcDescription, ...] = (
     CalcDescription(
         key="net_import", translation_key="net_import", icon="mdi:transmission-tower-import",
@@ -89,7 +93,7 @@ CALC_SENSORS: tuple[CalcDescription, ...] = (
         key="house_power", translation_key="house_power", icon="mdi:home-lightning-bolt-outline",
         device_class=SensorDeviceClass.POWER, state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfPower.WATT, suggested_display_precision=0,
-        value_fn=MshHub.house_power, sources_fn=_watch_all,
+        value_fn=MshHub.house_power, sources_fn=_watch_house,
     ),
     CalcDescription(
         key="battery_power", translation_key="battery_power", icon="mdi:home-battery",

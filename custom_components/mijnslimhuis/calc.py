@@ -143,11 +143,12 @@ def looks_daily(entity_id: str) -> bool:
     return any(w in name for w in ("today", "vandaag", "daily", "dag_", "_dag"))
 
 
-def house_power(net: float | None, solar: float | None) -> float | None:
-    """Wat het huis nu in totaal gebruikt (W): afname van het net min teruglevering, plus eigen zonneopwek.
+def house_power(net: float | None, solar: float | None, battery: float | None = None) -> float | None:
+    """Wat het huis nu in totaal gebruikt (W): inkoop min verkoop, plus eigen zonneopwek, plus wat de
+    batterij ontlaadt (battery positief = ontladen, negatief = laden).
 
-    Zonder zonnepanelen is het gewoon de afname. Nooit onder 0 (meetruis).
+    Zonder zonnepanelen of batterij tellen die als 0. Nooit onder 0 (meetruis).
     """
     if net is None:
         return None
-    return round(max(net + (solar or 0.0), 0.0), 0)
+    return round(max(net + (solar or 0.0) + (battery or 0.0), 0.0), 0)

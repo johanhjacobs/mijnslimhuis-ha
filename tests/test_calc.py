@@ -104,3 +104,5 @@ def test_house_power():
     assert house_power(300, None) == 300         # zonder zonnepanelen
     assert house_power(-4100, 4000) == 0         # meetruis zakt niet onder nul
     assert house_power(None, 4000) is None
+    assert house_power(10, 444, 865) == 1319     # batterij ontlaadt: telt mee bij het huis
+    assert house_power(-200, 3000, -1500) == 1300  # batterij laadt: gaat eraf
