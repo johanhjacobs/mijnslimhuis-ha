@@ -11,6 +11,34 @@ const MAX_KWH = 50; // meer dan dit in één uur kan een woning niet: telt niet 
 const MAX_W = 5000;                       // volle meter
 const NEEDLE_V = 3500, NEEDLE_A = 4000;   // wijzer: W/s en W/s²
 const STATS_EVERY = 5 * 60000;
+
+/** Eerste paasdag (gregoriaans, anonieme methode). */
+function easter(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(y, month - 1, day);
+}
+
+/** Feestelijke thema's die nu gelden (schakelaar Feestelijk op Systeem), op lokale datum:
+ * sint: van de landelijke intocht (de zaterdag van 10 t/m 16 november) t/m pakjesavond 5 december;
+ * kerst: 6 t/m 30 december; nieuwjaar: 31 december en 1 januari;
+ * pasen: Goede Vrijdag t/m tweede paasdag; koningsdag: 27 april (26 april als de 27e op zondag valt). */
+export function festiveThemes(on, now) {
+  if (!on) return [];
+  const d = new Date(now), y = d.getFullYear(), day = new Date(y, d.getMonth(), d.getDate());
+  const from = (m, dd) => new Date(y, m, dd), out = [];
+  const nov10 = from(10, 10), intocht = from(10, 10 + ((6 - nov10.getDay() + 7) % 7));
+  if (day >= intocht && day <= from(11, 5)) out.push("sint");
+  if (day >= from(11, 6) && day <= from(11, 30)) out.push("kerst");
+  if (day >= from(11, 31) || day <= from(0, 1)) out.push("nieuwjaar");
+  const e = easter(y), goedeVrijdag = new Date(y, e.getMonth(), e.getDate() - 2), tweede = new Date(y, e.getMonth(), e.getDate() + 1);
+  if (day >= goedeVrijdag && day <= tweede) out.push("pasen");
+  const k = from(3, 27), koning = k.getDay() === 0 ? from(3, 26) : k;
+  if (day.getTime() === koning.getTime()) out.push("koningsdag");
+  return out;
+}
 /** kWh in de legenda: drie cijfers, dus onder 10 twee decimalen (0,40), vanaf 10 één (19,3). */
 const kwh = (v) => fx(v, Math.abs(v) < 9.995 ? 2 : 1);
 const SUN_TEXT_LIGHT = "#b8860b";   // zongeel is te licht als tekst op wit; donkerder goudgeel voor het getal
@@ -408,6 +436,87 @@ class MshStartCard extends LitElement {
 
   /** De energiestroom als plaatje: lucht (dag/nacht), gras, net links, huis midden, batterij rechts, weer bovenin.
    *  Alleen de woorden inkoop, verkoop, laden en ontladen (Johan 19-12). */
+  /** Kerstboom met lampjes en een ster. */
+  _tree(x, y, k, night) {
+    const g = night ? "#1d5a33" : "#1f7a3e", lights = ["#ff5252", "#ffd54f", "#40c4ff", "#fff", "#ff80ab"];
+    const dots = [[-6, -9], [3, -11], [7, -7], [-3, -16], [4, -19], [-5, -22], [1, -26], [-1, -13], [6, -14]];
+    return svg`<g transform="translate(${x} ${y}) scale(${k})">
+      <ellipse cx="0" cy="0.5" rx="9" ry="1.5" fill="#000" opacity=".15"></ellipse>
+      <rect x="-1.6" y="-5" width="3.2" height="5" fill="#6d4c41"></rect>
+      <path d="M-10 -5 L10 -5 L4 -13 L8 -13 L2.5 -21 L5.5 -21 L0 -31 L-5.5 -21 L-2.5 -21 L-8 -13 L-4 -13Z" fill=${g}></path>
+      ${dots.map(([dx, dy], i) => svg`<circle cx=${dx} cy=${dy} r=${night ? 1.3 : 1} fill=${lights[i % lights.length]}
+        opacity=${night ? 1 : .9}></circle>`)}
+      <path d="M0 -35.5 L1.1 -32.8 L3.9 -32.6 L1.7 -30.9 L2.4 -28.2 L0 -29.7 L-2.4 -28.2 L-1.7 -30.9 L-3.9 -32.6 L-1.1 -32.8Z" fill="#ffd54f"></path>
+    </g>`;
+  }
+
+  /** Vlaggenmast met de Nederlandse vlag en een oranje wimpel (Koningsdag). */
+  _flag(x, y, k) {
+    return svg`<g transform="translate(${x} ${y}) scale(${k})">
+      <ellipse cx="0" cy="0.5" rx="4" ry="1" fill="#000" opacity=".15"></ellipse>
+      <line x1="0" y1="0" x2="0" y2="-38" stroke="#eceff1" stroke-width="1.2"></line><circle cx="0" cy="-38.5" r="1" fill="#ffd54f"></circle>
+      <rect x="0.6" y="-37" width="15" height="3.4" fill="#ae1c28"></rect><rect x="0.6" y="-33.6" width="15" height="3.4" fill="#fff"></rect>
+      <rect x="0.6" y="-30.2" width="15" height="3.4" fill="#21468b"></rect>
+      <path d="M0.6 -26 L18 -24.6 L0.6 -23.2Z" fill="#ff7f00"></path>
+    </g>`;
+  }
+
+  /** Paashaas, zittend, van opzij. */
+  _bunny(x, y, k, night) {
+    const fur = night ? "#8d7b6a" : "#b89f86", ear = "#f3b8c4";
+    return svg`<g transform="translate(${x} ${y}) scale(${k})">
+      <ellipse cx="0" cy="0.5" rx="7" ry="1.3" fill="#000" opacity=".15"></ellipse>
+      <ellipse cx="-1" cy="-5" rx="6" ry="5" fill=${fur}></ellipse><circle cx="-6.5" cy="-4" r="1.8" fill="#fff"></circle>
+      <circle cx="4" cy="-10.5" r="3.4" fill=${fur}></circle>
+      <ellipse cx="3" cy="-17.5" rx="1.3" ry="4.5" fill=${fur} transform="rotate(-12 3 -17.5)"></ellipse>
+      <ellipse cx="5.6" cy="-17" rx="1.3" ry="4.5" fill=${fur} transform="rotate(14 5.6 -17)"></ellipse>
+      <ellipse cx="5.6" cy="-17" rx=".5" ry="3" fill=${ear} transform="rotate(14 5.6 -17)"></ellipse>
+      <circle cx="5.4" cy="-11" r=".6" fill="#222"></circle><circle cx="7.3" cy="-10" r=".6" fill="#e57373"></circle>
+      <ellipse cx="3" cy="-0.6" rx="2.6" ry="1" fill=${fur}></ellipse>
+    </g>`;
+  }
+
+  /** Paasei in het gras. */
+  _egg(x, y, k, c, rot) {
+    return svg`<g transform="translate(${x} ${y}) rotate(${rot}) scale(${k})">
+      <ellipse cx="0" cy="0" rx="5" ry="6.6" fill=${c} stroke="#fff" stroke-width=".8"></ellipse>
+      <path d="M-4.9 -0.8 Q-2.5 -2.6 0 -0.8 T4.9 -0.8" stroke="#fff" stroke-width="1.1" fill="none"></path>
+    </g>`;
+  }
+
+  /** Vuurpijl die openspat (nieuwjaar). */
+  _burst(x, y, r, c, night) {
+    const rays = [];
+    for (let i = 0; i < 14; i++) {
+      const a = i / 14 * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      rays.push(svg`<line x1=${x + ca * r * .3} y1=${y + sa * r * .3} x2=${x + ca * r} y2=${y + sa * r} stroke=${c} stroke-width=${r / 18}
+        stroke-linecap="round"></line><circle cx=${x + ca * r * 1.12} cy=${y + sa * r * 1.12} r=${r / 22} fill="#fff"></circle>`);
+    }
+    return svg`<g opacity=${night ? 1 : .85}><circle cx=${x} cy=${y} r=${r * .18} fill="#fff" opacity=".9"></circle>${rays}</g>`;
+  }
+
+  /** Sinterklaas op zijn witte paard, klein (ver weg). (x, y) = waar de hoeven de heuvel raken. */
+  _sint(x, y, k, night) {
+    const white = night ? "#d9dee6" : "#f7f7f4", edge = night ? "#8f9aa8" : "#c4ccd4", red = "#c62828", gold = "#e0b43a";
+    return svg`<g transform="translate(${x} ${y}) scale(${k})" opacity=${night ? .85 : 1}>
+      <ellipse cx="0" cy="0.6" rx="11" ry="1.6" fill="#000" opacity=".15"></ellipse>
+      <g stroke=${edge} stroke-width=".5">
+        <path d="M-9 -12 Q-14 -9 -12.5 -3.5 Q-11 -8 -8.5 -10Z" fill=${white}></path>
+        <path d="M-6.5 -8 L-7.2 0 M-4 -8 L-3.6 0 M4 -8 L4.6 0 M6.4 -8.5 L7.6 -0.2" stroke=${white} stroke-width="1.5" stroke-linecap="round"></path>
+        <ellipse cx="0" cy="-11" rx="9" ry="4.4" fill=${white}></ellipse>
+        <path d="M5.5 -13 L9 -20.5 L12 -19.5 L9.5 -11.5Z" fill=${white}></path>
+        <ellipse cx="12.2" cy="-19.6" rx="3.6" ry="1.9" transform="rotate(28 12.2 -19.6)" fill=${white}></ellipse>
+      </g>
+      <path d="M-3.5 -14.5 L3.5 -14.5 L2 -24 L-1.6 -24Z" fill=${red}></path>
+      <path d="M1.5 -14.5 L2.6 -9.5" stroke=${red} stroke-width="1.6" stroke-linecap="round"></path>
+      <circle cx="0.4" cy="-25.6" r="1.7" fill="#f1c9a5"></circle>
+      <ellipse cx="0.9" cy="-24.4" rx="1.7" ry="1.6" fill="#fff"></ellipse>
+      <path d="M-1.2 -27 L2 -27 L0.4 -32Z" fill=${red}></path>
+      <path d="M-1.2 -27.2 L2 -27.2" stroke=${gold} stroke-width=".6"></path>
+      <path d="M4.2 -13 L5.4 -32 M5.4 -32 q1.8 -.6 1.6 1.2" stroke=${gold} stroke-width=".9" fill="none" stroke-linecap="round"></path>
+    </g>`;
+  }
+
   _flowSvg(W, H, m, P) {
     const s = m.s, hz = m.hz, cx = m.hx, cy = m.hy, bx = m.bx, gx = m.gx, id = `s${W}`;
     const night = P.night, f = timeFmt(this.hass);
@@ -443,12 +552,28 @@ class MshStartCard extends LitElement {
       const [mx, my] = m.moon;
       out.push(this._moon(mx, my, 16 * s, Date.now()));
     }
+    if (P.festive.includes("nieuwjaar")) {
+      for (const [fx_, fy, r, c] of [[.3, .5, 30, "#ffd54f"], [.55, .38, 24, "#f06292"], [.72, .62, 26, "#4fc3f7"], [.44, .72, 16, "#aed581"]]) {
+        out.push(this._burst(W * fx_, hz * fy, r * s, c, night));
+      }
+    }
     // heuvels en gras
     out.push(svg`<path d="M0 ${hz} C${W * .15} ${hz - 26 * s} ${W * .3} ${hz - 8 * s} ${W * .45} ${hz - 18 * s} S${W * .8} ${hz - 30 * s} ${W} ${hz - 10 * s} V${hz + 4} H0Z"
         fill=${night ? "#16301d" : grass[1]} opacity=".85"></path>
       <rect y=${hz} width=${W} height=${H - hz} fill="url(#${id}gr)"></rect>
       <path d="M0 ${hz + 28 * s} C${W * .2} ${hz + 10 * s} ${W * .35} ${hz + 40 * s} ${W * .55} ${hz + 24 * s} S${W * .85} ${hz + 12 * s} ${W} ${hz + 30 * s} V${H} H0Z" fill=${grass[1]} opacity=".55"></path>
       <path d="M0 ${H - 30 * s} C${W * .25} ${H - 55 * s} ${W * .6} ${H - 20 * s} ${W} ${H - 48 * s} V${H} H0Z" fill=${grass[2]} opacity=".7"></path>`);
+    // feestelijk: klein en ver weg op de achterste heuvel; paaseieren vooraan in het gras
+    const fe = P.festive;
+    if (fe.includes("sint")) out.push(this._sint(W * .706, hz - 25 * s, .95 * s, night));
+    if (fe.includes("kerst")) out.push(this._tree(W * .3, hz - 14.7 * s, 1.1 * s, night));
+    if (fe.includes("koningsdag")) out.push(this._flag(W * .3, hz - 14.7 * s, 1.1 * s));
+    if (fe.includes("pasen")) {
+      out.push(this._bunny(W * .706, hz - 25 * s, 1 * s, night));
+      for (const [ex, ey, c, r] of [[.07, 26, "#f06292", -20], [.16, 14, "#ffd54f", 15], [.37, 16, "#4fc3f7", -8], [.63, 12, "#aed581", 12], [.9, 22, "#ba68c8", -15]]) {
+        out.push(this._egg(W * ex, H - ey * s, s, c, r));
+      }
+    }
     for (let i = 0; i < 60 * W / 1000; i++) {
       const x = rnd() * W, y = hz + 20 * s + rnd() * (H - hz - 26 * s);
       out.push(svg`<path d="M${x} ${y} l${-2 * s} ${-7 * s} M${x} ${y} l${2 * s} ${-8 * s}" stroke=${grass[0]} stroke-width=${1.2 * s} opacity=".6"></path>`);
@@ -571,6 +696,7 @@ class MshStartCard extends LitElement {
       soc: c.soc ? this._num(c.soc) : null, sunTimes: this._sunTimes(), solar: !!c.solar,
       night: sun ? sun.state === "below_horizon" : false, wx: null, cond: null,
       buyCt: this._ctNow(c.buy), sellCt: this._ctNow(c.sell),
+      festive: c.festive ? festiveThemes(this._st(c.festive)?.state === "on", Date.now()) : [],
     };
     const wid = this._weatherId(), w = this._st(wid);
     if (w) {

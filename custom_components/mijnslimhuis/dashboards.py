@@ -63,6 +63,7 @@ def build_start(r: Resolver, chart: str = CHART_BOTH) -> dict[str, Any]:
         "buy": s("msh_dynamic_price"), "sell": s("msh_dynamic_price_sell"), "chart": chart,
         "cheap3": s(f"msh_block_{CHEAP}_3h"), "colourblind": r("switch", "msh_switch_colourblind"),
         "prices_url": f"/{URL_PRIJZEN}", "house_style": r("select", "msh_select_house_style"),
+        "festive": r("switch", "msh_switch_festive"),
     })
 
 
@@ -78,7 +79,7 @@ def build_systeem(r: Resolver, admin_id: str | None) -> dict[str, Any]:
         **ids("switch", remote_access="msh_switch_remote_access", show_admin="msh_switch_show_admin_fields",
               auto_updates="msh_switch_auto_updates", show_house="msh_switch_show_house_power",
               dynamic_price="msh_switch_dynamic_price", vat_sell="msh_switch_price_vat_sell",
-              colourblind="msh_switch_colourblind"),
+              colourblind="msh_switch_colourblind", festive="msh_switch_festive"),
         **ids("button", access_start="msh_button_temp_access_start", access_stop="msh_button_temp_access_stop",
               updates_now="msh_button_updates_now", backup="msh_button_backup", reboot="msh_button_reboot",
               shutdown="msh_button_shutdown", tariffs_fill="msh_button_tariffs_fill",

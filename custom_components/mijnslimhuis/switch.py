@@ -111,6 +111,18 @@ class ColourBlindSwitch(ShowAdminFieldsSwitch):
         self._attr_unique_id = "msh_switch_colourblind"
 
 
+class FestiveSwitch(ShowAdminFieldsSwitch):
+    """Feestelijk: seizoensversiering in de energiestroom op Start (eerst Sinterklaas). Voor iedereen op
+    Systeem, standaard uit; de kaart bepaalt zelf aan de hand van de datum wat er te zien is."""
+
+    _attr_translation_key = "festive"
+    _attr_icon = "mdi:party-popper"
+
+    def __init__(self, data: MshData) -> None:
+        super().__init__(data)
+        self._attr_unique_id = "msh_switch_festive"
+
+
 class OptionSwitch(SwitchEntity):
     """Zet een optie van de integratie aan/uit en laadt de integratie opnieuw (zoals de opties-flow)."""
 
@@ -183,7 +195,7 @@ async def async_setup_entry(
 ) -> None:
     async_add_entities(
         [RemoteAccessSwitch(entry.runtime_data), AutoUpdateSwitch(entry.runtime_data), ShowAdminFieldsSwitch(entry.runtime_data),
-         ColourBlindSwitch(entry.runtime_data),
+         ColourBlindSwitch(entry.runtime_data), FestiveSwitch(entry.runtime_data),
          OptionSwitch(entry, entry.runtime_data, CONF_SHOW_HOUSE_POWER, True, "mdi:home-lightning-bolt"),
          OptionSwitch(entry, entry.runtime_data, CONF_DYNAMIC_PRICE, False, "mdi:cash-clock")]
     )

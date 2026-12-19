@@ -166,6 +166,9 @@
       },
       "colourblind": {
         "name": "Kleurenblind-vriendelijke kleuren"
+      },
+      "festive": {
+        "name": "Feestelijk"
       }
     },
     "select": {
