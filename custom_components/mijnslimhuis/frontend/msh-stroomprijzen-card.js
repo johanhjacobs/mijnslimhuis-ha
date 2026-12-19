@@ -832,7 +832,7 @@ class MshStroomprijzenCard extends LitElement {
     .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; font-size: 12px; color: var(--secondary-text-color); }
     .legend .row { align-items: center; }
     .sw { display: flex; gap: 2px; } .sw i { width: 10px; height: 10px; display: block; }
-    i.line { width: 16px; height: 2px; background: #9a6fd0; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .8); display: block; }
+    i.line { width: 19px; height: 5px; background: #9a6fd0; display: block; }   /* zelfde maat als met de oude witte rand */
     i.line.buyl { background: #488fc2; }
     .cols { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
     .main { flex: 999 1 620px; display: flex; flex-direction: column; gap: 16px; }
