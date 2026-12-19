@@ -107,6 +107,7 @@ def build_prijzen(r: Resolver, admin_id: str | None = None) -> dict[str, Any]:
             "type": f"custom:{PRICES_CARD}",
             "buy": buy, "sell": sell,
             "solar": r("binary_sensor", "msh_solar_above"),
+            "solar_energy": r("sensor", "msh_solar_energy"),   # gemeten opwek per uur (statistiek)
             "solar_today": r("sensor", "msh_solar_today"),
             "forecast_today_remaining": r("sensor", "msh_forecast_today_remaining"),
             "forecast_tomorrow": r("sensor", "msh_forecast_tomorrow"),

@@ -66,6 +66,31 @@ class MshStroomprijzenCard extends LitElement {
     super();
     this._hover = null; this._sel = null; this._askReset = false; this._day = 0; this._open = {}; this._narrow = false; this._hours = 3; this._tipTimer = null;
     this._memo = { key: null, data: null };
+    this._done = new Map(); this._doneAt = 0;   // gemeten zonopwek per afgelopen uur (kWh), uit de statistiek
+  }
+
+  updated() {
+    if (this.hass && this._config?.solar_energy && Date.now() - this._doneAt > 5 * 60000) {
+      this._doneAt = Date.now(); this._loadDone();
+    }
+  }
+
+  /** Gemeten opwek per heel uur van vandaag (zelfde bron als het Energiedashboard). Het eerste uur van een
+   * nieuwe meter en uren boven 50 kWh tellen niet mee (meterstand, reset). */
+  async _loadDone() {
+    const id = this._config.solar_energy, H = 3600000, now = Date.now();
+    const start = Math.floor(now / H) * H - 26 * H;
+    try {
+      const res = await this.hass.callWS({ type: "recorder/statistics_during_period", start_time: new Date(start - H).toISOString(),
+        end_time: new Date(now).toISOString(), statistic_ids: [id], period: "hour", types: ["change"] });
+      const m = new Map();
+      (res[id] || []).forEach((r, i) => {
+        const t = typeof r.start === "number" ? r.start : Date.parse(r.start), v = r.change || 0;
+        if (t < start || t + H > now) return;   // alleen afgeronde uren
+        m.set(t, i === 0 || !(v > 0) || v > 50 ? 0 : v);
+      });
+      this._done = m; this._memo = { key: null, data: null }; this.requestUpdate();
+    } catch (e) { /* zonder statistiek blijft het bij de verwachting */ }
   }
 
   setConfig(config) {
@@ -176,7 +201,8 @@ class MshStroomprijzenCard extends LitElement {
     const solar = this._st(c.solar);
     const perUur = (solar?.attributes?.per_uur || []).map(([t, wh]) => [ms(t), num(wh)]).filter(([t, w]) => t !== null && w !== null);
     const drempel = num(solar?.attributes?.drempel) ?? 0;
-    const maxWh = Math.max(0, ...perUur.map(([, w]) => w));
+    const done = this._done;
+    const maxWh = Math.max(0, ...perUur.map(([, w]) => w), ...[...done.values()].map((k) => k * 1000));
     const kwh = (id) => num(this._st(id)?.state);
 
     // blokken: van het vroegste lopende blok (of een uur terug) tot de laatst bekende prijs
@@ -195,7 +221,7 @@ class MshStroomprijzenCard extends LitElement {
     const inWin = allSlots.filter((x) => x.s >= first && x.s < last);
     const wAvg = inWin.length ? inWin.reduce((a, x) => a + x.v, 0) / inWin.length : null;
 
-    return { buy, sell, col, nowCol, days, ymin, ymax, y, grid, perUur, drempel, maxWh, kwh, blocks, first, last, wAvg, lvAvg, now };
+    return { buy, sell, col, nowCol, days, ymin, ymax, y, grid, perUur, done, drempel, maxWh, kwh, blocks, first, last, wAvg, lvAvg, now };
   }
 
   // ---------- onderdelen ----------
@@ -356,14 +382,18 @@ class MshStroomprijzenCard extends LitElement {
     // zon
     const ds = d.slots[0].s, de = d.slots[n - 1].e;
     let sunLow = "", sunHigh = "", high = 0;
-    const sunHours = [];   // [begin, Wh, x, breedte] per uur met zon, voor het aanwijzen
+    const sunHours = [];   // [begin, Wh, x, breedte, gemeten?, verwacht Wh] per uur met zon, voor het aanwijzen
     if (D.maxWh > 0) {
-      for (const [t, wh] of D.perUur) {
+      // afgeronde uren: gemeten opwek; daarna de verwachting
+      const fc = new Map(D.perUur);
+      const hrs = [...new Set([...fc.keys(), ...D.done.keys()])].sort((a, b) => a - b);
+      for (const t of hrs) {
+        const meas = D.done.has(t), wh = meas ? D.done.get(t) * 1000 : fc.get(t);
         if (t < ds || t >= de || !(wh > 0)) continue;
         const x = (t - ds) / (de - ds) * W, w = 3600000 / (de - ds) * W;
         const hLow = Math.min(wh, D.drempel) / D.maxWh * 23, hAll = wh / D.maxWh * 23;
         const x0 = (x + w * 0.125).toFixed(1), bw = (w * 0.75).toFixed(1);
-        sunHours.push([t, wh, x, w]);
+        sunHours.push([t, wh, x, w, meas, fc.get(t) ?? null]);
         sunLow += `M${x0} 24h${bw}v-${hLow.toFixed(1)}h-${bw}Z`;
         if (wh > D.drempel) { sunHigh += `M${x0} ${(24 - hLow).toFixed(1)}h${bw}v-${(hAll - hLow).toFixed(1)}h-${bw}Z`; high += wh - D.drempel; }
       }
@@ -420,8 +450,9 @@ class MshStroomprijzenCard extends LitElement {
     const sunTip = sh ? (() => {
       const lp = (sh[2] + sh[3] / 2) / W * 100;
       return html`<div class="tip stip" style="left:${lp}%;transform:translateX(${lp > 50 ? "calc(-100% - 12px)" : "12px"})">
-        <div class="sub">${f.hm(sh[0])}–${f.hm(sh[0] + 3600000)} · zon verwacht</div>
-        <div class="tr" style="color:${this.hass.themes?.darkMode ? "#e3b341" : "#b8860b"}"><span>Opwek</span><span>${f2(sh[1] / 1000)} kWh</span></div></div>`;
+        <div class="sub">${f.hm(sh[0])}–${f.hm(sh[0] + 3600000)} · zon ${sh[4] ? "gemeten" : "verwacht"}</div>
+        <div class="tr" style="color:${this.hass.themes?.darkMode ? "#e3b341" : "#b8860b"}"><span>Opwek</span><span>${f2(sh[1] / 1000)} kWh</span></div>
+        ${sh[4] && sh[5] !== null ? html`<div class="tr" style="color:var(--secondary-text-color)"><span>Verwacht</span><span>${f2(sh[5] / 1000)} kWh</span></div>` : nothing}</div>`;
     })() : nothing;
     const gut = narrow ? 26 : 30;
     return html`

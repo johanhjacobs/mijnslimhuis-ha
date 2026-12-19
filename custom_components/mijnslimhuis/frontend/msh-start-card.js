@@ -766,17 +766,18 @@ class MshStartCard extends LitElement {
     if (!c.solar_today && !c.forecast_today_remaining && !c.solar_above) return nothing;
     const f = timeFmt(this.hass), now = Date.now(), m = f.midnight(now), hNow = Math.floor(now / HOUR) * HOUR;
     const done = new Map((this._stats?.hours || []).filter((h) => h.t >= m && h.t < hNow).map((h) => [h.t, h.sun]));
+    // verwachting per uur van vandaag, ook voor de uren die al voorbij zijn (stippellijn bij de gemeten balk)
     const fc = new Map(((this._st(c.solar_above)?.attributes.per_uur) || [])
-      .map(([t, wh]) => [ms(t), wh / 1000]).filter(([t]) => t !== null && t >= hNow && t < m + 24 * HOUR));
+      .map(([t, wh]) => [ms(t), wh / 1000]).filter(([t]) => t !== null && t >= m && t < m + 24 * HOUR));
     const hours = [];
     for (let t = m; t < m + 24 * HOUR; t += HOUR) {
       const past = t < hNow, v = past ? done.get(t) ?? 0 : fc.get(t) ?? 0;
-      hours.push({ t, v, past });
+      hours.push({ t, v, past, was: past ? fc.get(t) ?? null : null });
     }
     const lit = hours.filter((h) => h.v > 0.005);
     const first = lit.length ? Math.max(0, hours.indexOf(lit[0]) - 1) : 7;
     const last = lit.length ? Math.min(23, hours.indexOf(lit[lit.length - 1]) + 1) : 17;
-    const shown = hours.slice(first, last + 1), max = Math.max(0.1, ...shown.map((h) => h.v));
+    const shown = hours.slice(first, last + 1), max = Math.max(0.1, ...shown.map((h) => Math.max(h.v, h.was ?? 0)));
     const big = (label, id) => {
       const v = this._num(id);
       return id ? html`<div><div class="lab">${label}</div><div class="row"><span class="mid">${v === null ? "–" : fx(v)}</span><span class="unit">kWh</span></div></div>` : nothing;
@@ -789,8 +790,12 @@ class MshStartCard extends LitElement {
         <svg viewBox="0 0 ${W} 80" preserveAspectRatio="none" class="sunplot" role="img" aria-label="Zonopwek per uur vandaag">
           ${shown.map((h, i) => {
             const hh = h.v / max * 76;
+            // voorbij: gemeten balk, met een stippellijn op de oude verwachting (geel erboven, donker erin)
+            const wy = h.was !== null && h.was > 0.005 ? 79 - h.was / max * 76 : null;
             return h.past
-              ? svg`<rect x=${i * 10 + 1} y=${79 - hh} width="8" height=${hh} fill=${SUN}></rect>`
+              ? svg`<rect x=${i * 10 + 1} y=${79 - hh} width="8" height=${hh} fill=${SUN}></rect>
+                ${wy !== null ? svg`<line x1=${i * 10 + 0.5} x2=${i * 10 + 9.5} y1=${wy} y2=${wy}
+                  stroke=${wy < 79 - hh ? SUN : "rgba(0,0,0,.55)"} stroke-width="1.5" stroke-dasharray="2.5 2" vector-effect="non-scaling-stroke"></line>` : nothing}`
               : svg`<rect x=${i * 10 + 1.5} y=${79.5 - hh} width="7" height=${Math.max(0, hh - 1)} fill="none" stroke=${SUN}
                   stroke-width="1.2" stroke-dasharray="2.5 2" vector-effect="non-scaling-stroke"></rect>`;
           })}
