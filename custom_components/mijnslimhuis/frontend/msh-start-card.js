@@ -223,7 +223,7 @@ class MshStartCard extends LitElement {
   }
 
   /** Wijzer van min tot max; de boog kleurt van `zero` tot de waarde in `colour`. */
-  _gauge(label, v, min, max, colour, unit = "W", text = null, ends = ["0", "5 kW"], key = "", icon = null, info = null) {
+  _gauge(label, v, min, max, colour, unit = "W", text = null, ends = ["0", "5 kW"], key = "", icon = null, info = null, infoLeft = false) {
     const T = (x) => Math.min(1, Math.max(0, (x - min) / (max - min)));
     const t = T(v), tz = T(Math.min(max, Math.max(min, 0)));
     const ticks = [];
@@ -245,7 +245,7 @@ class MshStartCard extends LitElement {
         ${ticks}
         <text x=${lx - 4} y="160" class="end" text-anchor="middle" style=${endCol(v < 0)}>${ends[0]}</text>
         <text x=${rx + 4} y="160" class="end" text-anchor="middle" style=${endCol(v > 0)}>${ends[1]}</text>
-        ${info ? svg`<text x="100" y="68" text-anchor="middle" class="gp">${info}</text>` : nothing}
+        ${info ? svg`<text x=${infoLeft ? 4 : 196} y="16" text-anchor=${infoLeft ? "start" : "end"} class="gp">${info}</text>` : nothing}
         ${icon ? svg`<path d=${icon} transform="translate(90 148) scale(.83)" fill="var(--primary-text-color)"></path>` : nothing}
         <g opacity=".85"><polygon class="needle" points="163,100 88,92 88,108" fill="var(--primary-text-color)"
           data-k=${key} data-v=${v} data-min=${min} data-max=${max} data-unit=${unit}></polygon>
@@ -262,9 +262,9 @@ class MshStartCard extends LitElement {
     if (c.house && house !== null) tiles.push(this._gauge("Huis verbruikt nu", house, 0, MAX_W, "var(--msh-house)", "W", null, undefined, "house", ICON.house));
     const net = this._num(c.net);
     if (c.net && net !== null) {
-      const ct = this._ctNow(net >= 0 ? c.buy : c.sell);   // prijs van nu boven het draaipunt, niet onder 10 W
+      const ct = this._ctNow(net >= 0 ? c.buy : c.sell);   // prijs van nu linksboven (verkoop) of rechtsboven (inkoop), niet onder 10 W
       tiles.push(this._gauge(net >= 0 ? "Inkoop nu" : "Verkoop nu", net, -MAX_W, MAX_W, net >= 0 ? BUY : SELL_TEXT,
-        "W", null, ["verkoop", "inkoop"], "net", ICON.grid, Math.abs(net) >= 10 && ct !== null ? `${fx(ct, 1)} ct` : null));
+        "W", null, ["verkoop", "inkoop"], "net", ICON.grid, Math.abs(net) >= 10 && ct !== null ? `${fx(ct, 1)} ct` : null, net < 0));   // prijs aan de kant van inkoop of verkoop
     }
     const sun = this._num(c.solar);
     if (c.solar && sun !== null) tiles.push(this._gauge("Zon levert nu", sun, 0, MAX_W, SUN, "W", null, undefined, "sun", ICON.sun));
