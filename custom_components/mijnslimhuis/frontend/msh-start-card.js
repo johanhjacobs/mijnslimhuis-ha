@@ -340,7 +340,7 @@ class MshStartCard extends LitElement {
         <path d="M-72 -72 L0 -138 L72 -72Z" fill="#3c4148"></path>
         ${[-118, -104, -90].map((y) => { const w = (y + 138) * 72 / 66; return svg`<line x1=${-w} x2=${w} y1=${y} y2=${y} stroke="#2c3036" stroke-width="1.2"></line>`; })}
         ${grid([[-14, -125], [-2, -125], [-46, -80], [-60, -80]].map(([x, y]) => [x, y]), 3, 2)}
-        <path d="M-12 -46 h28 l-3 -5 h-22z" fill="#2c3036"></path>${door(-6, -42, 20, 42)}`;
+        <path d="M-14 -46 h28 l-3 -5 h-22z" fill="#2c3036"></path>${door(-10, -42, 20, 42)}`;
       glass = svg`${[[-48, -60], [26, -60]].map(([x, y]) => svg`<rect x=${x} y=${y} width="24" height="30" fill=${win} stroke=${glassStroke} stroke-width="3"></rect>
           <line x1=${x + 12} x2=${x + 12} y1=${y} y2=${y + 30} stroke="#fff" stroke-width="2"></line><line x1=${x} x2=${x + 24} y1=${y + 13} y2=${y + 13} stroke="#fff" stroke-width="2"></line>`)}
         <circle cx="0" cy="-96" r="7" fill=${win} stroke="#fff" stroke-width="2"></circle>`;
