@@ -21,6 +21,7 @@ from .hub import MshHub
 from .prices import PriceCoordinator
 from .sidebar import async_apply_default_sidebar
 from .updater import UpdateManager
+from .weer import async_setup_hourly_weather
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.NUMBER, Platform.SELECT, Platform.SENSOR, Platform.SWITCH]
 
@@ -76,6 +77,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
     entry.async_on_unload(await async_setup_dashboards(hass, entry, access.async_admin_user_id))
     await async_apply_default_sidebar(hass)
     await async_link_energy_dashboard(hass)
+    entry.async_on_unload(async_setup_hourly_weather(hass, entry))
     entry.async_on_unload(
         hass.bus.async_listen(
             EVENT_USER_ADDED, lambda _e: entry.async_create_background_task(
