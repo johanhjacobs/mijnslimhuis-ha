@@ -846,7 +846,8 @@ class MshStartCard extends LitElement {
     .fv { fill: var(--primary-text-color); font-weight: 500; }
     @container (max-width: 700px) { .fl-w { display: none; } .fl-n { display: block; } }
     .meter { height: 6px; border-radius: 3px; background: var(--msh-field); position: relative; overflow: hidden; margin-top: 8px; }
-    .meter i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+    .meter i { position: absolute; top: 0; bottom: 0; border-radius: 3px; transition: left .6s ease, width .6s ease, background-color .3s; }
+    @media (prefers-reduced-motion: reduce) { .meter i { transition: none; } }
     .meter b { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--secondary-text-color); }
     .cols { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
     .col { display: flex; flex-direction: column; gap: 16px; }
