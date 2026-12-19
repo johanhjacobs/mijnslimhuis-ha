@@ -679,10 +679,14 @@ class MshStartCard extends LitElement {
         <line x1=${x0} y1=${ly} x2=${b + d} y2=${ly} stroke=${col} stroke-width=${sw} stroke-linecap="round"></line>
         <polygon points=${pts} fill=${col}></polygon>`;
     };
+    // waarde-labels: licht thema wit vlak met donkerdere tekstkleur (leesbaar op wit), donker thema donker vlak
+    const light = !this.hass.themes?.darkMode;
     const pill = (x, y, text, col) => {
       const w = (text.length * 10 + 26) * s;
-      return svg`<rect x=${x - w / 2} y=${y - 17 * s} width=${w} height=${34 * s} rx=${17 * s} fill="#0b1220" fill-opacity=".55" stroke=${col} stroke-opacity=".8"></rect>
-        <text x=${x} y=${y + 6 * s} text-anchor="middle" font-size=${17 * s} font-weight="500" fill=${col}>${text}</text>`;
+      const tc = light ? ({ [SUN]: SUN_TEXT_LIGHT, [SELL_TEXT]: SELL, "#c3a6ee": SELL }[col] || col) : col;
+      return svg`<rect x=${x - w / 2} y=${y - 17 * s} width=${w} height=${34 * s} rx=${17 * s}
+          fill=${light ? "#fff" : "#0b1220"} fill-opacity=${light ? .92 : .55} stroke=${col} stroke-opacity=".8"></rect>
+        <text x=${x} y=${y + 6 * s} text-anchor="middle" font-size=${17 * s} font-weight="500" fill=${tc}>${text}</text>`;
     };
     const word = (x, y, t) => svg`<text x=${x} y=${y} text-anchor="middle" font-size=${13 * s} font-weight="500" fill="#fff" fill-opacity=".92"
       style="paint-order:stroke" stroke="#000" stroke-opacity=".25" stroke-width=${3 * s}>${t}</text>`;
