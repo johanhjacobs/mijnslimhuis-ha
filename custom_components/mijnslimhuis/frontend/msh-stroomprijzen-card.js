@@ -529,19 +529,24 @@ class MshStroomprijzenCard extends LitElement {
   _blockRows(D) {
     const span = D.last - D.first;
     const pos = (x) => ({ l: Math.max(0, (x.s - D.first) / span * 100), w: Math.max(0.4, (Math.min(x.e, D.last) - Math.max(x.s, D.first)) / span * 100) });
-    // Percentage bij het duurste blok: hoeveel je van de dure prijs bespaart met stroom van het goedkoopste
-    // blok (1 - goedkoop/duur). Een batterij met x% verlies is rendabel als dit getal boven x% ligt
-    // (duur x (1 - verlies) > goedkoop). Het goedkoopste blok krijgt geen eigen percentage.
-    const gain = (b) => (b.cheap?.avg != null && b.dear?.avg > 0 ? pct(1 - b.cheap.avg / b.dear.avg) : "");
+    // De twee blokken van een duur staan op tijd (eerste eerst). Alleen het tweede krijgt een percentage,
+    // ten opzichte van het eerste: hoeveel je van de dure prijs bespaart met stroom uit het goedkope blok
+    // (1 - goedkoop/duur), + als het dure blok later komt, - als het goedkope later komt. Een batterij met
+    // x% verlies is rendabel als dit getal boven x% ligt (duur x (1 - verlies) > goedkoop) (Johan 19-12).
+    const gain = (b) => (b.cheap?.avg != null && b.dear?.avg > 0 ? 1 - b.cheap.avg / b.dear.avg : null);
     return D.blocks.map((b) => {
       const one = (kind) => {
         const x = b[kind];
         if (!x) return null;
         const sel = this._isSel(b.hours, kind);
         return { ...x, ...pos(x), kind, sel, text: this._span(x.s, x.e), now: x.s <= D.now && D.now < x.e,
-          p: kind === "dear" ? gain(b) : "", pick: () => this._pick(b.hours, kind) };
+          colour: kind === "cheap" ? D.col.g2 : D.col.d2, name: kind === "cheap" ? "Goedkoopste" : "Duurste",
+          ct: x.avg === null ? null : `${f1(x.avg)} ct`, p: "", pick: () => this._pick(b.hours, kind) };
       };
-      return { hours: b.hours, cheap: one("cheap"), dear: one("dear") };
+      const cheap = one("cheap"), dear = one("dear"), g = gain(b);
+      const order = [cheap, dear].filter(Boolean).sort((a, z) => a.s - z.s);
+      if (order.length === 2 && g !== null) order[1].p = pct(order[1].kind === "dear" ? g : -g);
+      return { hours: b.hours, cheap, dear, order };
     });
   }
 
@@ -581,7 +586,15 @@ class MshStroomprijzenCard extends LitElement {
     </div>`;
   }
 
-  _blockText(D, x, colour) {
+  /** Gemiddelde prijs van de gekozen blokken, voor in de kop. */
+  _selText(D) {
+    const sel = this._selBlocks(D);
+    if (!sel.length) return "";
+    return sel.sort((a, b) => a.s - b.s)
+      .map((x) => `${x.kind === "cheap" ? "Goedkoopste" : "Duurste"} gemiddeld ${x.avg === null ? "–" : f1(x.avg)} ct`).join(" · ");
+  }
+
+  _blockText(D, x, colour = x?.colour) {
     if (!x) return html`<span></span>`;
     return html`<button class="bb" style="${x.sel ? "background:rgba(127,127,127,.16)" : ""}" aria-pressed=${x.sel ? "true" : "false"} @click=${x.pick}>
       <i class="sq" style="background:${colour}"></i>${x.text} <span class="muted">${x.p}</span>
@@ -613,13 +626,12 @@ class MshStroomprijzenCard extends LitElement {
     return html`
       <section class="box">
         <div class="head"><h2>Goedkoopste en duurste blokken</h2>
-          <span class="sub">${nowDear ? "Nu in het duurste blok, voor elke duur" : nowCheap ? "Nu in het goedkoopste blok, voor elke duur" : "Tik op een blok, of op de duur voor allebei"}${this._resetButton()}</span></div>
-        <div class="brow bhead"><span></span><span></span><span style="color:${D.col.g2}">Goedkoopste</span><span style="color:${D.col.d2}">Duurste</span></div>
+          <span class="sub">${this._selText(D) || (nowDear ? "Nu in het duurste blok, voor elke duur" : nowCheap ? "Nu in het goedkoopste blok, voor elke duur" : "Tik op een blok, of op de duur voor allebei")}${this._resetButton()}</span></div>
         ${rows.map((r) => html`<div class="brow">
           <button class="bb muted" aria-label="Goedkoopste en duurste blok van ${r.hours} uur samen" @click=${() => this._pickBoth(r.hours)}>${r.hours} uur</button>
           ${this._track(D, r, ax, false)}
-          ${this._blockText(D, r.cheap, D.col.g2)}
-          ${this._blockText(D, r.dear, D.col.d2)}
+          ${this._blockText(D, r.order[0])}
+          ${this._blockText(D, r.order[1])}
         </div>`)}
         ${sun ? html`<div class="brow">
           <button class="bb muted" ?disabled=${!sun.length} aria-pressed=${this._sunSel ? "true" : "false"}
@@ -653,19 +665,18 @@ class MshStroomprijzenCard extends LitElement {
     const big = (x, colour, name) => x ? html`<button class="bigb" style="${x.sel ? "background:rgba(127,127,127,.16)" : ""}" aria-pressed=${x.sel ? "true" : "false"} @click=${x.pick}>
       <i class="sq" style="background:${colour}"></i>
       <span class="col"><span class="lab">${name}</span><span class="val">${x.text}</span></span>
-      <span class="col end"><span class="muted">${x.p}</span>${x.now ? html`<span class="chip" style="border-color:${D.nowCol};color:${D.nowCol}">nu</span>` : nothing}</span>
+      <span class="col end">${x.sel && x.ct ? html`<span>gem. ${x.ct}</span>` : nothing}<span class="muted">${x.p}</span>${x.now ? html`<span class="chip" style="border-color:${D.nowCol};color:${D.nowCol}">nu</span>` : nothing}</span>
     </button>` : nothing;
     return html`
       <section class="box">
-        <div class="head"><h2>Blokken</h2><span class="sub">tik op een blok${this._resetButton()}</span></div>
+        <div class="head"><h2>Blokken</h2><span class="sub">${this._selText(D) ? nothing : "tik op een blok"}${this._resetButton()}</span></div>
         <div class="segs five" role="group" aria-label="Duur">
           ${rows.map((x) => html`<button class=${x.hours === r.hours ? "seg on" : "seg"} aria-pressed=${x.hours === r.hours ? "true" : "false"}
             @click=${() => pickHours(x.hours)}>${x.hours} u</button>`)}
         </div>
         <div style="margin-top:14px">${this._track(D, r, ax, true)}</div>
         <div class="bax" style="margin-top:4px">${ax.ticks.map((t) => html`<span style="left:${t.left}%;transform:translateX(${t.shift})">${t.text}</span>`)}</div>
-        ${big(r.cheap, D.col.g2, "Goedkoopste")}
-        ${big(r.dear, D.col.d2, "Duurste")}
+        ${r.order.map((x) => big(x, x.colour, x.name))}
       </section>`;
   }
 
