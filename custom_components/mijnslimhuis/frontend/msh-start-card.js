@@ -11,7 +11,7 @@ const MAX_KWH = 50; // meer dan dit in één uur kan een woning niet: telt niet 
 const MAX_W = 5000;                       // volle meter
 const NEEDLE_V = 3500, NEEDLE_A = 4000;   // wijzer: W/s en W/s²
 const STATS_EVERY = 5 * 60000;
-const HOT = 27;   // °C: vanaf hier staat er bij Feestelijk een ligbedje met parasol
+const HOT = 30;   // °C: boven deze temperatuur staat er bij Feestelijk een ligbedje met parasol
 
 /** Eerste paasdag (gregoriaans, anonieme methode). */
 function easter(y) {
@@ -26,7 +26,7 @@ function easter(y) {
  * sint: van de landelijke intocht (de zaterdag van 10 t/m 16 november) t/m pakjesavond 5 december;
  * kerst: 6 t/m 30 december; nieuwjaar: 31 december en 1 januari;
  * pasen: Goede Vrijdag t/m tweede paasdag; koningsdag: 27 april (26 april als de 27e op zondag valt);
- * halloween: 29 t/m 31 oktober. Los van de datum: zomer (ligbedje) bij 27 °C of meer, zie HOT. */
+ * halloween: 31 oktober. Los van de datum: zomer (ligbedje) boven 30 °C, zie HOT. */
 export function festiveThemes(on, now) {
   if (!on) return [];
   const d = new Date(now), y = d.getFullYear(), day = new Date(y, d.getMonth(), d.getDate());
@@ -39,7 +39,7 @@ export function festiveThemes(on, now) {
   if (day >= goedeVrijdag && day <= tweede) out.push("pasen");
   const k = from(3, 27), koning = k.getDay() === 0 ? from(3, 26) : k;
   if (day.getTime() === koning.getTime()) out.push("koningsdag");
-  if (day >= from(9, 29) && day <= from(9, 31)) out.push("halloween");
+  if (day.getTime() === from(9, 31).getTime()) out.push("halloween");
   return out;
 }
 /** kWh in de legenda: drie cijfers, dus onder 10 twee decimalen (0,40), vanaf 10 één (19,3). */
@@ -344,14 +344,14 @@ class MshStartCard extends LitElement {
   /** Gekozen huisje (select op Systeem): 1 modern, 2 hollands, 3 schuur, 4 aanbouw. */
   _houseStyle() {
     const st = this._st(this._config.house_style);
-    return { modern: 1, hollands: 2, schuur: 3, aanbouw: 4 }[st?.state] || 3;
+    return { modern: 1, hollands: 2, schuur: 3, aanbouw: 4, bungalow: 5, kasteel: 6, tent: 7 }[st?.state] || 3;
   }
 
   /** Breedte van het huisje links en rechts van het midden op de hoogte van de lijnen; de pijlpunt blijft er net buiten. */
-  _houseSide() { return { 1: [66, 66], 2: [60, 60], 3: [78, 78], 4: [58, 72] }[this._houseStyle()]; }
+  _houseSide() { return { 1: [66, 66], 2: [60, 60], 3: [78, 78], 4: [58, 72], 5: [80, 80], 6: [70, 70], 7: [46, 46] }[this._houseStyle()]; }
 
   /** Waar de zonnepijl eindigt: net boven het dak, per huisje. */
-  _houseTip() { return { 1: [-17, -114], 2: [-22, -130], 3: [-14, -130], 4: [-30, -136] }[this._houseStyle()]; }
+  _houseTip() { return { 1: [-17, -114], 2: [-22, -130], 3: [-14, -130], 4: [-30, -136], 5: [-10, -92], 6: [-8, -124], 7: [-6, -98] }[this._houseStyle()]; }
 
   /** Huis in eigen eenheden: grond op y=0, midden op x=0 (geschaald met s). */
   _house(cx, cy, s, night, id, solar) {
@@ -403,6 +403,41 @@ class MshStartCard extends LitElement {
       glass = svg`<rect x="-66" y="-50" width="80" height="40" fill=${win} stroke="#1e2226" stroke-width="3"></rect>
         ${[-46, -26, -6].map((x) => svg`<line x1=${x} x2=${x} y1="-50" y2="-10" stroke="#1e2226" stroke-width="2.5"></line>`)}
         <rect x="56" y="-50" width="14" height="30" fill=${win} stroke="#1e2226" stroke-width="2.5"></rect>`;
+    } else if (v === 5) {     // bungalow: breed en laag, één laag met een laag schilddak vol panelen
+      body = svg`<rect x="-80" y="-50" width="160" height="50" fill="#e8dccb"></rect>
+        ${[-40, -30, -20, -10].map((y) => svg`<line x1="-80" x2="80" y1=${y} y2=${y} stroke="#d6c7b1" stroke-width=".8"></line>`)}
+        <polygon points="-92,-48 92,-48 62,-84 -62,-84" fill="#4a4f57"></polygon>
+        ${grid([[-56, -80], [56, -80], [80, -53], [-80, -53]], 2, 6)}
+        ${door(-9, -40, 18, 40)}`;
+      glass = svg`<rect x="-70" y="-38" width="48" height="26" fill=${win} stroke="#fff" stroke-width="3"></rect>
+        <line x1="-46" x2="-46" y1="-38" y2="-12" stroke="#fff" stroke-width="2"></line>
+        <rect x="22" y="-38" width="48" height="26" fill=${win} stroke="#fff" stroke-width="3"></rect>
+        <line x1="46" x2="46" y1="-38" y2="-12" stroke="#fff" stroke-width="2"></line>`;
+    } else if (v === 6) {     // kasteel: hoge burcht tussen twee torens met kantelen, panelen op het dak
+      const stone = "#a7a39a", dark = "#8a867d";
+      const crenels = (x0, x1, y) => { const out = []; for (let x = x0; x < x1 - 1; x += 8) out.push(svg`<rect x=${x} y=${y - 7} width="5" height="7" fill=${stone}></rect>`); return out; };
+      body = svg`<rect x="-46" y="-100" width="92" height="100" fill=${stone}></rect>
+        ${[-84, -68, -52, -36, -20].map((y) => svg`<line x1="-46" x2="46" y1=${y} y2=${y} stroke=${dark} stroke-width=".8"></line>`)}
+        ${crenels(-46, 46, -100)}
+        <rect x="-72" y="-118" width="28" height="118" fill=${stone}></rect><rect x="44" y="-118" width="28" height="118" fill=${stone}></rect>
+        ${crenels(-72, -44, -118)}${crenels(44, 72, -118)}
+        <line x1="-58" x2="-58" y1="-125" y2="-146" stroke="#eceff1" stroke-width="1.5"></line>
+        <path d="M-58 -146 L-42 -141 L-58 -136Z" fill="var(--msh-house)"></path>
+        ${solar ? [-40, -14, 12].map((x) => svg`<polygon points="${x},-101 ${x + 24},-101 ${x + 20},-114 ${x + 4},-114" fill="#1b2d4f" stroke="#6f93c4" stroke-width=".8"></polygon>`) : nothing}
+        <path d="M-14 0 V-30 A14 14 0 0 1 14 -30 V0Z" fill="var(--msh-house)"></path>
+        <path d="M-14 0 V-30 A14 14 0 0 1 14 -30 V0" fill="none" stroke=${dark} stroke-width="2.5"></path>`;
+      glass = svg`<path d="M-8 -62 V-74 A8 8 0 0 1 8 -74 V-62Z" fill=${win} stroke="#fff" stroke-width="2"></path>
+        ${[-58, 58].map((x) => svg`<rect x=${x - 3} y="-92" width="6" height="16" rx="3" fill=${win}></rect><rect x=${x - 3} y="-56" width="6" height="16" rx="3" fill=${win}></rect>`)}`;
+    } else if (v === 7) {     // tent: tentdoek met ingang, scheerlijnen en een los zonnepaneel ernaast
+      body = svg`<path d="M-84 2 L-62 0 M84 2 L62 0" stroke="#cfd8dc" stroke-width="1"></path>
+        <polygon points="-74,0 0,-90 74,0" fill="#2e7d5b"></polygon>
+        <polygon points="0,-90 74,0 30,0" fill="#256a4c"></polygon>
+        <line x1="0" y1="-90" x2="0" y2="-98" stroke="#5d4037" stroke-width="2.5"></line>
+        <path d="M-74 0 L0 -90 L74 0" fill="none" stroke="#1c5a40" stroke-width="2.5" stroke-linejoin="round"></path>
+        ${solar ? svg`<polygon points="52,-30 86,-30 92,-6 58,-6" fill="#1b2d4f" stroke="#6f93c4" stroke-width="1"></polygon>
+          <line x1="72" y1="-6" x2="72" y2="0" stroke="#90a4ae" stroke-width="2"></line>` : nothing}`;
+      glass = svg`<polygon points="-22,0 0,-50 22,0" fill=${night ? `url(#${id}win)` : "#173f2e"}></polygon>
+        <path d="M0 -50 L-30 0 M0 -50 L30 0" stroke="#f2c94c" stroke-width="1.5" opacity=".8"></path>`;
     } else {                  // twee volumes: hoge kap met panelen en lage glazen aanbouw, boom ernaast
       body = svg`<rect x="10" y="-44" width="62" height="44" fill="#e9e4da"></rect><rect x="6" y="-48" width="70" height="6" fill="#3b3f45"></rect>
         <rect x="-58" y="-80" width="70" height="80" fill="#f3efe6"></rect>
@@ -437,8 +472,6 @@ class MshStartCard extends LitElement {
   /** Prijs van nu in ct/kWh (sensor in EUR/kWh), of null. */
   _ctNow(id) { const v = id ? num(this._st(id)?.state) : null; return v === null ? null : v * 100; }
 
-  /** De energiestroom als plaatje: lucht (dag/nacht), gras, net links, huis midden, batterij rechts, weer bovenin.
-   *  Alleen de woorden inkoop, verkoop, laden en ontladen (Johan 19-12). */
   /** Kerstboom met lampjes en een ster. */
   _tree(x, y, k, night) {
     const g = night ? "#1d5a33" : "#1f7a3e", lights = ["#ff5252", "#ffd54f", "#40c4ff", "#fff", "#ff80ab"];
@@ -553,6 +586,8 @@ class MshStartCard extends LitElement {
     </g>`;
   }
 
+  /** De energiestroom als plaatje: lucht (dag/nacht), gras, net links, huis midden, batterij rechts, weer bovenin.
+   *  Alleen de woorden inkoop, verkoop, laden en ontladen (Johan 19-12). */
   _flowSvg(W, H, m, P) {
     const s = m.s, hz = m.hz, cx = m.hx, cy = m.hy, bx = m.bx, gx = m.gx, id = `s${W}`;
     const night = P.night, f = timeFmt(this.hass);
@@ -757,8 +792,8 @@ class MshStartCard extends LitElement {
         hi: today ? num(today.temperature) : null, lo: today ? num(today.templow) : null,
         hours,
       };
-      // feestelijk bij hitte: ligbedje met parasol als het vandaag 27 °C of warmer wordt (of nu is)
-      if (c.festive && this._st(c.festive)?.state === "on" && Math.max(P.wx.hi ?? -99, P.wx.temp ?? -99) >= HOT) P.festive.push("zomer");
+      // feestelijk bij hitte: ligbedje met parasol als het vandaag warmer dan 30 °C wordt (of nu is)
+      if (c.festive && this._st(c.festive)?.state === "on" && Math.max(P.wx.hi ?? -99, P.wx.temp ?? -99) > HOT) P.festive.push("zomer");
     }
     const wide = this._flowSvg(1000, 470, { s: 1, hz: 250, ax0: 150, ax1: 850, peak: 50, hx: 500, hy: 390, gx: 180, bx: 820,
       moon: [700, 80], clouds: [[300, 130, 1], [780, 175, .8], [690, 95, .55]], wx: 24, wy: 20, nh: 3, tx: 930, ty: 20, tpanel: 164 }, P);

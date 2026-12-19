@@ -196,7 +196,10 @@
           "modern": "Modern flat roof",
           "hollands": "Dutch brick",
           "schuur": "Barn house",
-          "aanbouw": "Gable with extension"
+          "aanbouw": "Gable with extension",
+          "bungalow": "Bungalow",
+          "kasteel": "Castle",
+          "tent": "Tent"
         }
       }
     },

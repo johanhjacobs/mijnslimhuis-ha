@@ -7,7 +7,7 @@ CONF_ADMIN_USER = "admin_user"
 CONF_TUNNEL_EXTERNAL_CHECK = "tunnel_external_check"
 CONF_SHOW_HOUSE_POWER = "show_house_power"
 CONF_HOUSE_STYLE = "house_style"            # huisje in de energiestroom op Start
-HOUSE_STYLES = ["modern", "hollands", "schuur", "aanbouw"]
+HOUSE_STYLES = ["modern", "hollands", "schuur", "aanbouw", "bungalow", "kasteel", "tent"]
 DEFAULT_HOUSE_STYLE = "schuur"
 DEFAULT_ADMIN_USER = "admin"
 

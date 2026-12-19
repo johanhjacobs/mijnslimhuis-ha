@@ -196,7 +196,10 @@
           "modern": "Modern plat dak",
           "hollands": "Hollands baksteen",
           "schuur": "Schuurwoning",
-          "aanbouw": "Kap met aanbouw"
+          "aanbouw": "Kap met aanbouw",
+          "bungalow": "Bungalow",
+          "kasteel": "Kasteel",
+          "tent": "Tent"
         }
       }
     },
