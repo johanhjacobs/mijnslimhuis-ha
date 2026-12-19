@@ -297,6 +297,9 @@ class MshStartCard extends LitElement {
     return { modern: 1, hollands: 2, schuur: 3, aanbouw: 4 }[st?.state] || 3;
   }
 
+  /** Breedte van het huisje links en rechts van het midden op de hoogte van de lijnen; de pijlpunt blijft er net buiten. */
+  _houseSide() { return { 1: [66, 66], 2: [60, 60], 3: [78, 78], 4: [58, 72] }[this._houseStyle()]; }
+
   /** Waar de zonnepijl eindigt: net boven het dak, per huisje. */
   _houseTip() { return { 1: [-17, -114], 2: [-22, -130], 3: [-14, -130], 4: [-30, -136] }[this._houseStyle()]; }
 
@@ -434,7 +437,7 @@ class MshStartCard extends LitElement {
     const word = (x, y, t) => svg`<text x=${x} y=${y} text-anchor="middle" font-size=${13 * s} font-weight="500" fill="#fff" fill-opacity=".92"
       style="paint-order:stroke" stroke="#000" stroke-opacity=".25" stroke-width=${3 * s}>${t}</text>`;
     const link = (nx, w, col, tcol, intoHouse, label) => {
-      const sg = nx > cx ? 1 : -1, he = cx + sg * (hw / 2 + 6 * s), ne = nx - sg * 36 * s, mid = (he + ne) / 2;
+      const sg = nx > cx ? 1 : -1, he = cx + sg * (this._houseSide()[sg > 0 ? 1 : 0] + 8) * s, ne = nx - sg * 36 * s, mid = (he + ne) / 2;
       out.push(intoHouse ? arrow(ne, he, col, w) : arrow(he, ne, col, w), pill(mid, ly - 30 * s, `${watt(w)} W`, tcol), word(mid, ly + 30 * s, label));
     };
     // zon met lijn naar de panelen
