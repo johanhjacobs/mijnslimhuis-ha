@@ -604,7 +604,7 @@ class MshStartCard extends LitElement {
     if (this._mode === 2) return this._flowView();
     const c = this._config, tiles = [];
     const house = this._num(c.house);
-    if (c.house && house !== null) tiles.push(this._tile("Huis verbruikt nu", watt(house), "W", this._bar(house, "var(--msh-house)")));
+    if (c.house && house !== null) tiles.push(this._tile("Huis verbruikt nu", watt(house), "W", this._bar(house, "var(--msh-house)"), "var(--msh-house)"));
     const net = this._num(c.net);
     if (c.net && net !== null) {
       const buying = net >= 0;
