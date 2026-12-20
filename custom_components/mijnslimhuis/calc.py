@@ -140,7 +140,7 @@ def accumulate(
 def looks_daily(entity_id: str) -> bool:
     """Heuristiek: de naam wijst op een daghoeveelheid (gaat 's nachts naar 0)."""
     name = entity_id.lower()
-    return any(w in name for w in ("today", "vandaag", "daily", "dag_", "_dag"))
+    return any(w in name for w in ("today", "vandaag", "daily", "dagelijk", "dag_", "_dag"))
 
 
 def house_power(net: float | None, solar: float | None, battery: float | None = None) -> float | None:

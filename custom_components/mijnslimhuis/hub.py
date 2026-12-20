@@ -29,6 +29,38 @@ def _is_phase(entry: er.RegistryEntry) -> bool:
     return any(m in text for m in _PHASE_MARKS)
 
 
+_DAILY_MARKS = ("today", "vandaag", "daily", "dagelijk", "dag_", "_dag")
+_DC_MARKS = ("input", "ingang", "_dc", "dc_", "pv_")
+
+
+def _rank(entry: er.RegistryEntry | None, entity_id: str, kind: str) -> int:
+    """Lager is beter. Opwek: liefst een totaalteller, een dagteller als laatste. Vermogen: liefst het
+    AC-vermogen van de omvormer, het DC-ingangsvermogen als laatste (dat is vóór omzettingsverlies)."""
+    text = f"{entity_id} {entry.unique_id if entry else ''} {(entry.translation_key or '') if entry else ''}".lower()
+    marks = _DAILY_MARKS if kind == "solar_energy" else _DC_MARKS
+    return 1 if any(m in text for m in marks) else 0
+
+
+def one_per_device(reg: er.EntityRegistry, ids: list[str], kind: str) -> list[str]:
+    """Per apparaat (omvormer) maar één sensor: anders telt dezelfde opwek dubbel (Huawei bij een klant,
+    20-12: Totale opbrengst + Dagelijkse opbrengst, en Werkelijk vermogen + Ingangsvermogen)."""
+    best: dict[str, str] = {}
+    out: list[str] = []
+    for i in ids:
+        entry = reg.async_get(i)
+        dev = entry.device_id if entry else None
+        if dev is None:
+            out.append(i)
+            continue
+        if dev not in best:
+            best[dev] = i
+            out.append(i)
+        elif _rank(entry, i, kind) < _rank(reg.async_get(best[dev]), best[dev], kind):
+            out[out.index(best[dev])] = i
+            best[dev] = i
+    return out
+
+
 @dataclass(frozen=True)
 class Sources:
     p1: P1Sources | None
@@ -131,7 +163,8 @@ class MshHub:
             ids = self._power_next_to_energy()
         ids = ids or list(self.entry.options.get(legacy_key, []))
         ids += [e.entity_id for e in er.async_entries_for_label(reg, label_id)]
-        return tuple(dict.fromkeys(i for i in ids if not own(i)))
+        ids = list(dict.fromkeys(i for i in ids if not own(i)))
+        return tuple(one_per_device(reg, ids, legacy_key))
 
     def _power_next_to_energy(self) -> list[str]:
         """Zonnepanelen staan in het Energiedashboard zonder vermogenssensor (W): neem per
