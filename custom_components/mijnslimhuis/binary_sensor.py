@@ -9,12 +9,13 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_call_later, async_track_time_change
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from . import MshConfigEntry
-from .const import CONF_SOLAR_THRESHOLD, DEFAULT_SOLAR_THRESHOLD, DOMAIN, P1_ONLINE_WINDOW
+from .const import CONF_SOLAR_THRESHOLD, DEFAULT_SOLAR_THRESHOLD, SIGNAL_SOLAR_THRESHOLD, DOMAIN, P1_ONLINE_WINDOW
 from .coordinator import SystemCoordinator
 from .hub import MshHub
 from .prices import BLOCK_HOURS, CHEAP, EXPENSIVE, PriceCoordinator, local_today
@@ -205,6 +206,11 @@ class SolarAbove(BinarySensorEntity):
         )
         # na een herstart laadt de zonverwachting vaak later dan wij: kort daarna nog eens bijwerken
         self.async_on_remove(async_call_later(self.hass, 60, self._tick))
+        self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_SOLAR_THRESHOLD, self._threshold_changed))
+
+    @callback
+    def _threshold_changed(self) -> None:
+        self.async_write_ha_state()
 
     @callback
     def _tick(self, _now: Any) -> None:

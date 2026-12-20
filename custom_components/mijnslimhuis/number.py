@@ -11,10 +11,12 @@ from homeassistant.components.number import NumberEntity, NumberEntityDescriptio
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import MshConfigEntry, MshData
 from .const import (
+    SIGNAL_SOLAR_THRESHOLD,
     CONF_SOLAR_THRESHOLD,
     DEFAULT_SOLAR_THRESHOLD,
     CONF_PRICE_MARKUP,
@@ -115,7 +117,8 @@ class SolarThresholdNumber(NumberEntity):
     async def async_set_native_value(self, value: float) -> None:
         self.hass.config_entries.async_update_entry(
             self._entry, options={**self._entry.options, CONF_SOLAR_THRESHOLD: value})
-        self._prices.async_update_listeners()           # de zon-sensor rekent meteen opnieuw
+        self._prices.async_update_listeners()
+        async_dispatcher_send(self.hass, SIGNAL_SOLAR_THRESHOLD)   # de zon-sensor rekent meteen opnieuw
         self.async_write_ha_state()
 
 

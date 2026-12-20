@@ -563,3 +563,18 @@ async def test_after_midnight_the_last_hours_of_yesterday_stay(hass, admin, aioc
     prices = _state(hass, "msh_dynamic_price").attributes["all_in_prices"]
     assert prices[0]["time"].startswith("2026-12-12T17:00") and len(prices) == 24 + 96   # 18:00 lokaal en verder
 
+
+
+async def test_changing_the_solar_threshold_updates_the_sun_sensor_at_once(hass, admin, aioclient_mock, freezer):
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    freezer.move_to("2026-12-13T13:20:00+01:00")
+    aioclient_mock.get(STROOMTARIEVEN_URL, json=CATALOG)
+    _nordpool(hass, {"2026-12-13": _rows(date(2026, 12, 13), 80.0)})
+    entry = _entry(hass, dynamic_price=True)
+    await setup(hass, entry)
+    number = _eid(hass, "number", "msh_number_solar_threshold")
+    sun = _eid(hass, "binary_sensor", "msh_solar_above")
+    await hass.services.async_call("number", "set_value", {"entity_id": number, "value": 1200}, blocking=True)
+    await hass.async_block_till_done()
+    # niet wachten op het volgende kwartier: de kaart ziet de nieuwe drempel meteen
+    assert hass.states.get(sun).attributes["drempel"] == 1200

@@ -17,6 +17,7 @@ CONF_PRICE_SUPPLIER = "price_supplier"        # id uit stroomtarieven.json, of S
 CONF_PRICE_MARKUP = "price_markup"            # inkoopopslag leverancier, EUR/kWh incl. btw
 CONF_PRICE_MARKUP_SELL = "price_markup_sell"  # terugleveropslag, EUR/kWh incl. btw (negatief = kosten)
 CONF_PRICE_VAT = "price_vat"                  # procent
+SIGNAL_SOLAR_THRESHOLD = "mijnslimhuis_solar_threshold"   # zon-drempel gewijzigd: zon-sensor meteen bijwerken
 CONF_SOLAR_THRESHOLD = "solar_threshold"      # W: zonverwachting boven dit vermogen telt als "zon"
 DEFAULT_SOLAR_THRESHOLD = 1000
 CONF_PRICE_VAT_SELL = "price_vat_sell"        # btw ook over teruglevering?
