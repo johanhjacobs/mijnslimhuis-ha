@@ -146,3 +146,31 @@ async def test_updates_sensor_counts_and_advises(hass, entry, admin):
     assert st.attributes["te_installeren"] == ["update.cloudflared"]
     assert "even wachten" in st.attributes["lijst"]
     assert "wacht op 2026.12.1" in st.attributes["advies"]
+
+
+async def test_solar_total_counts_increase_but_not_a_daily_counter_jumping_back_at_night(hass, entry, admin, freezer):
+    """Klant 20-12: dagteller van de omvormer ging rond middernacht terug en weer op de oude stand;
+    dat telde als opwek in het uur na 00:00. De totaalsensor telt toenames, maar niet in het donker."""
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    freezer.move_to("2026-12-10 12:00:00+01:00")
+    hass.states.async_set("sun.sun", "above_horizon", {"elevation": 12.0})
+    hass.states.async_set("sensor.omvormer_dagelijkse_opbrengst", "2.0", {"unit_of_measurement": "kWh"})
+    hass.config_entries.async_update_entry(entry, options={"solar_energy": ["sensor.omvormer_dagelijkse_opbrengst"]})
+    await setup(hass, entry)
+    sid = eid(hass, "msh_solar_energy")
+    assert hass.states.get(sid).state == "2.0"          # begint bij de som van de standen (geen sprong)
+
+    hass.states.async_set("sensor.omvormer_dagelijkse_opbrengst", "3.5", {"unit_of_measurement": "kWh"})
+    await hass.async_block_till_done()
+    assert hass.states.get(sid).state == "3.5"
+
+    hass.states.async_set("sun.sun", "below_horizon", {"elevation": -40.0})
+    for v in ("0", "3.5", "0"):                         # terug, weer de oude stand, weer terug
+        hass.states.async_set("sensor.omvormer_dagelijkse_opbrengst", v, {"unit_of_measurement": "kWh"})
+        await hass.async_block_till_done()
+    assert hass.states.get(sid).state == "3.5"
+
+    hass.states.async_set("sun.sun", "above_horizon", {"elevation": 5.0})
+    hass.states.async_set("sensor.omvormer_dagelijkse_opbrengst", "0.4", {"unit_of_measurement": "kWh"})
+    await hass.async_block_till_done()
+    assert hass.states.get(sid).state == "3.9"

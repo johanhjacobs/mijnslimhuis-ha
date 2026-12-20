@@ -72,12 +72,6 @@ CALC_SENSORS: tuple[CalcDescription, ...] = (
         value_fn=MshHub.net_power, sources_fn=lambda h: (*_p1("power_plus")(h), *_p1("power_minus")(h)),
     ),
     CalcDescription(
-        key="solar_energy", translation_key="solar_energy", icon="mdi:solar-power",
-        device_class=SensorDeviceClass.ENERGY, state_class=SensorStateClass.TOTAL_INCREASING,
-        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR, suggested_display_precision=1,
-        value_fn=MshHub.solar_energy, sources_fn=lambda h: h.solar_energy_ids,
-    ),
-    CalcDescription(
         key="solar_power", translation_key="solar_power", icon="mdi:solar-power-variant",
         device_class=SensorDeviceClass.POWER, state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfPower.WATT, suggested_display_precision=0,
@@ -223,6 +217,83 @@ class DailyData(ExtraStoredData):
         return cls(float(data.get("accumulated") or 0.0), dict(last) if isinstance(last, dict) else {}, data.get("day"))
 
 
+def _dark(hass: HomeAssistant) -> bool:
+    """Te donker voor zonne-opwek: de zon staat meer dan 3 graden onder de horizon. Zonder sun.sun nooit."""
+    sun = hass.states.get("sun.sun")
+    if sun is None:
+        return False
+    try:
+        return float(sun.attributes.get("elevation")) < -3
+    except (TypeError, ValueError):
+        return False
+
+
+class SolarTotalSensor(RestoreEntity, SensorEntity):
+    """Zonne-opwek als doorlopende teller (statistiek voor het Energiedashboard en de kaarten).
+
+    Telt per bron de toename op in plaats van de standen op te tellen. Zo maakt het niet uit of een
+    bron een totaalteller of een dagteller is, en geeft het wisselen van bron geen sprong. In het
+    donker telt een stijging niet: sommige omvormers zetten hun dagteller rond middernacht even
+    terug en weer op de oude stand, en dat werd dan als opwek geteld (Johan 20-12, klant).
+    """
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_translation_key = "solar_energy"
+    _attr_icon = "mdi:solar-power"
+    _attr_device_class = SensorDeviceClass.ENERGY
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
+    _attr_suggested_display_precision = 1
+
+    def __init__(self, hub: MshHub) -> None:
+        self._hub = hub
+        self._attr_unique_id = "msh_solar_energy"
+        self._attr_device_info = hub.device_info
+        self._acc: float | None = None
+        self._last: dict[str, float] = {}
+        self._attr_native_value = None
+        self._attr_available = False
+
+    @property
+    def extra_restore_state_data(self) -> DailyData:
+        return DailyData(self._acc or 0.0, self._last, None)
+
+    def _recalc(self) -> None:
+        current = {i: v for i, v in self._hub.solar_energy_by_source().items() if v is not None}
+        if self._acc is None:
+            if not current:
+                return
+            # eerste keer: verder vanaf de som van de standen, zoals de sensor vroeger was (geen sprong)
+            self._acc, self._last = round(sum(current.values()), 3), dict(current)
+        else:
+            delta, self._last = calc.accumulate(self._last, current)
+            if delta > 0 and not _dark(self.hass):
+                self._acc = round(self._acc + delta, 3)
+        self._attr_available = True
+        self._attr_native_value = self._acc
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if (extra := await self.async_get_last_extra_data()) is not None:
+            restored = DailyData.from_dict(extra.as_dict())
+            self._acc, self._last = restored.accumulated, restored.last
+        elif (old := await self.async_get_last_state()) is not None:
+            try:
+                self._acc = float(old.state)   # was een gewone som: daar verder op tellen
+            except ValueError:
+                pass
+        self._recalc()
+        ids = list(self._hub.solar_energy_ids)
+        if ids:
+            self.async_on_remove(async_track_state_change_event(self.hass, ids, self._changed))
+
+    @callback
+    def _changed(self, _event: Any) -> None:
+        self._recalc()
+        self.async_write_ha_state()
+
+
 class DailySolarSensor(RestoreEntity, SensorEntity):
     """Zonne-opwek sinds middernacht (vervangt de utility_meter uit de golden machine).
 
@@ -275,6 +346,8 @@ class DailySolarSensor(RestoreEntity, SensorEntity):
         # eerste keer dat we een bron zien: een daghoeveelheid telt al mee voor vandaag
         start = {i for i in fresh if first_run and calc.looks_daily(i)}
         delta, self._last = calc.accumulate(self._last, {i: v for i, v in current.items() if i not in start})
+        if _dark(self.hass):
+            delta = 0.0   # in het donker geen opwek (zie SolarTotalSensor)
         for i in start:
             delta += current[i] or 0.0
             self._last[i] = current[i] or 0.0
@@ -538,5 +611,5 @@ async def async_setup_entry(
     async_add_entities(
         [CalcSensor(data.hub, d) for d in CALC_SENSORS if _wanted(data.hub, d.key)]
         + [SystemSensor(data.coordinator, data.hub, d) for d in SYSTEM_SENSORS]
-        + [DailySolarSensor(data.hub), UpdatesSensor(data.hub, data.updater), AccessUntilSensor(data)]
+        + [SolarTotalSensor(data.hub), DailySolarSensor(data.hub), UpdatesSensor(data.hub, data.updater), AccessUntilSensor(data)]
     )
