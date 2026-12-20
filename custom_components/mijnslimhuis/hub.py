@@ -150,9 +150,10 @@ class MshHub:
         return self.sources.solar_power
 
     def _solar_ids(self, from_energy: tuple[str, ...], legacy_key: str, label_id: str) -> tuple[str, ...]:
-        """Zonnesensoren: uit het Energiedashboard, de losse sensoren van onze eigen som uitgezonderd.
-
-        Alleen als daar niets staat, gelden de oude opties van vóór 0.9 (installaties die al draaien).
+        """Zonnesensoren: wat in het Energiedashboard is gekozen, en dan alleen dat (Johan 20-12); onze eigen
+        som telt daar niet mee. Staat er geen vermogen bij, dan het vermogen van dezelfde omvormer.
+        Alleen als het Energiedashboard niets geeft, gelden de oude opties van vóór 0.9 en de labels,
+        met per omvormer één sensor.
         """
         reg = er.async_get(self.hass)
 
@@ -163,7 +164,9 @@ class MshHub:
         ids = [i for i in from_energy if not own(i)]
         if not ids and legacy_key == "solar_power":
             ids = self._power_next_to_energy()
-        ids = ids or list(self.entry.options.get(legacy_key, []))
+        if ids:
+            return tuple(dict.fromkeys(ids))
+        ids = list(self.entry.options.get(legacy_key, []))
         ids += [e.entity_id for e in er.async_entries_for_label(reg, label_id)]
         ids = list(dict.fromkeys(i for i in ids if not own(i)))
         return tuple(one_per_device(reg, ids, legacy_key))
@@ -171,7 +174,7 @@ class MshHub:
     def _power_next_to_energy(self) -> list[str]:
         """Zonnepanelen staan in het Energiedashboard zonder vermogenssensor (W): neem per
         opwek-sensor de vermogenssensor van hetzelfde apparaat (bijv. de kWh-meter van de
-        omvormergroep). Losse fasen tellen niet; is er niet precies één, dan niets.
+        omvormergroep). Losse fasen tellen niet; bij meer dan één gaat AC voor DC-ingang, anders niets.
         """
         reg = er.async_get(self.hass)
         found: list[str] = []
@@ -187,7 +190,12 @@ class MshHub:
                 and (e.device_class or e.original_device_class) == "power"
                 and not _is_phase(e)
             ]
-            if len(candidates) == 1:
+            if len(candidates) > 1:
+                # bijv. Huawei: Werkelijk vermogen (AC) en Ingangsvermogen (DC): neem het AC-vermogen
+                candidates = sorted(candidates, key=lambda i: _rank(reg.async_get(i), i, "solar_power"))
+                if _rank(reg.async_get(candidates[0]), candidates[0], "solar_power") == _rank(reg.async_get(candidates[1]), candidates[1], "solar_power"):
+                    continue   # niet te kiezen
+            if candidates:
                 found.append(candidates[0])
         return found
 
