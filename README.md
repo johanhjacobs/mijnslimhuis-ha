@@ -23,6 +23,7 @@
 <p align="center">
   <a href="https://mijnslimhuis.nl/handleiding">Handleiding voor bewoners</a> ·
   <a href="https://mijnslimhuis.nl/stroomtarieven">Stroomtarieven</a> ·
+  <a href="#vooraf-nodig">Vooraf nodig</a> ·
   <a href="#installeren">Installeren</a> ·
   <a href="#entiteiten">Entiteiten</a> ·
   <a href="#ontwikkelen">Ontwikkelen</a>
@@ -47,8 +48,10 @@ Mijn Slim Huis de Kempen installeert Home Assistant bij mensen thuis. Deze integ
 ## Inhoud
 
 - [Dashboards](#dashboards)
+- [Vooraf nodig](#vooraf-nodig)
 - [Installeren](#installeren)
 - [Hoe de integratie aan zijn gegevens komt](#hoe-de-integratie-aan-zijn-gegevens-komt)
+- [Zonverwachting](#zonverwachting)
 - [Dynamische stroomprijzen](#dynamische-stroomprijzen)
 - [Goedkoopste en duurste blokken in automations](#goedkoopste-en-duurste-blokken-in-automations)
 - [Beheer op afstand en updates](#beheer-op-afstand-en-updates)
@@ -100,14 +103,21 @@ Hulp (logo en mailknop), de instellingen die de bewoner zelf regelt, en hoe het 
 
 Bewoners kunnen niet bij *Instellingen* van Home Assistant. Alles wat zij zelf moeten kunnen regelen staat daarom op Systeem, niet alleen in de opties van de integratie. Beheervelden (toegang op afstand, updates) ziet alleen het beheer-account, of iedereen als *Beheervelden ook voor familie tonen* aan staat. Een HA-beheerder ziet daarnaast het blok **Zijbalk**, om de zijbalk van een andere gebruiker (bijvoorbeeld familie) te ordenen en onderdelen te verbergen.
 
+## Vooraf nodig
+
+| | Waarvoor | Nodig? |
+|---|---|---|
+| **Home Assistant OS** (of Supervised), 2026.2 of nieuwer | systeemsensoren, back-up, herstarten, updates, beheer op afstand | aanbevolen; op een Container-installatie werken energie en dashboards wel, de systeemsensoren blijven "niet beschikbaar" |
+| **[HACS](https://hacs.xyz)** of de Marketplace | de integratie installeren en bijwerken | ja (of handmatig kopiëren) |
+| **P1-meter**: [HomeWizard](https://www.home-assistant.io/integrations/homewizard/) (HWE-P1) of [DSMR](https://www.home-assistant.io/integrations/dsmr/) (USB-kabel) | inkoop, verkoop en netvermogen | ja |
+| **[Energiedashboard](https://www.home-assistant.io/docs/energy/)** met het net | bron van net, zon en batterij | ja; staat er nog niets, dan koppelt de integratie eenmalig de P1-meter |
+| Zonnepanelen en thuisbatterij **in het Energiedashboard** | zon en batterij op Start | alleen als je die hebt; zet bij zonnepanelen ook het vermogen (W) erbij |
+| **[Nord Pool](https://www.home-assistant.io/integrations/nordpool/)** (ingebouwd), gebied NL, valuta EUR | beursprijs voor de dynamische stroomprijzen | alleen voor dynamische prijzen; zonder Nord Pool komt er een reparatiemelding |
+| **[Solcast](https://github.com/BJReplay/ha-solcast-solar)** of **[Forecast.Solar](https://www.home-assistant.io/integrations/forecast_solar/)** | zonverwachting (Start, blokkenkaart, prijsgrafieken) | optioneel; zie [Zonverwachting](#zonverwachting) |
+| Een weerdienst met uurverwachting | weer in de energiestroom | nee; ontbreekt die, dan zet de integratie zelf Met.no erbij |
+| Een gebruiker `admin` (of de naam uit de opties) | beheer op afstand aan en uit | alleen voor beheer op afstand |
+
 ## Installeren
-
-### Eisen
-
-- Home Assistant OS of Supervised voor de systeemsensoren en knoppen. Op een Container-installatie werken de energiesensoren en dashboards gewoon; systeemsensoren blijven dan "niet beschikbaar".
-- Een ingesteld **Energiedashboard** met in elk geval het net. Staat daar nog niets, dan koppelt de integratie eenmalig de P1-meter.
-- Voor dynamische prijzen: de ingebouwde integratie **Nord Pool** (gebied NL, valuta EUR).
-- Optioneel voor de zonverwachting: **Solcast** of **Forecast.Solar**.
 
 ### Via HACS of de Marketplace
 
@@ -150,6 +160,25 @@ Alles hangt onder één apparaat **Mijn Slim Huis**.
 | Weer in de energiestroom | de eerste `weather`-entiteit met uurverwachting. Heeft het huis die niet (Buienradar geeft alleen dagen), dan zet de integratie eenmalig Met.no erbij. |
 
 **Het Energiedashboard bewaken.** Elke tien minuten kijkt de integratie of de netbronnen in het Energiedashboard nog naar bestaande sensoren wijzen. Dode verwijzingen worden aan de eigen netsensoren gekoppeld. Een dode zonnesensor wordt niet vanzelf vervangen: dan komt er een reparatiemelding. Advies: kies bij Zonnepanelen de totaalteller van de omvormer, niet de *Zonne-opwek* van deze integratie (die verwijst dan naar zichzelf).
+
+## Zonverwachting
+
+De integratie maakt zelf geen voorspelling. Ze leest die van **Solcast** of **Forecast.Solar**, wat er in Home Assistant is ingesteld, en zoekt de sensoren vanzelf op. Je hoeft niets te koppelen.
+
+- **Eén bron, nooit twee.** Is Solcast ingesteld, dan geldt alleen Solcast. Anders worden alle Forecast.Solar-vlakken opgeteld (bijvoorbeeld een oost- en een westdak). Beide tegelijk zou de zon dubbel tellen.
+- **Totalen**: *Zon verwacht rest vandaag* en *Zon verwacht morgen* (kWh) komen uit de dagsensoren van die bron (Solcast: `forecast_remaining_today` en `total_kwh_forecast_tomorrow`; Forecast.Solar: `energy_production_today_remaining` en `energy_production_tomorrow`, alle vlakken opgeteld).
+- **Per uur**: de integratie zet de verwachting om naar opwek per heel uur (Wh). Solcast geeft vermogen per half uur (attribuut `detailedForecast`), Forecast.Solar Wh per periode; beide worden naar hele uren omgerekend. Dat staat in het attribuut `per_uur` van *Zon verwacht boven drempel*, voor vandaag en morgen.
+- **Zon-drempel** (standaard 1000 W, in te stellen op Systeem): een uur telt als zonnig als de verwachte opwek in dat uur boven drempel × 1 uur ligt. Aaneengesloten zonnige uren staan in het attribuut `periodes`, en *Zon verwacht boven drempel* staat aan zolang het nu zo'n uur is. Handig om bijvoorbeeld de boiler of de auto op zonnestroom te laten draaien.
+
+Waar je het ziet:
+
+| Plek | Wat |
+|---|---|
+| Start, blok Zon | vandaag opgewekt, nog verwacht en morgen; per uur gemeten (gevuld) tegenover verwacht (gestippeld), met een stippellijn op wat er voor voorbije uren werd verwacht |
+| Stroomprijzen, prijsgrafieken | zon per uur in een strook boven de prijzen: voorbije uren gemeten, daarna verwacht; grijs tot de zon-drempel, geel erboven |
+| Stroomprijzen, blokkenkaart | rij *Zon* met een gele balk over de zonnige uren |
+
+Gemeten opwek komt altijd uit de statistieken van de zonnepanelen in het Energiedashboard, de verwachting alleen uit Solcast of Forecast.Solar. Zonder een van die twee blijft de verwachting weg en tonen de kaarten alleen wat gemeten is.
 
 ## Dynamische stroomprijzen
 
