@@ -571,6 +571,13 @@ class MshStroomprijzenCard extends LitElement {
       .map(([a, b]) => ({ a, b, l: (Math.max(a, D.first) - D.first) / span * 100, w: (Math.min(b, D.last) - Math.max(a, D.first)) / span * 100 }));
   }
 
+  /** Daggrenzen en de Nu-lijn, voor elke strook (blokken en zon). */
+  _guides(D, ax) {
+    const nowLeft = (D.now - D.first) / (D.last - D.first) * 100;
+    return html`${ax.mids.map((m) => html`<div class="mid" style="left:${m}%"></div>`)}
+      ${nowLeft >= 0 && nowLeft <= 100 ? html`<div class="nl" style="left:${nowLeft}%;border-color:${D.nowCol}"></div>` : nothing}`;
+  }
+
   _track(D, r, ax, small) {
     const nowLeft = (D.now - D.first) / (D.last - D.first) * 100;
     const anySel = !!this._sel || this._sunSel;
@@ -635,6 +642,7 @@ class MshStroomprijzenCard extends LitElement {
           <button class="bb muted" ?disabled=${!sun.length} aria-pressed=${this._sunSel ? "true" : "false"}
             style="${this._sunSel ? "background:rgba(127,127,127,.16)" : ""}" @click=${pickSun}>Zon</button>
           <div class="track" @click=${(e) => { if (e.target === e.currentTarget) { this._sunSel = false; } }}>
+            ${this._guides(D, ax)}
             ${sun.map((p) => html`<button class="tb sunp" aria-label="Zon boven ${drempel} W" aria-pressed=${this._sunSel ? "true" : "false"} @click=${pickSun}
               style="left:${p.l}%;width:${p.w}%;background:${this._sel ? D.col.grey : SUN_BAR};${this._sunSel ? "box-shadow:0 0 0 2px var(--msh-card),0 0 0 4px var(--primary-text-color)" : ""}"></button>`)}
             ${sun.length ? nothing : html`<span class="tnote">geen zon boven ${drempel} W</span>`}
@@ -676,6 +684,7 @@ class MshStroomprijzenCard extends LitElement {
         </div>
         <div style="margin-top:14px">${this._track(D, r, ax, true)}</div>
         ${sun ? html`<div class="track small" style="margin-top:8px" @click=${(e) => { if (e.target === e.currentTarget) this._sunSel = false; }}>
+          ${this._guides(D, ax)}
           ${sun.map((p) => html`<button class="tb sunp" aria-label="Zon boven ${drempel} W" aria-pressed=${this._sunSel ? "true" : "false"} @click=${pickSun}
             style="left:${p.l}%;width:${p.w}%;background:${this._sel ? D.col.grey : SUN_BAR};${this._sunSel ? "box-shadow:0 0 0 2px var(--msh-card),0 0 0 4px var(--primary-text-color)" : ""}"></button>`)}
         </div>` : nothing}
@@ -901,7 +910,7 @@ class MshStroomprijzenCard extends LitElement {
     .track .mid { position: absolute; top: 0; bottom: 0; border-left: 1px solid rgba(127, 127, 127, .35);  pointer-events: none; }
     .tb { position: absolute; top: 3px; bottom: 3px; min-width: 6px; border: 0; padding: 0; border-radius: 2px; cursor: pointer; }
     .tb::before { content: ""; position: absolute; inset: -8px -6px; }   /* groter tikvlak */
-    .nl { position: absolute; top: -5px; bottom: -5px; border-left: 1.5px solid; pointer-events: none; }
+    .nl { position: absolute; top: -5px; bottom: -5px; border-left: 1.5px solid; pointer-events: none; z-index: 3; }
     .sunp { position: absolute; top: 3px; bottom: 3px; background: #e3b341; border-radius: 2px; }
     .tnote { font-size: 11px; color: var(--secondary-text-color); line-height: 20px; padding-left: 8px; }
     .bb { font: inherit; font-size: 13px; color: inherit; background: transparent; border: 0; border-radius: 6px; padding: 6px 8px;
