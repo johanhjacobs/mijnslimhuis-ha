@@ -30,6 +30,11 @@
 </p>
 
 <p align="center">
+  <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=johanhjacobs&repository=mijnslimhuis-ha&category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Openen in HACS"></a>
+  <a href="https://my.home-assistant.io/redirect/config_flow_start/?domain=mijnslimhuis"><img src="https://my.home-assistant.io/badges/config_flow_start.svg" alt="Integratie toevoegen in Home Assistant"></a>
+</p>
+
+<p align="center">
   <img src="docs/images/energiestroom.webp" alt="Dashboard Start, weergave energiestroom: zon, huis, net en thuisbatterij met pijlen en vermogens" width="900">
 </p>
 
@@ -109,7 +114,7 @@ Bewoners kunnen niet bij *Instellingen* van Home Assistant. Alles wat zij zelf m
 |---|---|---|
 | **Home Assistant OS** (of Supervised), 2026.2 of nieuwer | systeemsensoren, back-up, herstarten, updates, beheer op afstand | aanbevolen; op een Container-installatie werken energie en dashboards wel, de systeemsensoren blijven "niet beschikbaar" |
 | **[HACS](https://hacs.xyz)** of de Marketplace | de integratie installeren en bijwerken | ja (of handmatig kopiëren) |
-| **P1-meter**: [HomeWizard](https://www.home-assistant.io/integrations/homewizard/) (HWE-P1) of [DSMR](https://www.home-assistant.io/integrations/dsmr/) (USB-kabel) | inkoop, verkoop en netvermogen | ja |
+| **P1-meter** via de integratie [HomeWizard](https://www.home-assistant.io/integrations/homewizard/) **of** [DSMR Slimme Meter](https://www.home-assistant.io/integrations/dsmr/) | inkoop, verkoop en netvermogen | ja, een van de twee (zie hieronder) |
 | **[Energiedashboard](https://www.home-assistant.io/docs/energy/)** met het net | bron van net, zon en batterij | ja; staat er nog niets, dan koppelt de integratie eenmalig de P1-meter |
 | Zonnepanelen en thuisbatterij **in het Energiedashboard** | zon en batterij op Start | alleen als je die hebt; zet bij zonnepanelen ook het vermogen (W) erbij |
 | **[Nord Pool](https://www.home-assistant.io/integrations/nordpool/)** (ingebouwd), gebied NL, valuta EUR | beursprijs voor de dynamische stroomprijzen | alleen voor dynamische prijzen; zonder Nord Pool komt er een reparatiemelding |
@@ -117,9 +122,23 @@ Bewoners kunnen niet bij *Instellingen* van Home Assistant. Alles wat zij zelf m
 | Een weerdienst met uurverwachting | weer in de energiestroom | nee; ontbreekt die, dan zet de integratie zelf Met.no erbij |
 | Een gebruiker `admin` (of de naam uit de opties) | beheer op afstand aan en uit | alleen voor beheer op afstand |
 
+**De P1-meter** werkt met een van deze twee ingebouwde integraties; de integratie herkent zelf welke er is:
+
+- **HomeWizard Energy** voor de HomeWizard P1-meter (HWE-P1) via wifi.
+  [![HomeWizard toevoegen](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=homewizard)
+- **DSMR Slimme Meter** voor een P1-kabel (USB) direct aan de Home Assistant-computer. Bij twee tarieven telt de integratie tarief 1 en 2 vanzelf op.
+  [![DSMR toevoegen](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=dsmr)
+
+**Voor dynamische prijzen** is Nord Pool nodig (gebied NL, valuta EUR):
+[![Nord Pool toevoegen](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=nordpool)
+
 ## Installeren
 
 ### Via HACS of de Marketplace
+
+[![Openen in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=johanhjacobs&repository=mijnslimhuis-ha&category=integration) [![Integratie toevoegen](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=mijnslimhuis)
+
+Met de knoppen: eerst **Openen in HACS** (installeren en Home Assistant herstarten), daarna **Integratie toevoegen**. Of met de hand:
 
 1. Open HACS (of *Instellingen > Marketplace*), drie puntjes, **Aangepaste repository**.
 2. Vul `https://github.com/johanhjacobs/mijnslimhuis-ha` in, type **Integratie**, en installeer *Mijn Slim Huis*.
