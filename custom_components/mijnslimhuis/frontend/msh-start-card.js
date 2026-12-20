@@ -1000,7 +1000,7 @@ class MshStartCard extends LitElement {
     const last = lit.length ? Math.min(23, hours.indexOf(lit[lit.length - 1]) + 1) : 17;
     const shown = hours.slice(first, last + 1), top = Math.max(0.1, ...shown.map((h) => Math.max(h.v, h.was ?? 0)));
     // y-as in kWh: ronde stappen, hoogstens 4 streepjes
-    const tick = [0.1, 0.2, 0.25, 0.5, 1, 2, 5].find((t) => top / t <= 4) || 10, max = Math.ceil(top / tick - 1e-9) * tick;
+    const tick = [0.1, 0.2, 0.5, 1, 2, 5].find((t) => top / t <= 4) || 10, max = Math.ceil(top / tick - 1e-9) * tick;
     const yt = []; for (let v = 0; v <= max + 1e-9; v += tick) yt.push(v);
     const big = (label, id) => {
       const v = this._num(id);
@@ -1011,7 +1011,7 @@ class MshStartCard extends LitElement {
       <h2>Zon</h2>
       <div class="three">${big("Vandaag", c.solar_today)}${big("Nog verwacht", c.forecast_today_remaining)}${big("Morgen", c.forecast_tomorrow)}</div>
       ${lit.length ? html`<div class="plot sp">
-        <div class="yax sy">${yt.map((v, i) => html`<span style="top:${(79 - v / max * 76) / 80 * 100}%">${v ? fx(v, Number.isInteger(v) ? 0 : Math.round(v * 10) === v * 10 ? 1 : 2) : "0"}${i === yt.length - 1 ? " kWh" : ""}</span>`)}</div>
+        <div class="yax sy">${yt.map((v) => html`<span style="top:${(79 - v / max * 76) / 80 * 100}%">${v ? fx(v, Number.isInteger(v) ? 0 : 1) : "0"}</span>`)}</div>
         <div class="area">
         <svg viewBox="0 0 ${W} 80" preserveAspectRatio="none" class="sunplot" role="img" aria-label="Zonopwek per uur vandaag">
           ${yt.slice(1).map((v) => svg`<line x1="0" x2=${W} y1=${79 - v / max * 76} y2=${79 - v / max * 76} stroke="var(--msh-line)" vector-effect="non-scaling-stroke"></line>`)}
@@ -1248,7 +1248,7 @@ class MshStartCard extends LitElement {
     .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 12px 0 14px; }
     .sunplot { width: 100%; height: 90px; display: block; }
     .yax.sy { height: 90px; white-space: nowrap; }
-    .plot.sp { grid-template-columns: 44px 1fr; }
+    .plot.sp { grid-template-columns: 30px 1fr; }
     .legend svg.lgd { width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; }
     @container (max-width: 700px) {
       .page { padding: 12px 8px; gap: 12px; }
