@@ -1,148 +1,339 @@
-# Mijn Slim Huis (Home Assistant-integratie)
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="custom_components/mijnslimhuis/frontend/logo-donker.svg">
+    <img src="custom_components/mijnslimhuis/frontend/logo.svg" alt="Mijn Slim Huis de Kempen" width="360">
+  </picture>
+</p>
 
-Vervangt de golden machine: één integratie in plaats van losse helpers, timer, counter en automations.
+<h1 align="center">Mijn Slim Huis voor Home Assistant</h1>
 
-**Versie 0.12.0.** Getest in een echte Home Assistant (zie "Tests"), nog niet bij een klant.
+<p align="center">
+  Eén integratie die van een kale Home Assistant een compleet, Nederlandstalig energiedashboard maakt:<br>
+  wat je huis nu doet, wat de zon brengt, wat stroom kost en hoe het met de computer gaat.
+</p>
 
-## Wat zit erin
+<p align="center">
+  <a href="https://github.com/johanhjacobs/mijnslimhuis-ha/releases/latest"><img alt="Laatste versie" src="https://img.shields.io/github/v/release/johanhjacobs/mijnslimhuis-ha?label=versie&color=488fc2"></a>
+  <a href="https://github.com/johanhjacobs/mijnslimhuis-ha/releases"><img alt="Laatste beta" src="https://img.shields.io/github/v/release/johanhjacobs/mijnslimhuis-ha?include_prereleases&label=beta&color=9a6fd0"></a>
+  <a href="https://github.com/johanhjacobs/mijnslimhuis-ha/actions/workflows/validate.yml"><img alt="Validate" src="https://github.com/johanhjacobs/mijnslimhuis-ha/actions/workflows/validate.yml/badge.svg"></a>
+  <a href="https://hacs.xyz"><img alt="HACS: aangepaste repository" src="https://img.shields.io/badge/HACS-aangepast-41bdf5"></a>
+  <a href="LICENSE"><img alt="Licentie MIT" src="https://img.shields.io/github/license/johanhjacobs/mijnslimhuis-ha?label=licentie"></a>
+</p>
 
-Alles hangt onder één apparaat "Mijn Slim Huis".
+<p align="center">
+  <a href="https://mijnslimhuis.nl/handleiding">Handleiding voor bewoners</a> ·
+  <a href="https://mijnslimhuis.nl/stroomtarieven">Stroomtarieven</a> ·
+  <a href="#installeren">Installeren</a> ·
+  <a href="#entiteiten">Entiteiten</a> ·
+  <a href="#ontwikkelen">Ontwikkelen</a>
+</p>
 
-| Entiteit | Bron |
-|---|---|
-| Verbruik, Export (kWh), Netvermogen (W) | P1-meter, automatisch herkend (HomeWizard HWE-P1 of DSMR) |
-| Zonne-opwek (kWh), Zonvermogen (W), Zonverbruik nu (W), Zonne-opwek vandaag | zonnepanelen in het Energiedashboard (opwek en vermogen, precies wat daar staat), alleen zonder zonnepanelen daar via de labels `zon_opwek` / `zon_vermogen` ; een vermogenssensor die opwek als negatief meldt (kWh-meter in de omvormergroep) wordt vanzelf herkend en omgedraaid |
-| Zon verwacht rest vandaag / morgen | Solcast (totaalsensoren) als die is ingesteld, anders alle Forecast.Solar-vlakken opgeteld; nooit allebei |
-| CPU-temperatuur, Schijfruimte vrij, Draait sinds, Laatste backup | systeem / Supervisor |
-| P1-meter online, Herstart nodig, Cloudflare-tunnel | idem |
-| Updates beschikbaar (aantal, `lijst`, `advies`, `te_installeren`) | alle `update`-entiteiten; ESPHome, Supervisor en een verse Core x.0 tellen niet als "kan nu" |
-| Knoppen: Backup maken, Herstarten, Uitzetten | Supervisor; herstarten en uitzetten geweigerd zolang er een update bezig is |
-| Schakelaar Beheer op afstand toestaan; knoppen 24 uur toegang geven / stoppen; sensor Tijdelijke toegang tot | zet het beheer-account op "alleen lokaal inloggen", **zonder token** |
+<p align="center">
+  <img src="docs/images/energiestroom.webp" alt="Dashboard Start, weergave energiestroom: zon, huis, net en thuisbatterij met pijlen en vermogens" width="900">
+</p>
 
-Zonder Supervisor (Container-installatie) blijven de systeemsensoren "niet beschikbaar"; de energiesensoren werken gewoon.
+---
 
-### Beheer op afstand
-- Standaard, en na een nieuwe of verloren stand, staat de toegang **aan**. Zo sluit Mijn Slim Huis zichzelf nooit per ongeluk buiten.
-- Het beheer-account is de gebruiker met naam of inlognaam `admin` (instelbaar in de opties).
-- Tijdelijke toegang (24 uur) wordt bewaard en loopt ook af als Home Assistant ondertussen herstart.
-- Verwijder je de integratie, dan wordt het account weer ontgrendeld.
-- Vind je de gebruiker niet, dan wordt de schakelaar "niet beschikbaar" en komt er een reparatiemelding.
+## Waarom
 
-## Installeren
+Mijn Slim Huis de Kempen installeert Home Assistant bij mensen thuis. Vroeger begon elke installatie als kopie van een "golden machine" met losse helpers, packages, automations en HACS-kaarten. Deze integratie vervangt dat: je installeert één onderdeel, en elke update komt bij iedereen vanzelf goed aan.
 
-Instellingen > Marketplace > drie puntjes > Aangepaste repository > `https://github.com/johanhjacobs/mijnslimhuis-ha`, type Integratie.
-Installeer, herstart Home Assistant als dat gevraagd wordt, en voeg daarna de integratie toe onder Apparaten & services.
+- **Niets in te stellen voor de bewoner.** P1-meter, zonnepanelen en batterij komen uit het Energiedashboard van Home Assistant.
+- **Eigen dashboards.** Start, Stroomprijzen en Systeem zijn eigen kaarten (Lit, zelfgetekende SVG). Geen ApexCharts, card-mod of andere HACS-kaarten nodig.
+- **Voorspelbaar.** De integratie gebruikt precies wat in het Energiedashboard staat en gaat niet zelf gokken.
+- **Veilig beheer op afstand.** Het beheer-account is met één schakelaar dicht te zetten, of 24 uur open voor onderhoud.
+- **Alles in het Nederlands**, met prijzen in ct/kWh met komma en tijden als 04:00–05:00.
 
-Handmatig: kopieer `custom_components/mijnslimhuis/` naar `/config/custom_components/` en herstart.
+## Inhoud
 
-Controleer na het installeren: Apparaten > Mijn Slim Huis > **Diagnostische gegevens downloaden**. Daar staat welke P1-bron en welke zonne-sensoren gevonden zijn.
-
-## Updates uitvoeren
-
-- **Nu bijwerken** (knop): installeert alle updates die veilig kunnen. Eerst add-ons en integraties een voor een, dan Core (altijd met back-up vooraf), anders het besturingssysteem. Marketplace-integraties vragen daarna een herstart van Home Assistant; die gebeurt vanzelf.
-- **'s Nachts automatisch bijwerken** (schakelaar, standaard uit): om 03:30 dezelfde ronde, en om 04:30 een herstart van de computer als de Supervisor daarom vraagt.
-- Na een herstart gaat een lopende ronde na 3 minuten verder. Meer dan 5 rondes achter elkaar doet hij niet: dan stopt hij en komt er een melding "Bijwerken gestopt" (vangnet tegen een herstartlus).
-- Uitgesloten: ESPHome-firmware (per apparaat), de Supervisor (gaat vanzelf) en een verse Core x.y.0 (wacht op x.y.1).
-- Herstarten en uitzetten worden geweigerd zolang er bijgewerkt wordt.
-
-## Energiedashboard
-
-Zonnepanelen en batterijen stel je in het Energiedashboard van Home Assistant in; de integratie leest ze daar en heeft er geen eigen instelling voor. Meerdere omvormers kan: ze worden opgeteld. De integratie gebruikt precies wat daar staat en zoekt er niets bij: staat er bij Zonnepanelen geen vermogen (W), dan is er geen zonvermogen. De labels en oude opties gelden alleen als er in het Energiedashboard geen zonnepanelen staan. Een zonnepaneel of batterij erbij of eraf wordt binnen tien minuten opgepikt. Staat er in het Energiedashboard nog helemaal niets, dan koppelt de integratie eenmalig alleen het net (afname, teruglevering en netvermogen van de P1). Wat al is ingesteld of later wordt aangepast, blijft ongemoeid. De ingebouwde zonne-opwekgrafiek op Start gebruikt de zonnepanelen uit het Energiedashboard.
-
-Installaties van vóór versie 0.9 die hun omvormers in de opties hadden gekozen, blijven werken zolang er in het Energiedashboard geen zonnepanelen staan.
-
-## Batterij
-
-Er is niets in te stellen: de integratie leest alle batterijen uit het Energiedashboard en telt ze op. Op Start toont de tegel **Batterij** het vermogen in W (laden roze en naar rechts, ontladen blauwgroen en naar links) met het laadniveau klein achter de naam (van alle batterijen samen, gewogen naar capaciteit). Daarvoor bestaan de sensoren *Batterij vermogen* (som, positief = ontladen, zoals in Home Assistant) en *Batterij laadniveau*.
-
-Het vermogen komt uit het vermogensveld van de batterij in het Energiedashboard. Het laadniveau en de capaciteit zoekt de integratie in dezelfde batterijbron, op soort en niet op veldnaam: een sensor met eenheid % is het laadniveau, een getal is de handmatig ingevulde capaciteit in kWh en een niet-cumulatieve sensor in Wh, kWh of MWh is de capaciteitssensor. Met de capaciteit van alle batterijen telt een grote batterij zwaarder mee; ontbreekt de capaciteit bij een van de batterijen, dan is het het gewone gemiddelde. Stel je in het Energiedashboard geen vermogen of laadniveau in, dan ontbreekt die sensor en die meter. Een batterij erbij of eraf wordt binnen tien minuten opgepikt.
-
-## Stroomprijzen
-
-Staan de eigen **dynamische stroomprijzen** aan (zie hieronder), dan toont Start een blok **Stroomprijs**: inkoop en verkoop nu, het prijsniveau, een strook met de prijs per uur van vandaag (zelfde kleuren als Stroomprijzen; met Grafiek op Start = verkoop de verkoopprijs), het goedkoopste blok van 3 uur en een link naar Stroomprijzen. Is de prijs negatief, dan staat er bovenaan een melding tot wanneer. EnerPrice wordt niet meer gebruikt.
-
-De sensoren worden herkend aan hun attributen, niet aan hun naam: `all_in_prices` voor de all-in prijs en een entiteit die eindigt op `current_all_in_price` voor de huidige prijs. Is er geen all-in sensor, dan toont de grafiek de marktprijs (attribuut `prices`, EUR/kWh). Ontbreekt EnerPrice of de kaart, dan blijft de grafiek weg.
-
-### Dynamische stroomprijzen (Nord Pool)
-
-Op het dashboard **Systeem** zet de klant zelf **Huisverbruik tonen** (`msh_switch_show_house_power`) en de dynamische prijzen aan of uit. Op Start staat huisverbruik op een eigen regel, daaronder naar/van net naast zonopwek, en daaronder de twee batterijwijzers als er een batterij is ingesteld. De klant zet de dynamische prijzen zelf aan of uit op het dashboard **Systeem** (blok Stroomprijzen, schakelaar `msh_switch_dynamic_price`; de integratie herlaadt dan). Staan ze aan, dan kiest hij daar ook de leverancier (`select` `msh_select_price_supplier`, of "Eigen opslag") en de grafiek op Start (`msh_select_price_start_chart`). Ook kiest hij daar **Prijs per uur of kwartier** (`msh_select_price_resolution`): per uur (gemiddelde van de vier kwartierprijzen) of per kwartier. Een nieuwe leverancier kiezen of de tarieven invullen zet dit zoals de leverancier afrekent (veld `resolutie` in stroomtarieven.json, standaard `uur`); de oude keuze "zoals de leverancier afrekent" wordt bij de start omgezet naar uur of kwartier. Sensoren, grafieken en tabellen volgen die keuze. De opslagen en btw zijn daar altijd invulbaar (`number` `msh_number_price_markup`, `msh_number_price_markup_sell` in ct/kWh incl. btw, `msh_number_price_vat`, `switch` `msh_switch_price_vat_sell`). Een leverancier kiezen vult ze met de waarden uit stroomtarieven.json; daarna kan de klant ze aanpassen. Verandert het bestand (kwartaalupdate of nieuw `geldig_vanaf`), dan volgen de waarden die de klant niet zelf heeft aangepast vanzelf (optie `price_auto` onthoudt wat van de website kwam). De knop **Dynamische prijzen ophalen bij mijnslimhuis.nl** staat alleen op de apparaatpagina (categorie configuratie, voor beheer) en zet alle opslagen terug naar de website-waarden. Voor de klant staat op Systeem de knop **Tarieven van Mijn Slim Huis invullen** (`msh_button_tariffs_fill`, met bevestiging): die zet alles opnieuw volgens de al opgehaalde website-waarden van de gekozen leverancier (inkoop- en terugleveropslag, btw over teruglevering, btw-percentage uit `standaard`, en uur/kwartier zoals de leverancier afrekent), ook als de klant ze had aangepast. De beheerknop doet na het ophalen hetzelfde; daarna kan hij ze weer wijzigen. Op Systeem staan Updates en Computer als laatste sectie. Ingevulde waarden gaan altijd voor en worden per leverancier bewaard (optie `price_saved`): terugschakelen naar een eerder gekozen leverancier zet diens ingevulde opslagen terug; een nieuwe leverancier krijgt de waarden van de website; ontbreekt er een, dan geldt die van de leverancier of de standaard. De klant kan niet bij Instellingen; alles uit de opties staat dus ook op Systeem. Wijzigingen werken direct, zonder herladen.
-
-In de opties staat ook **Dynamische stroomprijzen tonen** (standaard uit). Aangevinkt volgt een tweede stap:
-
-| Veld | Betekenis |
-|---|---|
-| Grafiek op Start | inkoop, verkoop of beide (standaard beide: inkoop als gekleurde staven, verkoop als paarse lijn) |
-| Leverancier | uit de lijst van mijnslimhuis.nl, of **Zelf invullen** |
-| Inkoopopslag | wat de leverancier per kWh op de beursprijs zet, incl. btw en zonder energiebelasting (alleen bij Zelf invullen) |
-| Terugleveropslag | wat je per teruggeleverde kWh bovenop de beursprijs krijgt, incl. btw; negatief bij kosten (alleen bij Zelf invullen) |
-| Btw over de beursprijs bij teruglevering | of de leverancier btw over de teruggeleverde beursprijs betaalt (alleen bij Zelf invullen) |
-| Btw | over de beursprijs, standaard 21% |
-
-- **Beursprijs**: van de ingebouwde integratie **Nord Pool** (gebied NL, valuta EUR), via de actie `nordpool.get_prices_for_date`. Die integratie moet zijn ingesteld; anders komt er een reparatiemelding en zijn de prijssensoren niet beschikbaar. Vandaag wordt één keer gevraagd, morgen vanaf 12:00 elk half uur tot hij er is.
-- **Inkoop** = beursprijs × (1 + btw) + inkoopopslag + energiebelasting. **Verkoop** = beursprijs (× (1 + btw) als de leverancier btw betaalt) + terugleveropslag. De beursprijs is zonder btw; opslagen en energiebelasting zijn **inclusief btw**, zoals leveranciers ze noemen. Zonder salderen (dat stopt op 1 januari 2027) en zonder vaste kosten.
-- Sensoren **Stroomprijs inkoop** en **Stroomprijs verkoop** (EUR/kWh, per kwartier) met attributen `beursprijs`, `opslag`, `energiebelasting` (inkoop), `btw`, `leverancier`, `laagste/hoogste/gemiddelde_vandaag`, `goedkoopste_uur_vandaag/morgen`, `duurste_uur_vandaag/morgen`, `morgen_bekend`, `vandaag` en `morgen` (`start`, `eind`, `prijs`) en `all_in_prices` (`time`, `price`, zelfde vorm als EnerPrice). De lijsten komen niet in de database.
-- **Dashboard Stroomprijzen** (`/slimhuis-stroomprijzen`, alleen als de optie aan staat): één eigen kaart `custom:msh-stroomprijzen-card` (Lit, in `custom_components/mijnslimhuis/frontend/`, door de integratie zelf geserveerd op `/mijnslimhuis_static/` en als module in de frontend geladen; geen HACS-kaart, geen ApexCharts of card-mod nodig). De kaart tekent alles zelf in SVG: bovenaan **Nu** (inkoop, verkoop, prijsniveau, gemiddelde vandaag en morgen, goedkoopste 3 uur), dan de **blokken** op één doorlopende tijdlijn (van het vroegste lopende blok tot de laatst bekende prijs; een blok kan over middernacht lopen, bijv. "vr 23:00 – za 05:00"; aantikken kiest alleen dat blok (een ander gekozen blok gaat uit) en kleurt het groen of rood en de rest grijs, ook in de grafieken; goedkoopste en duurste van dezelfde duur samen: op de pc tik op de duur, op de telefoon dubbeltik op de duur; nog eens tikken of op de lege balk tikken zet het uit), grafieken **Vandaag** en **Morgen** (balken per tijdblok in vijf niveaus (goedkoop, laag, gemiddeld, hoog, duur) ten opzichte van het gemiddelde van alle bekende prijzen (vandaag en morgen samen, ook op Start), inkoop als blauwe en verkoop als paarse lijn met een witte rand, zon als staande balken in een strook erboven; tik of wijs een balk aan voor inkoop en verkoop, na loslaten verdwijnt de popup na 2 seconden), de **cijfers** (laagste, gemiddeld, hoogste, goedkoopste en duurste uur) en de **prijsopbouw** als watervaltrap (Inkoop en Verkoop bovenaan, uitklappen met het pijltje; negatieve delen gearceerd, met een nullijn). Smaller dan 600 px schakelt de kaart naar een eenvoudiger telefoonindeling (één grafiek met Vandaag/Morgen, blokken per duur, prijsopbouw ingeklapt). Lit staat gebundeld in `frontend/lit.js` (hoe je die opnieuw maakt staat bovenin het bestand). Een link naar https://mijnslimhuis.nl/stroomtarieven staat onderaan.
-- **Kleurenblind-vriendelijke kleuren** (schakelaar `msh_switch_colourblind`, beheer, op Systeem onder Stroomprijzen, standaard uit): prijsbalken en blokken in Okabe-Ito-achtige kleuren (donkerblauw #0072B2, lichtblauw #56B4E9, geel-oranje #E69F00, rood-oranje #D55E00) in plaats van groen tot rood, en de Nu-lijn roze-paars (#CC79A7) in plaats van blauw. Inkoop blauw en verkoop paars blijven. Werkt bij het openen van het dashboard.
-- **Zon op de blokkenkaart**: onderste rij "Zon" (onder 6 uur), een gele balk zolang de verwachte zonnestroom (Solcast als die is ingesteld, attribuut `detailedForecast`; anders Forecast.Solar, alle vlakken opgeteld; nooit allebei) boven de **Zon-drempel** ligt (`number` `msh_number_solar_threshold`, standaard 1000 W, op Systeem onder Stroomprijzen). Binaire sensor `msh_solar_above` (aan als het nu zo is; attribuut `periodes`). Alleen als Solcast of Forecast.Solar is ingesteld. De tijdas van de blokkenkaart loopt tot de laatst bekende prijs.
-- **Zon in de prijsgrafieken** Vandaag en Morgen: de verwachte opwek per uur als staande balken in een dunne strook boven de prijzen (het zonnigste uur van vandaag en morgen vult de strook), grijs tot de Zon-drempel en geel erboven; erboven de regel "Zon ≈ x kWh · boven drempel W ≈ y kWh" (vandaag: opwek tot nu plus resterend). Attribuut `per_uur` van `msh_solar_above`: [uur, Wh] van vandaag en morgen; `periodes` (hele uren boven de drempel) geven de gele balk op de rij Zon van de blokken. Prijzen morgen bekend gaat om middernacht uit.
-- **Goedkoopste en duurste uren** (kaart op Stroomprijzen, sensoren voor automatiseringen): per blokduur van 1, 2, 3, 4 en 6 uur één goedkoopste (groen) en één duurste (rood) aaneengesloten blok op de inkoopprijs. Sensoren `msh_block_goedkoop_{N}h` / `msh_block_duur_{N}h` (timestamp = begin, attributen `eind`, `uren`, `gemiddelde_prijs`) en binaire sensoren `msh_block_..._{N}h_active` ("Nu in goedkoopste N uur"). Plannen gebeurt als er nieuwe prijzen zijn (rond 13:00 de prijzen van morgen): een blok dat nog niet begonnen is wordt opnieuw gekozen, een lopend blok blijft staan. Gekozen wordt uit alle bekende prijzen (ook na 13:00 morgen), maar een blok dat tegen het einde van de bekende prijzen aan loopt wordt niet gepland: dan kan het echte blok nog doorlopen in prijzen die nog niet bekend zijn. Dan nog geen blok, tot de nieuwe prijzen er zijn. Tussen twee planningen ligt alles vast; is een blok klaar, dan wordt een nieuw blok gekozen. Eerst groen, rood buiten groen (bij gelijke prijs kiest groen buiten rood). Nieuwe blokken alleen als er minstens 12 uur aan prijzen vooruit bekend is (`BLOCK_MIN_AHEAD`). Gekozen blokken worden bewaard (`.storage/mijnslimhuis_blocks`) en blijven staan na een herstart of update, ook uit een ouder opslagformaat. Knop `msh_button_blocks_reset` (beheer, op Systeem en als reload-icoontje bij de blokken op Stroomprijzen, met "Zeker? Ja / Nee") vergeet alles en plant opnieuw. Achter elk blok staat de tijd en het verschil van de gemiddelde inkoopprijs van het blok met het gemiddelde over de hele tijdlijn ("−17%", "+11%"), en "nu" als het blok loopt.
-- Na middernacht blijven de prijzen van gisteren bewaard (de laatste 6 uur staan in `all_in_prices`), zodat de grafieken ook dan terugkijken. Zolang morgen er niet is, staat op Stroomprijzen een melding in plaats van de grafiek Morgen (binaire sensor `msh_prices_tomorrow_known`). De x-as toont de dag van de week ("Ma 03:00").
-- Start, Systeem en Stroomprijzen zijn eigen kaarten (frontend/, met Lit); apexcharts-card, energy-custom-graph en card-mod zijn niet meer nodig.
-- Uitgezet verdwijnen de sensoren en het dashboard weer.
-
-#### stroomtarieven.json op mijnslimhuis.nl
-
-De opslagen, de energiebelasting en de standaard-btw komen uit `https://mijnslimhuis.nl/stroomtarieven.json` (in de site: `public/stroomtarieven.json`). De integratie haalt dat één keer per dag op en bewaart de laatste versie in `.storage`, dus het werkt ook offline. Lukt het nooit, dan gelden de waarden in `const.py`. Alleen opslag- en btw-getallen komen hiervandaan; de beursprijs altijd van Nord Pool. Voorbeeld met alle velden: [`docs/stroomtarieven-voorbeeld.json`](docs/stroomtarieven-voorbeeld.json).
-
-- Alle bedragen in EUR per kWh, **inclusief btw** (alleen de beursprijs van Nord Pool is zonder btw; het btw-percentage vult de klant in).
-- `peildatum`: de dag waarop de tarieven zijn verzameld. Die staat in de naam van de knop **Dynamische prijzen ophalen bij mijnslimhuis.nl, peildatum dd-mm-jjjj** (apparaatpagina, voor beheer). De knop haalt het bestand meteen opnieuw op, zonder te wachten op de dagelijkse ronde.
-- `energiebelasting`: per jaar; ontbreekt het jaar, dan geldt het laatst bekende.
-- `standaard`: wat een klant krijgt die zelf invult en niets verandert.
-- `leveranciers`: `id` (vast, kleine letters), `naam`, `inkoopopslag`, `terugleveropslag`, `btw_teruglevering`, optioneel `geldig_vanaf` en `bron`. Een leverancier mag vaker voorkomen met een ander `geldig_vanaf`: dan geldt de nieuwste die al is ingegaan, zodat een wijziging per 1 januari vooraf klaar kan staan. Onvolledige regels worden overgeslagen. Extra velden zoals `opmerking`, `toelichting` en `werkwijze` worden door de integratie genegeerd en staan alleen op de leesbare pagina. `werkwijze` legt vast hoe de tarieven zijn verzameld (met AI, uit openbare bronnen), met een tekst in het Nederlands en Engels en de `referenties` (naam, url). De peildatum is de dag van verzamelen; elk kwartaal verzamelt Claude ze opnieuw.
-- Het echte bestand staat in de site-repo (`public/stroomtarieven.json`) en is leesbaar als tabel op https://mijnslimhuis.nl/stroomtarieven. Het wordt elk kwartaal opnieuw verzameld; de peildatum is de dag van verzamelen. [`docs/stroomtarieven.json`](docs/stroomtarieven.json) is een kopie waarmee de tests controleren dat het formaat klopt.
-- Haal je een leverancier weg, dan valt een klant die hem gekozen had terug op zijn eigen ingevulde waarden.
-
-## Huisverbruik
-
-De sensor **Huisverbruik** (W) is in de opties aan of uit te zetten (standaard aan). Uitgezet verdwijnen de sensor en de tegel. Hij toont wat het huis nu in totaal gebruikt: inkoop min verkoop, plus wat de zonnepanelen op dat moment opwekken. Zonder zonnepanelen is het de inkoop.
-
-## Supervisor
-
-De integratie praat met de Supervisor via de client die Home Assistant zelf levert (`aiohasupervisor`, via de socket). Er wordt nergens meer `SUPERVISOR_TOKEN` gebruikt: dat netwerkgebruik stopt in Home Assistant 2027.6.0 en geeft nu al de melding "Verouderd gebruik van het Supervisor API-token". De sensor Cloudflare-tunnel toont of de Cloudflared-add-on draait; de verbinding zelf controleren kan optioneel van buitenaf (zie opties), maar kan door Cloudflare-regels geblokkeerd worden.
-
-## Zijbalk
-
-Voor een gebruiker die nog geen zijbalk heeft ingesteld, zet de integratie eenmalig de volgorde **Start, Energie, Systeem**. Beheerders verbergen Mediabrowser en Takenlijst; andere gebruikers ook Logboek en Geschiedenis (zoals in de golden machine). Een volgorde die een gebruiker zelf heeft ingesteld of later aanpast, blijft ongemoeid. Nieuwe gebruikers krijgen hem ook.
+- [Dashboards](#dashboards)
+- [Installeren](#installeren)
+- [Hoe de integratie aan zijn gegevens komt](#hoe-de-integratie-aan-zijn-gegevens-komt)
+- [Dynamische stroomprijzen](#dynamische-stroomprijzen)
+- [Goedkoopste en duurste blokken in automations](#goedkoopste-en-duurste-blokken-in-automations)
+- [Beheer op afstand en updates](#beheer-op-afstand-en-updates)
+- [Entiteiten](#entiteiten)
+- [Problemen oplossen](#problemen-oplossen)
+- [Ontwikkelen](#ontwikkelen)
 
 ## Dashboards
 
-De integratie voegt twee dashboards toe in de zijbalk, elk één eigen kaart: **Start** (`/slimhuis-start`, `custom:msh-start-card`: Nu-strook met huis, inkoop of verkoop nu, zon en batterij; de afgelopen 24 uur per uur uit de statistieken (zon, inkoop, verkoop); stroomprijs; zon vandaag, nog verwacht en morgen) en **Systeem** (`/slimhuis-systeem`, `custom:msh-systeem-card`: logo en hulp, toegang op afstand, instellingen, computerstatus en updates). Rechtsboven in de Nu-strook van Start zit een klein knopje dat rondgaat langs drie weergaven: getallen met een balkje (vierkantje), wijzers (rondje) en energiestroom (streepjes). De wijzers draaien met hoogstens 3500 W/s en een versnelling van 4000 W/s² naar de nieuwe waarde; het balkje staat er meteen. De energiestroom is een landschap: lucht en gras (overdag blauw, 's nachts donker met sterren en de maan in de fase van vandaag, volgens `sun.sun`), de zonneboog met op- en ondergang en de zon op nu, het net links, het huis met zonnepanelen in het midden en de batterij rechts, met dichte lijnen die dikker worden met het vermogen en een pijl naar waar de stroom heen gaat. Woorden staan er alleen bij de lijnen: inkoop, verkoop, laden, ontladen; met dynamische prijzen staat onder inkoop of verkoop de prijs van nu in ct. Linksboven het weer nu en de komende uren, rechtsboven de temperatuur met hoogste en laagste van vandaag (`weather:` in de kaartconfig, anders de eerste `weather.`-entiteit met uurverwachting, anders de eerste; zonder uurverwachting de komende dagen). Heeft het huis geen weerdienst met uurverwachting (Buienradar geeft alleen dagen), dan zet de integratie na het opstarten eenmalig Met.no erbij voor de thuislocatie; wordt die verwijderd, dan komt hij niet terug (optie `weather_added`). Zonder batterij valt die weg. Lijnen en pijlen hebben een dunne witte rand; elke pijlpunt stopt net buiten het huisje, afhankelijk van hoe breed of hoog het is. Het huisje kiest de klant op Systeem (`select` `msh_select_house_style`: modern plat dak, Hollands baksteen, schuurwoning, kap met aanbouw, bungalow, kasteel of tent; standaard schuurwoning). De integratie zet ook HA's eigen zonkleur (`--energy-solar-color`) op het Mijn Slim Huis-geel #e3b341, zodat het energiedashboard dezelfde kleuren gebruikt. De keuze geldt per apparaat (iedereen logt in als familie). Aan/uit is daar een vierkantje met vinkje, getallen hebben − en + (ook te typen), en knoppen met gevolgen vragen eerst in de kaart om bevestiging. Beheervelden ziet alleen het beheer-account, of iedereen als *Beheervelden ook voor familie tonen* aan staat. Teksten zeggen overal inkoop en verkoop.
-Ze worden bij het openen samengesteld uit de entiteiten van die installatie (via het entiteitenregister) en zijn alleen-lezen voor de klant. Een nieuwe versie van de integratie werkt ze dus bij elke klant vanzelf bij.
-De velden voor beheer op afstand en updates zijn alleen zichtbaar voor het beheer-account (instelling `admin_user`), of voor iedereen als de schakelaar "Beheervelden ook voor familie tonen" aan staat.
+De integratie zet drie dashboards in de zijbalk. Ze worden bij het openen samengesteld uit de entiteiten van die installatie, zijn alleen-lezen voor de bewoner en worden met elke nieuwe versie vanzelf bijgewerkt. Een onderdeel verschijnt alleen als de gegevens ervoor er zijn: zonder batterij geen batterijmeter, zonder dynamisch contract geen prijzen.
 
-Een kaart verschijnt alleen als de bijbehorende entiteit bestaat (zonder zonnepanelen geen zonnemeter). In een klant die uit de golden machine is gekloond staan nog de oude dashboards "Start" en "Systeem"; verwijder die dan, anders staan er twee met dezelfde naam in de zijbalk.
-Dit gebruikt interne onderdelen van Home Assistant (Lovelace). Mislukt de registratie na een HA-update, dan werkt de rest van de integratie gewoon door en staat er een waarschuwing in het log.
+De uitleg voor bewoners staat in de [handleiding op mijnslimhuis.nl](https://mijnslimhuis.nl/handleiding).
 
-## Nog niet in de integratie (uit de golden machine v11)
+### Start
 
-- [ ] **Repairs-meldingen** die `controle.sh` vervangen: taal, tijdzone, valuta, locatie nog van de golden machine, geen MFA, backupwachtwoord.
-- Blijft in de golden machine: taal/tijdzone/valuta, de HTTP-instelling voor Cloudflare, de add-ons met hun placeholders, de gebruikers admin en familie, het backupschema.
+Wat er nu gebeurt, de afgelopen 24 uur, de stroomprijs en de zon.
 
-## Tests
+| Getallen | Wijzers | Energiestroom 's avonds |
+|:---:|:---:|:---:|
+| <img src="docs/images/start-getallen.webp" alt="Nu als getallen met balkjes" width="260"> | <img src="docs/images/start-wijzers.webp" alt="Nu als wijzers" width="260"> | <img src="docs/images/start-energiestroom-nacht.webp" alt="Energiestroom bij nacht met maan en sterren" width="260"> |
+
+- **Nu** in drie weergaven (knopje rechtsboven, keuze per apparaat): getallen met een balkje, wijzers zoals in een auto, of de energiestroom als landschap met zonneboog, weer, maanfase en een huisje naar keuze (modern, Hollands baksteen, schuurwoning, kap met aanbouw, bungalow, kasteel of tent). Met *Feestelijk* aan staan er op bijzondere dagen Sinterklaas, een kerstboom, vuurwerk, de paashaas, de vlag op Koningsdag, een pompoen of een ligbedje bij het huis.
+- **Geschiedenis**: tik op een vermogen voor een venster met 6 uur, 24 uur of 7 dagen.
+- **Afgelopen 24 uur** per uur: opgewekt, ingekocht en verkocht, uit dezelfde statistieken als het Energiedashboard.
+- **Stroomprijs** van nu met prijsniveau en de goedkoopste 3 uur (alleen met dynamische prijzen).
+- **Zon**: opgewekt vandaag, nog verwacht en morgen, met per uur gemeten tegenover verwacht.
+
+| Geschiedenis | Afgelopen 24 uur | Zon |
+|:---:|:---:|:---:|
+| <img src="docs/images/start-historie.webp" alt="Historievenster" width="260"> | <img src="docs/images/start-24-uur.webp" alt="Afgelopen 24 uur" width="260"> | <img src="docs/images/start-zon.webp" alt="Zon vandaag, gemeten en verwacht per uur" width="260"> |
+
+### Stroomprijzen
+
+Voor wie een dynamisch contract heeft. Bovenaan de prijs van nu, dan de goedkoopste (groen) en duurste (rood) blokken van 1 tot 6 uur op één tijdlijn, grafieken voor vandaag en morgen met de zon erboven, de cijfers van de dag en de prijsopbouw als watervaltrap. Onder 600 px breed schakelt de kaart naar een eenvoudiger telefoonindeling.
+
+<p align="center">
+  <img src="docs/images/stroomprijzen.webp" alt="Dashboard Stroomprijzen op de computer" width="620">
+  &nbsp;
+  <img src="docs/images/stroomprijzen-telefoon.webp" alt="Dashboard Stroomprijzen op de telefoon" width="250">
+</p>
+
+### Systeem
+
+Hulp (logo en mailknop), de instellingen die de bewoner zelf regelt, en hoe het met de computer gaat: P1-meter, tunnel, back-up, temperatuur, schijfruimte en updates. Knoppen met gevolgen vragen eerst om bevestiging.
+
+| Instellingen | Computer |
+|:---:|:---:|
+| <img src="docs/images/systeem-instellingen.webp" alt="Instellingen op Systeem" width="300"> | <img src="docs/images/systeem-computer.webp" alt="Computerstatus op Systeem" width="300"> |
+
+Bewoners kunnen niet bij *Instellingen* van Home Assistant. Alles wat zij zelf moeten kunnen regelen staat daarom op Systeem, niet alleen in de opties van de integratie. Beheervelden (toegang op afstand, updates) ziet alleen het beheer-account, of iedereen als *Beheervelden ook voor familie tonen* aan staat. Een HA-beheerder ziet daarnaast het blok **Zijbalk**, om de zijbalk van een andere gebruiker (bijvoorbeeld familie) te ordenen en onderdelen te verbergen.
+
+## Installeren
+
+### Eisen
+
+- Home Assistant OS of Supervised voor de systeemsensoren en knoppen. Op een Container-installatie werken de energiesensoren en dashboards gewoon; systeemsensoren blijven dan "niet beschikbaar".
+- Een ingesteld **Energiedashboard** met in elk geval het net. Staat daar nog niets, dan koppelt de integratie eenmalig de P1-meter.
+- Voor dynamische prijzen: de ingebouwde integratie **Nord Pool** (gebied NL, valuta EUR).
+- Optioneel voor de zonverwachting: **Solcast** of **Forecast.Solar**.
+
+### Via HACS of de Marketplace
+
+1. Open HACS (of *Instellingen > Marketplace*), drie puntjes, **Aangepaste repository**.
+2. Vul `https://github.com/johanhjacobs/mijnslimhuis-ha` in, type **Integratie**, en installeer *Mijn Slim Huis*.
+3. Herstart Home Assistant.
+4. Voeg de integratie toe onder *Instellingen > Apparaten & services > Integratie toevoegen > Mijn Slim Huis*.
+
+Handmatig kan ook: kopieer `custom_components/mijnslimhuis/` naar `/config/custom_components/` en herstart.
+
+### Na het installeren
+
+- Controleer onder *Apparaten > Mijn Slim Huis > Diagnostische gegevens downloaden* welke P1-bron, zonnepanelen en batterijen gevonden zijn.
+- Stel zonnepanelen en batterijen in het Energiedashboard in, als dat nog niet is gebeurd. Een wijziging wordt binnen tien minuten opgepikt.
+- Komt de installatie uit de golden machine, verwijder dan de oude dashboards "Start" en "Systeem", anders staan ze dubbel in de zijbalk.
+
+### Opties
+
+De opties van de integratie zijn bedoeld voor beheer. Alles wat de bewoner nodig heeft staat ook op Systeem.
+
+| Optie | Standaard | Betekenis |
+|---|---|---|
+| Huisverbruik tonen | aan | sensor *Huisverbruik* en de tegel op Start |
+| Gebruikersnaam beheer-account | `admin` | het account dat met *Beheer op afstand* op slot gaat |
+| Tunnel van buitenaf controleren | uit | controleert de Cloudflare-tunnel ook van buiten (kan door Cloudflare-regels geblokkeerd worden) |
+| Dynamische stroomprijzen tonen | uit | aangevinkt volgt een tweede stap met leverancier, opslagen, btw, uur of kwartier en de grafiek op Start |
+
+## Hoe de integratie aan zijn gegevens komt
+
+Alles hangt onder één apparaat **Mijn Slim Huis**.
+
+**Het Energiedashboard is leidend.** Zonnepanelen (opwek en vermogen) en batterijen komen precies uit wat daar staat. Meerdere omvormers of batterijen worden opgeteld. Staat er bij een zonnepaneel geen vermogen (W), dan is er geen zonvermogen: de integratie zoekt er niets bij. Alleen als er helemaal geen zonnepanelen in het Energiedashboard staan, gelden de labels `zon_opwek` / `zon_vermogen` en de omvormerkeuze van installaties van vóór 0.9.
+
+| Onderdeel | Bron |
+|---|---|
+| Verbruik, Export, Netvermogen | P1-meter, vanzelf herkend: HomeWizard HWE-P1 of DSMR (USB) |
+| Zonne-opwek, Zonvermogen, Zonverbruik nu, Zonne-opwek vandaag | zonnepanelen in het Energiedashboard. *Zonne-opwek* is een doorlopende teller die in het donker niet oploopt. Een vermogenssensor die opwek negatief meldt (kWh-meter in de omvormergroep) wordt herkend en omgedraaid. |
+| Batterij vermogen, Batterij laadniveau | batterijen in het Energiedashboard. Laadniveau is gewogen naar capaciteit als die bekend is; zonder laadniveau in Energie valt hij terug op de %-sensor van hetzelfde apparaat. |
+| Huisverbruik | inkoop − verkoop + zon + batterij |
+| Zon verwacht rest vandaag / morgen | Solcast als dat is ingesteld, anders alle Forecast.Solar-vlakken opgeteld, nooit allebei |
+| Weer in de energiestroom | de eerste `weather`-entiteit met uurverwachting. Heeft het huis die niet (Buienradar geeft alleen dagen), dan zet de integratie eenmalig Met.no erbij. |
+
+**Het Energiedashboard bewaken.** Elke tien minuten kijkt de integratie of de netbronnen in het Energiedashboard nog naar bestaande sensoren wijzen. Dode verwijzingen (bijvoorbeeld uit een oud package) worden aan de eigen netsensoren gekoppeld. Een dode zonnesensor wordt niet vanzelf vervangen: dan komt er een reparatiemelding. Advies: kies bij Zonnepanelen de totaalteller van de omvormer, niet de *Zonne-opwek* van deze integratie (die verwijst dan naar zichzelf).
+
+## Dynamische stroomprijzen
+
+Staan de dynamische prijzen aan, dan rekent de integratie per uur of kwartier de prijs uit die de bewoner echt betaalt en krijgt.
+
+```
+inkoop  = beursprijs × (1 + btw) + inkoopopslag + energiebelasting
+verkoop = beursprijs [× (1 + btw) als de leverancier btw betaalt] + terugleveropslag
+```
+
+- De **beursprijs** komt van de Nord Pool-integratie (zonder btw). Vandaag wordt één keer opgehaald, morgen vanaf 12:00 elk half uur tot hij er is.
+- **Opslagen, energiebelasting en btw** komen uit [`stroomtarieven.json`](https://mijnslimhuis.nl/stroomtarieven.json) op mijnslimhuis.nl, per leverancier, altijd inclusief btw. Het bestand wordt elk kwartaal opnieuw verzameld en is als tabel te lezen op [mijnslimhuis.nl/stroomtarieven](https://mijnslimhuis.nl/stroomtarieven).
+- Geen salderen (stopt op 1 januari 2027) en geen vaste kosten.
+- Prijzen worden overal in ct/kWh getoond; de sensoren zelf zijn in EUR/kWh, zoals het Energiedashboard van Home Assistant vraagt.
+
+**Wat de bewoner zelf kiest (op Systeem):** leverancier of *Eigen opslag*, inkoop- en verkoopopslag, btw, btw over verkoop, prijs per uur of per kwartier, wat de strook op Start toont, de zon-drempel en kleurenblind-vriendelijke kleuren. Een leverancier kiezen vult alles in met de waarden van de website; zelf aangepaste waarden blijven staan en worden per leverancier onthouden. Waarden die de bewoner niet heeft aangepast volgen vanzelf de kwartaalupdate. De knop **Tarieven van Mijn Slim Huis invullen** zet alles terug naar de website.
+
+<details>
+<summary><b>Formaat van stroomtarieven.json</b></summary>
+
+Het echte bestand staat in de site-repo (`public/stroomtarieven.json`). [`docs/stroomtarieven.json`](docs/stroomtarieven.json) is een kopie waarmee de tests het formaat controleren; [`docs/stroomtarieven-voorbeeld.json`](docs/stroomtarieven-voorbeeld.json) toont alle velden.
+
+De integratie haalt het bestand één keer per dag op en bewaart de laatste versie in `.storage`, dus het werkt ook offline. Lukt het nooit, dan gelden de waarden uit `const.py`.
+
+- Alle bedragen in EUR per kWh, **inclusief btw**.
+- `peildatum`: de dag waarop de tarieven zijn verzameld. Staat in de naam van de beheerknop *Dynamische prijzen ophalen bij mijnslimhuis.nl*, die het bestand meteen opnieuw ophaalt.
+- `energiebelasting`: per jaar; ontbreekt het jaar, dan geldt het laatst bekende.
+- `standaard`: wat een klant krijgt die zelf invult en niets verandert (ook het btw-percentage).
+- `leveranciers`: `id` (vast, kleine letters), `naam`, `inkoopopslag`, `terugleveropslag`, `btw_teruglevering`, `resolutie` (`uur` of `kwartier`, standaard `uur`), optioneel `geldig_vanaf` en `bron`. Een leverancier mag vaker voorkomen met een ander `geldig_vanaf`: de nieuwste die al is ingegaan geldt, zodat een wijziging per 1 januari vooraf klaar kan staan. Onvolledige regels worden overgeslagen.
+- Extra velden (`opmerking`, `toelichting`, `werkwijze` met `referenties`) gebruikt alleen de leesbare pagina.
+- Verdwijnt een leverancier uit het bestand, dan valt een klant die hem gekozen had terug op zijn eigen ingevulde waarden.
+
+</details>
+
+## Goedkoopste en duurste blokken in automations
+
+<img src="docs/images/prijzen-blokken.webp" alt="Blokkenkaart met goedkoopste en duurste blokken" width="340" align="right">
+
+Voor 1, 2, 3, 4 en 6 uur kiest de integratie het **goedkoopste** (groen) en **duurste** (rood) aaneengesloten blok op de inkoopprijs. Daar kun je de vaatwasser, de boiler of de thuisbatterij aan hangen.
+
+- Gepland wordt als er nieuwe prijzen zijn (rond 13:00 die van morgen), uit alle bekende prijzen. Een lopend blok blijft staan; een blok dat nog niet begonnen is, wordt opnieuw gekozen.
+- Een blok dat tegen het einde van de bekende prijzen aanloopt, wordt nog niet gepland: het echte blok kan dan doorlopen in prijzen die nog niet bekend zijn. Na 13:00 is er dus altijd een groen en een rood blok.
+- Tussen twee planningen ligt alles vast. Gekozen blokken blijven bewaard over een herstart of update heen.
+
+Per duur `N` bestaan:
+
+| Entiteit | Inhoud |
+|---|---|
+| `sensor.mijn_slim_huis_goedkoopste_N_uur` | begin van het blok (timestamp), attributen `eind`, `uren`, `gemiddelde_prijs` |
+| `sensor.mijn_slim_huis_duurste_N_uur` | idem voor het duurste blok |
+| `binary_sensor.mijn_slim_huis_nu_in_goedkoopste_N_uur` | aan zolang het goedkoopste blok loopt |
+| `binary_sensor.mijn_slim_huis_nu_in_duurste_N_uur` | aan zolang het duurste blok loopt |
+
+<br clear="right">
+
+```yaml
+automation:
+  - alias: Vaatwasser in de goedkoopste 3 uur
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.mijn_slim_huis_nu_in_goedkoopste_3_uur
+        to: "on"
+    actions:
+      - action: switch.turn_on
+        target:
+          entity_id: switch.vaatwasser
+```
+
+De entiteit-id's hierboven zijn die van een Nederlandstalige installatie; zoek ze bij twijfel op onder het apparaat Mijn Slim Huis.
+
+## Beheer op afstand en updates
+
+### Beheer op afstand
+
+- De schakelaar **Beheer op afstand toestaan** zet het beheer-account op "alleen lokaal inloggen", zonder token. De knoppen **24 uur toegang geven** en **Tijdelijke toegang nu stoppen** openen het tijdelijk; die 24 uur lopen ook door over een herstart heen.
+- Standaard, en na een verloren stand, staat de toegang **aan**, zodat beheer zichzelf nooit per ongeluk buitensluit.
+- Wordt het account niet gevonden, dan is de schakelaar niet beschikbaar en komt er een reparatiemelding. Verwijder je de integratie, dan wordt het account weer ontgrendeld.
+
+### Updates
+
+- **Nu bijwerken** installeert alle updates die veilig kunnen: eerst add-ons en integraties een voor een, dan Core (altijd met back-up vooraf), anders het besturingssysteem. Na integratie-updates herstart Home Assistant vanzelf.
+- **'s Nachts automatisch bijwerken** (standaard uit) doet dezelfde ronde om 03:30, en om 04:30 een herstart van de computer als de Supervisor daarom vraagt.
+- Niet automatisch: ESPHome-firmware, de Supervisor (gaat vanzelf) en een verse Core x.y.0 (wacht op x.y.1).
+- Na een herstart gaat een lopende ronde na 3 minuten verder. Na 5 rondes achter elkaar stopt hij met een melding, als vangnet tegen een herstartlus. Herstarten en uitzetten worden geweigerd zolang er bijgewerkt wordt.
+
+De integratie praat met de Supervisor via `aiohasupervisor` (de socket van Home Assistant zelf), niet met het verouderde `SUPERVISOR_TOKEN`.
+
+### Zijbalk
+
+Voor een gebruiker die nog geen zijbalk heeft ingesteld, zet de integratie eenmalig **Start, Energie, Systeem** bovenaan en verbergt ze Mediabrowser en Takenlijst (voor niet-beheerders ook Logboek en Geschiedenis). Wat een gebruiker zelf instelt blijft ongemoeid. Een beheerder past de zijbalk van een ander aan in het blok Zijbalk op Systeem.
+
+## Entiteiten
+
+<details>
+<summary><b>Alle entiteiten van het apparaat Mijn Slim Huis</b></summary>
+
+**Energie**
+
+| Entiteit | Soort | Opmerking |
+|---|---|---|
+| Verbruik, Export | sensor, kWh | van de P1-meter |
+| Netvermogen | sensor, W | positief = inkoop |
+| Zonne-opwek, Zonne-opwek vandaag | sensor, kWh | uit het Energiedashboard |
+| Zonvermogen, Zonverbruik nu | sensor, W | |
+| Huisverbruik | sensor, W | uit te zetten in de opties of op Systeem |
+| Batterij vermogen, Batterij laadniveau | sensor, W en % | alleen met een batterij in Energie; positief = ontladen |
+| Zon verwacht rest vandaag, Zon verwacht morgen | sensor, kWh | Solcast of Forecast.Solar |
+
+**Stroomprijzen** (alleen als ze aan staan)
+
+| Entiteit | Soort | Opmerking |
+|---|---|---|
+| Stroomprijs inkoop, Stroomprijs verkoop | sensor, EUR/kWh | attributen `beursprijs`, `opslag`, `energiebelasting`, `btw`, `leverancier`, laagste/hoogste/gemiddelde en goedkoopste/duurste uur van vandaag en morgen, `vandaag`, `morgen` en `all_in_prices`; de lijsten komen niet in de database |
+| Goedkoopste / Duurste N uur, Nu in goedkoopste / duurste N uur | sensor, binary_sensor | zie [blokken](#goedkoopste-en-duurste-blokken-in-automations) |
+| Prijzen morgen bekend | binary_sensor | |
+| Zon verwacht boven drempel | binary_sensor | attributen `periodes` en `per_uur`; bestaat ook zonder dynamische prijzen |
+| Leverancier stroomprijs, Prijs per uur of kwartier, Grafiek op Start | select | |
+| Inkoopopslag, Terugleveropslag, Btw stroomprijs, Zon-drempel | number | opslagen in ct/kWh incl. btw; zon-drempel standaard 1000 W |
+| Btw over teruglevering, Kleurenblind-vriendelijke kleuren | switch | |
+| Tarieven van Mijn Slim Huis invullen, Blokschema opnieuw plannen, Dynamische prijzen ophalen bij mijnslimhuis.nl | button | de laatste alleen op de apparaatpagina |
+
+**Systeem en beheer**
+
+| Entiteit | Soort |
+|---|---|
+| CPU-temperatuur, Schijfruimte vrij, Draait sinds, Laatste backup | sensor |
+| Updates beschikbaar (attributen `lijst`, `advies`, `te_installeren`) | sensor |
+| P1-meter online, Herstart nodig, Cloudflare-tunnel | binary_sensor |
+| Backup maken, Herstarten, Uitzetten, Nu bijwerken | button |
+| Beheer op afstand toestaan, Beheervelden ook voor familie tonen, 's Nachts automatisch bijwerken | switch |
+| 24 uur toegang geven, Tijdelijke toegang nu stoppen; Tijdelijke toegang tot | button; sensor |
+| Dynamische stroomprijzen tonen, Huisverbruik tonen, Feestelijk | switch |
+| Huis in energiestroom | select |
+
+</details>
+
+## Problemen oplossen
+
+| Wat je ziet | Oorzaak en oplossing |
+|---|---|
+| Prijssensoren niet beschikbaar, melding "Nord Pool-integratie ontbreekt" | Voeg de integratie Nord Pool toe met gebied NL en valuta EUR. |
+| Melding "Zonnepanelen in Energie wijzen naar een sensor die niet meer bestaat" | Kies in het Energiedashboard bij Zonnepanelen de opwek-sensor van de omvormer. |
+| Zon telt dubbel of te weinig | Kijk wat er in het Energiedashboard bij Zonnepanelen staat: de integratie gebruikt precies dat. |
+| Melding "Beheer-account niet gevonden" | Controleer de gebruikersnaam in de opties. |
+| Twee keer "Start" en "Systeem" in de zijbalk | Verwijder de oude dashboards uit de golden machine. |
+| HACS ziet een nieuwe versie niet | Meestal is de GitHub-API-limiet van HACS op (*Systeeminformatie > GitHub API Calls Remaining*). Even wachten. |
+| Dashboards ontbreken na een HA-update | De registratie gebruikt interne onderdelen van Lovelace. De rest blijft werken; in het log staat een waarschuwing. |
+
+Bij twijfel: *Apparaten > Mijn Slim Huis > Diagnostische gegevens downloaden*.
+
+## Ontwikkelen
+
+```
+custom_components/mijnslimhuis/
+├── __init__.py, hub.py          opstarten, het apparaat, bronnen zoeken
+├── p1.py, battery.py, calc.py   P1, batterij, rekenwerk (zon, huisverbruik)
+├── energy_link.py               Energiedashboard lezen en herstellen
+├── prices.py, tarieven.py       Nord Pool, stroomtarieven.json, blokken
+├── access.py, updates.py, updater.py, system.py   beheer, updates, Supervisor
+├── dashboards.py, sidebar.py, weer.py             dashboards, zijbalk, Met.no
+├── sensor.py, binary_sensor.py, switch.py, select.py, number.py, button.py
+└── frontend/                    eigen kaarten (Lit): Start, Stroomprijzen, Systeem
+```
+
+De kaarten worden door de integratie zelf geserveerd op `/mijnslimhuis_static/` en als module in de frontend geladen. Lit staat gebundeld in `frontend/lit.js`; hoe je die opnieuw maakt staat bovenin het bestand.
+
+### Tests
 
 ```bash
-uv venv --python 3.13 .venv && uv pip install --python .venv/bin/python -r requirements_test.txt
+uv venv --python 3.13 .venv
+uv pip install --python .venv/bin/python -r requirements_test.txt
 .venv/bin/python -m pytest
 ```
 
-De tests laden de integratie in een echte Home Assistant, met een echt gebruikersaccount, het echte entiteitenregister en tijdsprongen. Ze draaien lokaal op Home Assistant 2026.2.3, en in GitHub Actions op de nieuwste versie die bij Python 3.13 past. Ze raken geen echte Supervisor, Cloudflare of P1-meter.
+De tests laden de integratie in een echte Home Assistant, met een echt gebruikersaccount, het echte entiteitenregister en tijdsprongen. Ze raken geen echte Supervisor, Cloudflare of P1-meter. De testomgeving draait in het Engels: zoek entiteiten op via het register, niet op hun Nederlandse id. In GitHub Actions draaien hassfest, de HACS-controle en de tests bij elke push.
 
-## Uitrollen bij klanten
+### Releases
 
-1. Pas de code aan, zet `version` in `manifest.json` omhoog, commit en push naar `main`.
-2. Zet een tag `vX.Y.Z` die gelijk is aan die versie. De release-workflow maakt dan de GitHub-release (een tag alleen is niet genoeg voor de Marketplace).
-3. Bij elke klant verschijnt een update-entiteit voor deze integratie (alleen stabiele releases). Na het bijwerken is een herstart nodig.
+- **Beta**: zet `version` in `manifest.json` op bijvoorbeeld `0.23.17b6` en push naar `main`. De release-workflow maakt meteen een pre-release. HACS toont die alleen met *Pre-release* aan, dus bewoners zien hem niet. Ga niet boven `b9`: GitHub sorteert `b10` onder `b9`; hoog daarna de patch op.
+- **Officiële release**: een versie zonder `b`, via een pull request. Zodra Validate op `main` groen is, zet de workflow de tag `v<versie>` en maakt hij de release. Bij elke installatie verschijnt dan een update; na het bijwerken is een herstart nodig.
 
 ## Licentie
 
-MIT, zie `LICENSE`.
+MIT, zie [LICENSE](LICENSE).
+
+<p align="center"><sub>Gemaakt door <a href="https://mijnslimhuis.nl">Mijn Slim Huis de Kempen</a>, regio Veldhoven/Eindhoven.</sub></p>
