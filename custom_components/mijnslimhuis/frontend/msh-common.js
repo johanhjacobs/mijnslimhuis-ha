@@ -110,6 +110,46 @@ export const baseStyles = css`
   .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 `;
 
+/** Welke statistieken het Energiedashboard gebruikt: zon (alle omvormers), inkoop en verkoop.
+ * Kent de oude netvorm (flow_from/flow_to-lijsten) en die van HA 2026.12 (stat_energy_from/_to in de bron).
+ * Zo tonen onze grafieken precies wat het Energiedashboard toont, ook voor uren van vóór een update van
+ * de integratie. Lukt het ophalen niet (geen Energiedashboard), dan null. */
+export async function energyStatIds(hass) {
+  let prefs;
+  try { prefs = await hass.callWS({ type: "energy/get_prefs" }); } catch (e) { return null; }
+  const out = { solar: [], import: [], export: [] };
+  for (const s of prefs?.energy_sources || []) {
+    if (s.type === "solar" && s.stat_energy_from) out.solar.push(s.stat_energy_from);
+    if (s.type !== "grid") continue;
+    for (const f of s.flow_from || []) if (f.stat_energy_from) out.import.push(f.stat_energy_from);
+    for (const f of s.flow_to || []) if (f.stat_energy_to) out.export.push(f.stat_energy_to);
+    if (s.stat_energy_from) out.import.push(s.stat_energy_from);
+    if (s.stat_energy_to) out.export.push(s.stat_energy_to);
+  }
+  return out;
+}
+
+/** Opwek/verbruik per uur (kWh), opgeteld over meerdere statistieken, zoals het Energiedashboard het telt.
+ * Het eerste uur van een statistiek telt niet (een nieuwe meter geeft daar vaak de hele meterstand) en
+ * een uur boven maxKwh ook niet (meterwissel). Geeft een Map uurbegin (ms) -> kWh, alleen uren >= start. */
+export async function hourlyKwh(hass, ids, start, end, maxKwh = 50) {
+  const H = 3600000, m = new Map();
+  if (!ids.length) return m;
+  const res = await hass.callWS({
+    type: "recorder/statistics_during_period", start_time: new Date(start - H).toISOString(),
+    end_time: new Date(end).toISOString(), statistic_ids: ids, period: "hour", types: ["change"],
+    units: { energy: "kWh" },
+  });
+  for (const id of ids) {
+    (res[id] || []).forEach((r, i) => {
+      const t = typeof r.start === "number" ? r.start : Date.parse(r.start), v = r.change || 0;
+      if (t < start) return;
+      m.set(t, (m.get(t) ?? 0) + (i === 0 || !(v > 0) || v > maxKwh ? 0 : v));
+    });
+  }
+  return m;
+}
+
 /* HA tekent zonne-energie standaard oranje (#ff9800); bij Mijn Slim Huis is zon geel en het huis oranje.
    Deze module laadt op elke pagina, dus ook HA's eigen energiedashboard krijgt ons geel. */
 if (typeof document !== "undefined") document.documentElement.style.setProperty("--energy-solar-color", SUN);

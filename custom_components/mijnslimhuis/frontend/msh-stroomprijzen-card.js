@@ -8,6 +8,7 @@
  * Smal scherm (< 600 px): een eenvoudiger indeling met één grafiek en een schakelaar Vandaag/Morgen.
  */
 import { LitElement, html, svg, css, nothing } from "./lit.js";
+import { energyStatIds, hourlyKwh } from "./msh-common.js";
 
 const H = 200;                       // hoogte van de grafiek in SVG-eenheden
 const SW = 10;                       // breedte van één tijdblok in SVG-eenheden
@@ -77,29 +78,19 @@ class MshStroomprijzenCard extends LitElement {
     }
   }
 
-  /** Gemeten opwek per heel uur van vandaag (zelfde bron als het Energiedashboard). Het eerste uur van een
-   * nieuwe meter en uren boven 50 kWh tellen niet mee (meterstand, reset). */
+  /** Gemeten opwek per heel uur, uit de zonnestatistieken van het Energiedashboard (alle omvormers
+   * opgeteld), zodat de zonstrook hetzelfde toont als het Energiedashboard. Zonder zon in het
+   * Energiedashboard: onze eigen sensor uit de kaartconfiguratie. */
   async _loadDone() {
-    const id = this._config.solar_energy, H = 3600000, now = Date.now();
+    const H = 3600000, now = Date.now();
     const start = Math.floor(now / H) * H - 26 * H;
     try {
-      const res = await this.hass.callWS({ type: "recorder/statistics_during_period", start_time: new Date(start - H).toISOString(),
-        end_time: new Date(now).toISOString(), statistic_ids: [id], period: "hour", types: ["change"] });
-      // 's nachts geen zon: een omvormer die rond middernacht zijn dagteller even terugzet, telt anders
-      // als opwek in het uur na 00:00 (Johan 20-12). Opwek telt van een uur voor opkomst tot een uur na ondergang.
-      const sun = this.hass.states["sun.sun"]?.attributes || {}, tz = this.hass.config?.time_zone;
-      const pf = new Intl.DateTimeFormat("en-GB", { ...(tz ? { timeZone: tz } : {}), hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-      const tod = (t) => { const p = pf.formatToParts(t); return +p.find((x) => x.type === "hour").value * 60 + +p.find((x) => x.type === "minute").value; };
-      const rs = Date.parse(sun.next_rising), ss = Date.parse(sun.next_setting);
-      const dark = Number.isFinite(rs) && Number.isFinite(ss) ? (t) => tod(t) + 60 <= tod(rs) - 60 || tod(t) >= tod(ss) + 60 : () => false;
-      const m = new Map();
-      (res[id] || []).forEach((r, i) => {
-        const t = typeof r.start === "number" ? r.start : Date.parse(r.start), v = r.change || 0;
-        if (t < start || t + H > now) return;   // alleen afgeronde uren
-        m.set(t, i === 0 || !(v > 0) || v > 50 || dark(t) ? 0 : v);
-      });
+      const e = await energyStatIds(this.hass);
+      const ids = e?.solar?.length ? e.solar : this._config.solar_energy ? [this._config.solar_energy] : [];
+      const m = await hourlyKwh(this.hass, ids, start, now);
+      for (const t of [...m.keys()]) if (t + H > now) m.delete(t);   // alleen afgeronde uren
       this._done = m; this._memo = { key: null, data: null }; this.requestUpdate();
-    } catch (e) { /* zonder statistiek blijft het bij de verwachting */ }
+    } catch (err) { /* zonder statistiek blijft het bij de verwachting */ }
   }
 
   setConfig(config) {

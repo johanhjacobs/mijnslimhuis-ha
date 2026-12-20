@@ -3,7 +3,7 @@
 import { LitElement, html, svg, nothing, css } from "./lit.js";
 import {
   BUY, SELL, SELL_TEXT, SUN, BATT_CHARGE, BATT_DISCHARGE, num, ms, fx, watt, wattBig, LEVELS, LABEL, levelColours, level,
-  timeFmt, navigate, baseStyles,
+  timeFmt, navigate, baseStyles, energyStatIds, hourlyKwh,
 } from "./msh-common.js";
 
 const HOUR = 3600000;
@@ -147,51 +147,28 @@ class MshStartCard extends LitElement {
       <i class=${["square", "round", "flow"][this._mode]}></i></button>`;
   }
 
-  /** Energie per uur uit de statistieken van Home Assistant (zelfde bron als het Energiedashboard). */
+  /** Energie per uur uit de statistieken die het Energiedashboard gebruikt (zon van alle omvormers, inkoop,
+   * verkoop), zodat deze grafiek altijd hetzelfde toont als het Energiedashboard. Zonder Energiedashboard
+   * (of zonder zon/net erin) vallen we terug op onze eigen sensoren uit de kaartconfiguratie. */
   async _loadStats() {
     const c = this._config;
-    const ids = [c.solar_energy, c.net_import, c.net_export].filter(Boolean);
-    if (!ids.length) return;
+    const e = await energyStatIds(this.hass);
+    const pick = (list, own) => (list && list.length ? list : own ? [own] : []);
+    const sol = pick(e?.solar, c.solar_energy), imp = pick(e?.import, c.net_import), exp = pick(e?.export, c.net_export);
+    if (!sol.length && !imp.length) return;
     // de 24 afgeronde uren vóór het lopende uur (Johan 19-12: het lopende uur niet tonen)
     const end = Math.floor(Date.now() / HOUR) * HOUR;
     const start = end - 24 * HOUR;
     try {
-      const res = await this.hass.callWS({
-        type: "recorder/statistics_during_period", start_time: new Date(start - HOUR).toISOString(),
-        end_time: new Date(end).toISOString(), statistic_ids: ids, period: "hour", types: ["change"],
-      });
-      // Het eerste uur van een nieuwe meter telt als "verandering" vaak de hele meterstand
-      // (bij een nieuwe klant 34302 kWh in één uur). Daarom een uur extra ophalen: begint de
-      // statistiek pas binnen het venster, dan telt dat eerste uur niet mee. Daarnaast is
-      // meer dan MAX_KWH in een uur bij een woning onmogelijk (meterwissel, reset).
-      const t0 = (r) => (typeof r.start === "number" ? r.start : Date.parse(r.start));
-      const ok = (v) => (v > 0 && v <= MAX_KWH ? v : 0);
-      const per = (id) => {
-        const m = new Map(), rows = (id && res[id]) || [];
-        rows.forEach((r, i) => {
-          const t = t0(r);
-          if (t < start) return;
-          m.set(t, i === 0 ? 0 : ok(r.change || 0));
-        });
-        return m;
-      };
-      const S = per(c.solar_energy), I = per(c.net_import), E = per(c.net_export);
-      // 's nachts kan er geen zon zijn. Sommige omvormers zetten rond middernacht hun dagteller
-      // even terug en weer op de oude stand; HA telt die sprong dan als opwek in het uur na 00:00
-      // (Johan 20-12, klant). Daarom telt opwek alleen van een uur voor opkomst tot een uur na ondergang.
-      const st = this._sunTimes(), f = timeFmt(this.hass);
-      if (st) {
-        const tod = (t) => (t - f.midnight(t)) / 60000, rise = tod(st.rise) - 60, set = tod(st.set) + 60;
-        for (const t of S.keys()) if (tod(t) + 60 <= rise || tod(t) >= set) S.set(t, 0);
-      }
+      const [S, I, E] = await Promise.all([sol, imp, exp].map((ids) => hourlyKwh(this.hass, ids, start, end, MAX_KWH)));
       const hours = [];
       for (let t = start; t < end; t += HOUR) {
         const sun = S.get(t) ?? 0, sell = E.get(t) ?? 0;
         hours.push({ t, used: Math.max(0, sun - sell), buy: I.get(t) ?? 0, sell, sun, known: S.has(t) || I.has(t) || E.has(t) });
       }
       this._stats = { start, hours };
-    } catch (e) {
-      console.warn("Mijn Slim Huis: statistieken niet op te halen", e);
+    } catch (err) {
+      console.warn("Mijn Slim Huis: statistieken niet op te halen", err);
     }
   }
 
