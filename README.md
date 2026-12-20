@@ -16,7 +16,7 @@
   <a href="https://github.com/johanhjacobs/mijnslimhuis-ha/releases/latest"><img alt="Laatste versie" src="https://img.shields.io/github/v/release/johanhjacobs/mijnslimhuis-ha?label=versie&color=488fc2"></a>
   <a href="https://github.com/johanhjacobs/mijnslimhuis-ha/releases"><img alt="Laatste beta" src="https://img.shields.io/github/v/release/johanhjacobs/mijnslimhuis-ha?include_prereleases&label=beta&color=9a6fd0"></a>
   <a href="https://github.com/johanhjacobs/mijnslimhuis-ha/actions/workflows/validate.yml"><img alt="Validate" src="https://github.com/johanhjacobs/mijnslimhuis-ha/actions/workflows/validate.yml/badge.svg"></a>
-  <a href="https://hacs.xyz"><img alt="HACS: aangepaste repository" src="https://img.shields.io/badge/HACS-aangepast-41bdf5"></a>
+  <a href="#installeren"><img alt="Marketplace: aangepaste repository" src="https://img.shields.io/badge/Marketplace-aangepast-41bdf5"></a>
   <a href="LICENSE"><img alt="Licentie MIT" src="https://img.shields.io/github/license/johanhjacobs/mijnslimhuis-ha?label=licentie"></a>
 </p>
 
@@ -40,7 +40,7 @@
 Mijn Slim Huis de Kempen installeert Home Assistant bij mensen thuis. Deze integratie levert alles wat zo'n installatie nodig heeft in één onderdeel: sensoren, dashboards, beheer en updates. Een nieuwe versie komt bij iedereen vanzelf goed aan.
 
 - **Niets in te stellen voor de bewoner.** P1-meter, zonnepanelen en batterij komen uit het Energiedashboard van Home Assistant.
-- **Eigen dashboards.** Start, Stroomprijzen en Systeem zijn eigen kaarten (Lit, zelfgetekende SVG). Geen ApexCharts, card-mod of andere HACS-kaarten nodig.
+- **Eigen dashboards.** Start, Stroomprijzen en Systeem zijn eigen kaarten (Lit, zelfgetekende SVG). Geen ApexCharts, card-mod of andere losse kaarten nodig.
 - **Voorspelbaar.** De integratie gebruikt precies wat in het Energiedashboard staat en gaat niet zelf gokken.
 - **Veilig beheer op afstand.** Het beheer-account is met één schakelaar dicht te zetten, of 24 uur open voor onderhoud.
 - **Alles in het Nederlands**, met prijzen in ct/kWh met komma en tijden als 04:00–05:00.
@@ -108,7 +108,7 @@ Bewoners kunnen niet bij *Instellingen* van Home Assistant. Alles wat zij zelf m
 | | Waarvoor | Nodig? |
 |---|---|---|
 | **Home Assistant OS** (of Supervised), 2026.2 of nieuwer | systeemsensoren, back-up, herstarten, updates, beheer op afstand | aanbevolen; op een Container-installatie werken energie en dashboards wel, de systeemsensoren blijven "niet beschikbaar" |
-| **[HACS](https://hacs.xyz)** of de Marketplace | de integratie installeren en bijwerken | ja (of handmatig kopiëren) |
+| De **Marketplace** van Home Assistant | de integratie installeren en bijwerken | ja (of handmatig kopiëren) |
 | **P1-meter** via de integratie [HomeWizard](https://www.home-assistant.io/integrations/homewizard/) **of** [DSMR Slimme Meter](https://www.home-assistant.io/integrations/dsmr/) | inkoop, verkoop en netvermogen | ja, een van de twee (zie hieronder) |
 | **[Energiedashboard](https://www.home-assistant.io/docs/energy/)** met het net | bron van net, zon en batterij | ja; staat er nog niets, dan koppelt de integratie eenmalig de P1-meter |
 | Zonnepanelen en thuisbatterij **in het Energiedashboard** | zon en batterij op Start | alleen als je die hebt; zet bij zonnepanelen ook het vermogen (W) erbij |
@@ -128,13 +128,13 @@ De links openen het toevoegen van die integratie in je eigen Home Assistant.
 
 ## Installeren
 
-### Via HACS of de Marketplace
+### Via de Marketplace
 
-[![Openen in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=johanhjacobs&repository=mijnslimhuis-ha&category=integration) [![Integratie toevoegen](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=mijnslimhuis)
+[![Openen in de Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=johanhjacobs&repository=mijnslimhuis-ha&category=integration) [![Integratie toevoegen](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=mijnslimhuis)
 
-Met de knoppen: eerst **Openen in HACS** (installeren en Home Assistant herstarten), daarna **Integratie toevoegen**. Of met de hand:
+Met de knoppen: eerst **Openen** (in de Marketplace installeren en Home Assistant herstarten), daarna **Integratie toevoegen**. Of met de hand:
 
-1. Open HACS (of *Instellingen > Marketplace*), drie puntjes, **Aangepaste repository**.
+1. Open *Instellingen > Marketplace*, drie puntjes, **Aangepaste repository**.
 2. Vul `https://github.com/johanhjacobs/mijnslimhuis-ha` in, type **Integratie**, en installeer *Mijn Slim Huis*.
 3. Herstart Home Assistant.
 4. Voeg de integratie toe onder *Instellingen > Apparaten & services > Integratie toevoegen > Mijn Slim Huis*.
@@ -337,7 +337,7 @@ Voor een gebruiker die nog geen zijbalk heeft ingesteld, zet de integratie eenma
 | Zon telt dubbel of te weinig | Kijk wat er in het Energiedashboard bij Zonnepanelen staat: de integratie gebruikt precies dat. |
 | Melding "Beheer-account niet gevonden" | Controleer de gebruikersnaam in de opties. |
 | Twee keer "Start" en "Systeem" in de zijbalk | Er staan nog eigen dashboards met dezelfde naam; verwijder die. |
-| HACS ziet een nieuwe versie niet | Meestal is de GitHub-API-limiet van HACS op (*Systeeminformatie > GitHub API Calls Remaining*). Even wachten. |
+| De Marketplace ziet een nieuwe versie niet | Meestal is de GitHub-API-limiet van de Marketplace op (*Systeeminformatie > GitHub API Calls Remaining*). Even wachten. |
 | Dashboards ontbreken na een HA-update | De registratie gebruikt interne onderdelen van Lovelace. De rest blijft werken; in het log staat een waarschuwing. |
 
 Bij twijfel: *Apparaten > Mijn Slim Huis > Diagnostische gegevens downloaden*.
@@ -370,7 +370,7 @@ De tests laden de integratie in een echte Home Assistant, met een echt gebruiker
 
 ### Releases
 
-- **Beta**: zet `version` in `manifest.json` op bijvoorbeeld `0.23.17b6` en push naar `main`. De release-workflow maakt meteen een pre-release. HACS toont die alleen met *Pre-release* aan, dus bewoners zien hem niet. Ga niet boven `b9`: GitHub sorteert `b10` onder `b9`; hoog daarna de patch op.
+- **Beta**: zet `version` in `manifest.json` op bijvoorbeeld `0.23.17b6` en push naar `main`. De release-workflow maakt meteen een pre-release. De Marketplace toont die alleen met *Pre-release* aan, dus bewoners zien hem niet. Ga niet boven `b9`: GitHub sorteert `b10` onder `b9`; hoog daarna de patch op.
 - **Officiële release**: een versie zonder `b`, via een pull request. Zodra Validate op `main` groen is, zet de workflow de tag `v<versie>` en maakt hij de release. Bij elke installatie verschijnt dan een update; na het bijwerken is een herstart nodig.
 
 ## Licentie
