@@ -26,3 +26,12 @@ def test_live_sensors_stay_as_they_are():
                {"type": "solar", "stat_energy_from": "sensor.omvormer_totaal"}]
     new, changed, dead_solar = repair_sources(sources, DEAD.__contains__, GRID)
     assert not changed and new == sources and dead_solar == []
+
+
+def test_new_grid_form_of_ha_2026_12():
+    sources = [{"type": "grid", "stat_energy_from": "sensor.net_import_totaal", "stat_energy_to": "sensor.net_export_totaal",
+                "stat_rate": "sensor.net_vermogen", "power_config": {"stat_rate": "sensor.net_vermogen"}, "stat_cost": None}]
+    new, changed, _ = repair_sources(sources, DEAD.__contains__, GRID)
+    assert changed
+    assert new[0]["stat_energy_from"] == "sensor.msh_in" and new[0]["stat_energy_to"] == "sensor.msh_uit"
+    assert new[0]["stat_rate"] == "sensor.msh_w" and new[0]["power_config"] == {"stat_rate": "sensor.msh_w"}

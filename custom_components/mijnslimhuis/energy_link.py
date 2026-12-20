@@ -86,6 +86,14 @@ def repair_sources(
     for src in sources:
         src = dict(src)
         if src.get("type") == "grid":
+            # nieuwe vorm (HA 2026.12): één netaansluiting met de sensoren direct in de bron
+            for stat, new in (("stat_energy_from", imp), ("stat_energy_to", exp), ("stat_rate", power)):
+                if new and stat in src and dead(src[stat]) and src[stat] != new:
+                    src[stat] = new
+                    if stat == "stat_rate" and isinstance(src.get("power_config"), dict):
+                        src["power_config"] = {"stat_rate": new}
+                    changed = True
+            # oude vorm: lijsten flow_from, flow_to en power
             for key, stat, new in (("flow_from", "stat_energy_from", imp), ("flow_to", "stat_energy_to", exp)):
                 flows = []
                 for flow in src.get(key) or []:
