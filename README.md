@@ -36,7 +36,7 @@
 
 ## Waarom
 
-Mijn Slim Huis de Kempen installeert Home Assistant bij mensen thuis. Vroeger begon elke installatie als kopie van een "golden machine" met losse helpers, packages, automations en HACS-kaarten. Deze integratie vervangt dat: je installeert één onderdeel, en elke update komt bij iedereen vanzelf goed aan.
+Mijn Slim Huis de Kempen installeert Home Assistant bij mensen thuis. Deze integratie levert alles wat zo'n installatie nodig heeft in één onderdeel: sensoren, dashboards, beheer en updates. Een nieuwe versie komt bij iedereen vanzelf goed aan.
 
 - **Niets in te stellen voor de bewoner.** P1-meter, zonnepanelen en batterij komen uit het Energiedashboard van Home Assistant.
 - **Eigen dashboards.** Start, Stroomprijzen en Systeem zijn eigen kaarten (Lit, zelfgetekende SVG). Geen ApexCharts, card-mod of andere HACS-kaarten nodig.
@@ -122,7 +122,6 @@ Handmatig kan ook: kopieer `custom_components/mijnslimhuis/` naar `/config/custo
 
 - Controleer onder *Apparaten > Mijn Slim Huis > Diagnostische gegevens downloaden* welke P1-bron, zonnepanelen en batterijen gevonden zijn.
 - Stel zonnepanelen en batterijen in het Energiedashboard in, als dat nog niet is gebeurd. Een wijziging wordt binnen tien minuten opgepikt.
-- Komt de installatie uit de golden machine, verwijder dan de oude dashboards "Start" en "Systeem", anders staan ze dubbel in de zijbalk.
 
 ### Opties
 
@@ -139,7 +138,7 @@ De opties van de integratie zijn bedoeld voor beheer. Alles wat de bewoner nodig
 
 Alles hangt onder één apparaat **Mijn Slim Huis**.
 
-**Het Energiedashboard is leidend.** Zonnepanelen (opwek en vermogen) en batterijen komen precies uit wat daar staat. Meerdere omvormers of batterijen worden opgeteld. Staat er bij een zonnepaneel geen vermogen (W), dan is er geen zonvermogen: de integratie zoekt er niets bij. Alleen als er helemaal geen zonnepanelen in het Energiedashboard staan, gelden de labels `zon_opwek` / `zon_vermogen` en de omvormerkeuze van installaties van vóór 0.9.
+**Het Energiedashboard is leidend.** Zonnepanelen (opwek en vermogen) en batterijen komen precies uit wat daar staat. Meerdere omvormers of batterijen worden opgeteld. Staat er bij een zonnepaneel geen vermogen (W), dan is er geen zonvermogen: de integratie zoekt er niets bij. Alleen als er helemaal geen zonnepanelen in het Energiedashboard staan, gelden de labels `zon_opwek` / `zon_vermogen`.
 
 | Onderdeel | Bron |
 |---|---|
@@ -150,7 +149,7 @@ Alles hangt onder één apparaat **Mijn Slim Huis**.
 | Zon verwacht rest vandaag / morgen | Solcast als dat is ingesteld, anders alle Forecast.Solar-vlakken opgeteld, nooit allebei |
 | Weer in de energiestroom | de eerste `weather`-entiteit met uurverwachting. Heeft het huis die niet (Buienradar geeft alleen dagen), dan zet de integratie eenmalig Met.no erbij. |
 
-**Het Energiedashboard bewaken.** Elke tien minuten kijkt de integratie of de netbronnen in het Energiedashboard nog naar bestaande sensoren wijzen. Dode verwijzingen (bijvoorbeeld uit een oud package) worden aan de eigen netsensoren gekoppeld. Een dode zonnesensor wordt niet vanzelf vervangen: dan komt er een reparatiemelding. Advies: kies bij Zonnepanelen de totaalteller van de omvormer, niet de *Zonne-opwek* van deze integratie (die verwijst dan naar zichzelf).
+**Het Energiedashboard bewaken.** Elke tien minuten kijkt de integratie of de netbronnen in het Energiedashboard nog naar bestaande sensoren wijzen. Dode verwijzingen worden aan de eigen netsensoren gekoppeld. Een dode zonnesensor wordt niet vanzelf vervangen: dan komt er een reparatiemelding. Advies: kies bij Zonnepanelen de totaalteller van de omvormer, niet de *Zonne-opwek* van deze integratie (die verwijst dan naar zichzelf).
 
 ## Dynamische stroomprijzen
 
@@ -236,7 +235,7 @@ De entiteit-id's hierboven zijn die van een Nederlandstalige installatie; zoek z
 - Niet automatisch: ESPHome-firmware, de Supervisor (gaat vanzelf) en een verse Core x.y.0 (wacht op x.y.1).
 - Na een herstart gaat een lopende ronde na 3 minuten verder. Na 5 rondes achter elkaar stopt hij met een melding, als vangnet tegen een herstartlus. Herstarten en uitzetten worden geweigerd zolang er bijgewerkt wordt.
 
-De integratie praat met de Supervisor via `aiohasupervisor` (de socket van Home Assistant zelf), niet met het verouderde `SUPERVISOR_TOKEN`.
+De integratie praat met de Supervisor via `aiohasupervisor`, de client die Home Assistant zelf levert.
 
 ### Zijbalk
 
@@ -295,7 +294,7 @@ Voor een gebruiker die nog geen zijbalk heeft ingesteld, zet de integratie eenma
 | Melding "Zonnepanelen in Energie wijzen naar een sensor die niet meer bestaat" | Kies in het Energiedashboard bij Zonnepanelen de opwek-sensor van de omvormer. |
 | Zon telt dubbel of te weinig | Kijk wat er in het Energiedashboard bij Zonnepanelen staat: de integratie gebruikt precies dat. |
 | Melding "Beheer-account niet gevonden" | Controleer de gebruikersnaam in de opties. |
-| Twee keer "Start" en "Systeem" in de zijbalk | Verwijder de oude dashboards uit de golden machine. |
+| Twee keer "Start" en "Systeem" in de zijbalk | Er staan nog eigen dashboards met dezelfde naam; verwijder die. |
 | HACS ziet een nieuwe versie niet | Meestal is de GitHub-API-limiet van HACS op (*Systeeminformatie > GitHub API Calls Remaining*). Even wachten. |
 | Dashboards ontbreken na een HA-update | De registratie gebruikt interne onderdelen van Lovelace. De rest blijft werken; in het log staat een waarschuwing. |
 
