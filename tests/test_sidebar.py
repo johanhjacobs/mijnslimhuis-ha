@@ -31,3 +31,46 @@ async def test_user_added_later_gets_the_default_sidebar(hass, entry, admin):
     late = await hass.auth.async_create_user("later", group_ids=["system-users"])
     await hass.async_block_till_done(wait_background_tasks=True)
     assert (await async_user_store(hass, late.id)).data["sidebar"]["panelOrder"][0] == "slimhuis-start"
+
+
+async def test_admin_can_read_and_set_sidebar_of_family(hass, entry, admin, hass_ws_client):
+    family = await hass.auth.async_create_user("familie", group_ids=["system-users"])
+    await setup(hass, entry)
+    fam_store = await async_user_store(hass, family.id)
+    fam_store.data["sidebar"]["extra"] = 1
+    seen = []
+    fam_store.async_subscribe("sidebar", lambda: seen.append(True))
+
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "mijnslimhuis/sidebar/get"})
+    res = await client.receive_json()
+    assert res["success"]
+    users = {u["name"]: u for u in res["result"]["users"]}
+    assert users["familie"]["sidebar"]["panelOrder"][0] == "slimhuis-start"
+    assert users["familie"]["is_admin"] is False
+
+    await client.send_json_auto_id({
+        "type": "mijnslimhuis/sidebar/set", "user_id": family.id,
+        "panel_order": ["energy", "slimhuis-start"], "hidden_panels": ["map"],
+    })
+    res = await client.receive_json()
+    assert res["success"]
+    data = fam_store.data["sidebar"]
+    assert data["panelOrder"] == ["energy", "slimhuis-start"]
+    assert data["hiddenPanels"] == ["map"]
+    assert data["extra"] == 1          # andere sleutels blijven staan
+    assert seen                        # open schermen van familie werken meteen bij
+
+    await client.send_json_auto_id({
+        "type": "mijnslimhuis/sidebar/set", "user_id": "bestaat-niet",
+        "panel_order": [], "hidden_panels": [],
+    })
+    assert not (await client.receive_json())["success"]
+
+
+async def test_sidebar_commands_need_admin(hass, entry, hass_ws_client, hass_read_only_access_token):
+    await setup(hass, entry)
+    client = await hass_ws_client(hass, hass_read_only_access_token)
+    await client.send_json_auto_id({"type": "mijnslimhuis/sidebar/get"})
+    res = await client.receive_json()
+    assert not res["success"] and res["error"]["code"] == "unauthorized"

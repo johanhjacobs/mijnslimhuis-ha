@@ -3,13 +3,22 @@
 De zijbalk is een instelling per gebruiker (in de gebruikersdata van Home Assistant).
 Voor een gebruiker die zelf nog niets heeft ingesteld, zetten we die eenmalig. Wat een
 gebruiker al heeft ingesteld, of later zelf verandert, laten we met rust.
+
+Daarnaast twee WebSocket-opdrachten (alleen admin) waarmee de beheer-app op afstand de zijbalk van
+een andere gebruiker (bv. "familie") kan lezen en zetten. HA zelf kan dat alleen voor de ingelogde
+gebruiker; wij schrijven in dezelfde gebruikersdata, dus een open scherm werkt meteen bij.
 """
 from __future__ import annotations
 
 import logging
 
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.components import websocket_api
 from homeassistant.components.frontend.storage import async_user_store
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, STORAGE_VERSION
@@ -44,3 +53,53 @@ async def async_apply_default_sidebar(hass: HomeAssistant) -> None:
         changed = True
     if changed:
         await store.async_save({"done": sorted(done)})
+
+
+def _real_users(users) -> list:
+    return [u for u in users if not u.system_generated and u.is_active]
+
+
+@callback
+def async_setup_sidebar_ws(hass: HomeAssistant) -> None:
+    """Eén keer per HA-start registreren (opnieuw registreren overschrijft alleen)."""
+    websocket_api.async_register_command(hass, ws_sidebar_get)
+    websocket_api.async_register_command(hass, ws_sidebar_set)
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/sidebar/get"})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_sidebar_get(hass: HomeAssistant, connection: websocket_api.ActiveConnection,
+                         msg: dict[str, Any]) -> None:
+    """Alle echte gebruikers met hun zijbalk (None = nog nooit ingesteld)."""
+    result = []
+    for user in _real_users(await hass.auth.async_get_users()):
+        store = await async_user_store(hass, user.id)
+        result.append({"id": user.id, "name": user.name, "is_admin": user.is_admin,
+                       "sidebar": store.data.get("sidebar")})
+    connection.send_result(msg["id"], {"users": result})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/sidebar/set",
+    vol.Required("user_id"): str,
+    vol.Required("panel_order"): [str],
+    vol.Required("hidden_panels"): [str],
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_sidebar_set(hass: HomeAssistant, connection: websocket_api.ActiveConnection,
+                         msg: dict[str, Any]) -> None:
+    """Zijbalk van één gebruiker zetten; andere sleutels in zijn zijbalkdata blijven staan."""
+    user = await hass.auth.async_get_user(msg["user_id"])
+    if user is None or user.system_generated:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "Gebruiker niet gevonden")
+        return
+    store = await async_user_store(hass, user.id)
+    current = store.data.get("sidebar")
+    value = dict(current) if isinstance(current, dict) else {}
+    value["panelOrder"] = list(msg["panel_order"])
+    value["hiddenPanels"] = list(msg["hidden_panels"])
+    await store.async_set_item("sidebar", value)
+    _LOGGER.info("Zijbalk van %s op afstand ingesteld", user.name)
+    connection.send_result(msg["id"], {"sidebar": value})

@@ -20,7 +20,7 @@ from .energy_link import async_link_energy_dashboard, async_repair_energy_dashbo
 from .dashboards import async_setup_dashboards
 from .hub import MshHub
 from .prices import PriceCoordinator
-from .sidebar import async_apply_default_sidebar
+from .sidebar import async_apply_default_sidebar, async_setup_sidebar_ws
 from .updater import UpdateManager
 from .weer import async_setup_hourly_weather
 
@@ -81,6 +81,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
     await _listen_energy(hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(await async_setup_dashboards(hass, entry, access.async_admin_user_id))
+    async_setup_sidebar_ws(hass)
     await async_apply_default_sidebar(hass)
     await async_link_energy_dashboard(hass)
     entry.async_on_unload(async_setup_hourly_weather(hass, entry))
