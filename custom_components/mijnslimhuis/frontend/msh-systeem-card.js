@@ -13,6 +13,7 @@ class MshSysteemCard extends LitElement {
     _ask: { state: true },        // knop die op bevestiging wacht
     _busy: { state: true },       // {entity: tekst} tijdens of na een actie
     _draft: { state: true },      // getallen die nog worden verstuurd
+    _sb: { state: true },         // zijbalk van een andere gebruiker: {users, userId, shown, hidden, keep, msg}
   };
 
   constructor() {
@@ -132,6 +133,94 @@ class MshSysteemCard extends LitElement {
       ${icon ? html`<ha-icon icon=${icon}></ha-icon>` : nothing}<span class="grow">${label}</span><span class="val">${value}</span></div>`;
   }
 
+  // ---------- zijbalk van een andere gebruiker (alleen HA-admins) ----------
+
+  static FIXED_PANELS = ["profile", "config", "notfound"];
+
+  async _sbLoad(userId) {
+    try {
+      const res = await this.hass.callWS({ type: "mijnslimhuis/sidebar/get" });
+      const users = res.users || [];
+      const pick = users.find((u) => u.id === userId) || users.find((u) => u.name.toLowerCase() === "familie")
+        || users.find((u) => !u.is_admin) || users[0];
+      this._sb = { users, ...this._sbFor(pick) };
+    } catch (e) {
+      this._sb = { users: [], msg: `Lukt niet: ${e?.message || e}` };
+    }
+  }
+
+  /** Zoals de zijbalk van HA zelf: verborgen = in hiddenPanels, of standaard onzichtbaar en niet in de volgorde. */
+  _sbFor(user) {
+    if (!user) return { userId: null, shown: [], hidden: [], keep: [] };
+    const sb = user.sidebar || {}, order = sb.panelOrder || [], hid = new Set(sb.hiddenPanels || []);
+    const title = (p) => this.hass.localize?.(`panel.${p.title}`) || p.title;
+    const panels = Object.values(this.hass.panels || {})
+      .filter((p) => p.title && p.show_in_sidebar !== false && !MshSysteemCard.FIXED_PANELS.includes(p.url_path)
+        && (user.is_admin || !p.require_admin))
+      .map((p) => ({ url: p.url_path, title: title(p), icon: p.icon, dv: p.default_visible !== false }));
+    const known = new Set(panels.map((p) => p.url));
+    const isShown = (p) => !hid.has(p.url) && (p.dv || order.includes(p.url));
+    const rank = (p) => { const i = order.indexOf(p.url); return i < 0 ? 1e6 : i; };
+    return {
+      userId: user.id,
+      shown: panels.filter(isShown).sort((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title)),
+      hidden: panels.filter((p) => !isShown(p)).sort((a, b) => a.title.localeCompare(b.title)),
+      keep: [...hid].filter((u) => !known.has(u)),   // verborgen panelen die deze gebruiker niet kan zien: laten staan
+      dirty: false,
+    };
+  }
+
+  _sbMove(i, d) {
+    const shown = [...this._sb.shown];
+    [shown[i], shown[i + d]] = [shown[i + d], shown[i]];
+    this._sb = { ...this._sb, shown, dirty: true, msg: "" };
+  }
+
+  _sbToggle(p, hide) {
+    const b = this._sb;
+    this._sb = { ...b, dirty: true, msg: "",
+      shown: hide ? b.shown.filter((x) => x !== p) : [...b.shown, p],
+      hidden: hide ? [...b.hidden, p].sort((x, y) => x.title.localeCompare(y.title)) : b.hidden.filter((x) => x !== p) };
+  }
+
+  async _sbSave() {
+    const b = this._sb;
+    try {
+      await this.hass.callWS({ type: "mijnslimhuis/sidebar/set", user_id: b.userId,
+        panel_order: b.shown.map((p) => p.url), hidden_panels: [...b.hidden.map((p) => p.url), ...b.keep] });
+      await this._sbLoad(b.userId);
+      this._sb = { ...this._sb, msg: "Opgeslagen." };
+    } catch (e) {
+      this._sb = { ...b, msg: `Lukt niet: ${e?.message || e}` };
+    }
+  }
+
+  _sidebar() {
+    if (!this.hass.user?.is_admin) return nothing;
+    if (this._sb === undefined) { this._sb = null; this._sbLoad(); }
+    const b = this._sb;
+    if (!b) return nothing;
+    const row = (p, i, hidden) => html`<div class="item sbrow ${hidden ? "off" : ""}">
+      ${p.icon ? html`<ha-icon icon=${p.icon}></ha-icon>` : nothing}<span class="grow">${p.title}</span>
+      ${hidden ? nothing : html`
+        <button class="ib" aria-label="Omhoog" ?disabled=${i === 0} @click=${() => this._sbMove(i, -1)}><ha-icon icon="mdi:arrow-up"></ha-icon></button>
+        <button class="ib" aria-label="Omlaag" ?disabled=${i === b.shown.length - 1} @click=${() => this._sbMove(i, 1)}><ha-icon icon="mdi:arrow-down"></ha-icon></button>`}
+      <button class="ib" aria-label=${hidden ? "Tonen" : "Verbergen"} title=${hidden ? "Tonen" : "Verbergen"}
+        @click=${() => this._sbToggle(p, !hidden)}><ha-icon icon=${hidden ? "mdi:eye-off-outline" : "mdi:eye-outline"}></ha-icon></button>
+    </div>`;
+    return html`<section class="box">
+      <h2>Zijbalk</h2>
+      ${b.users.length ? html`<div class="field"><span class="grow"><ha-icon icon="mdi:account-outline"></ha-icon>Gebruiker</span>
+        <span class="selwrap"><select aria-label="Gebruiker" @change=${(e) => { this._sb = { ...b, ...this._sbFor(b.users.find((u) => u.id === e.target.value)), msg: "" }; }}>
+          ${b.users.map((u) => html`<option value=${u.id} ?selected=${u.id === b.userId}>${u.name}</option>`)}</select></span></div>
+        <div class="list">${b.shown.map((p, i) => row(p, i, false))}</div>
+        ${b.hidden.length ? html`<div class="ghd">Verborgen</div><div class="list">${b.hidden.map((p, i) => row(p, i, true))}</div>` : nothing}
+        <p class="hint block">Het standaarddashboard staat altijd bovenaan. Een open scherm van de gebruiker past zich meteen aan.</p>
+        <div class="btns"><button class="btn" ?disabled=${!b.dirty} @click=${() => this._sbSave()}><ha-icon icon="mdi:content-save-outline"></ha-icon>Opslaan</button></div>` : nothing}
+      ${b.msg ? html`<div class="hint flash">${b.msg}</div>` : nothing}
+    </section>`;
+  }
+
   // ---------- kolommen ----------
 
   _mijnSlimHuis() {
@@ -243,7 +332,7 @@ class MshSysteemCard extends LitElement {
   render() {
     if (!this.hass || !this._config) return nothing;
     return html`<div class="page"><div class="cols">
-      <div class="col">${this._mijnSlimHuis()}</div>
+      <div class="col">${this._mijnSlimHuis()}${this._sidebar()}</div>
       <div class="col">${this._settings()}</div>
       <div class="col">${this._computer()}</div>
     </div></div>`;
@@ -294,6 +383,11 @@ class MshSysteemCard extends LitElement {
       background: var(--msh-field); border: 0; border-radius: 8px; padding: 9px 32px 9px 12px; min-width: 150px; max-width: 210px; }
     select option { color: #000; }
     .item .val { color: var(--secondary-text-color); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .sbrow { padding: 4px 0; gap: 8px; }
+    .sbrow.off .grow { color: var(--secondary-text-color); }
+    .ib { border: 0; background: transparent; padding: 6px; border-radius: 6px; cursor: pointer; display: inline-flex; }
+    .ib:hover { background: rgba(127, 127, 127, .15); }
+    .ib:disabled { opacity: .3; cursor: default; background: transparent; }
     .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
     .list { margin-top: 8px; }
     .ask { display: flex; flex-direction: column; gap: 4px; font-size: 14px; padding: 12px; border-radius: 10px;
