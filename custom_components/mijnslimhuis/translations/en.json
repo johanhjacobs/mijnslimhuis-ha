@@ -223,6 +223,10 @@
     "nordpool_missing": {
       "title": "Nord Pool integration missing",
       "description": "Mijn Slim Huis dynamic prices need the Nord Pool integration. Add it under Devices & services with area NL and currency EUR."
+    },
+    "energy_solar_missing": {
+      "title": "Solar panels in Energy point to a sensor that no longer exists",
+      "description": "The Energy dashboard lists {sensors} under Solar panels, but that sensor no longer exists (for example from an old package). Choose the inverter's production sensor under Settings > Dashboards > Energy. Until then Mijn Slim Huis counts no solar production."
     }
   },
   "exceptions": {

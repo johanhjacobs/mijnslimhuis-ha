@@ -10,8 +10,10 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from homeassistant.core import HomeAssistant
+from homeassistant.const import STATE_UNAVAILABLE
+from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, STORAGE_VERSION
@@ -61,3 +63,89 @@ async def async_link_energy_dashboard(hass: HomeAssistant) -> None:
         await store.async_save({"done": True})
     except Exception:  # noqa: BLE001
         _LOGGER.warning("Energiedashboard kon niet worden gekoppeld", exc_info=True)
+
+
+ISSUE_SOLAR_DEAD = "energy_solar_missing"
+
+
+def repair_sources(
+    sources: list[dict[str, Any]], dead, grid: tuple[str | None, str | None, str | None]
+) -> tuple[list[dict[str, Any]], bool, list[str]]:
+    """Herstelt verwijzingen in het Energiedashboard naar sensoren die niet meer bestaan.
+
+    Na het weghalen van het oude package wijst het net vaak nog naar verdwenen template-sensoren
+    (sensor.net_import_totaal en dergelijke). Die vervangen we door onze eigen sensoren voor inkoop,
+    verkoop en netvermogen; de statistiek loopt dan gewoon verder op de echte P1-meter. Zonnepanelen
+    kunnen we niet raden: die geven we terug zodat er een melding komt.
+    Geeft (nieuwe bronnen, gewijzigd, dode zonnesensoren).
+    """
+    imp, exp, power = grid
+    changed = False
+    dead_solar: list[str] = []
+    out: list[dict[str, Any]] = []
+    for src in sources:
+        src = dict(src)
+        if src.get("type") == "grid":
+            for key, stat, new in (("flow_from", "stat_energy_from", imp), ("flow_to", "stat_energy_to", exp)):
+                flows = []
+                for flow in src.get(key) or []:
+                    if new and dead(flow.get(stat)) and flow.get(stat) != new:
+                        flow = {**flow, stat: new}
+                        changed = True
+                    flows.append(flow)
+                if key in src:
+                    src[key] = flows
+            if "power" in src:
+                powers = []
+                for pw in src.get("power") or []:
+                    ids = [v for k, v in pw.items() if k.startswith("stat_rate") and isinstance(v, str)]
+                    if power and ids and all(dead(i) for i in ids) and pw.get("stat_rate") != power:
+                        pw = {"stat_rate": power}
+                        changed = True
+                    powers.append(pw)
+                src["power"] = powers
+        elif src.get("type") == "solar" and dead(src.get("stat_energy_from")):
+            dead_solar.append(src["stat_energy_from"])
+        out.append(src)
+    return out, changed, dead_solar
+
+
+def _is_dead(hass: HomeAssistant, reg: er.EntityRegistry, entity_id: Any) -> bool:
+    """Een sensor die niet meer bestaat: geen toestand, of alleen nog een bewaarde (restored) toestand
+    van een integratie of package die weg is. Gewoon even niet beschikbaar (P1 offline) telt niet."""
+    if not isinstance(entity_id, str) or not entity_id.startswith("sensor."):
+        return False
+    st = hass.states.get(entity_id)
+    if st is None:
+        return True
+    if st.attributes.get("restored"):
+        return True
+    return st.state == STATE_UNAVAILABLE and reg.async_get(entity_id) is None
+
+
+async def async_repair_energy_dashboard(hass: HomeAssistant) -> None:
+    """Pas als HA helemaal draait (anders lijken sensoren van nog ladende integraties dood)."""
+    if "energy" not in hass.config.components or hass.state is not CoreState.running:
+        return
+    try:
+        from homeassistant.components.energy.data import async_get_manager  # noqa: PLC0415
+
+        manager = await async_get_manager(hass)
+        sources = list((manager.data or {}).get("energy_sources", []))
+        if not sources:
+            return
+        reg = er.async_get(hass)
+        grid = tuple(reg.async_get_entity_id("sensor", DOMAIN, u) for u in ("msh_net_import", "msh_net_export", "msh_net_power"))
+        new, changed, dead_solar = repair_sources(sources, lambda i: _is_dead(hass, reg, i), grid)
+        if changed:
+            _LOGGER.warning("Energiedashboard wees naar sensoren die niet meer bestaan; net gekoppeld aan Mijn Slim Huis")
+            await manager.async_update({"energy_sources": new})
+        if dead_solar:
+            ir.async_create_issue(
+                hass, DOMAIN, ISSUE_SOLAR_DEAD, is_fixable=False, severity=ir.IssueSeverity.WARNING,
+                translation_key=ISSUE_SOLAR_DEAD, translation_placeholders={"sensors": ", ".join(dead_solar)},
+            )
+        else:
+            ir.async_delete_issue(hass, DOMAIN, ISSUE_SOLAR_DEAD)
+    except Exception:  # noqa: BLE001
+        _LOGGER.warning("Energiedashboard kon niet worden nagekeken", exc_info=True)

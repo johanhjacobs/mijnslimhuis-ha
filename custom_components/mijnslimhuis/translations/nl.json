@@ -223,6 +223,10 @@
     "nordpool_missing": {
       "title": "Nord Pool-integratie ontbreekt",
       "description": "Voor de dynamische stroomprijzen van Mijn Slim Huis is de integratie Nord Pool nodig. Voeg die toe onder Apparaten & services, met gebied NL en valuta EUR."
+    },
+    "energy_solar_missing": {
+      "title": "Zonnepanelen in Energie wijzen naar een sensor die niet meer bestaat",
+      "description": "In het Energiedashboard staat bij Zonnepanelen {sensors}, maar die sensor bestaat niet meer (bijvoorbeeld uit een oud package). Kies onder Instellingen > Dashboards > Energie de opwek-sensor van de omvormer. Tot die tijd telt Mijn Slim Huis geen zonne-opwek."
     }
   },
   "exceptions": {

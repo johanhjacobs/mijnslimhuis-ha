@@ -16,7 +16,7 @@ from homeassistant.loader import async_get_integration
 from .const import CONF_DYNAMIC_PRICE, DOMAIN
 from .access import AccessManager
 from .coordinator import SystemCoordinator
-from .energy_link import async_link_energy_dashboard
+from .energy_link import async_link_energy_dashboard, async_repair_energy_dashboard
 from .dashboards import async_setup_dashboards
 from .hub import MshHub
 from .prices import PriceCoordinator
@@ -71,7 +71,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
 
     entry.async_on_unload(hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, _registry_changed))
     async def _check_batteries(_now: datetime) -> None:
-        """Batterij of zonnepaneel erbij of weg in het Energiedashboard: opnieuw laden."""
+        """Batterij of zonnepaneel erbij of weg in het Energiedashboard: opnieuw laden. Verwijzingen naar
+        sensoren die niet meer bestaan (oud package) eerst herstellen."""
+        await async_repair_energy_dashboard(hass)
         if await hub.async_load_energy():
             hass.config_entries.async_schedule_reload(entry.entry_id)
 
