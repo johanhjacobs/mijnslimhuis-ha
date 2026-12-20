@@ -995,10 +995,13 @@ class MshStartCard extends LitElement {
       const past = t < hNow, v = past ? done.get(t) ?? 0 : fc.get(t) ?? 0;
       hours.push({ t, v, past, was: past ? fc.get(t) ?? null : null });
     }
-    const lit = hours.filter((h) => h.v > 0.005);
+    const lit = hours.filter((h) => h.v > 0.005 || (h.was ?? 0) > 0.005);   // ook uren met alleen een verwachting
     const first = lit.length ? Math.max(0, hours.indexOf(lit[0]) - 1) : 7;
     const last = lit.length ? Math.min(23, hours.indexOf(lit[lit.length - 1]) + 1) : 17;
-    const shown = hours.slice(first, last + 1), max = Math.max(0.1, ...shown.map((h) => Math.max(h.v, h.was ?? 0)));
+    const shown = hours.slice(first, last + 1), top = Math.max(0.1, ...shown.map((h) => Math.max(h.v, h.was ?? 0)));
+    // y-as in kWh: ronde stappen, hoogstens 4 streepjes
+    const tick = [0.1, 0.2, 0.25, 0.5, 1, 2, 5].find((t) => top / t <= 4) || 10, max = Math.ceil(top / tick - 1e-9) * tick;
+    const yt = []; for (let v = 0; v <= max + 1e-9; v += tick) yt.push(v);
     const big = (label, id) => {
       const v = this._num(id);
       return id ? html`<div><div class="lab">${label}</div><div class="row"><span class="mid">${v === null ? "–" : fx(v)}</span><span class="unit">kWh</span></div></div>` : nothing;
@@ -1007,8 +1010,11 @@ class MshStartCard extends LitElement {
     return html`<section class="box">
       <h2>Zon</h2>
       <div class="three">${big("Vandaag", c.solar_today)}${big("Nog verwacht", c.forecast_today_remaining)}${big("Morgen", c.forecast_tomorrow)}</div>
-      ${lit.length ? html`
+      ${lit.length ? html`<div class="plot sp">
+        <div class="yax sy">${yt.map((v, i) => html`<span style="top:${(79 - v / max * 76) / 80 * 100}%">${v ? fx(v, Number.isInteger(v) ? 0 : Math.round(v * 10) === v * 10 ? 1 : 2) : "0"}${i === yt.length - 1 ? " kWh" : ""}</span>`)}</div>
+        <div class="area">
         <svg viewBox="0 0 ${W} 80" preserveAspectRatio="none" class="sunplot" role="img" aria-label="Zonopwek per uur vandaag">
+          ${yt.slice(1).map((v) => svg`<line x1="0" x2=${W} y1=${79 - v / max * 76} y2=${79 - v / max * 76} stroke="var(--msh-line)" vector-effect="non-scaling-stroke"></line>`)}
           ${shown.map((h, i) => {
             const hh = h.v / max * 76;
             // voorbij: gemeten balk, met een stippellijn op de oude verwachting (geel erboven, donker erin)
@@ -1024,8 +1030,10 @@ class MshStartCard extends LitElement {
         </svg>
         <div class="xax">${shown.map((h, i) => f.hour(h.t) % 3 === 0
           ? html`<span style="left:${(i + 0.5) / shown.length * 100}%">${String(f.hour(h.t)).padStart(2, "0")}</span>` : nothing)}</div>
+        </div></div>
         <div class="legend" style="margin-top:22px"><span><i style="background:${SUN}"></i>opgewekt</span>
-          <span><i style="border:1.5px dashed ${SUN};width:7px;height:7px"></i>verwacht</span></div>` : nothing}
+          <span><svg class="lgd" viewBox="0 0 10 10" aria-hidden="true"><rect x=".75" y=".75" width="8.5" height="8.5" rx="1" fill="none"
+            stroke=${SUN} stroke-width="1.5" stroke-dasharray="2.6 1.6"></rect></svg>verwacht</span></div>` : nothing}
     </section>`;
   }
 
@@ -1239,6 +1247,9 @@ class MshStartCard extends LitElement {
     .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
     .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 12px 0 14px; }
     .sunplot { width: 100%; height: 90px; display: block; }
+    .yax.sy { height: 90px; white-space: nowrap; }
+    .plot.sp { grid-template-columns: 44px 1fr; }
+    .legend svg.lgd { width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; }
     @container (max-width: 700px) {
       .page { padding: 12px 8px; gap: 12px; }
       .hero { grid-template-columns: 1fr 1fr; padding: 18px 16px; }
