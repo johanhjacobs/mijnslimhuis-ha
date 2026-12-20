@@ -513,6 +513,12 @@ class MshStroomprijzenCard extends LitElement {
     this._hours = hours;
   }
 
+  /** Telefoon: ligt wat je kiest helemaal in vandaag of morgen, dan toont de grafiek die dag. */
+  _follow(D, s, e) {
+    const i = [0, 1].find((k) => { const sl = D.days[k].slots; return sl.length && s >= sl[0].s && e <= sl[sl.length - 1].e; });
+    if (i !== undefined) { this._day = i; this._hover = null; }
+  }
+
   _isSel(hours, kind) { return !!this._sel && this._sel.hours === hours && this._sel.kinds.includes(kind); }
 
   _pick(hours, kind) {
@@ -539,7 +545,7 @@ class MshStroomprijzenCard extends LitElement {
         const sel = this._isSel(b.hours, kind);
         return { ...x, ...pos(x), kind, sel, text: this._span(x.s, x.e), now: x.s <= D.now && D.now < x.e,
           colour: kind === "cheap" ? D.col.g2 : D.col.d2, name: kind === "cheap" ? "Goedkoopste" : "Duurste",
-          ct: x.avg === null ? null : `${f1(x.avg)} ct`, p: "", pick: () => this._pick(b.hours, kind) };
+          ct: x.avg === null ? null : `${f1(x.avg)} ct`, p: "", pick: () => { this._pick(b.hours, kind); if (this._sel) this._follow(D, x.s, x.e); } };
       };
       const cheap = one("cheap"), dear = one("dear"), g = gain(b);
       const order = [cheap, dear].filter(Boolean).sort((a, z) => a.s - z.s);
@@ -662,17 +668,21 @@ class MshStroomprijzenCard extends LitElement {
     const kinds = this._sel?.kinds ?? null;
     const ax = this._axis(D, true), sun = this._sunPeriods(D), f = this._fmt();
     const drempel = Math.round(num(this._st(this._config.solar)?.attributes?.drempel) ?? 0);
-    const pickSun = () => { this._sunSel = !this._sunSel; if (this._sunSel) this._sel = null; };
+    const pickSun = () => {
+      this._sunSel = !this._sunSel;
+      if (this._sunSel) { this._sel = null; if (sun?.length) this._follow(D, Math.min(...sun.map((p) => p.a)), Math.max(...sun.map((p) => p.b))); }
+    };
+    const followSel = () => { const b = this._selBlocks(D); if (b.length) this._follow(D, Math.min(...b.map((x) => x.s)), Math.max(...b.map((x) => x.e))); };
     const pickHours = (h) => {
       // dubbeltik op dezelfde duur: goedkoopste en duurste samen
       const now = Date.now(), dbl = this._lastTap && this._lastTap.h === h && now - this._lastTap.t < 400;
       this._lastTap = dbl ? null : { h, t: now };
-      if (dbl) { this._pickBoth(h); return; }
-      this._hours = h; if (kinds) this._sel = { hours: h, kinds };
+      if (dbl) { this._pickBoth(h); followSel(); return; }
+      this._hours = h; if (kinds) { this._sel = { hours: h, kinds }; followSel(); }
     };
     const big = (x, colour, name) => x ? html`<button class="bigb" style="${x.sel ? "background:rgba(127,127,127,.16)" : ""}" aria-pressed=${x.sel ? "true" : "false"} @click=${x.pick}>
       <i class="sq" style="background:${colour}"></i>
-      <span class="col"><span class="lab">${name}</span><span class="val">${x.text}</span></span>
+      <span class="lab">${name}</span><span class="val">${x.text}</span>
       <span class="col end">${x.sel && x.ct ? html`<span>gem. ${x.ct}</span>` : nothing}<span class="muted">${x.p}</span>${x.now ? html`<span class="chip" style="border-color:${D.nowCol};color:${D.nowCol}">nu</span>` : nothing}</span>
     </button>` : nothing;
     return html`
@@ -682,8 +692,8 @@ class MshStroomprijzenCard extends LitElement {
           ${rows.map((x) => html`<button class=${x.hours === r.hours ? "seg on" : "seg"} aria-pressed=${x.hours === r.hours ? "true" : "false"}
             @click=${() => pickHours(x.hours)}>${x.hours} u</button>`)}
         </div>
-        <div style="margin-top:14px">${this._track(D, r, ax, true)}</div>
-        ${sun ? html`<div class="track small" style="margin-top:8px" @click=${(e) => { if (e.target === e.currentTarget) this._sunSel = false; }}>
+        <div style="margin-top:10px">${this._track(D, r, ax, true)}</div>
+        ${sun ? html`<div class="track small" style="margin-top:6px" @click=${(e) => { if (e.target === e.currentTarget) this._sunSel = false; }}>
           ${this._guides(D, ax)}
           ${sun.map((p) => html`<button class="tb sunp" aria-label="Zon boven ${drempel} W" aria-pressed=${this._sunSel ? "true" : "false"} @click=${pickSun}
             style="left:${p.l}%;width:${p.w}%;background:${this._sel ? D.col.grey : SUN_BAR};${this._sunSel ? "box-shadow:0 0 0 2px var(--msh-card),0 0 0 4px var(--primary-text-color)" : ""}"></button>`)}
@@ -692,7 +702,7 @@ class MshStroomprijzenCard extends LitElement {
         ${r.order.map((x) => big(x, x.colour, x.name))}
         ${sun ? html`<button class="bigb" ?disabled=${!sun.length} style="${this._sunSel ? "background:rgba(127,127,127,.16)" : ""}" aria-pressed=${this._sunSel ? "true" : "false"} @click=${pickSun}>
           <i class="sq" style="background:${SUN_BAR}"></i>
-          <span class="col"><span class="lab">Zon boven ${drempel} W</span><span class="val">${sun.length ? sun.map((p) => `${f.hm(p.a)}–${f.hm(p.b) === "00:00" ? "24:00" : f.hm(p.b)}`).join(", ") : "geen"}</span></span>
+          <span class="lab">Zon</span><span class="val">${sun.length ? sun.map((p) => this._span(p.a, p.b)).join(", ") : "geen"}</span>
         </button>` : nothing}
       </section>`;
   }
@@ -926,8 +936,9 @@ class MshStroomprijzenCard extends LitElement {
       min-height: 40px; cursor: pointer; }
     .seg.on { color: var(--primary-text-color); background: var(--msh-card); box-shadow: 0 1px 2px rgba(0, 0, 0, .2); }
     .bigb { display: flex; width: 100%; align-items: center; gap: 10px; font: inherit; color: inherit; text-align: left;
-      background: transparent; border: 0; border-radius: 8px; padding: 10px; margin-top: 6px; min-height: 52px; cursor: pointer; }
-    .bigb .col { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+      background: transparent; border: 0; border-radius: 8px; padding: 6px 10px; margin-top: 2px; min-height: 40px; cursor: pointer; }
+    .bigb .lab { flex: none; width: 92px; color: var(--secondary-text-color); font-size: 14px; }
+    .bigb .val { flex: 1; }
     .bigb .col.end { flex: none; align-items: flex-end; }
     .bigb .val { font-size: 15px; font-variant-numeric: tabular-nums; }
     .bigb i.sq { width: 10px; height: 10px; margin: 0; }
