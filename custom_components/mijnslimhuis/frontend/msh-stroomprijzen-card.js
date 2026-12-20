@@ -683,11 +683,11 @@ class MshStroomprijzenCard extends LitElement {
     const big = (x, colour, name) => x ? html`<button class="bigb" style="${x.sel ? "background:rgba(127,127,127,.16)" : ""}" aria-pressed=${x.sel ? "true" : "false"} @click=${x.pick}>
       <i class="sq" style="background:${colour}"></i>
       <span class="lab">${name}</span><span class="val">${x.text}</span>
-      <span class="col end">${x.sel && x.ct ? html`<span>gem. ${x.ct}</span>` : nothing}<span class="muted">${x.p}</span>${x.now ? html`<span class="chip" style="border-color:${D.nowCol};color:${D.nowCol}">nu</span>` : nothing}</span>
+      <span class="col end"><span class="muted">${x.p}</span>${x.now ? html`<span class="chip" style="border-color:${D.nowCol};color:${D.nowCol}">nu</span>` : nothing}</span>
     </button>` : nothing;
     return html`
       <section class="box">
-        <div class="head"><h2>Blokken</h2><span class="sub">${this._selText(D) ? nothing : "tik op een blok"}${this._resetButton()}</span></div>
+        <div class="head"><h2>Blokken</h2><span class="sub">${this._selBlocks(D).length ? `gemiddeld ${this._selBlocks(D).sort((a, z) => a.s - z.s).map((x) => (x.avg === null ? "–" : f1(x.avg))).join(" en ")} ct` : "tik op een blok"}${this._resetButton()}</span></div>
         <div class="segs five" role="group" aria-label="Duur">
           ${rows.map((x) => html`<button class=${x.hours === r.hours ? "seg on" : "seg"} aria-pressed=${x.hours === r.hours ? "true" : "false"}
             @click=${() => pickHours(x.hours)}>${x.hours} u</button>`)}
@@ -937,9 +937,9 @@ class MshStroomprijzenCard extends LitElement {
     .seg.on { color: var(--primary-text-color); background: var(--msh-card); box-shadow: 0 1px 2px rgba(0, 0, 0, .2); }
     .bigb { display: flex; width: 100%; align-items: center; gap: 10px; font: inherit; color: inherit; text-align: left;
       background: transparent; border: 0; border-radius: 8px; padding: 6px 10px; margin-top: 2px; min-height: 40px; cursor: pointer; }
-    .bigb .lab { flex: none; width: 92px; color: var(--secondary-text-color); font-size: 14px; }
-    .bigb .val { flex: 1; }
-    .bigb .col.end { flex: none; align-items: flex-end; }
+    .bigb .lab { flex: none; width: 86px; color: var(--secondary-text-color); font-size: 14px; }
+    .bigb .val { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .bigb .col.end { flex: none; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
     .bigb .val { font-size: 15px; font-variant-numeric: tabular-nums; }
     .bigb i.sq { width: 10px; height: 10px; margin: 0; }
     .t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
