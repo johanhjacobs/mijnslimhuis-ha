@@ -652,7 +652,9 @@ class MshStroomprijzenCard extends LitElement {
     const hours = this._hours;
     const r = rows.find((x) => x.hours === hours) ?? rows[0];
     const kinds = this._sel?.kinds ?? null;
-    const ax = this._axis(D, true);
+    const ax = this._axis(D, true), sun = this._sunPeriods(D), f = this._fmt();
+    const drempel = Math.round(num(this._st(this._config.solar)?.attributes?.drempel) ?? 0);
+    const pickSun = () => { this._sunSel = !this._sunSel; if (this._sunSel) this._sel = null; };
     const pickHours = (h) => {
       // dubbeltik op dezelfde duur: goedkoopste en duurste samen
       const now = Date.now(), dbl = this._lastTap && this._lastTap.h === h && now - this._lastTap.t < 400;
@@ -673,8 +675,16 @@ class MshStroomprijzenCard extends LitElement {
             @click=${() => pickHours(x.hours)}>${x.hours} u</button>`)}
         </div>
         <div style="margin-top:14px">${this._track(D, r, ax, true)}</div>
+        ${sun ? html`<div class="track small" style="margin-top:8px" @click=${(e) => { if (e.target === e.currentTarget) this._sunSel = false; }}>
+          ${sun.map((p) => html`<button class="tb sunp" aria-label="Zon boven ${drempel} W" aria-pressed=${this._sunSel ? "true" : "false"} @click=${pickSun}
+            style="left:${p.l}%;width:${p.w}%;background:${this._sel ? D.col.grey : SUN_BAR};${this._sunSel ? "box-shadow:0 0 0 2px var(--msh-card),0 0 0 4px var(--primary-text-color)" : ""}"></button>`)}
+        </div>` : nothing}
         <div class="bax" style="margin-top:4px">${ax.ticks.map((t) => html`<span style="left:${t.left}%;transform:translateX(${t.shift})">${t.text}</span>`)}</div>
         ${r.order.map((x) => big(x, x.colour, x.name))}
+        ${sun ? html`<button class="bigb" ?disabled=${!sun.length} style="${this._sunSel ? "background:rgba(127,127,127,.16)" : ""}" aria-pressed=${this._sunSel ? "true" : "false"} @click=${pickSun}>
+          <i class="sq" style="background:${SUN_BAR}"></i>
+          <span class="col"><span class="lab">Zon boven ${drempel} W</span><span class="val">${sun.length ? sun.map((p) => `${f.hm(p.a)}–${f.hm(p.b) === "00:00" ? "24:00" : f.hm(p.b)}`).join(", ") : "geen"}</span></span>
+        </button>` : nothing}
       </section>`;
   }
 
