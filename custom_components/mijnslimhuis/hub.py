@@ -21,14 +21,6 @@ from .p1 import P1Sources, discover_p1
 from .updates import UpdateInfo
 
 
-_PHASE_MARKS = ("_l1", "_l2", "_l3", "phase", "fase")
-
-
-def _is_phase(entry: er.RegistryEntry) -> bool:
-    text = f"{entry.entity_id} {entry.unique_id} {entry.translation_key or ''}".lower()
-    return any(m in text for m in _PHASE_MARKS)
-
-
 _DAILY_MARKS = ("today", "vandaag", "daily", "dagelijk", "dag_", "_dag")
 _DC_MARKS = ("input", "ingang", "_dc", "dc_", "pv_")
 
@@ -151,7 +143,7 @@ class MshHub:
 
     def _solar_ids(self, from_energy: tuple[str, ...], legacy_key: str, label_id: str) -> tuple[str, ...]:
         """Zonnesensoren: wat in het Energiedashboard is gekozen, en dan alleen dat (Johan 20-12); onze eigen
-        som telt daar niet mee. Staat er geen vermogen bij, dan het vermogen van dezelfde omvormer.
+        som telt daar niet mee. Meerdere omvormers worden opgeteld; er wordt niets bij gezocht.
         Alleen als het Energiedashboard niets geeft, gelden de oude opties van vóór 0.9 en de labels,
         met per omvormer één sensor.
         """
@@ -162,42 +154,14 @@ class MshHub:
             return entry is not None and entry.platform == DOMAIN
 
         ids = [i for i in from_energy if not own(i)]
-        if not ids and legacy_key == "solar_power":
-            ids = self._power_next_to_energy()
         if ids:
             return tuple(dict.fromkeys(ids))
+        if any(not own(i) for i in self.energy_solar[0]):
+            return ()   # zonnepanelen staan in Energie, maar zonder vermogen: dan geen vermogen (Johan 20-12)
         ids = list(self.entry.options.get(legacy_key, []))
         ids += [e.entity_id for e in er.async_entries_for_label(reg, label_id)]
         ids = list(dict.fromkeys(i for i in ids if not own(i)))
         return tuple(one_per_device(reg, ids, legacy_key))
-
-    def _power_next_to_energy(self) -> list[str]:
-        """Zonnepanelen staan in het Energiedashboard zonder vermogenssensor (W): neem per
-        opwek-sensor de vermogenssensor van hetzelfde apparaat (bijv. de kWh-meter van de
-        omvormergroep). Losse fasen tellen niet; bij meer dan één gaat AC voor DC-ingang, anders niets.
-        """
-        reg = er.async_get(self.hass)
-        found: list[str] = []
-        for energy_id in self.energy_solar[0]:
-            entry = reg.async_get(energy_id)
-            if entry is None or entry.device_id is None or entry.platform == DOMAIN:
-                continue
-            candidates = [
-                e.entity_id
-                for e in er.async_entries_for_device(reg, entry.device_id)
-                if e.domain == "sensor"
-                and not e.disabled_by
-                and (e.device_class or e.original_device_class) == "power"
-                and not _is_phase(e)
-            ]
-            if len(candidates) > 1:
-                # bijv. Huawei: Werkelijk vermogen (AC) en Ingangsvermogen (DC): neem het AC-vermogen
-                candidates = sorted(candidates, key=lambda i: _rank(reg.async_get(i), i, "solar_power"))
-                if _rank(reg.async_get(candidates[0]), candidates[0], "solar_power") == _rank(reg.async_get(candidates[1]), candidates[1], "solar_power"):
-                    continue   # niet te kiezen
-            if candidates:
-                found.append(candidates[0])
-        return found
 
     def _forecast_ids(self, forecast_solar_key: str, solcast_key: str) -> tuple[str, ...]:
         """Zonverwachting: Solcast als die er is (één totaalsensor), anders alle Forecast.Solar-vlakken.
