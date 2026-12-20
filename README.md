@@ -30,11 +30,6 @@
 </p>
 
 <p align="center">
-  <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=johanhjacobs&repository=mijnslimhuis-ha&category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Openen in HACS"></a>
-  <a href="https://my.home-assistant.io/redirect/config_flow_start/?domain=mijnslimhuis"><img src="https://my.home-assistant.io/badges/config_flow_start.svg" alt="Integratie toevoegen in Home Assistant"></a>
-</p>
-
-<p align="center">
   <img src="docs/images/energiestroom.webp" alt="Dashboard Start, weergave energiestroom: zon, huis, net en thuisbatterij met pijlen en vermogens" width="900">
 </p>
 
@@ -124,13 +119,12 @@ Bewoners kunnen niet bij *Instellingen* van Home Assistant. Alles wat zij zelf m
 
 **De P1-meter** werkt met een van deze twee ingebouwde integraties; de integratie herkent zelf welke er is:
 
-- **HomeWizard Energy** voor de HomeWizard P1-meter (HWE-P1) via wifi.
-  [![HomeWizard toevoegen](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=homewizard)
-- **DSMR Slimme Meter** voor een P1-kabel (USB) direct aan de Home Assistant-computer. Bij twee tarieven telt de integratie tarief 1 en 2 vanzelf op.
-  [![DSMR toevoegen](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=dsmr)
+- [HomeWizard Energy](https://my.home-assistant.io/redirect/config_flow_start/?domain=homewizard) voor de HomeWizard P1-meter (HWE-P1) via wifi.
+- [DSMR Slimme Meter](https://my.home-assistant.io/redirect/config_flow_start/?domain=dsmr) voor een P1-kabel (USB) direct aan de Home Assistant-computer. Bij twee tarieven telt de integratie tarief 1 en 2 vanzelf op.
 
-**Voor dynamische prijzen** is Nord Pool nodig (gebied NL, valuta EUR):
-[![Nord Pool toevoegen](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=nordpool)
+**Voor dynamische prijzen** is [Nord Pool](https://my.home-assistant.io/redirect/config_flow_start/?domain=nordpool) nodig, met gebied NL en valuta EUR.
+
+De links openen het toevoegen van die integratie in je eigen Home Assistant.
 
 ## Installeren
 
