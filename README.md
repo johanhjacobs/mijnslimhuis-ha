@@ -1,8 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="custom_components/mijnslimhuis/frontend/logo-donker.svg">
-    <img src="custom_components/mijnslimhuis/frontend/logo.svg" alt="Mijn Slim Huis de Kempen" width="360">
-  </picture>
+  <img src="docs/images/logo.png" alt="Mijn Slim Huis de Kempen" width="400">
 </p>
 
 <h1 align="center">Mijn Slim Huis voor Home Assistant</h1>
