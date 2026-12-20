@@ -176,6 +176,14 @@ class MshStartCard extends LitElement {
         return m;
       };
       const S = per(c.solar_energy), I = per(c.net_import), E = per(c.net_export);
+      // 's nachts kan er geen zon zijn. Sommige omvormers zetten rond middernacht hun dagteller
+      // even terug en weer op de oude stand; HA telt die sprong dan als opwek in het uur na 00:00
+      // (Johan 20-12, klant). Daarom telt opwek alleen van een uur voor opkomst tot een uur na ondergang.
+      const st = this._sunTimes(), f = timeFmt(this.hass);
+      if (st) {
+        const tod = (t) => (t - f.midnight(t)) / 60000, rise = tod(st.rise) - 60, set = tod(st.set) + 60;
+        for (const t of S.keys()) if (tod(t) + 60 <= rise || tod(t) >= set) S.set(t, 0);
+      }
       const hours = [];
       for (let t = start; t < end; t += HOUR) {
         const sun = S.get(t) ?? 0, sell = E.get(t) ?? 0;
