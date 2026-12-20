@@ -34,11 +34,13 @@ _DC_MARKS = ("input", "ingang", "_dc", "dc_", "pv_")
 
 
 def _rank(entry: er.RegistryEntry | None, entity_id: str, kind: str) -> int:
-    """Lager is beter. Opwek: liefst een totaalteller, een dagteller als laatste. Vermogen: liefst het
-    AC-vermogen van de omvormer, het DC-ingangsvermogen als laatste (dat is vóór omzettingsverlies)."""
+    """Lager is beter. Opwek: liefst de dagteller, want die is nauwkeuriger (meer decimalen) dan de
+    totaalteller (Johan 20-12); het terugspringen 's nachts vangen de tellers zelf af. Vermogen: liefst
+    het AC-vermogen van de omvormer, het DC-ingangsvermogen als laatste (vóór omzettingsverlies)."""
     text = f"{entity_id} {entry.unique_id if entry else ''} {(entry.translation_key or '') if entry else ''}".lower()
-    marks = _DAILY_MARKS if kind == "solar_energy" else _DC_MARKS
-    return 1 if any(m in text for m in marks) else 0
+    if kind == "solar_energy":
+        return 0 if any(m in text for m in _DAILY_MARKS) else 1
+    return 1 if any(m in text for m in _DC_MARKS) else 0
 
 
 def one_per_device(reg: er.EntityRegistry, ids: list[str], kind: str) -> list[str]:

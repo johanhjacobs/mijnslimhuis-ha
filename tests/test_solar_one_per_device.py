@@ -12,7 +12,7 @@ async def test_huawei_counts_once(hass, entry):
     total, daily = mk("t", "omvormer_totale_opbrengst"), mk("d", "omvormer_dagelijkse_opbrengst")
     active, dc = mk("a", "omvormer_werkelijk_vermogen"), mk("i", "omvormer_ingangsvermogen")
     loose = "sensor.zonder_apparaat"
-    assert one_per_device(reg, [daily, total, loose], "solar_energy") == [total, loose]
-    assert one_per_device(reg, [total, daily], "solar_energy") == [total]
+    assert one_per_device(reg, [daily, total, loose], "solar_energy") == [daily, loose]   # dagteller is nauwkeuriger
+    assert one_per_device(reg, [total, daily], "solar_energy") == [daily]
     assert one_per_device(reg, [dc, active], "solar_power") == [active]
-    assert one_per_device(reg, [daily], "solar_energy") == [daily]      # alleen een dagteller: die dan wel
+    assert one_per_device(reg, [total], "solar_energy") == [total]
