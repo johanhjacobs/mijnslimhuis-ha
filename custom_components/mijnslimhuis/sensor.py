@@ -297,8 +297,10 @@ class SolarTotalSensor(RestoreEntity, SensorEntity):
 class DailySolarSensor(RestoreEntity, SensorEntity):
     """Zonne-opwek sinds middernacht (vervangt de utility_meter uit de golden machine).
 
-    Telt per bron de toename op. Dat werkt voor een doorlopende teller en voor een
-    sensor die zelf "energie vandaag" meet en 's nachts naar 0 gaat.
+    Komt uit de statistiek van alle zonnebronnen opgeteld, net als "vandaag" in het Energiedashboard
+    (besluit Johan 21-12: dagtotalen overal zoals Energie), elke 5 minuten bijgewerkt. Alleen
+    zonder statistiek (geen recorder, bron zonder state_class) telt hij per bron de toename op;
+    dat werkt voor een doorlopende teller en voor een "energie vandaag" die 's nachts naar 0 gaat.
     """
 
     _attr_has_entity_name = True
@@ -319,6 +321,8 @@ class DailySolarSensor(RestoreEntity, SensorEntity):
         self._day: str | None = None
         self._attr_native_value = None
         self._attr_available = False
+        self._stat: float | None = None     # som uit de statistiek sinds middernacht (None = geen statistiek)
+        self._stat_day: str | None = None
 
     @property
     def extra_restore_state_data(self) -> DailyData:
@@ -338,7 +342,7 @@ class DailySolarSensor(RestoreEntity, SensorEntity):
             if self._day != today:
                 self._acc, self._day = 0.0, today
             self._attr_available = True
-            self._attr_native_value = self._acc
+            self._attr_native_value = self._value()
             return
         if self._day != today:
             self._acc, self._day = 0.0, today
@@ -353,7 +357,41 @@ class DailySolarSensor(RestoreEntity, SensorEntity):
             self._last[i] = current[i] or 0.0
         self._acc = round(self._acc + delta, 3)
         self._attr_available = True
-        self._attr_native_value = self._acc
+        self._attr_native_value = self._value()
+
+    def _value(self) -> float:
+        today = dt_util.now().date().isoformat()
+        return self._stat if self._stat is not None and self._stat_day == today else self._acc
+
+    async def _stats_today(self) -> float | None:
+        """Som van de opwek sinds middernacht uit de statistiek (uur + 5-minuten), zoals Energie hem telt."""
+        ids = list(self._hub.solar_energy_ids)
+        if not ids or "recorder" not in self.hass.config.components:
+            return None
+        from homeassistant.components.recorder import get_instance
+        from homeassistant.components.recorder.statistics import statistic_during_period
+
+        start, end = dt_util.start_of_local_day(), dt_util.utcnow()
+
+        def run() -> float | None:
+            total, seen = 0.0, False
+            for sid in ids:
+                change = statistic_during_period(self.hass, start, end, sid, {"change"}, {"energy": "kWh"}).get("change")
+                if change is not None:
+                    total, seen = total + max(float(change), 0.0), True
+            return round(total, 3) if seen else None
+
+        try:
+            return await get_instance(self.hass).async_add_executor_job(run)
+        except Exception:  # noqa: BLE001 - zonder statistiek gewoon de eigen telling
+            return None
+
+    async def _refresh_stats(self, _now: Any = None) -> None:
+        self._stat, self._stat_day = await self._stats_today(), dt_util.now().date().isoformat()
+        if self._attr_available or self._stat is not None:
+            self._attr_available = True
+            self._attr_native_value = self._value()
+            self.async_write_ha_state()
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
@@ -365,6 +403,9 @@ class DailySolarSensor(RestoreEntity, SensorEntity):
         if ids:
             self.async_on_remove(async_track_state_change_event(self.hass, ids, self._changed))
         self.async_on_remove(async_track_time_change(self.hass, self._changed, hour=0, minute=0, second=5))
+        # de 5-minutenstatistiek is rond :x0:10 klaar
+        self.async_on_remove(async_track_time_change(self.hass, self._refresh_stats, minute=range(0, 60, 5), second=30))
+        self.hass.async_create_task(self._refresh_stats())
 
     @callback
     def _changed(self, _event: Any) -> None:

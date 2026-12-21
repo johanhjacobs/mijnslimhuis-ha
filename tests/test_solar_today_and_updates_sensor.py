@@ -174,3 +174,38 @@ async def test_solar_total_counts_increase_but_not_a_daily_counter_jumping_back_
     hass.states.async_set("sensor.omvormer_dagelijkse_opbrengst", "0.4", {"unit_of_measurement": "kWh"})
     await hass.async_block_till_done()
     assert hass.states.get(sid).state == "3.9"
+
+
+async def test_daily_solar_follows_the_statistics_like_the_energy_dashboard(hass, entry, admin, freezer, monkeypatch):
+    """Met statistiek is Vandaag de som van alle bronnen zoals Energie hem telt, niet de eigen telling
+    (die telde bij een klant dubbel na het wisselen van zonnesensoren in Energie)."""
+    from unittest.mock import MagicMock
+
+    import homeassistant.components.recorder as rec
+    import homeassistant.components.recorder.statistics as stats
+
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    freezer.move_to("2026-12-10 12:00:00+01:00")
+    hass.config.components.add("recorder")
+    inst = MagicMock()
+    inst.async_add_executor_job = lambda fn, *a: hass.async_add_executor_job(fn, *a)
+    monkeypatch.setattr(rec, "get_instance", lambda _h: inst)
+    changes = {"sensor.boven": 1.2, "sensor.beneden": 0.5}
+    monkeypatch.setattr(stats, "statistic_during_period", lambda _h, _s, _e, sid, _t, _u: {"change": changes.get(sid)})
+    for s in ("sensor.boven", "sensor.beneden"):
+        hass.states.async_set(s, "100", {"unit_of_measurement": "kWh"})
+    hass.config_entries.async_update_entry(entry, options={"solar_energy": ["sensor.boven", "sensor.beneden"]})
+    await setup(hass, entry)
+    await hass.async_block_till_done()
+    sid = eid(hass, "msh_solar_today")
+    assert hass.states.get(sid).state == "1.7"
+
+    hass.states.async_set("sensor.boven", "103", {"unit_of_measurement": "kWh"})   # eigen telling zou 3 zeggen
+    await hass.async_block_till_done()
+    assert hass.states.get(sid).state == "1.7"
+
+    changes["sensor.boven"] = 1.4
+    freezer.move_to("2026-12-10 12:05:31+01:00")
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get(sid).state == "1.9"

@@ -11,7 +11,8 @@
     "homewizard",
     "http",
     "lovelace",
-    "nordpool"
+    "nordpool",
+    "recorder"
   ],
   "categories": [
     "energy"
@@ -27,5 +28,5 @@
   "issue_tracker": "https://github.com/johanhjacobs/mijnslimhuis-ha/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.23.21b1"
+  "version": "0.23.21b2"
 }
