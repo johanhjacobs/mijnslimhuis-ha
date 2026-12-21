@@ -129,6 +129,23 @@ export async function energyStatIds(hass) {
   return out;
 }
 
+/** Na herladen van de integratie (bv. dynamische prijzen aan) kunnen er entiteiten bij of af zijn. Het dashboard
+ * blijft dan open staan, dus de kaart haalt zelf zijn nieuwe configuratie op. Seintje: hass.panels wordt vernieuwd.
+ * Aanroepen vanuit updated(). */
+export async function followConfig(card, urlPath) {
+  const panels = card.hass?.panels;
+  if (!panels || panels === card._panelsSeen) return;
+  const first = card._panelsSeen === undefined;
+  card._panelsSeen = panels;
+  if (first) return;
+  try {
+    const res = await card.hass.callWS({ type: "lovelace/config", url_path: urlPath, force: false });
+    const cfg = res?.views?.[0]?.cards?.[0];
+    if (panels !== card._panelsSeen || cfg?.type !== card._config?.type) return;   // er komt al een nieuwere
+    if (JSON.stringify(cfg) !== JSON.stringify(card._config)) card.setConfig(cfg);
+  } catch (e) { /* oude configuratie blijft staan */ }
+}
+
 /** Opwek/verbruik per uur (kWh), opgeteld over meerdere statistieken, zoals het Energiedashboard het telt.
  * Het eerste uur van een statistiek telt niet (een nieuwe meter geeft daar vaak de hele meterstand) en
  * een uur boven maxKwh ook niet (meterwissel). Geeft een Map uurbegin (ms) -> kWh, alleen uren >= start. */

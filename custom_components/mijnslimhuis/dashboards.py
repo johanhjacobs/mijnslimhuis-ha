@@ -13,6 +13,7 @@ from collections.abc import Callable
 from typing import Any
 
 from homeassistant.components import frontend
+from homeassistant.const import EVENT_PANELS_UPDATED
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.json import json_bytes, json_fragment
@@ -134,6 +135,8 @@ def _make_class() -> type:
     from homeassistant.components.lovelace.const import MODE_YAML  # noqa: PLC0415
 
     class MshDashboard(LovelaceConfig):
+        msh = True   # herkenning: dit dashboard is van ons en mag bij herladen vervangen worden
+
         def __init__(self, hass: HomeAssistant, url_path: str, title: str, icon: str,
                      build: Callable[[], Any]) -> None:
             super().__init__(hass, url_path, {
@@ -164,10 +167,10 @@ def _resolver(hass: HomeAssistant) -> Resolver:
     return lambda domain, uid: reg.async_get_entity_id(domain, DOMAIN, uid)
 
 
-async def _async_register_cards(hass: HomeAssistant) -> Callable[[], None]:
+async def _async_register_cards(hass: HomeAssistant) -> None:
     """Serveer frontend/ op CARDS_URL en laad de eigen kaarten als module in de frontend
-    (met de versie in het pad, zodat een update meteen de nieuwe kaarten en hun imports geeft). Geeft een functie terug
-    die de module weer uit de frontend haalt; het statische pad blijft tot een herstart."""
+    (met de versie in het pad, zodat een update meteen de nieuwe kaarten en hun imports geeft).
+    Nog eens registreren (herladen) kan geen kwaad; weghalen doet async_remove_dashboards."""
     try:
         from homeassistant.components.http import StaticPathConfig  # noqa: PLC0415
         from homeassistant.loader import async_get_integration  # noqa: PLC0415
@@ -185,22 +188,38 @@ async def _async_register_cards(hass: HomeAssistant) -> Callable[[], None]:
         urls = [f"{CARDS_URL}_{version}/{card}.js" for card in CARDS]
         for url in urls:
             frontend.add_extra_js_url(hass, url)
+        hass.data[f"{DOMAIN}_card_urls"] = urls
     except Exception:  # noqa: BLE001
         _LOGGER.warning("Kaarten van Mijn Slim Huis konden niet worden geladen", exc_info=True)
-        return lambda: None
 
-    def remove() -> None:
-        try:
-            for url in urls:
-                frontend.remove_extra_js_url(hass, url)
-        except Exception:  # noqa: BLE001
-            _LOGGER.debug("Kaarten niet uit de frontend te halen", exc_info=True)
 
-    return remove
+def _remove_board(hass: HomeAssistant, boards: dict[str | None, Any], url: str) -> None:
+    if getattr(boards.get(url), "msh", False):
+        frontend.async_remove_panel(hass, url, warn_if_unknown=False)
+        boards.pop(url, None)
+
+
+def async_remove_dashboards(hass: HomeAssistant) -> None:
+    """Haal onze dashboards en kaarten weg: alleen bij uitschakelen of verwijderen van de integratie."""
+    try:
+        from homeassistant.components.lovelace.const import LOVELACE_DATA  # noqa: PLC0415
+
+        if (lovelace := hass.data.get(LOVELACE_DATA)) is not None:
+            for url in (URL_START, URL_SYSTEEM, URL_PRIJZEN):
+                _remove_board(hass, lovelace.dashboards, url)
+        for url in hass.data.pop(f"{DOMAIN}_card_urls", []):
+            frontend.remove_extra_js_url(hass, url)
+    except Exception:  # noqa: BLE001
+        _LOGGER.debug("Dashboards niet weg te halen", exc_info=True)
 
 
 async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id: Callable[[], Any]) -> Callable[[], None]:
-    """Registreer de dashboards. Geeft een functie terug die ze weer weghaalt."""
+    """Registreer de dashboards. Geeft een functie terug voor het uitladen.
+
+    Bij herladen (een instelling op Systeem, een wijziging in het Energiedashboard) blijven de panelen
+    staan: verdwijnt een paneel ook maar even, dan stuurt Home Assistant iedereen die het open heeft
+    naar het standaarddashboard. De open kaart haalt na het herladen zelf zijn nieuwe configuratie op
+    (followConfig in msh-common.js), want EVENT_PANELS_UPDATED geeft een seintje."""
     try:
         from homeassistant.components.lovelace.const import LOVELACE_DATA, MODE_YAML  # noqa: PLC0415
 
@@ -225,10 +244,15 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
         ]
         if entry.options.get(CONF_DYNAMIC_PRICE):
             boards.append((URL_PRIJZEN, "Stroomprijzen", "mdi:chart-bar", build_prijzen_))
-        added: list[str] = []
-        remove_cards = await _async_register_cards(hass)
+        await _async_register_cards(hass)
+        for url in {URL_START, URL_SYSTEEM, URL_PRIJZEN} - {b[0] for b in boards}:
+            _remove_board(hass, lovelace.dashboards, url)   # dynamische prijzen uitgezet
         for url, title, icon, build in boards:
-            if url in lovelace.dashboards:
+            existing = lovelace.dashboards.get(url)
+            if getattr(existing, "msh", False) and url in hass.data.get(frontend.DATA_PANELS, {}):
+                lovelace.dashboards[url] = cls(hass, url, title, icon, build)   # herladen: paneel blijft staan
+                continue
+            if existing is not None:
                 _LOGGER.warning("Dashboard %s bestaat al, overgeslagen", url)
                 continue
             lovelace.dashboards[url] = cls(hass, url, title, icon, build)
@@ -241,15 +265,13 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
                 lovelace.dashboards.pop(url, None)
                 _LOGGER.warning("Paneel %s bestaat al, overgeslagen", url)
                 continue
-            added.append(url)
+        hass.bus.async_fire(EVENT_PANELS_UPDATED)   # alles staat klaar: open kaarten lezen hun configuratie opnieuw
 
-        def remove() -> None:
-            remove_cards()
-            for url in added:
-                frontend.async_remove_panel(hass, url, warn_if_unknown=False)
-                lovelace.dashboards.pop(url, None)
+        def unload() -> None:
+            if entry.disabled_by is not None:
+                async_remove_dashboards(hass)
 
-        return remove
+        return unload
     except Exception:  # noqa: BLE001
         _LOGGER.warning("Dashboards konden niet worden geregistreerd (Home Assistant-versie?)", exc_info=True)
         return lambda: None

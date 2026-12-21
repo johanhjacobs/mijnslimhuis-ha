@@ -3,7 +3,7 @@
 import { LitElement, html, svg, nothing, css } from "./lit.js";
 import {
   BUY, SELL, SELL_TEXT, SUN, BATT_CHARGE, BATT_DISCHARGE, num, ms, fx, watt, wattBig, LEVELS, LABEL, levelColours, level,
-  timeFmt, navigate, baseStyles, energyStatIds, hourlyKwh,
+  timeFmt, navigate, baseStyles, energyStatIds, hourlyKwh, followConfig,
 } from "./msh-common.js";
 
 const HOUR = 3600000;
@@ -80,6 +80,7 @@ class MshStartCard extends LitElement {
   _num(id) { const s = this._st(id); return s ? num(s.state) : null; }
 
   updated() {
+    followConfig(this, "slimhuis-start");
     if (this.hass && Date.now() - this._fetched > STATS_EVERY) { this._fetched = Date.now(); this._loadStats(); }
     this._needles();
     if (this._mode === 2) this._subscribeWeather();

@@ -17,7 +17,7 @@ from .const import CONF_DYNAMIC_PRICE, DOMAIN
 from .access import AccessManager
 from .coordinator import SystemCoordinator
 from .energy_link import async_link_energy_dashboard, async_repair_energy_dashboard
-from .dashboards import async_setup_dashboards
+from .dashboards import async_remove_dashboards, async_setup_dashboards
 from .hub import MshHub
 from .prices import PriceCoordinator
 from .sidebar import async_apply_default_sidebar, async_setup_sidebar_ws
@@ -120,6 +120,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: MshConfigEntry) -> None:
-    """Integratie verwijderd: zorg dat het beheer-account niet geblokkeerd blijft."""
+    """Integratie verwijderd: dashboards weg, en zorg dat het beheer-account niet geblokkeerd blijft."""
+    async_remove_dashboards(hass)
     access = AccessManager(hass, entry)
     await access.async_unlock_on_remove()

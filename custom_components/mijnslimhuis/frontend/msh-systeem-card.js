@@ -1,7 +1,7 @@
 // Mijn Slim Huis: dashboard Systeem als één kaart (Mijn Slim Huis en toegang, instellingen, computer, updates).
 // Aan/uit is een vierkantje met vinkje; getallen hebben − en + knoppen; knoppen met gevolgen vragen eerst "Zeker?".
 import { LitElement, html, nothing, css } from "./lit.js";
-import { num, ms, fx, timeFmt, baseStyles } from "./msh-common.js";
+import { num, ms, fx, timeFmt, baseStyles, followConfig } from "./msh-common.js";
 
 const GOOD = "#4fae7f", BAD = "#d9604a", WAIT = "#e3b341";
 const OFF = ["unknown", "unavailable", ""];
@@ -23,6 +23,7 @@ class MshSysteemCard extends LitElement {
 
   setConfig(config) { this._config = config || {}; }
   getCardSize() { return 12; }
+  updated() { followConfig(this, "slimhuis-systeem"); }
 
   _st(id) { return id ? this.hass?.states[id] : undefined; }
   _on(id) { return this._st(id)?.state === "on"; }

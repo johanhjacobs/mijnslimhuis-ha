@@ -251,14 +251,14 @@ def test_prices_card_ships_with_the_integration():
 async def test_prices_card_is_loaded_in_the_frontend(hass):
     from homeassistant.setup import async_setup_component
 
-    from custom_components.mijnslimhuis.dashboards import CARDS, _async_register_cards
+    from custom_components.mijnslimhuis.dashboards import CARDS, _async_register_cards, async_remove_dashboards
 
     await async_setup_component(hass, "frontend", {})
-    remove = await _async_register_cards(hass)
+    await _async_register_cards(hass)
     urls = list(hass.data["frontend_extra_module_url"].urls)
     for card in CARDS:
         assert any(u.startswith("/mijnslimhuis_static_") and u.endswith(f"/{card}.js") for u in urls)
-    remove()
+    async_remove_dashboards(hass)
     assert not any("mijnslimhuis_static" in u for u in hass.data["frontend_extra_module_url"].urls)
 
 

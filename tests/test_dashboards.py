@@ -1,13 +1,21 @@
 """Dashboards Start en Systeem."""
 import json
 
+from homeassistant.components.frontend import DATA_PANELS
 from homeassistant.components.lovelace.const import LOVELACE_DATA
+from homeassistant.config_entries import ConfigEntryDisabler
+from homeassistant.const import EVENT_PANELS_UPDATED
+from homeassistant.core import callback
 from homeassistant.helpers.json import json_bytes
 from homeassistant.setup import async_setup_component
 
-from custom_components.mijnslimhuis.dashboards import URL_START, URL_SYSTEEM, build_start, build_systeem
+from custom_components.mijnslimhuis.dashboards import URL_PRIJZEN, URL_START, URL_SYSTEEM, build_start, build_systeem
 
 from .conftest import setup
+
+
+def async_panel_exists(hass, url):
+    return url in hass.data.get(DATA_PANELS, {})
 
 
 def _all(cards, key):
@@ -29,9 +37,40 @@ async def test_dashboards_are_registered_served_and_removed(hass, entry, admin):
     assert info["mode"] == "yaml"
     assert json.loads(json_bytes(await boards[URL_START].async_json(False)))["title"] == "Start"
 
-    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
     assert URL_START not in boards and URL_SYSTEEM not in boards
+    assert not async_panel_exists(hass, URL_START) and not async_panel_exists(hass, URL_SYSTEEM)
+
+
+async def test_panels_stay_while_reloading(hass, entry, admin):
+    """Dynamische prijzen aanvinken herlaadt de integratie; Systeem mag dan geen moment verdwijnen,
+    anders stuurt Home Assistant de gebruiker naar het standaarddashboard."""
+    assert await async_setup_component(hass, "lovelace", {})
+    assert await async_setup_component(hass, "frontend", {})
+    await setup(hass, entry)
+    boards, seen = hass.data[LOVELACE_DATA].dashboards, []
+    hass.bus.async_listen(EVENT_PANELS_UPDATED, callback(
+        lambda _e: seen.append(async_panel_exists(hass, URL_START) and async_panel_exists(hass, URL_SYSTEEM))))
+    old = boards[URL_SYSTEEM]
+    for on in (True, False):
+        hass.config_entries.async_update_entry(entry, options={**entry.options, "dynamic_price": on})
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        assert async_panel_exists(hass, URL_PRIJZEN) is on and (URL_PRIJZEN in boards) is on
+        assert boards[URL_SYSTEEM] is not old
+        card = (await boards[URL_SYSTEEM].async_load(False))["views"][0]["cards"][0]
+        assert bool(card["supplier"]) is on
+    assert seen and all(seen)
+
+
+async def test_panels_go_when_disabled(hass, entry, admin):
+    assert await async_setup_component(hass, "lovelace", {})
+    assert await async_setup_component(hass, "frontend", {})
+    await setup(hass, entry)
+    await hass.config_entries.async_set_disabled_by(entry.entry_id, ConfigEntryDisabler.USER)
+    await hass.async_block_till_done()
+    assert not async_panel_exists(hass, URL_START) and not async_panel_exists(hass, URL_SYSTEEM)
 
 
 def test_start_is_one_card_with_the_entities_it_finds():
