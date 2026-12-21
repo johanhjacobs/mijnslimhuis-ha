@@ -88,6 +88,16 @@ def test_accumulate_total_counter_and_daily_counter():
     assert d == 3.0
 
 
+def test_accumulate_ignores_a_small_dip_of_a_daily_counter():
+    """Een dagteller die even van 1,7 naar 1,6 zakt is geen reset: anders telt de dag dubbel."""
+    from custom_components.mijnslimhuis.calc import accumulate
+
+    d1, last = accumulate({"z": 1.7}, {"z": 1.6})
+    d2, last = accumulate(last, {"z": 1.7})
+    d3, last = accumulate(last, {"z": 1.8})
+    assert (d1, d2, d3) == (0, 0, 0.1) and last == {"z": 1.8}
+
+
 def test_looks_daily():
     from custom_components.mijnslimhuis.calc import looks_daily
 

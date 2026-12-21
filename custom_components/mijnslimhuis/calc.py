@@ -116,8 +116,8 @@ def accumulate(
     """Opbrengst sinds de vorige stand, per bron opgeteld.
 
     Werkt voor tellers die doorlopen EN voor tellers die elke nacht naar 0 gaan
-    ("energie vandaag"): zakt een stand, dan is de teller teruggezet en telt de
-    nieuwe stand als opbrengst sinds die reset. Een bron zonder waarde (omvormer
+    ("energie vandaag"): zakt een stand onder de helft, dan is de teller teruggezet en telt de
+    nieuwe stand als opbrengst sinds die reset. Een kleinere daling is een hapering en telt niet. Een bron zonder waarde (omvormer
     's nachts uit) verandert niets. Bij de eerste stand van een bron telt
     `start_value` of die stand al als opbrengst geldt (alleen voor daghoeveelheden).
     """
@@ -131,8 +131,11 @@ def accumulate(
             delta += cur if start_value else 0.0
         elif cur >= prev:
             delta += cur - prev
+        elif cur < prev * 0.5:
+            delta += cur            # teruggezet (dagteller na middernacht): de nieuwe stand is opbrengst
         else:
-            delta += cur
+            continue                # kleine dip (afronding, haperende meter): negeren en de hoogste stand
+                                    # houden, anders telt het herstel de hele dag nog een keer mee
         new[sid] = cur
     return round(delta, 4), new
 
