@@ -204,10 +204,13 @@ class MshStroomprijzenCard extends LitElement {
     const done = this._done;
     // schaal: gemeten afgeronde uren en de verwachting van uren die nog komen; een oude, verkeerde
     // verwachting van een voorbij uur mag de schaal niet bepalen (Johan 19-12)
-    // en alleen uren van vandaag en morgen: gisteren staat niet in de grafiek (na middernacht bleven de balken anders laag)
-    const curHour = Math.floor(Date.now() / 3600000) * 3600000, today0 = new Date().setHours(0, 0, 0, 0);
-    const maxWh = Math.max(0, ...perUur.filter(([t]) => t >= curHour && !done.has(t)).map(([, w]) => w),
-      ...[...done.entries()].filter(([t]) => t >= today0).map(([, k]) => k * 1000));
+    // en alleen uren die in een getoonde grafiek staan: niet gisteren, en niet morgen zolang die prijzen er nog niet
+    // zijn (na middernacht bleven de balken anders laag door gisteren of een zonnige morgen)
+    const curHour = Math.floor(Date.now() / 3600000) * 3600000;
+    const shown = days.filter((d) => d.slots.length).map((d) => [d.slots[0].s, d.slots[d.slots.length - 1].e]);
+    const inShown = (t) => shown.some(([a, b]) => t >= a && t < b);
+    const maxWh = Math.max(0, ...perUur.filter(([t]) => t >= curHour && !done.has(t) && inShown(t)).map(([, w]) => w),
+      ...[...done.entries()].filter(([t]) => inShown(t)).map(([, k]) => k * 1000));
     const kwh = (id) => num(this._st(id)?.state);
 
     // blokken: van het vroegste lopende blok (of een uur terug) tot de laatst bekende prijs
