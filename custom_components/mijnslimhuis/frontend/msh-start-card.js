@@ -346,7 +346,8 @@ class MshStartCard extends LitElement {
   /** Huis in eigen eenheden: grond op y=0, midden op x=0 (geschaald met s). */
   _house(cx, cy, s, night, id, solar) {
     const v = this._houseStyle();
-    const win = night ? `url(#${id}win)` : "#a9d3f0", glassStroke = "#fff";
+    const win = night ? `url(#${id}win)` : "#a9d3f0", frame = night ? "#8d9296" : "#fff",
+      stoneFrame = night ? "#85827a" : "#e4e1d8";   // kozijnen: 's nachts grijs, alleen het glas geeft licht
     const dim = night ? "brightness(.62) saturate(.85)" : "none";
     // zonnepanelen als raster binnen vier hoeken (linksboven, rechtsboven, rechtsonder, linksonder)
     const grid = (c, rows, cols) => {
@@ -365,7 +366,7 @@ class MshStartCard extends LitElement {
     const eave = (x, y, w, h = 5) => svg`<rect x=${x} y=${y} width=${w} height=${h} fill="#000" opacity=".16"></rect>`;
     const shine = (x, y, w, h) => night ? nothing
       : svg`<path d="M${x + w * .12} ${y + h} L${x + w * .5} ${y} H${x + w * .78} L${x + w * .4} ${y + h}Z" fill="#fff" opacity=".32"></path>`;
-    const sill = (x, y, w, c = "#dfe3e6") => svg`<rect x=${x - 2} y=${y} width=${w + 4} height="2.6" fill=${c}></rect>`;
+    const sill = (x, y, w, c = "#dfe3e6") => svg`<rect x=${x - 2} y=${y} width=${w + 4} height="2.6" fill=${night ? "#7b8084" : c}></rect>`;
     const joints = (x0, x1, y0, y1, row, len, c) => {
       let d = "";
       for (let y = y1 - row, r = 0; y >= y0 - .1; y -= row, r++) {
@@ -411,10 +412,10 @@ class MshStartCard extends LitElement {
         ${eave(-60, -72, 120, 5)}
         ${[-50, 24].map((x) => svg`<rect x=${x} y="-66" width="28" height="4.5" fill="#8f3d2a"></rect>`)}
         <path d="M-15 -47 h30 l-3 -5 h-24z" fill="#2c3036"></path>${door(-10, -42, 20, 42)}`;
-      glass = svg`${[[-48, -60], [26, -60]].map(([x, y]) => svg`<rect x=${x} y=${y} width="24" height="30" fill=${win} stroke=${glassStroke} stroke-width="3"></rect>
+      glass = svg`${[[-48, -60], [26, -60]].map(([x, y]) => svg`<rect x=${x} y=${y} width="24" height="30" fill=${win} stroke=${frame} stroke-width="3"></rect>
           ${shine(x + 1, y + 1, 22, 28)}
-          <path d="M${x + 12} ${y}v30M${x} ${y + 11}h24" stroke="#fff" stroke-width="2"></path>`)}
-        <circle cx="0" cy="-96" r="7" fill=${win} stroke="#fff" stroke-width="2"></circle><path d="M0 -103v14M-7 -96h14" stroke="#fff" stroke-width="1.3"></path>`;
+          <path d="M${x + 12} ${y}v30M${x} ${y + 11}h24" stroke=${frame} stroke-width="2"></path>`)}
+        <circle cx="0" cy="-96" r="7" fill=${win} stroke=${frame} stroke-width="2"></circle><path d="M0 -103v14M-7 -96h14" stroke=${frame} stroke-width="1.3"></path>`;
       front = svg`${[-49, 25].map((x) => svg`<rect x=${x} y="-28" width="26" height="5" rx="1" fill="#6d4c41"></rect>
           ${[3, 8, 13, 18, 23].map((d, i) => svg`<circle cx=${x + d} cy="-29.5" r="2.6" fill="#3f8443"></circle><circle cx=${x + d} cy="-31" r="1.6" fill=${i % 2 ? "#ffd54f" : "#f06292"}></circle>`)}`)}
         ${bush(-46, .85)}${bush(46, .85)}`;
@@ -445,9 +446,9 @@ class MshStartCard extends LitElement {
         <path d="M-62 -84H62" stroke="#6b727b" stroke-width="2.5" stroke-linecap="round"></path>
         <path d="M-92 -48H92M-76 -47V-1M76 -47V-1" stroke="#f6f4ef" stroke-width="2.4" fill="none"></path>
         ${door(-9, -38, 18, 38)}`;
-      glass = svg`${[-68, 20].map((x) => svg`<rect x=${x} y="-38" width="48" height="24" fill=${win} stroke="#fff" stroke-width="3"></rect>
+      glass = svg`${[-68, 20].map((x) => svg`<rect x=${x} y="-38" width="48" height="24" fill=${win} stroke=${frame} stroke-width="3"></rect>
           ${shine(x + 1, -37, 14, 22)}${shine(x + 17, -37, 14, 22)}${shine(x + 33, -37, 14, 22)}
-          <path d="M${x + 16} -38v24M${x + 32} -38v24" stroke="#fff" stroke-width="2"></path>${sill(x, -13, 48, "#f6f4ef")}`)}`;
+          <path d="M${x + 16} -38v24M${x + 32} -38v24" stroke=${frame} stroke-width="2"></path>${sill(x, -13, 48, "#f6f4ef")}`)}`;
       front = svg`${bush(-60, .75, "#f06292")}${bush(-40, .65)}${bush(-22, .5, "#ffd54f")}${bush(26, .5, "#ffd54f")}${bush(44, .65)}${bush(62, .75, "#f06292")}`;
     } else if (v === 6) {     // kasteel: hoge burcht tussen twee torens met kantelen en spitse daken erachter, panelen op het dak
       const stone = "#a7a39a", dark = "#8a867d";
@@ -468,8 +469,8 @@ class MshStartCard extends LitElement {
         <path d="M-7 0V-42M0 0V-44M7 0V-42" stroke="#000" stroke-opacity=".22" stroke-width="1.2"></path>
         <path d="M-13 -12H13M-13 -28H13" stroke="#3b3f45" stroke-width="2"></path><circle cx="4" cy="-20" r="1.6" fill="#3b3f45"></circle>
         <path d="M-15 0 V-30 A15 15 0 0 1 15 -30 V0" fill="none" stroke="#6f6b63" stroke-width="3.5"></path>`;
-      glass = svg`<path d="M-8 -62 V-74 A8 8 0 0 1 8 -74 V-62Z" fill=${win} stroke="#e4e1d8" stroke-width="2"></path><path d="M0 -82V-62M-8 -71H8" stroke="#e4e1d8" stroke-width="1.3"></path>
-        ${[-29, 29].map((x) => svg`<path d="M${x - 4} -62 V-72 A4 4 0 0 1 ${x + 4} -72 V-62Z" fill=${win} stroke="#e4e1d8" stroke-width="1.6"></path>`)}
+      glass = svg`<path d="M-8 -62 V-74 A8 8 0 0 1 8 -74 V-62Z" fill=${win} stroke=${stoneFrame} stroke-width="2"></path><path d="M0 -82V-62M-8 -71H8" stroke=${stoneFrame} stroke-width="1.3"></path>
+        ${[-29, 29].map((x) => svg`<path d="M${x - 4} -62 V-72 A4 4 0 0 1 ${x + 4} -72 V-62Z" fill=${win} stroke=${stoneFrame} stroke-width="1.6"></path>`)}
         ${[-58, 58].map((x) => [-92, -56].map((y) => svg`<rect x=${x - 3} y=${y} width="6" height="16" rx="3" fill=${win} stroke="#6f6b63" stroke-width="1.4"></rect>`))}`;
       front = svg`<path d="M-72 0 V-46 Q-66 -40 -67 -28 Q-60 -26 -62 -14 Q-54 -12 -54 0Z" fill="#3f8443"></path>
         ${[[-70, -34], [-68, -20], [-63, -8], [-69, -7]].map(([x, y]) => svg`<circle cx=${x} cy=${y} r="3" fill="#5aa055"></circle>`)}
@@ -488,8 +489,8 @@ class MshStartCard extends LitElement {
         ${solar ? svg`<path d="M60 -8 L56 1 M84 -8 L88 1" stroke="#90a4ae" stroke-width="2"></path><polygon points="52,-30 86,-30 92,-6 58,-6" fill="#1b2d4f" stroke="#6f93c4" stroke-width="1"></polygon>
           <path d="M63.3 -30L69.3 -6M74.6 -30L80.6 -6M55 -18H89" stroke="#6f93c4" stroke-width=".7"></path>` : nothing}`;
       glass = svg`<polygon points="-22,0 0,-50 22,0" fill=${night ? `url(#${id}win)` : "#173f2e"}></polygon>
-        <path d="M0 -50 L-30 0 H-20 Q-14 -22 0 -50 M0 -50 L30 0 H20 Q14 -22 0 -50" fill="#3b9470" stroke="#f2c94c" stroke-width="1.2" stroke-linejoin="round"></path>`;
-      front = svg`${night ? svg`<circle cx="-56" cy="-2" r="20" fill="#ffb300" opacity=".25"></circle>` : nothing}
+        <path d="M0 -50 L-30 0 H-20 Q-14 -22 0 -50 M0 -50 L30 0 H20 Q14 -22 0 -50" fill=${night ? "#256048" : "#3b9470"} stroke=${night ? "#a08a3c" : "#f2c94c"} stroke-width="1.2" stroke-linejoin="round"></path>`;
+      front = svg`${night ? [20, 16, 12, 8].map((r) => svg`<circle cx="-56" cy="-4" r=${r} fill="#ffb300" opacity=".09"></circle>`) : nothing}
         <path d="M-65 4 L-47 -1 M-65 -1 L-47 4" stroke="#6d4c41" stroke-width="3.2" stroke-linecap="round"></path>
         <path d="M-56 -17 Q-48 -8 -51 -1 H-61 Q-64 -7 -59 -10 Q-58 -13 -56 -17Z" fill="#f57c00"></path><path d="M-56 -10 Q-52 -5 -54 -1 H-58.5 Q-60 -5 -56 -10Z" fill="#ffd54f"></path>`;
     } else if (v === 8) {     // wit huis: witte gevel met twee verdiepingen en een donker schilddak vol panelen
@@ -521,9 +522,9 @@ class MshStartCard extends LitElement {
       glass = svg`<rect x="18" y="-36" width="48" height="31" fill=${win} stroke="#3b3f45" stroke-width="2"></rect>
         ${shine(19, -35, 15, 29)}${shine(35, -35, 15, 29)}${shine(50, -35, 15, 29)}
         <path d="M34 -36V-5M50 -36V-5" stroke="#3b3f45" stroke-width="2"></path>
-        <rect x="-50" y="-70" width="18" height="20" fill=${win} stroke="#fff" stroke-width="2"></rect>${shine(-49, -69, 16, 18)}<path d="M-41 -70v20" stroke="#fff" stroke-width="1.5"></path>${sill(-50, -49, 18, "#c4c8cc")}
-        <rect x="-7" y="-70" width="13" height="30" fill=${win} stroke="#fff" stroke-width="2"></rect>${shine(-6, -69, 11, 28)}<path d="M-7 -56h13" stroke="#fff" stroke-width="1.5"></path>${sill(-7, -39, 13, "#c4c8cc")}
-        <path d="M-30 -104 l7 -9 l7 9z" fill=${win} stroke="#fff" stroke-width="1.5"></path>`;
+        <rect x="-50" y="-70" width="18" height="20" fill=${win} stroke=${frame} stroke-width="2"></rect>${shine(-49, -69, 16, 18)}<path d="M-41 -70v20" stroke=${frame} stroke-width="1.5"></path>${sill(-50, -49, 18, "#c4c8cc")}
+        <rect x="-7" y="-70" width="13" height="30" fill=${win} stroke=${frame} stroke-width="2"></rect>${shine(-6, -69, 11, 28)}<path d="M-7 -56h13" stroke=${frame} stroke-width="1.5"></path>${sill(-7, -39, 13, "#c4c8cc")}
+        <path d="M-30 -104 l7 -9 l7 9z" fill=${win} stroke=${frame} stroke-width="1.5"></path>`;
       front = svg`${bush(-49, .85, "#f06292")}${bush(2, .7)}`;
     }
     return svg`<g transform="translate(${cx} ${cy}) scale(${s})">
