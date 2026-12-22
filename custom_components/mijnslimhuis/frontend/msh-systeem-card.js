@@ -248,7 +248,10 @@ class MshSysteemCard extends LitElement {
     return html`<section class="box">
       <a class="logo" href=${c.help_mail} title="Mail Mijn Slim Huis"><img src=${this.hass.themes?.darkMode ? c.logo_dark : c.logo} alt="Mijn Slim Huis de Kempen"></a>
       <p class="txt">Hulp nodig? Tik op het logo of op de knop om Mijn Slim Huis te mailen.</p>
-      <a class="btn" href=${c.help_mail}><ha-icon icon="mdi:email-outline"></ha-icon>Mail Mijn Slim Huis</a>
+      <div class="btns">
+        <a class="btn" href=${c.help_mail}><ha-icon icon="mdi:email-outline"></ha-icon>Mail Mijn Slim Huis</a>
+        <a class="btn quiet" href="https://mijnslimhuis.nl" target="_blank" rel="noopener"><ha-icon icon="mdi:open-in-new"></ha-icon>mijnslimhuis.nl</a>
+      </div>
       ${adm ? html`<div class="part ${this._hid}">
         <div class="ghd">Toegang op afstand</div>
         ${this._check(c.remote_access, "Mijn Slim Huis mag op afstand beheren", "Vinkje uit: het admin-account kan buitenshuis niet meer inloggen, alleen nog thuis. Andere accounts blijven werken.", "mdi:remote-desktop")}
