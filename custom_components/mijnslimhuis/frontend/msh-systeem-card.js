@@ -34,6 +34,9 @@ class MshSysteemCard extends LitElement {
     return (c.admin_id && this.hass.user?.id === c.admin_id) || this._on(c.show_admin);
   }
 
+  /** Klasse voor een vlak met beheervelden: grijs zolang de familie het niet ziet. */
+  get _hid() { return this._on(this._config.show_admin) ? "" : "hid"; }
+
   _flash(id, text) {
     this._busy = { ...this._busy, [id]: text };
     clearTimeout(this._timers[id]);
@@ -209,7 +212,7 @@ class MshSysteemCard extends LitElement {
       <button class="ib" aria-label=${hidden ? "Tonen" : "Verbergen"} title=${hidden ? "Tonen" : "Verbergen"}
         @click=${() => this._sbToggle(p, !hidden)}><ha-icon icon=${hidden ? "mdi:eye-off-outline" : "mdi:eye-outline"}></ha-icon></button>
     </div>`;
-    return html`<section class="box">
+    return html`<section class="box hid">
       <h2>Zijbalk</h2>
       ${b.users.length ? html`<div class="field"><span class="grow"><ha-icon icon="mdi:account-outline"></ha-icon>Gebruiker</span>
         <span class="selwrap"><select aria-label="Gebruiker" @change=${(e) => { this._sb = { ...b, ...this._sbFor(b.users.find((u) => u.id === e.target.value)), msg: "" }; }}>
@@ -232,7 +235,7 @@ class MshSysteemCard extends LitElement {
       <a class="logo" href=${c.help_mail} title="Mail Mijn Slim Huis"><img src=${this.hass.themes?.darkMode ? c.logo_dark : c.logo} alt="Mijn Slim Huis de Kempen"></a>
       <p class="txt">Hulp nodig? Tik op het logo of op de knop om Mijn Slim Huis te mailen.</p>
       <a class="btn" href=${c.help_mail}><ha-icon icon="mdi:email-outline"></ha-icon>Mail Mijn Slim Huis</a>
-      ${adm ? html`
+      ${adm ? html`<div class="part ${this._hid}">
         <div class="ghd">Toegang op afstand</div>
         ${this._check(c.remote_access, "Mijn Slim Huis mag op afstand beheren", "", "mdi:remote-desktop")}
         ${untilT ? html`<p class="txt"><b>Tijdelijke toegang</b> tot ${f.dm(untilT)} om ${f.hm(untilT)}</p>
@@ -240,7 +243,7 @@ class MshSysteemCard extends LitElement {
         : !remoteOn ? html`<div class="btns">${this._button(c.access_start, "24 uur toegang geven", "mdi:account-clock",
           "Mijn Slim Huis 24 uur toegang geven? Daarna gaat de toegang vanzelf weer dicht.")}</div>${this._note(c.access_start)}` : nothing}
         <div class="sp"></div>
-        ${this._check(c.show_admin, "Beheervelden ook voor familie tonen", "", "mdi:account-group-outline")}` : nothing}
+        ${this._check(c.show_admin, "Beheervelden ook voor familie tonen", "", "mdi:account-group-outline")}</div>` : nothing}
     </section>`;
   }
 
@@ -272,11 +275,13 @@ class MshSysteemCard extends LitElement {
           ${s({ entity: c.resolution, name: "Prijs per", style: "seg", labels: { uur: "uur", kwartier: "kwartier" }, icon: "mdi:clock-outline" })}
           ${s({ entity: c.start_chart, name: "Prijs op Start", style: "seg", labels: { inkoop: "inkoop", verkoop: "verkoop", beide: "beide" }, icon: "mdi:chart-bar" })}
           ${n({ entity: c.solar_threshold, name: "Zon-drempel", unit: "W", step: 100, decimals: 0, icon: "mdi:solar-power-variant" })}
-          ${adm ? this._check(c.colourblind, "Kleurenblind-vriendelijke kleuren", "", "mdi:eye-outline") : nothing}
+          ${adm && this._st(c.colourblind) ? html`<div class="part ${this._hid}">${this._check(c.colourblind, "Kleurenblind-vriendelijke kleuren", "", "mdi:eye-outline")}</div>` : nothing}
           <div class="btns">
             ${this._button(c.tariffs_fill, "Tarieven invullen", "mdi:auto-fix", "De opslagen voor je leverancier opnieuw invullen met de tarieven van Mijn Slim Huis? Getallen die je zelf hebt aangepast worden overschreven.")}
-            ${adm ? this._button(c.blocks_reset, "Blokken opnieuw plannen", "mdi:calendar-refresh", "Alle goedkoopste en duurste blokken vergeten en opnieuw kiezen? Ook blokken die nu lopen.") : nothing}
-          </div>${this._note(c.tariffs_fill)}${this._note(c.blocks_reset)}` : nothing}` : nothing}
+          </div>${this._note(c.tariffs_fill)}
+          ${adm && this._st(c.blocks_reset) ? html`<div class="part ${this._hid}"><div class="btns">
+            ${this._button(c.blocks_reset, "Blokken opnieuw plannen", "mdi:calendar-refresh", "Alle goedkoopste en duurste blokken vergeten en opnieuw kiezen? Ook blokken die nu lopen.")}
+          </div>${this._note(c.blocks_reset)}</div>` : nothing}` : nothing}` : nothing}
     </section>`;
   }
 
@@ -318,7 +323,7 @@ class MshSysteemCard extends LitElement {
           ${this._button(c.shutdown, "Uitzetten", "mdi:power", "Computer uitzetten? Hij gaat pas weer aan als je op de aan-knop van het kastje drukt.", "danger")}
         </div>${this._note(c.backup)}${this._note(c.reboot)}${this._note(c.shutdown)}
       </section>
-      ${adm && upd ? html`<section class="box">
+      ${adm && upd ? html`<section class="box ${this._hid}">
         <div class="head"><h2>Updates</h2><span class="pill" style="background:${n ? "#3b78b0" : "#5f6368"}">${n ? `${n} beschikbaar` : "bijgewerkt"}</span></div>
         <p class="txt">${upd.attributes.advies || ""}</p>
         ${lines.length ? html`<div class="list">${lines.map((l) => {
@@ -350,6 +355,10 @@ class MshSysteemCard extends LitElement {
     .ghd { font-size: 12px; color: var(--secondary-text-color); margin: 22px 0 2px; letter-spacing: .02em; }
     h2 + .ghd { margin-top: 10px; }
     .sp { height: 6px; }
+    .hid { background-image: linear-gradient(rgba(127, 127, 127, .2), rgba(127, 127, 127, .2)); }
+    .part.hid { margin: 14px -10px 0; padding: 2px 10px; border-radius: 10px; }
+    .part.hid > .ghd:first-child { margin-top: 10px; }
+    .part.hid > .btns { margin: 10px 0; }
     ha-icon { --mdc-icon-size: 20px; color: var(--secondary-text-color); flex: none; }
     .btn ha-icon { color: inherit; }
     .ck, .field, .item { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--msh-line); font-size: 14px; }

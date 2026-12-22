@@ -99,7 +99,7 @@ Hulp (logo en mailknop), de instellingen die de bewoner zelf regelt, en hoe het 
 |:---:|:---:|
 | <img src="docs/images/systeem-instellingen.webp" alt="Instellingen op Systeem" width="300"> | <img src="docs/images/systeem-computer.webp" alt="Computerstatus op Systeem" width="300"> |
 
-Bewoners kunnen niet bij *Instellingen* van Home Assistant. Alles wat zij zelf moeten kunnen regelen staat daarom op Systeem, niet alleen in de opties van de integratie. Beheervelden (toegang op afstand, updates) ziet alleen het beheer-account, of iedereen als *Beheervelden ook voor familie tonen* aan staat. Een HA-beheerder ziet daarnaast het blok **Zijbalk**, om de zijbalk van een andere gebruiker (bijvoorbeeld familie) te ordenen en onderdelen te verbergen.
+Bewoners kunnen niet bij *Instellingen* van Home Assistant. Alles wat zij zelf moeten kunnen regelen staat daarom op Systeem, niet alleen in de opties van de integratie. Beheervelden (toegang op afstand, updates) ziet alleen het beheer-account, of iedereen als *Beheervelden ook voor familie tonen* aan staat. Vlakken die de familie niet ziet, hebben voor de beheerder een grijze achtergrond. Een HA-beheerder ziet daarnaast het blok **Zijbalk**, om de zijbalk van een andere gebruiker (bijvoorbeeld familie) te ordenen en onderdelen te verbergen.
 
 ## Vooraf nodig
 
