@@ -100,7 +100,7 @@ class ShowAdminFieldsSwitch(RestoreEntity, SwitchEntity):
 
 
 class ColourBlindSwitch(ShowAdminFieldsSwitch):
-    """Kleurenblind-vriendelijke kleuren (Okabe-Ito) in de prijsgrafieken en blokken. Voor beheer, standaard uit;
+    """Kleurenblind-vriendelijke kleuren (Okabe-Ito) in de prijsgrafieken en blokken. Voor iedereen, standaard uit;
     de dashboards lezen de stand bij het openen."""
 
     _attr_translation_key = "colourblind"

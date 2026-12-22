@@ -289,7 +289,7 @@ class MshSysteemCard extends LitElement {
           ${s({ entity: c.resolution, name: "Prijs per", style: "seg", labels: { uur: "uur", kwartier: "kwartier" }, icon: "mdi:clock-outline" })}
           ${s({ entity: c.start_chart, name: "Prijs op Start", style: "seg", labels: { inkoop: "inkoop", verkoop: "verkoop", beide: "beide" }, icon: "mdi:chart-bar" })}
           ${n({ entity: c.solar_threshold, name: "Zon-drempel", unit: "W", step: 100, decimals: 0, icon: "mdi:solar-power-variant" })}
-          ${adm && this._st(c.colourblind) ? html`<div class="part ${this._hid}">${this._check(c.colourblind, "Kleurenblind-vriendelijke kleuren", "", "mdi:eye-outline")}</div>` : nothing}
+          ${this._check(c.colourblind, "Kleurenblind-vriendelijke kleuren", "", "mdi:eye-outline")}
           <div class="btns">
             ${this._button(c.tariffs_fill, "Tarieven invullen", "mdi:auto-fix", "De opslagen voor je leverancier opnieuw invullen met de tarieven van Mijn Slim Huis? Getallen die je zelf hebt aangepast worden overschreven.")}
           </div>${this._note(c.tariffs_fill)}
