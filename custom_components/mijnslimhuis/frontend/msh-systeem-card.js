@@ -153,9 +153,17 @@ class MshSysteemCard extends LitElement {
     }
   }
 
-  /** Zoals de zijbalk van HA zelf: verborgen = in hiddenPanels, of standaard onzichtbaar en niet in de volgorde. */
+  /** Standaarddashboard zoals HA het kiest: eigen keuze van de gebruiker, anders die van het systeem, anders Home. */
+  _sbDefault(user) {
+    let d = user.default_panel || this.hass.systemData?.default_panel || "home";
+    if (d === "lovelace" && !this.hass.panels?.lovelace?.config) d = "home";
+    return d;
+  }
+
+  /** Zoals de zijbalk van HA zelf: verborgen = in hiddenPanels, of standaard onzichtbaar en niet in de volgorde.
+   *  Het standaarddashboard staat in HA altijd bovenaan en is nooit verborgen: dat zetten we vast als eerste. */
   _sbFor(user) {
-    if (!user) return { userId: null, shown: [], hidden: [], keep: [] };
+    if (!user) return { userId: null, def: null, shown: [], hidden: [], keep: [] };
     const sb = user.sidebar || {}, order = sb.panelOrder || [], hid = new Set(sb.hiddenPanels || []);
     const title = (p) => this.hass.localize?.(`panel.${p.title}`) || p.title;
     const panels = Object.values(this.hass.panels || {})
@@ -163,12 +171,15 @@ class MshSysteemCard extends LitElement {
         && (user.is_admin || !p.require_admin))
       .map((p) => ({ url: p.url_path, title: title(p), icon: p.icon, dv: p.default_visible !== false }));
     const known = new Set(panels.map((p) => p.url));
+    const defUrl = this._sbDefault(user);
+    const def = panels.find((p) => p.url === defUrl) || null;
+    const rest = panels.filter((p) => p !== def);
     const isShown = (p) => !hid.has(p.url) && (p.dv || order.includes(p.url));
     const rank = (p) => { const i = order.indexOf(p.url); return i < 0 ? 1e6 : i; };
     return {
-      userId: user.id,
-      shown: panels.filter(isShown).sort((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title)),
-      hidden: panels.filter((p) => !isShown(p)).sort((a, b) => a.title.localeCompare(b.title)),
+      userId: user.id, def,
+      shown: rest.filter(isShown).sort((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title)),
+      hidden: rest.filter((p) => !isShown(p)).sort((a, b) => a.title.localeCompare(b.title)),
       keep: [...hid].filter((u) => !known.has(u)),   // verborgen panelen die deze gebruiker niet kan zien: laten staan
       dirty: false,
     };
@@ -191,7 +202,7 @@ class MshSysteemCard extends LitElement {
     const b = this._sb;
     try {
       await this.hass.callWS({ type: "mijnslimhuis/sidebar/set", user_id: b.userId,
-        panel_order: b.shown.map((p) => p.url), hidden_panels: [...b.hidden.map((p) => p.url), ...b.keep] });
+        panel_order: [...(b.def ? [b.def.url] : []), ...b.shown.map((p) => p.url)], hidden_panels: [...b.hidden.map((p) => p.url), ...b.keep] });
       await this._sbLoad(b.userId);
       this._sb = { ...this._sb, msg: "Opgeslagen." };
     } catch (e) {
@@ -217,9 +228,12 @@ class MshSysteemCard extends LitElement {
       ${b.users.length ? html`<div class="field"><span class="grow"><ha-icon icon="mdi:account-outline"></ha-icon>Gebruiker</span>
         <span class="selwrap"><select aria-label="Gebruiker" @change=${(e) => { this._sb = { ...b, ...this._sbFor(b.users.find((u) => u.id === e.target.value)), msg: "" }; }}>
           ${b.users.map((u) => html`<option value=${u.id} ?selected=${u.id === b.userId}>${u.name}</option>`)}</select></span></div>
-        <div class="list">${b.shown.map((p, i) => row(p, i, false))}</div>
+        <div class="list">${b.def ? html`<div class="item sbrow">
+            ${b.def.icon ? html`<ha-icon icon=${b.def.icon}></ha-icon>` : nothing}<span class="grow">${b.def.title}</span>
+            <span class="std" title="Standaarddashboard: opent als eerste en staat altijd bovenaan">standaard</span></div>` : nothing}
+          ${b.shown.map((p, i) => row(p, i, false))}</div>
         ${b.hidden.length ? html`<div class="ghd">Verborgen</div><div class="list">${b.hidden.map((p, i) => row(p, i, true))}</div>` : nothing}
-        <p class="hint block">Het standaarddashboard staat altijd bovenaan. Een open scherm van de gebruiker past zich meteen aan.</p>
+        <p class="hint block">Het standaarddashboard opent als eerste en staat altijd bovenaan. Een open scherm van de gebruiker past zich meteen aan.</p>
         <div class="btns"><button class="btn" ?disabled=${!b.dirty} @click=${() => this._sbSave()}><ha-icon icon="mdi:content-save-outline"></ha-icon>Opslaan</button></div>` : nothing}
       ${b.msg ? html`<div class="hint flash">${b.msg}</div>` : nothing}
     </section>`;
@@ -394,6 +408,8 @@ class MshSysteemCard extends LitElement {
     select option { color: #000; }
     .item .val { color: var(--secondary-text-color); font-variant-numeric: tabular-nums; white-space: nowrap; }
     .sbrow { padding: 4px 0; gap: 8px; }
+    .std { font-size: 12px; padding: 2px 9px; border-radius: 10px; white-space: nowrap; margin-right: 6px;
+      color: var(--primary-color, #03a9f4); border: 1px solid currentColor; }
     .sbrow.off .grow { color: var(--secondary-text-color); }
     .ib { border: 0; background: transparent; padding: 6px; border-radius: 6px; cursor: pointer; display: inline-flex; }
     .ib:hover { background: rgba(127, 127, 127, .15); }

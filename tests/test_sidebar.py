@@ -48,6 +48,7 @@ async def test_admin_can_read_and_set_sidebar_of_family(hass, entry, admin, hass
     users = {u["name"]: u for u in res["result"]["users"]}
     assert users["familie"]["sidebar"]["panelOrder"][0] == "slimhuis-start"
     assert users["familie"]["is_admin"] is False
+    assert users["familie"]["default_panel"] is None
 
     await client.send_json_auto_id({
         "type": "mijnslimhuis/sidebar/set", "user_id": family.id,

@@ -76,7 +76,8 @@ async def ws_sidebar_get(hass: HomeAssistant, connection: websocket_api.ActiveCo
     for user in _real_users(await hass.auth.async_get_users()):
         store = await async_user_store(hass, user.id)
         result.append({"id": user.id, "name": user.name, "is_admin": user.is_admin,
-                       "sidebar": store.data.get("sidebar")})
+                       "sidebar": store.data.get("sidebar"),
+                       "default_panel": (store.data.get("core") or {}).get("default_panel")})
     connection.send_result(msg["id"], {"users": result})
 
 
