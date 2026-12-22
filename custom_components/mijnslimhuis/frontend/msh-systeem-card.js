@@ -169,12 +169,13 @@ class MshSysteemCard extends LitElement {
     const panels = Object.values(this.hass.panels || {})
       .filter((p) => p.title && p.show_in_sidebar !== false && !MshSysteemCard.FIXED_PANELS.includes(p.url_path)
         && (user.is_admin || !p.require_admin))
-      .map((p) => ({ url: p.url_path, title: title(p), icon: p.icon, dv: p.default_visible !== false }));
+      .map((p) => ({ url: p.url_path, title: title(p), icon: p.icon, dv: p.default_visible !== false,
+        lock: user.is_admin && p.url_path === "slimhuis-systeem" }));   // een beheerder houdt Systeem altijd
     const known = new Set(panels.map((p) => p.url));
     const defUrl = this._sbDefault(user);
     const def = panels.find((p) => p.url === defUrl) || null;
     const rest = panels.filter((p) => p !== def);
-    const isShown = (p) => !hid.has(p.url) && (p.dv || order.includes(p.url));
+    const isShown = (p) => p.lock || (!hid.has(p.url) && (p.dv || order.includes(p.url)));
     const rank = (p) => { const i = order.indexOf(p.url); return i < 0 ? 1e6 : i; };
     return {
       userId: user.id, def,
@@ -226,8 +227,9 @@ class MshSysteemCard extends LitElement {
       ${hidden ? nothing : html`
         <button class="ib" aria-label="Omhoog" ?disabled=${i === 0} @click=${() => this._sbMove(i, -1)}><ha-icon icon="mdi:arrow-up"></ha-icon></button>
         <button class="ib" aria-label="Omlaag" ?disabled=${i === b.shown.length - 1} @click=${() => this._sbMove(i, 1)}><ha-icon icon="mdi:arrow-down"></ha-icon></button>`}
-      <button class="ib" aria-label=${hidden ? "Tonen" : "Verbergen"} title=${hidden ? "Tonen" : "Verbergen"}
-        @click=${() => this._sbToggle(p, !hidden)}><ha-icon icon=${hidden ? "mdi:eye-off-outline" : "mdi:eye-outline"}></ha-icon></button>
+      ${p.lock ? html`<span class="ib" aria-hidden="true"><ha-icon icon="mdi:eye-outline" style="visibility:hidden"></ha-icon></span>`
+        : html`<button class="ib" aria-label=${hidden ? "Tonen" : "Verbergen"} title=${hidden ? "Tonen" : "Verbergen"}
+        @click=${() => this._sbToggle(p, !hidden)}><ha-icon icon=${hidden ? "mdi:eye-off-outline" : "mdi:eye-outline"}></ha-icon></button>`}
     </div>`;
     return html`<section class="box hid">
       <h2>Zijbalk</h2>

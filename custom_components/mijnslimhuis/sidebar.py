@@ -53,6 +53,23 @@ async def async_apply_default_sidebar(hass: HomeAssistant) -> None:
         changed = True
     if changed:
         await store.async_save({"done": sorted(done)})
+    await async_unhide_systeem_for_admins(hass)
+
+
+async def async_unhide_systeem_for_admins(hass: HomeAssistant) -> None:
+    """Een beheerder mag Systeem niet kwijtraken (wens Johan 22-12): staat het bij een admin op
+    verborgen, dan halen we het weer tevoorschijn."""
+    for user in _real_users(await hass.auth.async_get_users()):
+        if not user.is_admin:
+            continue
+        try:
+            user_store = await async_user_store(hass, user.id)
+            sb = user_store.data.get("sidebar")
+            if isinstance(sb, dict) and URL_SYSTEEM in (sb.get("hiddenPanels") or []):
+                await user_store.async_set_item("sidebar", {
+                    **sb, "hiddenPanels": [p for p in sb["hiddenPanels"] if p != URL_SYSTEEM]})
+        except Exception:  # noqa: BLE001
+            _LOGGER.warning("Zijbalk van %s niet kunnen nakijken", user.name, exc_info=True)
 
 
 def _real_users(users) -> list:
@@ -100,7 +117,7 @@ async def ws_sidebar_set(hass: HomeAssistant, connection: websocket_api.ActiveCo
     current = store.data.get("sidebar")
     value = dict(current) if isinstance(current, dict) else {}
     value["panelOrder"] = list(msg["panel_order"])
-    value["hiddenPanels"] = list(msg["hidden_panels"])
+    value["hiddenPanels"] = [p for p in msg["hidden_panels"] if not (user.is_admin and p == URL_SYSTEEM)]
     await store.async_set_item("sidebar", value)
     _LOGGER.info("Zijbalk van %s op afstand ingesteld", user.name)
     connection.send_result(msg["id"], {"sidebar": value})

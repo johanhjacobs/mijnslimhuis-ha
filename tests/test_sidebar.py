@@ -75,3 +75,16 @@ async def test_sidebar_commands_need_admin(hass, entry, hass_ws_client, hass_rea
     await client.send_json_auto_id({"type": "mijnslimhuis/sidebar/get"})
     res = await client.receive_json()
     assert not res["success"] and res["error"]["code"] == "unauthorized"
+
+
+async def test_admin_keeps_systeem(hass, entry, admin, hass_ws_client):
+    (await async_user_store(hass, admin.id)).data["sidebar"] = {
+        "panelOrder": ["slimhuis-start"], "hiddenPanels": ["slimhuis-systeem", "map"]}
+    await setup(hass, entry)
+    assert (await async_user_store(hass, admin.id)).data["sidebar"]["hiddenPanels"] == ["map"]
+
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "mijnslimhuis/sidebar/set", "user_id": admin.id,
+                                    "panel_order": [], "hidden_panels": ["slimhuis-systeem", "todo"]})
+    assert (await client.receive_json())["success"]
+    assert (await async_user_store(hass, admin.id)).data["sidebar"]["hiddenPanels"] == ["todo"]
