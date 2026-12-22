@@ -341,7 +341,7 @@ class MshStartCard extends LitElement {
   _houseSide() { return { 1: [66, 66], 2: [60, 60], 3: [78, 78], 4: [58, 72], 5: [80, 80], 6: [70, 70], 7: [46, 46], 8: [66, 66] }[this._houseStyle()]; }
 
   /** Waar de zonnepijl eindigt: net boven het dak, per huisje. */
-  _houseTip() { return { 1: [-17, -114], 2: [-22, -130], 3: [-14, -130], 4: [-30, -136], 5: [-10, -92], 6: [-8, -124], 7: [-6, -98], 8: [-8, -132] }[this._houseStyle()]; }
+  _houseTip() { return { 1: [-17, -114], 2: [-22, -130], 3: [-14, -130], 4: [-30, -136], 5: [-10, -92], 6: [-8, -124], 7: [-6, -106], 8: [-8, -132] }[this._houseStyle()]; }
 
   /** Huis in eigen eenheden: grond op y=0, midden op x=0 (geschaald met s). */
   _house(cx, cy, s, night, id, solar) {
@@ -361,99 +361,200 @@ class MshStartCard extends LitElement {
       }
       return svg`<g>${cells}</g>`;
     };
-    const door = (x, y, w, h) => svg`<rect x=${x} y=${y} width=${w} height=${h} fill="var(--msh-house)" rx="1.5"></rect>
-      <circle cx=${x + w - 4} cy=${y + h / 2} r="1.3" fill="#fff" opacity=".8"></circle>`;
-    let body, glass;
+    // gedeelde details: schaduw onder de dakrand, spiegeling in het glas, vensterbank, voegen en struikjes
+    const eave = (x, y, w, h = 5) => svg`<rect x=${x} y=${y} width=${w} height=${h} fill="#000" opacity=".16"></rect>`;
+    const shine = (x, y, w, h) => night ? nothing
+      : svg`<path d="M${x + w * .12} ${y + h} L${x + w * .5} ${y} H${x + w * .78} L${x + w * .4} ${y + h}Z" fill="#fff" opacity=".32"></path>`;
+    const sill = (x, y, w, c = "#dfe3e6") => svg`<rect x=${x - 2} y=${y} width=${w + 4} height="2.6" fill=${c}></rect>`;
+    const joints = (x0, x1, y0, y1, row, len, c) => {
+      let d = "";
+      for (let y = y1 - row, r = 0; y >= y0 - .1; y -= row, r++) {
+        d += `M${x0} ${y}H${x1}`;
+        for (let x = x0 + (r % 2 ? len / 2 : len); x < x1 - 1; x += len) d += `M${x} ${y}v${row}`;
+      }
+      return svg`<path d=${d} stroke=${c} stroke-width=".7" fill="none"></path>`;
+    };
+    const bush = (x, k = 1, bloom = null) => svg`<g transform="translate(${x} 2) scale(${k})">
+      <circle cx="-6" cy="-5" r="5.5" fill="#2f6b35"></circle><circle cx="6" cy="-5" r="5.5" fill="#2f6b35"></circle>
+      <circle cx="0" cy="-8" r="7" fill="#3f8443"></circle><circle cx="-2" cy="-10" r="3.5" fill="#5aa055"></circle>
+      ${bloom ? [[-6, -6], [1, -12], [5, -6], [0, -5]].map(([a, b]) => svg`<circle cx=${a} cy=${b} r="1.4" fill=${bloom}></circle>`) : nothing}</g>`;
+    const door = (x, y, w, h) => svg`<rect x=${x - 2} y=${y - 2} width=${w + 4} height=${h + 2} fill="#fff" opacity=".85" rx="1"></rect>
+      <rect x=${x} y=${y} width=${w} height=${h} fill="var(--msh-house)" rx="1"></rect>
+      <rect x=${x + 3.5} y=${y + 4} width=${w - 7} height=${h * .3} rx="1" fill=${night ? "#ffd97a" : "#cfe6f5"}></rect>
+      <rect x=${x + 3.5} y=${y + h * .5} width=${w - 7} height=${h * .38} rx="1" fill="#000" opacity=".12"></rect>
+      <circle cx=${x + w - 2.6} cy=${y + h * .47} r="1.3" fill="#fff"></circle>
+      <rect x=${x - 4} y="-2.5" width=${w + 8} height="4" rx="1" fill="#c4c8cc"></rect>`;
+    let body, glass, front = nothing;   // front = voor de ramen langs (struikjes)
     if (v === 1) {            // modern: witte kubus met houten deel, plat dak met schuine panelen
       body = svg`<rect x="-66" y="-82" width="132" height="82" fill="#f6f4ef"></rect>
         <rect x="18" y="-82" width="48" height="82" fill="#9a6b45"></rect>
-        ${[24, 32, 40, 48, 56].map((x) => svg`<line x1=${x} y1="-82" x2=${x} y2="0" stroke="#7d5536" stroke-width="1"></line>`)}
-        <rect x="-72" y="-88" width="144" height="7" fill="#3b3f45"></rect>
-        ${solar ? [-60, -30, 0, 30].map((x) => svg`<polygon points="${x},-89 ${x + 26},-89 ${x + 22},-104 ${x + 4},-104" fill="#1b2d4f" stroke="#6f93c4" stroke-width=".8"></polygon>`) : nothing}
-        ${door(-6, -40, 18, 40)}`;
-      glass = svg`<rect x="-58" y="-70" width="56" height="26" fill=${win} stroke="#3b3f45" stroke-width="2"></rect>
-        <rect x="-58" y="-36" width="40" height="28" fill=${win} stroke="#3b3f45" stroke-width="2"></rect>
-        <rect x="26" y="-66" width="32" height="40" fill=${win} stroke="#5d3f27" stroke-width="2"></rect>`;
+        <path d="M24 -82V0M30 -82V0M36 -82V0M42 -82V0M48 -82V0M54 -82V0M60 -82V0" stroke="#7d5536" stroke-width="1"></path>
+        <path d="M27 -82V0M45 -82V0M57 -82V0" stroke="#b07f56" stroke-width="1"></path>
+        <rect x="-66" y="-4" width="132" height="4" fill="#8d9299"></rect>
+        ${eave(-66, -81, 132, 6)}
+        <rect x="-72" y="-88" width="144" height="7" fill="#3b3f45"></rect><rect x="-72" y="-88" width="144" height="1.8" fill="#626870"></rect>
+        ${solar ? [-60, -30, 0, 30].map((x) => svg`<polygon points="${x},-89 ${x + 26},-89 ${x + 22},-104 ${x + 4},-104" fill="#1b2d4f" stroke="#6f93c4" stroke-width=".8"></polygon>
+          <path d="M${x + 13} -89V-104M${x + 2} -96.5H${x + 24}" stroke="#6f93c4" stroke-width=".6"></path>`) : nothing}
+        ${door(-6, -40, 18, 40)}<rect x="-10" y="-43.5" width="26" height="3" fill="#3b3f45"></rect>`;
+      glass = svg`${[[-58, -70, 56, 26, "#3b3f45"], [-58, -36, 40, 27, "#3b3f45"], [26, -66, 32, 40, "#5d3f27"]].map(([x, y, w, h, c]) =>
+          svg`<rect x=${x} y=${y} width=${w} height=${h} fill=${win} stroke=${c} stroke-width="2"></rect>${shine(x + 1, y + 1, w - 2, h - 2)}`)}
+        <path d="M-39 -70V-44M-21 -70V-44M-38 -36V-9" stroke="#3b3f45" stroke-width="1.6"></path><path d="M42 -66V-26" stroke="#5d3f27" stroke-width="1.6"></path>`;
+      front = svg`${bush(-56, .8)}${bush(36, .75)}${bush(54, .95)}`;
     } else if (v === 2) {     // Hollands: baksteen, steil pannendak, witte kozijnen
       body = svg`<rect x="-60" y="-74" width="120" height="74" fill="#b4563c"></rect>
-        ${[-64, -56, -48, -40, -32, -24, -16, -8].map((y) => svg`<line x1="-60" x2="60" y1=${y} y2=${y} stroke="#9c4632" stroke-width=".8"></line>`)}
+        ${joints(-60, 60, -72, 0, 6, 12, "#9c4632")}
+        <rect x="-60" y="-5" width="120" height="5" fill="#7a3828"></rect>
         <path d="M-72 -72 L0 -138 L72 -72Z" fill="#3c4148"></path>
-        ${[-118, -104, -90].map((y) => { const w = (y + 138) * 72 / 66; return svg`<line x1=${-w} x2=${w} y1=${y} y2=${y} stroke="#2c3036" stroke-width="1.2"></line>`; })}
-        ${grid([[-14, -125], [-2, -125], [-46, -80], [-60, -80]].map(([x, y]) => [x, y]), 3, 2)}
-        <path d="M-14 -46 h28 l-3 -5 h-22z" fill="#2c3036"></path>${door(-10, -42, 20, 42)}`;
+        ${[-126, -117, -108, -99, -90, -81].map((y) => { const w = (y + 138) * 72 / 66; return svg`<line x1=${-w} x2=${w} y1=${y} y2=${y} stroke="#2c3036" stroke-width="1.1"></line>`; })}
+        ${grid([[-14, -125], [-2, -125], [-46, -80], [-60, -80]], 3, 2)}
+        <path d="M-73 -70.5 L0 -138 L73 -70.5" fill="none" stroke="#f3efe6" stroke-width="3" stroke-linejoin="round"></path>
+        ${eave(-60, -72, 120, 5)}
+        ${[-50, 24].map((x) => svg`<rect x=${x} y="-66" width="28" height="4.5" fill="#8f3d2a"></rect>`)}
+        <path d="M-15 -47 h30 l-3 -5 h-24z" fill="#2c3036"></path>${door(-10, -42, 20, 42)}`;
       glass = svg`${[[-48, -60], [26, -60]].map(([x, y]) => svg`<rect x=${x} y=${y} width="24" height="30" fill=${win} stroke=${glassStroke} stroke-width="3"></rect>
-          <line x1=${x + 12} x2=${x + 12} y1=${y} y2=${y + 30} stroke="#fff" stroke-width="2"></line><line x1=${x} x2=${x + 24} y1=${y + 13} y2=${y + 13} stroke="#fff" stroke-width="2"></line>`)}
-        <circle cx="0" cy="-96" r="7" fill=${win} stroke="#fff" stroke-width="2"></circle>`;
+          ${shine(x + 1, y + 1, 22, 28)}
+          <path d="M${x + 12} ${y}v30M${x} ${y + 11}h24" stroke="#fff" stroke-width="2"></path>`)}
+        <circle cx="0" cy="-96" r="7" fill=${win} stroke="#fff" stroke-width="2"></circle><path d="M0 -103v14M-7 -96h14" stroke="#fff" stroke-width="1.3"></path>`;
+      front = svg`${[-49, 25].map((x) => svg`<rect x=${x} y="-28" width="26" height="5" rx="1" fill="#6d4c41"></rect>
+          ${[3, 8, 13, 18, 23].map((d, i) => svg`<circle cx=${x + d} cy="-29.5" r="2.6" fill="#3f8443"></circle><circle cx=${x + d} cy="-31" r="1.6" fill=${i % 2 ? "#ffd54f" : "#f06292"}></circle>`)}`)}
+        ${bush(-46, .85)}${bush(46, .85)}`;
     } else if (v === 3) {     // schuurwoning van opzij: lang zwart dak vol panelen, houten gevel
       body = svg`<rect x="-78" y="-62" width="156" height="62" fill="#2f3439"></rect>
-        ${Array.from({ length: 19 }, (_, i) => -74 + i * 8).map((x) => svg`<line x1=${x} x2=${x} y1="-62" y2="0" stroke="#3d444b" stroke-width="1.2"></line>`)}
+        <path d=${Array.from({ length: 19 }, (_, i) => `M${-74 + i * 8} -62V0`).join("")} stroke="#3d444b" stroke-width="1.2"></path>
+        <rect x="22" y="-60" width="32" height="60" fill="#9a6b45"></rect>
+        <path d="M28 -60V0M34 -60V0M40 -60V0M46 -60V0" stroke="#7d5536" stroke-width="1"></path>
+        <rect x="-78" y="-4" width="156" height="4" fill="#6b7178"></rect>
         <polygon points="-84,-60 84,-60 62,-122 -62,-122" fill="#1e2226"></polygon>
+        ${eave(-78, -59, 156, 6)}
         ${grid([[-56, -116], [56, -116], [72, -68], [-72, -68]], 2, 6)}
-        ${door(30, -40, 20, 40)}`;
-      glass = svg`<rect x="-66" y="-50" width="80" height="40" fill=${win} stroke="#1e2226" stroke-width="3"></rect>
-        ${[-46, -26, -6].map((x) => svg`<line x1=${x} x2=${x} y1="-50" y2="-10" stroke="#1e2226" stroke-width="2.5"></line>`)}
-        <rect x="56" y="-50" width="14" height="30" fill=${win} stroke="#1e2226" stroke-width="2.5"></rect>`;
+        <path d="M-62 -122H62" stroke="#4a5259" stroke-width="2.5" stroke-linecap="round"></path>
+        <path d="M-84 -60H84M-75 -59V-1" stroke="#7b858e" stroke-width="2.4" fill="none"></path>
+        ${door(30, -40, 18, 40)}<circle cx="26" cy="-44" r="1.8" fill="#ffd97a"></circle>`;
+      glass = svg`<rect x="-66" y="-50" width="80" height="42" fill=${win} stroke="#14171a" stroke-width="3"></rect>
+        ${[-65, -45, -25, -5].map((x) => shine(x, -49, 18, 40))}
+        <path d="M-46 -50V-8M-26 -50V-8M-6 -50V-8" stroke="#14171a" stroke-width="2.5"></path>
+        <rect x="58" y="-50" width="14" height="30" fill=${win} stroke="#14171a" stroke-width="2.5"></rect>${shine(59, -49, 12, 28)}`;
+      front = svg`<rect x="-68" y="-3.5" width="84" height="5" rx="1" fill="#b08a63"></rect>${bush(66, .85)}${bush(20, .5)}`;
     } else if (v === 5) {     // bungalow: breed en laag, één laag met een laag schilddak vol panelen
       body = svg`<rect x="-80" y="-50" width="160" height="50" fill="#e8dccb"></rect>
-        ${[-40, -30, -20, -10].map((y) => svg`<line x1="-80" x2="80" y1=${y} y2=${y} stroke="#d6c7b1" stroke-width=".8"></line>`)}
+        ${joints(-80, 80, -48, 0, 6, 14, "#d6c7b1")}
+        <rect x="-80" y="-6" width="160" height="6" fill="#a08f79"></rect>
         <polygon points="-92,-48 92,-48 62,-84 -62,-84" fill="#4a4f57"></polygon>
+        ${eave(-80, -47, 160, 5)}
         ${grid([[-56, -80], [56, -80], [80, -53], [-80, -53]], 2, 6)}
-        ${door(-9, -40, 18, 40)}`;
-      glass = svg`<rect x="-70" y="-38" width="48" height="26" fill=${win} stroke="#fff" stroke-width="3"></rect>
-        <line x1="-46" x2="-46" y1="-38" y2="-12" stroke="#fff" stroke-width="2"></line>
-        <rect x="22" y="-38" width="48" height="26" fill=${win} stroke="#fff" stroke-width="3"></rect>
-        <line x1="46" x2="46" y1="-38" y2="-12" stroke="#fff" stroke-width="2"></line>`;
+        <path d="M-62 -84H62" stroke="#6b727b" stroke-width="2.5" stroke-linecap="round"></path>
+        <path d="M-92 -48H92M-76 -47V-1M76 -47V-1" stroke="#f6f4ef" stroke-width="2.4" fill="none"></path>
+        ${door(-9, -38, 18, 38)}`;
+      glass = svg`${[-68, 20].map((x) => svg`<rect x=${x} y="-38" width="48" height="24" fill=${win} stroke="#fff" stroke-width="3"></rect>
+          ${shine(x + 1, -37, 14, 22)}${shine(x + 17, -37, 14, 22)}${shine(x + 33, -37, 14, 22)}
+          <path d="M${x + 16} -38v24M${x + 32} -38v24" stroke="#fff" stroke-width="2"></path>${sill(x, -13, 48, "#f6f4ef")}`)}`;
+      front = svg`${bush(-60, .75, "#f06292")}${bush(-40, .65)}${bush(-22, .5, "#ffd54f")}${bush(26, .5, "#ffd54f")}${bush(44, .65)}${bush(62, .75, "#f06292")}`;
     } else if (v === 6) {     // kasteel: hoge burcht tussen twee torens met kantelen en spitse daken erachter, panelen op het dak
       const stone = "#a7a39a", dark = "#8a867d";
       const crenels = (x0, x1, y) => { const out = []; for (let x = x0; x < x1 - 1; x += 8) out.push(svg`<rect x=${x} y=${y - 7} width="5" height="7" fill=${stone}></rect>`); return out; };
       body = svg`<rect x="-46" y="-100" width="92" height="100" fill=${stone}></rect>
-        ${[-84, -68, -52, -36, -20].map((y) => svg`<line x1="-46" x2="46" y1=${y} y2=${y} stroke=${dark} stroke-width=".8"></line>`)}
-        ${crenels(-46, 46, -100)}
-        ${[-58, 58].map((x) => svg`<path d="M${x - 11} -118 L${x} -152 L${x + 11} -118Z" fill="#3f4a5a"></path>`)}
-        <rect x="-72" y="-118" width="28" height="118" fill=${stone}></rect><rect x="44" y="-118" width="28" height="118" fill=${stone}></rect>
+        ${joints(-46, 46, -96, 0, 12, 18, dark)}
+        ${crenels(-46, 46, -100)}<rect x="-46" y="-101" width="92" height="3" fill="#bdb9b0"></rect>
+        ${[-58, 58].map((x) => svg`<path d="M${x - 12} -118 L${x} -152 L${x + 12} -118Z" fill="#3f4a5a"></path><path d="M${x} -152 L${x + 12} -118 H${x + 3}Z" fill="#2f3846"></path>`)}
+        ${[-72, 44].map((x) => svg`<rect x=${x} y="-118" width="28" height="118" fill=${stone}></rect>${joints(x, x + 28, -110, 0, 10, 14, dark)}
+          <rect x=${x + 20} y="-118" width="8" height="118" fill="#000" opacity=".1"></rect>
+          <rect x=${x - 2} y="-119" width="32" height="4" fill="#bdb9b0"></rect>${eave(x, -115, 28, 3)}`)}
         ${crenels(-72, -44, -118)}${crenels(44, 72, -118)}
-        <line x1="-58" x2="-58" y1="-151" y2="-168" stroke="#eceff1" stroke-width="1.5"></line>
-        <path d="M-58 -168 L-43 -163.5 L-58 -159Z" fill="var(--msh-house)"></path>
-        ${solar ? [-40, -14, 12].map((x) => svg`<polygon points="${x},-101 ${x + 24},-101 ${x + 20},-114 ${x + 4},-114" fill="#1b2d4f" stroke="#6f93c4" stroke-width=".8"></polygon>`) : nothing}
+        <path d="M-58 -151V-168M58 -151V-168" stroke="#eceff1" stroke-width="1.5"></path>
+        <path d="M-58 -168 L-43 -163.5 L-58 -159Z M58 -168 L73 -163.5 L58 -159Z" fill="var(--msh-house)"></path>
+        ${solar ? [-40, -14, 12].map((x) => svg`<polygon points="${x},-101 ${x + 24},-101 ${x + 20},-114 ${x + 4},-114" fill="#1b2d4f" stroke="#6f93c4" stroke-width=".8"></polygon>
+          <path d="M${x + 12} -101V-114M${x + 2} -107.5H${x + 22}" stroke="#6f93c4" stroke-width=".6"></path>`) : nothing}
         <path d="M-14 0 V-30 A14 14 0 0 1 14 -30 V0Z" fill="var(--msh-house)"></path>
-        <path d="M-14 0 V-30 A14 14 0 0 1 14 -30 V0" fill="none" stroke=${dark} stroke-width="2.5"></path>`;
-      glass = svg`<path d="M-8 -62 V-74 A8 8 0 0 1 8 -74 V-62Z" fill=${win} stroke="#fff" stroke-width="2"></path>
-        ${[-58, 58].map((x) => svg`<rect x=${x - 3} y="-92" width="6" height="16" rx="3" fill=${win}></rect><rect x=${x - 3} y="-56" width="6" height="16" rx="3" fill=${win}></rect>`)}`;
-    } else if (v === 7) {     // tent: tentdoek met ingang, scheerlijnen en een los zonnepaneel ernaast
-      body = svg`<path d="M-84 2 L-62 0 M84 2 L62 0" stroke="#cfd8dc" stroke-width="1"></path>
+        <path d="M-7 0V-42M0 0V-44M7 0V-42" stroke="#000" stroke-opacity=".22" stroke-width="1.2"></path>
+        <path d="M-13 -12H13M-13 -28H13" stroke="#3b3f45" stroke-width="2"></path><circle cx="4" cy="-20" r="1.6" fill="#3b3f45"></circle>
+        <path d="M-15 0 V-30 A15 15 0 0 1 15 -30 V0" fill="none" stroke="#6f6b63" stroke-width="3.5"></path>`;
+      glass = svg`<path d="M-8 -62 V-74 A8 8 0 0 1 8 -74 V-62Z" fill=${win} stroke="#e4e1d8" stroke-width="2"></path><path d="M0 -82V-62M-8 -71H8" stroke="#e4e1d8" stroke-width="1.3"></path>
+        ${[-29, 29].map((x) => svg`<path d="M${x - 4} -62 V-72 A4 4 0 0 1 ${x + 4} -72 V-62Z" fill=${win} stroke="#e4e1d8" stroke-width="1.6"></path>`)}
+        ${[-58, 58].map((x) => [-92, -56].map((y) => svg`<rect x=${x - 3} y=${y} width="6" height="16" rx="3" fill=${win} stroke="#6f6b63" stroke-width="1.4"></rect>`))}`;
+      front = svg`<path d="M-72 0 V-46 Q-66 -40 -67 -28 Q-60 -26 -62 -14 Q-54 -12 -54 0Z" fill="#3f8443"></path>
+        ${[[-70, -34], [-68, -20], [-63, -8], [-69, -7]].map(([x, y]) => svg`<circle cx=${x} cy=${y} r="3" fill="#5aa055"></circle>`)}
+        ${bush(-28, .7)}${bush(28, .7)}${bush(60, .85)}`;
+    } else if (v === 7) {     // tent: tentdoek met ingang, scheerlijnen, kampvuur en een los zonnepaneel ernaast
+      body = svg`<path d="M-86 2 L-37 -45 M86 2 L37 -45" stroke="#cfd8dc" stroke-width="1"></path>
+        <path d="M-86 4 v-7 M86 4 v-7" stroke="#6d4c41" stroke-width="2"></path>
         <polygon points="-74,0 0,-90 74,0" fill="#2e7d5b"></polygon>
         <polygon points="0,-90 74,0 30,0" fill="#256a4c"></polygon>
-        <line x1="0" y1="-90" x2="0" y2="-98" stroke="#5d4037" stroke-width="2.5"></line>
+        <path d="M0 -90 L-52 0 M0 -90 L52 0" stroke="#1c5a40" stroke-width="1" opacity=".7"></path>
+        <path d="M-8.2 -80 L0 -90 L8.2 -80 L0 -76Z" fill="#f2c94c"></path>
+        <path d="M-74 0 L-69 -6 H69 L74 0Z" fill="#1c5a40"></path>
+        <line x1="0" y1="-90" x2="0" y2="-100" stroke="#5d4037" stroke-width="2.5"></line>
+        <path d="M0 -100 L12 -96.5 L0 -93Z" fill="var(--msh-house)"></path>
         <path d="M-74 0 L0 -90 L74 0" fill="none" stroke="#1c5a40" stroke-width="2.5" stroke-linejoin="round"></path>
-        ${solar ? svg`<polygon points="52,-30 86,-30 92,-6 58,-6" fill="#1b2d4f" stroke="#6f93c4" stroke-width="1"></polygon>
-          <line x1="72" y1="-6" x2="72" y2="0" stroke="#90a4ae" stroke-width="2"></line>` : nothing}`;
+        ${solar ? svg`<path d="M60 -8 L56 1 M84 -8 L88 1" stroke="#90a4ae" stroke-width="2"></path><polygon points="52,-30 86,-30 92,-6 58,-6" fill="#1b2d4f" stroke="#6f93c4" stroke-width="1"></polygon>
+          <path d="M63.3 -30L69.3 -6M74.6 -30L80.6 -6M55 -18H89" stroke="#6f93c4" stroke-width=".7"></path>` : nothing}`;
       glass = svg`<polygon points="-22,0 0,-50 22,0" fill=${night ? `url(#${id}win)` : "#173f2e"}></polygon>
-        <path d="M0 -50 L-30 0 M0 -50 L30 0" stroke="#f2c94c" stroke-width="1.5" opacity=".8"></path>`;
+        <path d="M0 -50 L-30 0 H-20 Q-14 -22 0 -50 M0 -50 L30 0 H20 Q14 -22 0 -50" fill="#3b9470" stroke="#f2c94c" stroke-width="1.2" stroke-linejoin="round"></path>`;
+      front = svg`${night ? svg`<circle cx="-56" cy="-2" r="20" fill="#ffb300" opacity=".25"></circle>` : nothing}
+        <path d="M-65 4 L-47 -1 M-65 -1 L-47 4" stroke="#6d4c41" stroke-width="3.2" stroke-linecap="round"></path>
+        <path d="M-56 -17 Q-48 -8 -51 -1 H-61 Q-64 -7 -59 -10 Q-58 -13 -56 -17Z" fill="#f57c00"></path><path d="M-56 -10 Q-52 -5 -54 -1 H-58.5 Q-60 -5 -56 -10Z" fill="#ffd54f"></path>`;
     } else if (v === 8) {     // wit huis: witte gevel met twee verdiepingen en een donker schilddak vol panelen
       body = svg`<rect x="-66" y="-78" width="132" height="78" fill="#fbfaf6"></rect>
+        <rect x="-66" y="-40.5" width="132" height="2.5" fill="#e3e0d7"></rect>
         <rect x="-66" y="-7" width="132" height="7" fill="#8d9299"></rect>
-        <rect x="-66" y="-78" width="132" height="4" fill="#dcdad2"></rect>
+        ${eave(-66, -77, 132, 5)}
         <polygon points="-76,-77 76,-77 46,-124 -46,-124" fill="#3f4650"></polygon>
         ${grid([[-42, -119], [42, -119], [64, -83], [-64, -83]], 2, 5)}
-        <rect x="-15" y="-46" width="30" height="4" fill="#3f4650"></rect>${door(-10, -42, 20, 42)}`;
-      glass = svg`${[-52, 30].map((x) => [-67, -34].map((y) => svg`<rect x=${x} y=${y} width="22" height="19" fill=${win} stroke="#3f4650" stroke-width="1.8"></rect>
-          <line x1=${x + 11} x2=${x + 11} y1=${y} y2=${y + 19} stroke="#3f4650" stroke-width="1.4"></line>`))}
-        <rect x="-7" y="-67" width="14" height="15" fill=${win} stroke="#3f4650" stroke-width="1.8"></rect>`;
-    } else {                  // twee volumes: hoge kap met panelen en lage glazen aanbouw, boom ernaast
-      body = svg`<rect x="10" y="-44" width="62" height="44" fill="#e9e4da"></rect><rect x="6" y="-48" width="70" height="6" fill="#3b3f45"></rect>
+        <path d="M-46 -124H46" stroke="#626b76" stroke-width="2.5" stroke-linecap="round"></path>
+        <path d="M-76 -77H76M-62 -76V-7M62 -76V-7" stroke="#b9bfc5" stroke-width="2.2" fill="none"></path>
+        ${door(-10, -40, 20, 40)}<path d="M-17 -44 H17 L13 -49 H-13Z" fill="#3f4650"></path>
+        ${[-15, 15].map((x) => svg`<circle cx=${x} cy="-32" r="1.6" fill="#ffd97a"></circle>`)}`;
+      glass = svg`${[-52, 28].map((x) => [-67, -34].map((y) => svg`<rect x=${x} y=${y} width="24" height="19" fill=${win} stroke="#3f4650" stroke-width="1.8"></rect>
+          ${shine(x + 1, y + 1, 22, 17)}<path d="M${x + 12} ${y}v19M${x} ${y + 6.5}h24" stroke="#3f4650" stroke-width="1.2"></path>${sill(x, y + 20, 24, "#cfd3d6")}`))}
+        <rect x="-8" y="-67" width="16" height="15" fill=${win} stroke="#3f4650" stroke-width="1.8"></rect>${shine(-7, -66, 14, 13)}${sill(-8, -51, 16, "#cfd3d6")}`;
+      front = svg`${bush(-52, .8, "#f06292")}${bush(-32, .7)}${bush(32, .7)}${bush(52, .8, "#f06292")}`;
+    } else {                  // twee volumes: hoge kap met panelen en lage glazen aanbouw
+      body = svg`<rect x="10" y="-44" width="62" height="44" fill="#e9e4da"></rect>${eave(12, -42, 60, 5)}
+        <rect x="6" y="-49" width="70" height="7" fill="#3b3f45"></rect><rect x="6" y="-49" width="70" height="1.8" fill="#626870"></rect>
         <rect x="-58" y="-80" width="70" height="80" fill="#f3efe6"></rect>
+        <rect x="-58" y="-5" width="130" height="5" fill="#8d9299"></rect>
         <path d="M-66 -78 L-23 -136 L20 -78Z" fill="#4a4f57"></path>
+        ${[-124, -115, -106, -97, -88].map((y) => { const w = (y + 136) * 43 / 58; return svg`<line x1=${-23 - w} x2=${-23 + w} y1=${y} y2=${y} stroke="#393d44" stroke-width="1.1"></line>`; })}
         ${grid([[-28, -128], [-20, -128], [-52, -84], [-60, -84]], 3, 2)}
-        ${door(-30, -42, 18, 42)}`;
-      glass = svg`<rect x="18" y="-36" width="46" height="30" fill=${win} stroke="#3b3f45" stroke-width="2"></rect>
-        <line x1="41" x2="41" y1="-36" y2="-6" stroke="#3b3f45" stroke-width="2"></line>
-        <rect x="-50" y="-70" width="18" height="22" fill=${win} stroke="#fff" stroke-width="2"></rect>
-        <rect x="-6" y="-70" width="12" height="30" fill=${win} stroke="#fff" stroke-width="2"></rect>
+        <path d="M-67 -76.5 L-23 -136 L21 -76.5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"></path>
+        ${eave(-58, -78, 70, 5)}
+        ${door(-30, -40, 18, 40)}<rect x="-35" y="-46" width="28" height="3.5" fill="#3b3f45"></rect>`;
+      glass = svg`<rect x="18" y="-36" width="48" height="31" fill=${win} stroke="#3b3f45" stroke-width="2"></rect>
+        ${shine(19, -35, 15, 29)}${shine(35, -35, 15, 29)}${shine(50, -35, 15, 29)}
+        <path d="M34 -36V-5M50 -36V-5" stroke="#3b3f45" stroke-width="2"></path>
+        <rect x="-50" y="-70" width="18" height="20" fill=${win} stroke="#fff" stroke-width="2"></rect>${shine(-49, -69, 16, 18)}<path d="M-41 -70v20" stroke="#fff" stroke-width="1.5"></path>${sill(-50, -49, 18, "#c4c8cc")}
+        <rect x="-7" y="-70" width="13" height="30" fill=${win} stroke="#fff" stroke-width="2"></rect>${shine(-6, -69, 11, 28)}<path d="M-7 -56h13" stroke="#fff" stroke-width="1.5"></path>${sill(-7, -39, 13, "#c4c8cc")}
         <path d="M-30 -104 l7 -9 l7 9z" fill=${win} stroke="#fff" stroke-width="1.5"></path>`;
+      front = svg`${bush(-49, .85, "#f06292")}${bush(2, .7)}`;
     }
     return svg`<g transform="translate(${cx} ${cy}) scale(${s})">
       <ellipse cx="0" cy="4" rx="95" ry="8" fill="#000" opacity=".18"></ellipse>
-      <g style="filter:${dim}">${body}</g>${glass}</g>`;
+      <g style="filter:${dim}">${body}</g>${glass}<g style="filter:${dim}">${front}</g></g>`;
+  }
+
+  /** Stalen hoogspanningsmast met isolatoren en twee draden naar de rand; 's nachts lichter, anders valt hij weg. */
+  _pylon(gx, cy, s, night) {
+    const steel = night ? "#a3afbb" : "#5d6874", brace = night ? "#8593a1" : "#7b8794", glass = night ? "#b9d9e8" : "#8fc1d9";
+    const wire = (x, y) => svg`<path d="M${gx + x * s} ${cy + y * s} Q${(gx + x * s) / 2} ${cy + (y + 16) * s} 0 ${cy + (y + 4) * s}"
+      fill="none" stroke=${night ? "#a3afbb" : "#39424c"} stroke-opacity=".7" stroke-width=${1.4 * s}></path>`;
+    return svg`${wire(-31, -64)}${wire(-22, -86)}<g transform="translate(${gx} ${cy}) scale(${s})">
+      <ellipse cx="0" cy="3" rx="42" ry="6" fill="#000" opacity=".18"></ellipse>
+      <rect x="-31" y="-4" width="12" height="5" fill="#b9bcc0"></rect><rect x="19" y="-4" width="12" height="5" fill="#b9bcc0"></rect>
+      <path d="M-22 -11 L16 -36 M22 -11 L-16 -36 M-16 -36 L10 -59 M16 -36 L-10 -59 M-10 -59 L6 -76 M10 -59 L-6 -76 M-16 -36 H16 M-10 -59 H10"
+        stroke=${brace} stroke-width="2.2" fill="none"></path>
+      <path d="M-25 0 L-6 -74 L-3 -112 H3 L6 -74 L25 0" fill="none" stroke=${steel} stroke-width="4" stroke-linejoin="round"></path>
+      <path d="M-34 -76 L0 -84 L34 -76 V-73 H-34Z M-25 -98 L0 -105 L25 -98 V-95 H-25Z" fill=${steel}></path>
+      ${[[-31, -73], [31, -73], [-22, -95], [22, -95]].map(([x, y]) => svg`<rect x=${x - 2} y=${y} width="4" height="9" rx="1.5" fill=${glass}></rect>`)}</g>`;
+  }
+
+  /** Witte thuisbatterij met laadvenster; soc = 0..1, bliksem tijdens het laden. */
+  _homeBattery(bx, cy, s, soc, laden, night) {
+    return svg`<g transform="translate(${bx} ${cy}) scale(${s})"><ellipse cx="0" cy="3" rx="38" ry="6" fill="#000" opacity=".18"></ellipse>
+      <g style=${night ? "filter:brightness(.62) saturate(.85)" : ""}><rect x="-24" y="-3" width="48" height="4" fill="#8d9299"></rect>
+        <rect x="-28" y="-94" width="56" height="92" rx="6" fill="#fbfaf6"></rect>
+        <path d="M20 -94 h2 a6 6 0 0 1 6 6 v80 a6 6 0 0 1 -6 6 h-2z" fill="#dcdad2"></path></g>
+      <rect x="-17" y="-84" width="30" height="72" rx="4" fill="#2b3138"></rect>
+      <rect x="-14" y=${-15 - 66 * soc} width="24" height=${66 * soc} rx="2" fill=${laden ? BATT_CHARGE : BATT_DISCHARGE}></rect>
+      ${laden ? svg`<path transform="translate(-2 -48) scale(.85)" d="M3 -22 L-9 4 H1 L-3 24 L10 -4 H0 Z" fill="#fff"></path>` : nothing}</g>`;
   }
 
   /** De maan in de stand van vandaag: verlicht deel uit de maanfase (synodische maand vanaf de nieuwe maan van
@@ -747,24 +848,14 @@ class MshStartCard extends LitElement {
     // batterij
     if (P.soc !== null || P.bat !== null) {
       const soc = P.soc === null ? 0 : Math.max(0, Math.min(100, P.soc)) / 100, laden = (P.bat ?? 0) < -10;
-      out.push(svg`<g transform="translate(${bx} ${cy - 48 * s}) scale(${s})"><ellipse cx="0" cy="52" rx="34" ry="7" fill="#000" opacity=".18"></ellipse>
-          <rect x="-10" y="-58" width="20" height="8" rx="2" fill="#dfe6ee"></rect>
-          <rect x="-26" y="-48" width="52" height="96" rx="8" fill="#0b1220" fill-opacity=".55"></rect>
-          <g clip-path="url(#${id}bat)"><rect x="-26" y=${48 - 96 * soc} width="52" height=${96 * soc} fill=${laden ? BATT_CHARGE : BATT_DISCHARGE}></rect></g>
-          <rect x="-26" y="-48" width="52" height="96" rx="8" fill="none" stroke="#dfe6ee" stroke-width="2.5"></rect>
-          ${laden ? svg`<path d="M3 -22 L-9 4 H1 L-3 24 L10 -4 H0 Z" fill="#fff"></path>` : nothing}</g>`);
+      out.push(this._homeBattery(bx, cy, s, soc, laden, night));
       if (P.soc !== null) {
         out.push(svg`<text x=${bx} y=${cy + 28 * s} text-anchor="middle" font-size=${17 * s} font-weight="500" fill="#fff"
           style="paint-order:stroke" stroke="#000" stroke-opacity=".25" stroke-width=${3 * s}>${Math.round(P.soc)}%</text>`);
       }
     }
-    // hoogspanningsmast met draad naar de rand
-    if (P.net !== null) {
-      out.push(svg`<g transform="translate(${gx} ${cy - 50 * s}) scale(${s})" fill="none" stroke="#e8edf2" stroke-width="2.4" stroke-linejoin="round">
-          <path d="M-26 50 L-6 -50 H6 L26 50 M-14 10 H14 M-20 30 H20 M-10 -10 H10 M-26 -30 H26 M-18 -18 H18 M-14 10 L20 30 M14 10 L-20 30 M-10 -10 L14 10 M10 -10 L-14 10"></path>
-          <path d="M-26 -30 v8 M26 -30 v8 M-18 -18 v8 M18 -18 v8" stroke-width="2.8"></path></g>
-        <path d="M${gx - 26 * s} ${cy - 80 * s} Q${gx - 80 * s} ${cy - 60 * s} 0 ${cy - 74 * s}" fill="none" stroke="#e8edf2" stroke-opacity=".5" stroke-width=${s}></path>`);
-    }
+    // hoogspanningsmast met draden naar de rand
+    if (P.net !== null) out.push(this._pylon(gx, cy, s, night));
     // weer: links nu en de komende uren, rechts de temperatuur met hoogste en laagste
     if (P.wx) {
       const { wx, wy } = m;
@@ -793,7 +884,6 @@ class MshStartCard extends LitElement {
         <linearGradient id="${id}gr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color=${grass[0]}></stop><stop offset=".45" stop-color=${grass[1]}></stop><stop offset="1" stop-color=${grass[2]}></stop></linearGradient>
         <radialGradient id="${id}glow"><stop offset="0" stop-color="#fff3c4" stop-opacity=".9"></stop><stop offset=".35" stop-color=${SUN} stop-opacity=".55"></stop><stop offset="1" stop-color=${SUN} stop-opacity="0"></stop></radialGradient>
         <radialGradient id="${id}win"><stop offset="0" stop-color="#ffd97a"></stop><stop offset="1" stop-color="#f5a623"></stop></radialGradient>
-        <clipPath id="${id}bat"><rect x="-26" y="-48" width="52" height="96" rx="8"></rect></clipPath>
       </defs>${out}</svg>`;
   }
 
