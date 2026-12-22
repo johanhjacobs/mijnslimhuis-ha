@@ -550,8 +550,8 @@ class MshStartCard extends LitElement {
         <rect x="49" y="-43" width="11" height="13" fill=${night ? "#ffd97a" : "#a9d3f0"}></rect><path d="M54.5 -43v13M49 -36.5h11" stroke="#50565d" stroke-width="1.2"></path>
         <rect x="49" y="-24" width="11" height="17" fill="#1d2024"></rect><circle cx="60.8" cy="-26" r="1.1" fill="#d6dade"></circle>
         <polygon points="-6,-58 88,-58 82,-82 -6,-82" fill=${red}></polygon>
-        <path d="M-6 -69.600H85M-6 -81.300H82" stroke=${redHi} stroke-width="1.4"></path><path d="M-6 -70.800H85.300M-6 -58.500H88" stroke=${redLo} stroke-width="1"></path>
-        <path d="M10 -58v-11.500M26 -58v-11.500M42 -58v-11.500M58 -58v-11.500M74 -58v-11.500M18 -71v-11M34 -71v-11M50 -71v-11M66 -71v-11" stroke=${redLo} stroke-width=".8"></path>
+        <path d="M-6 -69.6H85M-6 -81.3H82" stroke=${redHi} stroke-width="1.4"></path><path d="M-6 -70.8H85.3M-6 -58.5H88" stroke=${redLo} stroke-width="1"></path>
+        <path d="M10 -58v-11.5M26 -58v-11.5M42 -58v-11.5M58 -58v-11.5M74 -58v-11.5M18 -71v-11M34 -71v-11M50 -71v-11M66 -71v-11" stroke=${redLo} stroke-width=".8"></path>
         ${grid([[1, -79.5], [29, -79.5], [29, -61], [1, -61]], 2, 3)}${grid([[51, -79.5], [79, -79.5], [83, -61], [51, -61]], 2, 3)}
         ${studs(32.5, 47.5, -104, black, "#555b62", 7.5)}<rect x="32.5" y="-98" width="15" height="32" fill=${yellow}></rect>
         <path d="M32.5 -87h15M32.5 -76h15M40 -98v11M40 -76v10" stroke="#c99608" stroke-width=".8"></path><rect x="31.5" y="-104" width="17" height="7" fill=${black}></rect>
@@ -562,8 +562,8 @@ class MshStartCard extends LitElement {
         ${layers.map(([w, y]) => svg`<polygon points="${-43 - w},${y} ${-43 + w},${y} ${-43 + w},${y - 1.8} ${-43 + w - 8.5},${y - 11} ${-43 - w + 8.5},${y - 11} ${-43 - w},${y - 1.8}" fill=${red}></polygon>
           <path d="M${-43 - w} ${y - 0.5}H${-43 + w}" stroke=${redLo} stroke-width="1"></path>
           <path d="M${-43 - w + 0.5} ${y - 2}L${-43 - w + 8.8} ${y - 10.8}" stroke=${redHi} stroke-width="1.3"></path>`)}
-        ${layers.slice(0, 3).map(([w, y]) => svg`<rect x=${-43 - w + 17} y=${y - 11.2} width=${2 * w - 34} height="11.3" fill=${black}></rect>`)}
-        <path d="M-71 -58.500h56M-63.5 -69.300h41M-56 -80.300h26" stroke="#454a51" stroke-width=".9"></path>
+        ${layers.slice(0, 4).map(([w, y]) => svg`<rect x=${-43 - w + 17} y=${y - 11.2} width=${2 * w - 34} height="11.3" fill=${black}></rect>`)}
+        <path d="M-71 -58.5h56M-63.5 -69.3h41M-56 -80.3h26M-48.5 -91.3h11" stroke="#454a51" stroke-width=".9"></path>
         ${eave(-80, -58, 74, 4)}
         ${shutter(-72, -47, 13, 26)}${shutter(-27, -47, 13, 26)}<rect x="-59" y="-49" width="32" height="2.5" fill=${black}></rect><rect x="-59" y="-21" width="32" height="2.5" fill=${black}></rect>
         ${shutter(-3, -47, 9, 26)}${shutter(28, -47, 9, 26)}`;
