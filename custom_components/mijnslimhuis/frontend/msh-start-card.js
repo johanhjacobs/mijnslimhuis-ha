@@ -558,10 +558,11 @@ class MshStartCard extends LitElement {
         ${eave(-6, -58, 86, 4)}
         <rect x="-80" y="-58" width="74" height="56" fill=${yellow}></rect>${joints(-80, -6, -58, -2, 11.2, 22, "#d9a50f")}
         <rect x="-8" y="-58" width="2" height="56" fill="#000" opacity=".12"></rect>
-        <polygon points="-51.5,-112 -34.5,-112 -43,-124" fill=${red}></polygon>
         ${layers.map(([w, y]) => svg`<polygon points="${-43 - w},${y} ${-43 + w},${y} ${-43 + w},${y - 1.8} ${-43 + w - 8.5},${y - 11} ${-43 - w + 8.5},${y - 11} ${-43 - w},${y - 1.8}" fill=${red}></polygon>
           <path d="M${-43 - w} ${y - 0.5}H${-43 + w}" stroke=${redLo} stroke-width="1"></path>
           <path d="M${-43 - w + 0.5} ${y - 2}L${-43 - w + 8.8} ${y - 10.8}" stroke=${redHi} stroke-width="1.3"></path>`)}
+        <polygon points="-51,-113 -35,-113 -35,-114.8 -43,-125 -51,-114.8" fill=${red}></polygon>
+        <path d="M-51 -113.5H-35" stroke=${redLo} stroke-width="1"></path><path d="M-50.5 -115L-43.2 -124.3" stroke=${redHi} stroke-width="1.3"></path>
         ${layers.slice(0, 4).map(([w, y]) => svg`<rect x=${-43 - w + 17} y=${y - 11.2} width=${2 * w - 34} height="11.3" fill=${black}></rect>`)}
         <path d="M-71 -58.5h56M-63.5 -69.3h41M-56 -80.3h26M-48.5 -91.3h11" stroke="#454a51" stroke-width=".9"></path>
         ${eave(-80, -58, 74, 4)}
