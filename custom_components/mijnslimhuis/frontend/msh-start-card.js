@@ -535,7 +535,7 @@ class MshStartCard extends LitElement {
   /** Stalen hoogspanningsmast met isolatoren en twee draden naar de rand; 's nachts valt het maanlicht van links: linkerkant lichter,
    *  rechterkant en schoren donkerder. */
   _pylon(gx, cy, s, night) {
-    const steel = night ? "#7a8692" : "#5d6874", shade = night ? "#4f5a65" : steel, brace = night ? "#46515c" : "#7b8794";
+    const steel = night ? "#7a8692" : "#4d5862", shade = night ? "#55606b" : "#39434d", brace = night ? "#66727e" : "#2f3841";
     const glass = night ? "#6d8c9c" : "#8fc1d9", foot = night ? "#5f6367" : "#b9bcc0";
     const wire = (x, y) => svg`<path d="M${gx + x * s} ${cy + y * s} Q${(gx + x * s) / 2} ${cy + (y + 16) * s} 0 ${cy + (y + 4) * s}"
       fill="none" stroke=${night ? "#7a8692" : "#39424c"} stroke-opacity=".7" stroke-width=${1.4 * s}></path>`;
@@ -543,7 +543,7 @@ class MshStartCard extends LitElement {
       <ellipse cx="0" cy="3" rx="42" ry="6" fill="#000" opacity=".18"></ellipse>
       <rect x="-31" y="-4" width="12" height="5" fill=${foot}></rect><rect x="19" y="-4" width="12" height="5" fill=${foot}></rect>
       <path d="M-22 -11 L16 -36 M22 -11 L-16 -36 M-16 -36 L10 -59 M16 -36 L-10 -59 M-10 -59 L6 -76 M10 -59 L-6 -76 M-16 -36 H16 M-10 -59 H10"
-        stroke=${brace} stroke-width="2.2" fill="none"></path>
+        stroke=${brace} stroke-width="2.7" fill="none"></path>
       <path d="M0 -112 H3 L6 -74 L25 0" fill="none" stroke=${shade} stroke-width="4" stroke-linejoin="round"></path>
       <path d="M-25 0 L-6 -74 L-3 -112 H0" fill="none" stroke=${steel} stroke-width="4" stroke-linejoin="round"></path>
       <path d="M-34 -76 L0 -84 V-73 H-34Z M-25 -98 L0 -105 V-95 H-25Z" fill=${steel}></path>
