@@ -251,7 +251,7 @@ class MshSysteemCard extends LitElement {
       <a class="btn" href=${c.help_mail}><ha-icon icon="mdi:email-outline"></ha-icon>Mail Mijn Slim Huis</a>
       ${adm ? html`<div class="part ${this._hid}">
         <div class="ghd">Toegang op afstand</div>
-        ${this._check(c.remote_access, "Mijn Slim Huis mag op afstand beheren", "", "mdi:remote-desktop")}
+        ${this._check(c.remote_access, "Mijn Slim Huis mag op afstand beheren", "Vinkje uit: het admin-account kan buitenshuis niet meer inloggen, alleen nog thuis. Andere accounts blijven werken.", "mdi:remote-desktop")}
         ${untilT ? html`<p class="txt"><b>Tijdelijke toegang</b> tot ${f.dm(untilT)} om ${f.hm(untilT)}</p>
           <div class="btns">${this._button(c.access_stop, "Tijdelijke toegang stoppen", "mdi:account-cancel")}</div>${this._note(c.access_stop)}`
         : !remoteOn ? html`<div class="btns">${this._button(c.access_start, "24 uur toegang geven", "mdi:account-clock",
