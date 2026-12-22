@@ -551,6 +551,7 @@ class MshStartCard extends LitElement {
   _homeBattery(bx, cy, s, soc, laden, night) {
     return svg`<g transform="translate(${bx} ${cy}) scale(${s})"><ellipse cx="0" cy="3" rx="38" ry="6" fill="#000" opacity=".18"></ellipse>
       <g style=${night ? "filter:brightness(.62) saturate(.85)" : ""}><rect x="-24" y="-3" width="48" height="4" fill="#8d9299"></rect>
+        <rect x="-10" y="-100" width="20" height="9" rx="2.5" fill="#c4c8cc"></rect>
         <rect x="-28" y="-94" width="56" height="92" rx="6" fill="#fbfaf6"></rect>
         <path d="M20 -94 h2 a6 6 0 0 1 6 6 v80 a6 6 0 0 1 -6 6 h-2z" fill="#dcdad2"></path></g>
       <rect x="-17" y="-84" width="30" height="72" rx="4" fill="#2b3138"></rect>
