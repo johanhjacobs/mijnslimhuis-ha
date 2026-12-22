@@ -8,6 +8,8 @@ import {
 
 const HOUR = 3600000;
 const MAX_KWH = 50; // meer dan dit in één uur kan een woning niet: telt niet mee
+const MAX_GAS = 50; // idem voor gas, in m³ of kWh
+const GAS = "var(--energy-gas-color, #8e021b)";   // gaskleur van Home Assistant
 /** Symbolen onder het getal in de wijzers (Material Design Icons, 24x24). */
 const ICON = {
   house: "M10 20V14H14V20H19V12H22L12 3L2 12H5V20H10Z",
@@ -63,13 +65,15 @@ class MshStartCard extends LitElement {
     _config: { state: true },
     _stats: { state: true },              // {start, hours: [{t, sun, buy, sell}]} afgelopen 24 uur
     _hover: { state: true },              // index in _stats.hours
+    _gas: { state: true },                // {unit, hours: [{t, v}]} afgelopen 24 uur, of null zonder gas in Energie
+    _gasHover: { state: true },           // index in _gas.hours
     _mode: { state: true },               // Nu-strook: 0 getallen, 1 wijzers, 2 energiestroom; per apparaat (localStorage)
     _hist: { state: true },               // geopend historievenster: {key, range, data: [{t, v}] | null, hv}
   };
 
   constructor() {
     super();
-    this._stats = null; this._hover = null; this._tip = null; this._fetched = 0;
+    this._stats = null; this._hover = null; this._gas = null; this._gasHover = null; this._tip = {}; this._fetched = 0;
     try { this._mode = Math.min(2, Math.max(0, parseInt(localStorage.getItem(MODE_KEY) || "0", 10) || 0)); } catch (e) { this._mode = 0; }
   }
 
@@ -156,10 +160,11 @@ class MshStartCard extends LitElement {
     const e = await energyStatIds(this.hass);
     const pick = (list, own) => (list && list.length ? list : own ? [own] : []);
     const sol = pick(e?.solar, c.solar_energy), imp = pick(e?.import, c.net_import), exp = pick(e?.export, c.net_export);
-    if (!sol.length && !imp.length) return;
     // de 24 afgeronde uren vóór het lopende uur (Johan 19-12: het lopende uur niet tonen)
     const end = Math.floor(Date.now() / HOUR) * HOUR;
     const start = end - 24 * HOUR;
+    if (e) this._loadGas(e.gas, start, end);
+    if (!sol.length && !imp.length) return;
     try {
       const [S, I, E] = await Promise.all([sol, imp, exp].map((ids) => hourlyKwh(this.hass, ids, start, end, MAX_KWH)));
       const hours = [];
@@ -170,6 +175,24 @@ class MshStartCard extends LitElement {
       this._stats = { start, hours };
     } catch (err) {
       console.warn("Mijn Slim Huis: statistieken niet op te halen", err);
+    }
+  }
+
+  /** Gas per uur, alleen als het in het Energiedashboard staat. Eenheid zoals de meter telt: m³ of kWh. */
+  async _loadGas(ids, start, end) {
+    if (!ids.length) { this._gas = null; return; }
+    try {
+      const meta = await this.hass.callWS({ type: "recorder/get_statistics_metadata", statistic_ids: ids });
+      const isKwh = (m) => m.unit_class === "energy" || /Wh$/.test(m.statistics_unit_of_measurement || "");
+      // m³ en kWh zijn niet op te tellen: bij een mengeling telt de soort van de eerste meter
+      const kind = meta.length ? isKwh(meta[0]) : false;
+      const same = meta.filter((m) => isKwh(m) === kind).map((m) => m.statistic_id);
+      const G = await hourlyKwh(this.hass, same, start, end, MAX_GAS);
+      const hours = [];
+      for (let t = start; t < end; t += HOUR) hours.push({ t, v: G.get(t) ?? 0 });
+      this._gas = { unit: kind ? "kWh" : "m³", hours };
+    } catch (err) {
+      console.warn("Mijn Slim Huis: gas niet op te halen", err);
     }
   }
 
@@ -1008,8 +1031,6 @@ class MshStartCard extends LitElement {
         ${h.sell > 0 ? svg`<rect x=${x} y=${y(0)} width=${w} height=${y(-h.sell) - y(0)} fill=${SELL}></rect>` : nothing}
       </g>`;
     });
-    const ticks = [];
-    for (let v = ymin; v <= ymax + 1e-9; v += tick) ticks.push(v);
     const hv = this._hover !== null ? H[this._hover] : null;
     const sum = (k) => H.reduce((a, h) => a + h[k], 0);
     const legend = hv
@@ -1019,23 +1040,49 @@ class MshStartCard extends LitElement {
       : html`<span><i style="background:${SUN}"></i>zon ${kwh(sum("used"))} kWh</span>
           <span><i style="background:${BUY}"></i>inkoop ${kwh(sum("buy"))} kWh</span>
           <span><i style="background:${SELL}"></i>verkoop ${kwh(sum("sell"))} kWh</span>`;
+    return html`<section class="box">
+      <div class="head"><h2>Afgelopen 24 uur${hv ? html`<span class="tiptime">${f.hm(hv.t)}–${f.hm(hv.t + HOUR)}</span>` : nothing}</h2><div class="legend">${legend}</div></div>
+      ${this._plot24({ H, W, Hh, y, ymin, ymax, tick, bars, hover: "_hover", label: "Zon, inkoop en verkoop per uur, afgelopen 24 uur" })}
+    </section>`;
+  }
+
+  /** Gas per uur, onder de stroom; kleur van Home Assistant zelf (--energy-gas-color). */
+  _gasChart() {
+    const g = this._gas, f = timeFmt(this.hass);
+    if (!g) return nothing;
+    const H = g.hours, W = 240, Hh = 140, top = 4;
+    const up = Math.max(0.2, ...H.map((h) => h.v));
+    const tick = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20].find((t) => up / t <= 4) || 50;
+    const ymax = Math.ceil(up / tick - 1e-9) * tick, y = (v) => top + (ymax - v) / ymax * (Hh - top - 1);
+    const bw = W / H.length;
+    const bars = H.map((h, i) => (h.v > 0 ? svg`<rect x=${i * bw + bw * 0.12} y=${y(h.v)} width=${bw * 0.76} height=${y(0) - y(h.v)}
+      fill=${GAS} opacity=${this._gasHover !== null && this._gasHover !== i ? 0.45 : 1}></rect>` : nothing));
+    const hv = this._gasHover !== null ? H[this._gasHover] : null;
+    return html`<section class="box">
+      <div class="head"><h2>Gas afgelopen 24 uur${hv ? html`<span class="tiptime">${f.hm(hv.t)}–${f.hm(hv.t + HOUR)}</span>` : nothing}</h2>
+        <div class="legend"><span><i style="background:${GAS}"></i>gas ${kwh(hv ? hv.v : H.reduce((a, h) => a + h.v, 0))} ${g.unit}</span></div></div>
+      ${this._plot24({ H, W, Hh, y, ymin: 0, ymax, tick, bars, hover: "_gasHover", label: "Gas per uur, afgelopen 24 uur", cls: "gas" })}
+    </section>`;
+  }
+
+  /** Vlak met schaal, uren en aanwijzen; gedeeld door stroom en gas. hover = naam van de state met het gekozen uur. */
+  _plot24({ H, W, Hh, y, ymin, ymax, tick, bars, hover, label, cls = "" }) {
+    const f = timeFmt(this.hass), ticks = [];
+    for (let v = ymin; v <= ymax + 1e-9; v += tick) ticks.push(Math.abs(v) < 1e-9 ? 0 : v);
     const pick = (e) => {
       const r = e.currentTarget.getBoundingClientRect();
       const i = Math.max(0, Math.min(H.length - 1, Math.floor((e.clientX - r.left) / r.width * H.length)));
-      clearTimeout(this._tip); this._hover = i;
+      clearTimeout(this._tip[hover]); this[hover] = i;
     };
     const release = (e) => {
-      clearTimeout(this._tip);
-      if (e.pointerType === "mouse" && e.type === "pointerleave") this._hover = null;
-      else if (e.pointerType !== "mouse") this._tip = setTimeout(() => { this._hover = null; }, 2000);
+      clearTimeout(this._tip[hover]);
+      if (e.pointerType === "mouse" && e.type === "pointerleave") this[hover] = null;
+      else if (e.pointerType !== "mouse") this._tip[hover] = setTimeout(() => { this[hover] = null; }, 2000);
     };
-    return html`<section class="box">
-      <div class="head"><h2>Afgelopen 24 uur${hv ? html`<span class="tiptime">${f.hm(hv.t)}–${f.hm(hv.t + HOUR)}</span>` : nothing}</h2><div class="legend">${legend}</div></div>
-      <div class="plot">
-        <div class="yax">${ticks.map((v) => html`<span style="top:${y(v) / Hh * 100}%">${fx(v, tick < 1 ? 1 : 0)}</span>`)}</div>
+    return html`<div class="plot">
+        <div class="yax ${cls}">${ticks.map((v) => html`<span style="top:${y(v) / Hh * 100}%">${fx(v, tick < 1 ? 1 : 0)}</span>`)}</div>
         <div class="area">
-          <svg viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" class="c24" role="img"
-            aria-label="Zon, inkoop en verkoop per uur, afgelopen 24 uur"
+          <svg viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" class="c24 ${cls}" role="img" aria-label=${label}
             @pointermove=${pick} @pointerdown=${pick} @pointerup=${release} @pointercancel=${release} @pointerleave=${release}>
             ${ticks.map((v) => svg`<line x1="0" x2=${W} y1=${y(v)} y2=${y(v)} stroke="var(--msh-line)"
               stroke-width=${v === 0 ? 1.5 : 1} vector-effect="non-scaling-stroke"></line>`)}
@@ -1044,8 +1091,7 @@ class MshStartCard extends LitElement {
           <div class="xax">${H.map((h, i) => f.hour(h.t) % 6 === 0
             ? html`<span style="left:${(i / H.length) * 100}%">${f.hm(h.t)}</span>` : nothing)}</div>
         </div>
-      </div>
-    </section>`;
+      </div>`;
   }
 
   // ---------- stroomprijs ----------
@@ -1274,7 +1320,7 @@ class MshStartCard extends LitElement {
       ${this._hero()}
       ${this._warnings()}
       <div class="cols">
-        <div class="col">${this._energy()}</div>
+        <div class="col">${this._energy()}${this._gasChart()}</div>
         <div class="col">${this._price()}${this._sun()}</div>
       </div>
       ${this._histView()}
@@ -1344,6 +1390,7 @@ class MshStartCard extends LitElement {
     .yax { position: relative; height: 250px; font-size: 11px; color: var(--secondary-text-color); }
     .yax span { position: absolute; right: 0; transform: translateY(-50%); }
     .c24 { width: 100%; height: 250px; display: block; touch-action: pan-y; cursor: crosshair; }
+    .yax.gas, .c24.gas { height: 140px; }
     .xax { position: relative; height: 16px; font-size: 11px; color: var(--secondary-text-color); margin-top: 4px; }
     .xax span { position: absolute; transform: translateX(-50%); }
     .tipline { display: flex; gap: 6px 14px; flex-wrap: wrap; color: var(--primary-text-color); }
@@ -1369,7 +1416,7 @@ class MshStartCard extends LitElement {
       .box { padding: 16px; }
       .cols { grid-template-columns: 1fr; gap: 12px; }
       .col { gap: 12px; }
-      .yax, .c24 { height: 170px; }
+      .yax, .c24 { height: 170px; } .yax.gas, .c24.gas { height: 110px; }
     }
   `];
 }
