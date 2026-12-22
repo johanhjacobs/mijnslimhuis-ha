@@ -181,33 +181,39 @@ class MshSysteemCard extends LitElement {
       shown: rest.filter(isShown).sort((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title)),
       hidden: rest.filter((p) => !isShown(p)).sort((a, b) => a.title.localeCompare(b.title)),
       keep: [...hid].filter((u) => !known.has(u)),   // verborgen panelen die deze gebruiker niet kan zien: laten staan
-      dirty: false,
     };
   }
 
   _sbMove(i, d) {
     const shown = [...this._sb.shown];
     [shown[i], shown[i + d]] = [shown[i + d], shown[i]];
-    this._sb = { ...this._sb, shown, dirty: true, msg: "" };
+    this._sb = { ...this._sb, shown, msg: "" };
+    this._sbSave();
   }
 
   _sbToggle(p, hide) {
     const b = this._sb;
-    this._sb = { ...b, dirty: true, msg: "",
+    this._sb = { ...b, msg: "",
       shown: hide ? b.shown.filter((x) => x !== p) : [...b.shown, p],
       hidden: hide ? [...b.hidden, p].sort((x, y) => x.title.localeCompare(y.title)) : b.hidden.filter((x) => x !== p) };
+    this._sbSave();
   }
 
-  async _sbSave() {
+  /** Elke klik wordt meteen opgeslagen (geen knop). Opslaan na elkaar, zodat de laatste klik altijd wint. */
+  _sbSave() {
     const b = this._sb;
-    try {
-      await this.hass.callWS({ type: "mijnslimhuis/sidebar/set", user_id: b.userId,
-        panel_order: [...(b.def ? [b.def.url] : []), ...b.shown.map((p) => p.url)], hidden_panels: [...b.hidden.map((p) => p.url), ...b.keep] });
-      await this._sbLoad(b.userId);
-      this._sb = { ...this._sb, msg: "Opgeslagen." };
-    } catch (e) {
-      this._sb = { ...b, msg: `Lukt niet: ${e?.message || e}` };
-    }
+    const sidebar = { panelOrder: [...(b.def ? [b.def.url] : []), ...b.shown.map((p) => p.url)],
+      hiddenPanels: [...b.hidden.map((p) => p.url), ...b.keep] };
+    this._sbQueue = (this._sbQueue || Promise.resolve()).then(async () => {
+      try {
+        await this.hass.callWS({ type: "mijnslimhuis/sidebar/set", user_id: b.userId,
+          panel_order: sidebar.panelOrder, hidden_panels: sidebar.hiddenPanels });
+        const u = b.users.find((x) => x.id === b.userId);
+        if (u) u.sidebar = { ...(u.sidebar || {}), ...sidebar };   // bij wisselen van gebruiker klopt de lijst dan nog
+      } catch (e) {
+        if (this._sb?.userId === b.userId) this._sb = { ...this._sb, msg: `Lukt niet: ${e?.message || e}` };
+      }
+    });
   }
 
   _sidebar() {
@@ -233,8 +239,7 @@ class MshSysteemCard extends LitElement {
             <span class="std" title="Standaarddashboard: opent als eerste en staat altijd bovenaan">standaard</span></div>` : nothing}
           ${b.shown.map((p, i) => row(p, i, false))}</div>
         ${b.hidden.length ? html`<div class="ghd">Verborgen</div><div class="list">${b.hidden.map((p, i) => row(p, i, true))}</div>` : nothing}
-        <p class="hint block">Het standaarddashboard opent als eerste en staat altijd bovenaan. Een open scherm van de gebruiker past zich meteen aan.</p>
-        <div class="btns"><button class="btn" ?disabled=${!b.dirty} @click=${() => this._sbSave()}><ha-icon icon="mdi:content-save-outline"></ha-icon>Opslaan</button></div>` : nothing}
+        <p class="hint block">Het standaarddashboard opent als eerste en staat altijd bovenaan. Wijzigingen gelden meteen, ook op een open scherm van de gebruiker.</p>` : nothing}
       ${b.msg ? html`<div class="hint flash">${b.msg}</div>` : nothing}
     </section>`;
   }
