@@ -361,10 +361,10 @@ class MshStartCard extends LitElement {
   }
 
   /** Breedte van het huisje links en rechts van het midden op de hoogte van de lijnen; de pijlpunt blijft er net buiten. */
-  _houseSide() { return { 1: [66, 66], 2: [60, 60], 3: [78, 78], 4: [58, 72], 5: [80, 80], 6: [70, 70], 7: [46, 46], 8: [66, 66], 9: [66, 66] }[this._houseStyle()]; }
+  _houseSide() { return { 1: [66, 66], 2: [60, 60], 3: [78, 78], 4: [58, 72], 5: [80, 80], 6: [70, 70], 7: [46, 46], 8: [66, 66], 9: [82, 82] }[this._houseStyle()]; }
 
   /** Waar de zonnepijl eindigt: net boven het dak, per huisje. */
-  _houseTip() { return { 1: [-17, -114], 2: [-22, -130], 3: [-14, -130], 4: [-30, -136], 5: [-10, -92], 6: [-8, -124], 7: [-6, -106], 8: [-8, -132], 9: [-8, -146] }[this._houseStyle()]; }
+  _houseTip() { return { 1: [-17, -114], 2: [-22, -130], 3: [-14, -130], 4: [-30, -136], 5: [-10, -92], 6: [-8, -124], 7: [-6, -106], 8: [-8, -132], 9: [11, -92] }[this._houseStyle()]; }
 
   /** Huis in eigen eenheden: grond op y=0, midden op x=0 (geschaald met s). */
   _house(cx, cy, s, night, id, solar) {
@@ -531,33 +531,50 @@ class MshStartCard extends LitElement {
           ${shine(x + 1, y + 1, 22, 17)}<path d="M${x + 12} ${y}v19M${x} ${y + 6.5}h24" stroke="#3f4650" stroke-width="1.2"></path>${sill(x, y + 20, 24, "#cfd3d6")}`))}
         <rect x="-8" y="-67" width="16" height="15" fill=${win} stroke="#3f4650" stroke-width="1.8"></rect>${shine(-7, -66, 14, 13)}${sill(-8, -51, 16, "#cfd3d6")}`;
       front = svg`${bush(-52, .8, "#f06292")}${bush(-32, .7)}${bush(32, .7)}${bush(52, .8, "#f06292")}`;
-    } else if (v === 9) {     // bouwsteentjes: gele muren, rood trapdak met noppen en een groene bouwplaat
-      const stud = (x, y, c, hi) => svg`<rect x=${x - 3.5} y=${y - 4} width="7" height="4.5" rx="1" fill=${c}></rect><rect x=${x - 3.5} y=${y - 4} width="7" height="1.4" rx=".7" fill=${hi}></rect>`;
-      const studs = (x0, x1, y, c, hi) => { const out = []; for (let x = x0 + 7; x < x1 - 3; x += 14) out.push(stud(x, y, c, hi)); return out; };
-      const red = "#d5281f", redHi = "#ee5a4c", redLo = "#a81a14";
-      // elke laag van het dak is aan beide kanten een nop smaller dan die eronder
-      const layers = [77, 63, 49, 35, 21].map((w, i) => [w, -72 - 13 * (i + 1)]);
-      body = svg`<rect x="-91" y="-2" width="182" height="7" rx="1" fill="#2e8b3d"></rect><rect x="-91" y="-2" width="182" height="1.8" fill="#57b263"></rect>
-        ${studs(-91, -63, -2, "#2e8b3d", "#57b263")}${studs(63, 91, -2, "#2e8b3d", "#57b263")}
-        <rect x="-63" y="-72" width="126" height="70" fill="#f6c21c"></rect>
-        <path d="M-63 -71.3H63M-63 -57.3H63M-63 -43.3H63M-63 -29.3H63M-63 -15.3H63" stroke="#ffe07a" stroke-width="1.3"></path>
-        ${joints(-63, 63, -72, -2, 14, 28, "#c99608")}
-        ${eave(-63, -72, 126, 4)}
-        ${layers.map(([w, y], i) => svg`${studs(-w, w, y, red, redHi)}<rect x=${-w} y=${y} width=${2 * w} height="13" fill=${red}></rect>
-          <rect x=${-w} y=${y} width=${2 * w} height="1.5" fill=${redHi}></rect><rect x=${-w} y=${y + 12} width=${2 * w} height="1" fill=${redLo}></rect>
-          <path d=${Array.from({ length: Math.ceil(2 * w / 28) - 1 }, (_, k) => `M${-w + 28 * (k + 1) - (i % 2 ? 14 : 0)} ${y + 1}v12`).join("")} stroke=${redLo} stroke-width=".9"></path>
-          ${solar && i < 4 ? Array.from({ length: 5 - i }, (_, k) => (k - (4 - i) / 2) * 21).map((x) => svg`<rect x=${x - 9.5} y=${y + 2} width="19" height="9.5" rx=".8" fill="#1b2d4f" stroke="#6f93c4" stroke-width=".8"></rect>
-            <path d="M${x} ${y + 2}v9.5" stroke="#6f93c4" stroke-width=".6"></path>`) : nothing}`)}
-        <rect x="-12" y="-46" width="24" height="44" fill="#fff"></rect><rect x="-9" y="-43" width="18" height="41" fill="var(--msh-house)"></rect>
-        <rect x="-5.5" y="-39" width="11" height="12" fill=${night ? "#ffd97a" : "#cfe6f5"}></rect><circle cx="5.5" cy="-20" r="1.5" fill="#fff"></circle>`;
-      glass = svg`${[-51, 23].map((x) => svg`<rect x=${x} y="-57" width="28" height="28" fill=${win} stroke=${frame} stroke-width="3.5"></rect>
-        ${shine(x + 2, -55, 24, 24)}<path d="M${x + 14} -57v28M${x} -43h28" stroke=${frame} stroke-width="2.4"></path>`)}`;
-      // boompje en bloemen van steentjes
-      front = svg`<rect x="-49" y="-7" width="5" height="5" fill="#7a4a2b"></rect>
-        ${[[-56.5, 20, -15], [-53, 13, -23]].map(([x, w, y]) => svg`<rect x=${x} y=${y} width=${w} height="8" fill="#1f8a45"></rect><rect x=${x} y=${y} width=${w} height="1.5" fill="#4db36c"></rect>`)}
-        ${stud(-46.5, -23, "#1f8a45", "#4db36c")}
-        ${[[24, "#d5281f"], [36, "#fff"], [48, "#d5281f"]].map(([x, c]) => svg`<rect x=${x - 1} y="-10" width="2" height="8" fill="#1f8a45"></rect>
-          <rect x=${x - 3.5} y="-15" width="7" height="6" rx="1.5" fill=${c}></rect><rect x=${x - 1.5} y="-17" width="3" height="2.5" fill=${c}></rect>`)}`;
+    } else if (v === 9) {     // bouwsteentjes: gele muren, rood puntdak met lage aanbouw, groene luiken, schoorsteen en parasol
+      const stud = (x, y, c, hi) => svg`<rect x=${x - 2.8} y=${y - 3.2} width="5.6" height="3.7" rx=".8" fill=${c}></rect><rect x=${x - 2.8} y=${y - 3.2} width="5.6" height="1.2" rx=".6" fill=${hi}></rect>`;
+      const studs = (x0, x1, y, c, hi, step = 10) => { const out = []; for (let x = x0 + step / 2; x < x1; x += step) out.push(stud(x, y, c, hi)); return out; };
+      const red = "#d5281f", redHi = "#ee5a4c", redLo = "#a81a14", green = "#1f7a3e", greenHi = "#4db36c", plate = "#2e8b3d", plateHi = "#57b263";
+      const yellow = "#f6c21c", black = "#2a2d31";
+      const shutter = (x, y, w, h) => svg`<rect x=${x} y=${y} width=${w} height=${h} fill=${green}></rect>
+        <path d=${Array.from({ length: Math.floor(h / 3) - 1 }, (_, i) => `M${x + 1.2} ${y + 3 * (i + 1)}h${w - 2.4}`).join("")} stroke="#145a2c" stroke-width="1"></path>`;
+      // trapgevel: rode randen, zwart vlak erin, elke laag een nop smaller
+      const layers = [44, 36, 28, 20, 12].map((w, i) => [w, -58 - 12 * (i + 1)]);
+      const flower = (x, c) => svg`<path d="M${x} -2v-8" stroke=${green} stroke-width="1.6"></path><circle cx=${x - 2.4} cy="-11" r="2.2" fill=${c}></circle><circle cx=${x + 2.4} cy="-11" r="2.2" fill=${c}></circle>
+        <circle cx=${x} cy="-13.4" r="2.2" fill=${c}></circle><circle cx=${x} cy="-8.8" r="2.2" fill=${c}></circle><circle cx=${x} cy="-11" r="1.3" fill="#fff3c4"></circle>`;
+      body = svg`<rect x="-92" y="-2" width="184" height="7" rx="1" fill=${plate}></rect><rect x="-92" y="-2" width="184" height="1.6" fill=${plateHi}></rect>
+        ${studs(-92, -82, -2, plate, plateHi)}${studs(82, 92, -2, plate, plateHi)}
+        <rect x="32" y="-90" width="15" height="24" fill=${yellow}></rect><path d="M32 -78h15M39.5 -78v12" stroke="#c99608" stroke-width=".8"></path>
+        ${studs(32, 47, -96, black, "#555b62", 7.5)}<rect x="31" y="-96" width="17" height="7" fill=${black}></rect>
+        <rect x="-6" y="-58" width="86" height="56" fill=${yellow}></rect>${joints(-6, 80, -58, -2, 11.2, 22, "#d9a50f")}
+        <rect x="43" y="-50" width="22" height="48" fill="#3a3f45"></rect>
+        <rect x="46" y="-47" width="17" height="45" fill=${black} stroke="#50565d" stroke-width="1"></rect>
+        <rect x="49" y="-43" width="11" height="13" fill=${night ? "#ffd97a" : "#a9d3f0"}></rect><path d="M54.5 -43v13M49 -36.5h11" stroke="#50565d" stroke-width="1.2"></path>
+        <rect x="49" y="-24" width="11" height="17" fill="#1d2024"></rect><circle cx="60.8" cy="-26" r="1.1" fill="#d6dade"></circle>
+        ${studs(4, 86, -67, red, redHi, 9)}
+        ${solar ? [-2, 13, 51, 66].map((x) => svg`<polygon points="${x},-68 ${x + 13.5},-68 ${x + 11.5},-83 ${x + 2},-83" fill="#1b2d4f" stroke="#6f93c4" stroke-width=".8"></polygon>
+          <path d="M${x + 6.8} -68V-83M${x + 1} -75.5h11.5" stroke="#6f93c4" stroke-width=".6"></path>`) : nothing}
+        <rect x="-6" y="-67" width="93" height="9" fill=${red}></rect><rect x="-6" y="-67" width="93" height="1.4" fill=${redHi}></rect><rect x="-6" y="-59" width="93" height="1" fill=${redLo}></rect>
+        ${eave(-6, -58, 86, 4)}
+        <rect x="-80" y="-58" width="74" height="56" fill=${yellow}></rect>${joints(-80, -6, -58, -2, 11.2, 22, "#d9a50f")}
+        <rect x="-8" y="-58" width="2" height="56" fill="#000" opacity=".12"></rect>
+        ${layers.map(([w, y], i) => svg`${studs(-43 - w, -43 + w, y, red, redHi, 8)}<rect x=${-43 - w} y=${y} width=${2 * w} height="12" fill=${red}></rect>
+          <rect x=${-43 - w} y=${y} width=${2 * w} height="1.4" fill=${redHi}></rect><rect x=${-43 - w} y=${y + 11} width=${2 * w} height="1" fill=${redLo}></rect>`)}
+        ${layers.slice(0, 3).map(([w, y]) => svg`<rect x=${-43 - w + 14} y=${y} width=${2 * w - 28} height="12.3" fill=${black}></rect>`)}
+        <path d="M-73 -58.5h60M-65 -70.5h44M-57 -82.5h28" stroke="#454a51" stroke-width=".9"></path>
+        ${eave(-80, -58, 74, 4)}
+        ${shutter(-72, -47, 13, 26)}${shutter(-27, -47, 13, 26)}<rect x="-59" y="-49" width="32" height="2.5" fill=${black}></rect><rect x="-59" y="-21" width="32" height="2.5" fill=${black}></rect>
+        ${shutter(-3, -47, 9, 26)}${shutter(28, -47, 9, 26)}`;
+      glass = svg`${[[-57, 28], [8, 18]].map(([x, w]) => svg`<rect x=${x} y="-45" width=${w} height="22.5" fill=${win} stroke=${frame} stroke-width="2.6"></rect>
+        ${shine(x + 1.5, -43.5, w - 3, 19)}<path d="M${x + w / 2} -45v22.5M${x} -34h${w}" stroke=${frame} stroke-width="1.9"></path>`)}`;
+      front = svg`${[[-74, "#d5281f"], [-65, "#ffe14d"], [-56, "#d5281f"], [-32, "#ffe14d"], [-23, "#d5281f"], [-1, "#d5281f"], [8, "#ffe14d"]].map(([x, c]) => flower(x, c))}
+        <rect x="27" y="-10" width="15" height="8" fill="#f4f4f0"></rect><rect x="27" y="-10" width="15" height="1.6" fill="#fff"></rect><rect x="29" y="-15" width="5" height="5" rx=".8" fill="#ffe14d"></rect>
+        <rect x="37" y="-36" width="2.4" height="27" fill="#e8eaec"></rect>
+        <path d="M20.2 -33 Q38.2 -51 56.2 -33Z" fill="#fff"></path>
+        <path d="M20.2 -33 Q26 -39.5 31 -40.8 L29 -33Z M38.2 -42 Q35.5 -39 35 -33 H41.5 Q41 -39 38.2 -42Z M56.2 -33 Q50.5 -39.5 45.5 -40.8 L47.5 -33Z" fill=${red}></path>
+        <rect x="72.5" y="-7" width="4" height="5" fill="#7a4a2b"></rect>
+        ${[[66, 17, -12], [67.8, 13.4, -18], [69.6, 9.8, -24], [71.4, 6.2, -30]].map(([x, w, y]) => svg`<rect x=${x} y=${y} width=${w} height="6" rx="1" fill=${green}></rect><rect x=${x} y=${y} width=${w} height="1.3" rx=".6" fill=${greenHi}></rect>`)}
+        ${stud(74.5, -30, green, greenHi)}`;
     } else {                  // twee volumes: hoge kap met panelen en lage glazen aanbouw
       body = svg`<rect x="10" y="-44" width="62" height="44" fill="#e9e4da"></rect>${eave(12, -42, 60, 5)}
         <rect x="6" y="-49" width="70" height="7" fill="#3b3f45"></rect><rect x="6" y="-49" width="70" height="1.8" fill="#626870"></rect>
