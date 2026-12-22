@@ -364,7 +364,7 @@ class MshStartCard extends LitElement {
   _houseSide() { return { 1: [66, 66], 2: [60, 60], 3: [78, 78], 4: [58, 72], 5: [80, 80], 6: [70, 70], 7: [46, 46], 8: [66, 66], 9: [82, 82] }[this._houseStyle()]; }
 
   /** Waar de zonnepijl eindigt: net boven het dak, per huisje. */
-  _houseTip() { return { 1: [-17, -114], 2: [-22, -130], 3: [-14, -130], 4: [-30, -136], 5: [-10, -92], 6: [-8, -124], 7: [-6, -106], 8: [-8, -132], 9: [11, -92] }[this._houseStyle()]; }
+  _houseTip() { return { 1: [-17, -114], 2: [-22, -130], 3: [-14, -130], 4: [-30, -136], 5: [-10, -92], 6: [-8, -124], 7: [-6, -106], 8: [-8, -132], 9: [13, -91] }[this._houseStyle()]; }
 
   /** Huis in eigen eenheden: grond op y=0, midden op x=0 (geschaald met s). */
   _house(cx, cy, s, night, id, solar) {
@@ -538,30 +538,32 @@ class MshStartCard extends LitElement {
       const yellow = "#f6c21c", black = "#2a2d31";
       const shutter = (x, y, w, h) => svg`<rect x=${x} y=${y} width=${w} height=${h} fill=${green}></rect>
         <path d=${Array.from({ length: Math.floor(h / 3) - 1 }, (_, i) => `M${x + 1.2} ${y + 3 * (i + 1)}h${w - 2.4}`).join("")} stroke="#145a2c" stroke-width="1"></path>`;
-      // trapgevel: rode randen, zwart vlak erin, elke laag een nop smaller
-      const layers = [44, 36, 28, 20, 12].map((w, i) => [w, -58 - 12 * (i + 1)]);
+      // puntdak van schuine dakstenen: elke laag loopt schuin toe en steekt een randje over de volgende uit
+      const layers = [45, 37.5, 30, 22.5, 15].map((w, i) => [w, -58 - 11 * i]);
       const flower = (x, c) => svg`<path d="M${x} -2v-8" stroke=${green} stroke-width="1.6"></path><circle cx=${x - 2.4} cy="-11" r="2.2" fill=${c}></circle><circle cx=${x + 2.4} cy="-11" r="2.2" fill=${c}></circle>
         <circle cx=${x} cy="-13.4" r="2.2" fill=${c}></circle><circle cx=${x} cy="-8.8" r="2.2" fill=${c}></circle><circle cx=${x} cy="-11" r="1.3" fill="#fff3c4"></circle>`;
       body = svg`<rect x="-92" y="-2" width="184" height="7" rx="1" fill=${plate}></rect><rect x="-92" y="-2" width="184" height="1.6" fill=${plateHi}></rect>
         ${studs(-92, -82, -2, plate, plateHi)}${studs(82, 92, -2, plate, plateHi)}
-        <rect x="32" y="-90" width="15" height="24" fill=${yellow}></rect><path d="M32 -78h15M39.5 -78v12" stroke="#c99608" stroke-width=".8"></path>
-        ${studs(32, 47, -96, black, "#555b62", 7.5)}<rect x="31" y="-96" width="17" height="7" fill=${black}></rect>
         <rect x="-6" y="-58" width="86" height="56" fill=${yellow}></rect>${joints(-6, 80, -58, -2, 11.2, 22, "#d9a50f")}
         <rect x="43" y="-50" width="22" height="48" fill="#3a3f45"></rect>
         <rect x="46" y="-47" width="17" height="45" fill=${black} stroke="#50565d" stroke-width="1"></rect>
         <rect x="49" y="-43" width="11" height="13" fill=${night ? "#ffd97a" : "#a9d3f0"}></rect><path d="M54.5 -43v13M49 -36.5h11" stroke="#50565d" stroke-width="1.2"></path>
         <rect x="49" y="-24" width="11" height="17" fill="#1d2024"></rect><circle cx="60.8" cy="-26" r="1.1" fill="#d6dade"></circle>
-        ${studs(4, 86, -67, red, redHi, 9)}
-        ${solar ? [-2, 13, 51, 66].map((x) => svg`<polygon points="${x},-68 ${x + 13.5},-68 ${x + 11.5},-83 ${x + 2},-83" fill="#1b2d4f" stroke="#6f93c4" stroke-width=".8"></polygon>
-          <path d="M${x + 6.8} -68V-83M${x + 1} -75.5h11.5" stroke="#6f93c4" stroke-width=".6"></path>`) : nothing}
-        <rect x="-6" y="-67" width="93" height="9" fill=${red}></rect><rect x="-6" y="-67" width="93" height="1.4" fill=${redHi}></rect><rect x="-6" y="-59" width="93" height="1" fill=${redLo}></rect>
+        <polygon points="-6,-58 88,-58 82,-82 -6,-82" fill=${red}></polygon>
+        <path d="M-6 -69.600H85M-6 -81.300H82" stroke=${redHi} stroke-width="1.4"></path><path d="M-6 -70.800H85.300M-6 -58.500H88" stroke=${redLo} stroke-width="1"></path>
+        <path d="M10 -58v-11.500M26 -58v-11.500M42 -58v-11.500M58 -58v-11.500M74 -58v-11.500M18 -71v-11M34 -71v-11M50 -71v-11M66 -71v-11" stroke=${redLo} stroke-width=".8"></path>
+        ${grid([[1, -79.5], [29, -79.5], [29, -61], [1, -61]], 2, 3)}${grid([[51, -79.5], [79, -79.5], [83, -61], [51, -61]], 2, 3)}
+        ${studs(32.5, 47.5, -104, black, "#555b62", 7.5)}<rect x="32.5" y="-98" width="15" height="32" fill=${yellow}></rect>
+        <path d="M32.5 -87h15M32.5 -76h15M40 -98v11M40 -76v10" stroke="#c99608" stroke-width=".8"></path><rect x="31.5" y="-104" width="17" height="7" fill=${black}></rect>
         ${eave(-6, -58, 86, 4)}
         <rect x="-80" y="-58" width="74" height="56" fill=${yellow}></rect>${joints(-80, -6, -58, -2, 11.2, 22, "#d9a50f")}
         <rect x="-8" y="-58" width="2" height="56" fill="#000" opacity=".12"></rect>
-        ${layers.map(([w, y], i) => svg`${studs(-43 - w, -43 + w, y, red, redHi, 8)}<rect x=${-43 - w} y=${y} width=${2 * w} height="12" fill=${red}></rect>
-          <rect x=${-43 - w} y=${y} width=${2 * w} height="1.4" fill=${redHi}></rect><rect x=${-43 - w} y=${y + 11} width=${2 * w} height="1" fill=${redLo}></rect>`)}
-        ${layers.slice(0, 3).map(([w, y]) => svg`<rect x=${-43 - w + 14} y=${y} width=${2 * w - 28} height="12.3" fill=${black}></rect>`)}
-        <path d="M-73 -58.5h60M-65 -70.5h44M-57 -82.5h28" stroke="#454a51" stroke-width=".9"></path>
+        <polygon points="-51.5,-112 -34.5,-112 -43,-124" fill=${red}></polygon>
+        ${layers.map(([w, y]) => svg`<polygon points="${-43 - w},${y} ${-43 + w},${y} ${-43 + w},${y - 1.8} ${-43 + w - 8.5},${y - 11} ${-43 - w + 8.5},${y - 11} ${-43 - w},${y - 1.8}" fill=${red}></polygon>
+          <path d="M${-43 - w} ${y - 0.5}H${-43 + w}" stroke=${redLo} stroke-width="1"></path>
+          <path d="M${-43 - w + 0.5} ${y - 2}L${-43 - w + 8.8} ${y - 10.8}" stroke=${redHi} stroke-width="1.3"></path>`)}
+        ${layers.slice(0, 3).map(([w, y]) => svg`<rect x=${-43 - w + 17} y=${y - 11.2} width=${2 * w - 34} height="11.3" fill=${black}></rect>`)}
+        <path d="M-71 -58.500h56M-63.5 -69.300h41M-56 -80.300h26" stroke="#454a51" stroke-width=".9"></path>
         ${eave(-80, -58, 74, 4)}
         ${shutter(-72, -47, 13, 26)}${shutter(-27, -47, 13, 26)}<rect x="-59" y="-49" width="32" height="2.5" fill=${black}></rect><rect x="-59" y="-21" width="32" height="2.5" fill=${black}></rect>
         ${shutter(-3, -47, 9, 26)}${shutter(28, -47, 9, 26)}`;
