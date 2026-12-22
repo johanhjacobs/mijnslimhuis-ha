@@ -2,7 +2,7 @@
 // Wordt door de integratie meegeleverd en geladen; de entiteit-id's komen uit de kaartconfiguratie.
 import { LitElement, html, svg, nothing, css } from "./lit.js";
 import {
-  BUY, SELL, SELL_TEXT, SUN, BATT_CHARGE, BATT_DISCHARGE, num, ms, fx, watt, wattBig, LEVELS, LABEL, levelColours, level,
+  BUY, SELL, SELL_TEXT, SUN, BATT_CHARGE, BATT_DISCHARGE, num, ms, fx, watt, LEVELS, LABEL, levelColours, level,
   timeFmt, navigate, baseStyles, energyStatIds, hourlyKwh, followConfig,
 } from "./msh-common.js";
 
@@ -242,7 +242,7 @@ class MshStartCard extends LitElement {
           data-k=${key} data-v=${v} data-min=${min} data-max=${max} data-unit=${unit}></polygon>
         <circle cx="100" cy="100" r="11" fill="var(--primary-text-color)"></circle></g>
         <circle cx="100" cy="100" r="4" fill="var(--msh-card)"></circle>
-        <text x="100" y="140" text-anchor="middle" class="gv" style=${colour ? `fill:${colour === SUN && !this.hass.themes?.darkMode ? SUN_TEXT_LIGHT : colour}` : ""}>${text ?? wattBig(v)}<tspan class="gu" dx="4">${unit}</tspan></text>
+        <text x="100" y="140" text-anchor="middle" class="gv" style=${colour ? `fill:${colour === SUN && !this.hass.themes?.darkMode ? SUN_TEXT_LIGHT : colour}` : ""}>${text ?? watt(v)}<tspan class="gu" dx="4">${unit}</tspan></text>
       </svg>
     </div>`;
   }
@@ -930,21 +930,21 @@ class MshStartCard extends LitElement {
     if (this._mode === 2) return this._flowView();
     const c = this._config, tiles = [];
     const house = this._num(c.house);
-    if (c.house && house !== null) tiles.push(this._tile("Huis verbruikt nu", wattBig(house), "W", this._bar(house, "var(--msh-house)"), "var(--msh-house)", "house"));
+    if (c.house && house !== null) tiles.push(this._tile("Huis verbruikt nu", watt(house), "W", this._bar(house, "var(--msh-house)"), "var(--msh-house)", "house"));
     const net = this._num(c.net);
     if (c.net && net !== null) {
       const buying = net >= 0;
-      tiles.push(this._tile(this._netLabel(buying), wattBig(net), "W",
+      tiles.push(this._tile(this._netLabel(buying), watt(net), "W",
         this._bar(net, buying ? BUY : SELL, true), Math.round(net) === 0 ? ZERO : buying ? BUY : SELL_TEXT, "net"));
     }
     const sun = this._num(c.solar);
-    if (c.solar && sun !== null) tiles.push(this._tile("Zon levert nu", wattBig(sun), "W", this._bar(sun, SUN), this.hass.themes?.darkMode ? SUN : SUN_TEXT_LIGHT, "sun"));
+    if (c.solar && sun !== null) tiles.push(this._tile("Zon levert nu", watt(sun), "W", this._bar(sun, SUN), this.hass.themes?.darkMode ? SUN : SUN_TEXT_LIGHT, "sun"));
     const bat = this._num(c.battery), soc = this._num(c.soc);
     const socTxt = soc !== null ? html` <span class="small">(${Math.round(soc)}%)</span>` : nothing;
     if (c.battery && bat !== null) {
       const what = Math.abs(bat) < 10 ? "Batterij" : bat < 0 ? "Batterij laadt" : "Batterij ontlaadt";
       const col = bat < 0 ? BATT_CHARGE : BATT_DISCHARGE;
-      tiles.push(this._tile(html`${what}${socTxt}`, wattBig(bat), "W", this._bar(-bat, col, true), Math.round(bat) === 0 ? ZERO : col, "bat"));   // laden rechts
+      tiles.push(this._tile(html`${what}${socTxt}`, watt(bat), "W", this._bar(-bat, col, true), Math.round(bat) === 0 ? ZERO : col, "bat"));   // laden rechts
     } else if (c.soc && soc !== null) {
       tiles.push(this._tile("Batterij", Math.round(soc), "%", this._bar(soc / 100 * MAX_W, BATT_DISCHARGE), BATT_DISCHARGE, "soc"));
     }
@@ -1196,7 +1196,7 @@ class MshStartCard extends LitElement {
     const d = this._histDef(h.key), f = timeFmt(this.hass), data = h.data;
     const close = () => { this._hist = null; };
     const unit = d.unit, fmt = (v) => (unit === "%" ? `${Math.round(v)}%` : `${watt(Math.abs(v))} W`);
-    const big = (v) => (unit === "%" ? `${Math.round(v)}%` : `${wattBig(v)} W`);   // kerngetallen zonder punt
+    const big = (v) => (unit === "%" ? `${Math.round(v)}%` : `${watt(v)} W`);
     const ranges = [[6, "6 uur"], [24, "24 uur"], [168, "7 dagen"]];
     let chart = html`<div class="hempty">${data === null ? "Even laden…" : "Nog geen gegevens."}</div>`, facts = html`<div class="hfacts"></div>`;
     if (data && data.length > 1) {

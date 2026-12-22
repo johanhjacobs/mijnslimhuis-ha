@@ -11,10 +11,8 @@ export const fx = (v, d = 1) => {
   const r = Math.round(v * 10 ** d) / 10 ** d;
   return (r === 0 ? (0).toFixed(d) : r.toFixed(d)).replace(".", ",").replace("-", "−");
 };
-/** Watt met een punt voor duizendtallen: 1.240. */
-export const watt = (v) => Math.round(Math.abs(v)).toLocaleString("nl-NL");
-/** Grote getallen (wijzers, tegels, kerngetallen) zonder duizendtalpunt: scheelt ruimte (Johan 19-12). */
-export const wattBig = (v) => String(Math.round(Math.abs(v)));
+/** Watt als heel getal, nergens een punt in de duizendtallen: 1240 (Johan 22-12). */
+export const watt = (v) => String(Math.round(Math.abs(v)));
 
 export const LEVELS = ["g2", "g1", "n", "d1", "d2"];
 export const LABEL = { g2: "Goedkoop", g1: "Laag", n: "Gemiddeld", d1: "Hoog", d2: "Duur" };
