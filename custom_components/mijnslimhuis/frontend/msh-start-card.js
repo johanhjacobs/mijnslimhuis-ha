@@ -331,17 +331,17 @@ class MshStartCard extends LitElement {
     return cloudI(x, y, k, "#e6ebf3");
   }
 
-  /** Gekozen huisje (select op Systeem): 1 modern, 2 hollands, 3 schuur, 4 aanbouw. */
+  /** Gekozen huisje (select op Systeem): 1 modern, 2 hollands, 3 schuur, 4 aanbouw, 5 bungalow, 6 kasteel, 7 tent, 8 wit. */
   _houseStyle() {
     const st = this._st(this._config.house_style);
-    return { modern: 1, hollands: 2, schuur: 3, aanbouw: 4, bungalow: 5, kasteel: 6, tent: 7 }[st?.state] || 3;
+    return { modern: 1, hollands: 2, schuur: 3, aanbouw: 4, bungalow: 5, kasteel: 6, tent: 7, wit: 8 }[st?.state] || 3;
   }
 
   /** Breedte van het huisje links en rechts van het midden op de hoogte van de lijnen; de pijlpunt blijft er net buiten. */
-  _houseSide() { return { 1: [66, 66], 2: [60, 60], 3: [78, 78], 4: [58, 72], 5: [80, 80], 6: [70, 70], 7: [46, 46] }[this._houseStyle()]; }
+  _houseSide() { return { 1: [66, 66], 2: [60, 60], 3: [78, 78], 4: [58, 72], 5: [80, 80], 6: [70, 70], 7: [46, 46], 8: [66, 66] }[this._houseStyle()]; }
 
   /** Waar de zonnepijl eindigt: net boven het dak, per huisje. */
-  _houseTip() { return { 1: [-17, -114], 2: [-22, -130], 3: [-14, -130], 4: [-30, -136], 5: [-10, -92], 6: [-8, -124], 7: [-6, -98] }[this._houseStyle()]; }
+  _houseTip() { return { 1: [-17, -114], 2: [-22, -130], 3: [-14, -130], 4: [-30, -136], 5: [-10, -92], 6: [-8, -124], 7: [-6, -98], 8: [-8, -132] }[this._houseStyle()]; }
 
   /** Huis in eigen eenheden: grond op y=0, midden op x=0 (geschaald met s). */
   _house(cx, cy, s, night, id, solar) {
@@ -429,6 +429,16 @@ class MshStartCard extends LitElement {
           <line x1="72" y1="-6" x2="72" y2="0" stroke="#90a4ae" stroke-width="2"></line>` : nothing}`;
       glass = svg`<polygon points="-22,0 0,-50 22,0" fill=${night ? `url(#${id}win)` : "#173f2e"}></polygon>
         <path d="M0 -50 L-30 0 M0 -50 L30 0" stroke="#f2c94c" stroke-width="1.5" opacity=".8"></path>`;
+    } else if (v === 8) {     // wit huis: witte gevel met twee verdiepingen en een donker schilddak vol panelen
+      body = svg`<rect x="-66" y="-78" width="132" height="78" fill="#fbfaf6"></rect>
+        <rect x="-66" y="-7" width="132" height="7" fill="#8d9299"></rect>
+        <rect x="-66" y="-78" width="132" height="4" fill="#dcdad2"></rect>
+        <polygon points="-76,-77 76,-77 46,-124 -46,-124" fill="#3f4650"></polygon>
+        ${grid([[-42, -119], [42, -119], [64, -83], [-64, -83]], 2, 5)}
+        <rect x="-15" y="-46" width="30" height="4" fill="#3f4650"></rect>${door(-10, -42, 20, 42)}`;
+      glass = svg`${[-52, 30].map((x) => [-67, -34].map((y) => svg`<rect x=${x} y=${y} width="22" height="19" fill=${win} stroke="#3f4650" stroke-width="1.8"></rect>
+          <line x1=${x + 11} x2=${x + 11} y1=${y} y2=${y + 19} stroke="#3f4650" stroke-width="1.4"></line>`))}
+        <rect x="-7" y="-67" width="14" height="15" fill=${win} stroke="#3f4650" stroke-width="1.8"></rect>`;
     } else {                  // twee volumes: hoge kap met panelen en lage glazen aanbouw, boom ernaast
       body = svg`<rect x="10" y="-44" width="62" height="44" fill="#e9e4da"></rect><rect x="6" y="-48" width="70" height="6" fill="#3b3f45"></rect>
         <rect x="-58" y="-80" width="70" height="80" fill="#f3efe6"></rect>
@@ -700,17 +710,22 @@ class MshStartCard extends LitElement {
     // zon met lijn naar de panelen
     if (sunAt) {
       const [sx, sy] = sunAt;
+      let lift = 0;            // bij lage zon loopt de pijl bijna vlak: label erboven in plaats van eroverheen
       if (P.sun !== null) {
         if (P.sun >= 10) {
           const [tx, ty] = this._houseTip(), ex = cx + tx * s, ey = cy + ty * s, sw = width(P.sun), half = Math.max(8 * s, sw * 1.3);
-          const d = `M${sx} ${sy + 18 * s} C${sx} ${(sy + ey) / 2} ${ex} ${ey - 60 * s} ${ex} ${ey - 18 * s}`;
+          // begint net buiten de zonneschijf (straal 16,5 met rand), in de richting van het dak
+          const vx = ex - sx, vy = ey - 60 * s - sy, L = Math.hypot(vx, vy) || 1, r0 = 22 * s + (sw + rim) / 2;
+          lift = 34 * s * Math.max(0, 1 - Math.max(0, vy) / (Math.abs(vx) || 1));
+          const at = (r) => `${sx + vx / L * r} ${sy + vy / L * r}`;
+          const d = `M${at(r0)} C${at(r0 + L * .3)} ${ex} ${ey - 60 * s} ${ex} ${ey - 18 * s}`;
           const pts = `${ex},${ey} ${ex - half},${ey - 18 * s} ${ex + half},${ey - 18 * s}`;
           out.push(svg`<path d=${d} fill="none" stroke="#fff" stroke-width=${sw + rim} stroke-linecap="round"></path>
             <polygon points=${pts} fill="#fff" stroke="#fff" stroke-width=${rim} stroke-linejoin="round"></polygon>
             <path d=${d} fill="none" stroke=${SUN} stroke-width=${sw} stroke-linecap="round"></path>
             <polygon points=${pts} fill=${SUN}></polygon>`);
         }
-        if (P.sun >= 10) out.push(pill(sx + (sx < W / 2 ? 80 : -80) * s, sy - 2 * s, `${watt(P.sun)} W`, SUN, "sun"));   // onder 10 W geen label
+        if (P.sun >= 10) out.push(pill(sx + (sx < W / 2 ? 80 : -80) * s, sy - 2 * s - lift, `${watt(P.sun)} W`, SUN, "sun"));   // onder 10 W geen label
       }
     }
     if (P.net !== null && Math.abs(P.net) >= 10) {
