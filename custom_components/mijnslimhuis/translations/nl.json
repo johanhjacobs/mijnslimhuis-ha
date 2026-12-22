@@ -224,7 +224,7 @@
     },
     "nordpool_missing": {
       "title": "Nord Pool-integratie ontbreekt",
-      "description": "Voor de dynamische stroomprijzen van Mijn Slim Huis is de integratie Nord Pool nodig. Voeg die toe onder Apparaten & services, met gebied NL en valuta EUR."
+      "description": "Mijn Slim Huis heeft de integratie Nord Pool nodig en voegt die vanzelf toe, maar dat is nog niet gelukt. Meestal is er even geen internet; elke tien minuten volgt een nieuwe poging. Blijft deze melding staan, voeg Nord Pool dan zelf toe onder Apparaten & services (gebied NL, valuta EUR), of schakel hem daar in als hij uit staat."
     },
     "energy_solar_missing": {
       "title": "Zonnepanelen in Energie wijzen naar een sensor die niet meer bestaat",

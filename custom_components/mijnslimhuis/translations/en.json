@@ -224,7 +224,7 @@
     },
     "nordpool_missing": {
       "title": "Nord Pool integration missing",
-      "description": "Mijn Slim Huis dynamic prices need the Nord Pool integration. Add it under Devices & services with area NL and currency EUR."
+      "description": "Mijn Slim Huis needs the Nord Pool integration and adds it automatically, but that has not worked yet. Usually there is no internet for a moment; it tries again every ten minutes. If this message stays, add Nord Pool yourself under Devices & services (area NL, currency EUR), or enable it there if it is disabled."
     },
     "energy_solar_missing": {
       "title": "Solar panels in Energy point to a sensor that no longer exists",

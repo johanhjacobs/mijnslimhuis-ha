@@ -1,8 +1,8 @@
 """Dynamische stroomprijs: beursprijs uit de Nord Pool-integratie, opslag en btw erbij.
 
 De beursprijzen (day-ahead, Nederland) komen van de ingebouwde Nord Pool-integratie van
-Home Assistant, via haar actie nordpool.get_prices_for_date. Die integratie moet dus
-zijn ingesteld; ontbreekt ze, dan komt er een reparatiemelding. Sinds oktober 2025 zijn
+Home Assistant, via haar actie nordpool.get_prices_for_date. Die integratie zet
+nordpool.py er altijd bij. Sinds oktober 2025 zijn
 het kwartierprijzen; uurprijzen werken net zo.
 
 De opslagen, de energiebelasting en de standaard-btw komen uit stroomtarieven.json op
@@ -329,11 +329,8 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
         self._follow_catalog()
         np_entry = nordpool_entry(self.hass)
         if np_entry is None:
-            ir.async_create_issue(
-                self.hass, DOMAIN, ISSUE_NO_NORDPOOL, is_fixable=False,
-                severity=ir.IssueSeverity.WARNING, translation_key=ISSUE_NO_NORDPOOL,
-            )
-            raise UpdateFailed("De Nord Pool-integratie is niet ingesteld")
+            # toevoegen en de reparatiemelding: zie nordpool.py
+            raise UpdateFailed("De Nord Pool-integratie is niet (goed) geladen")
         ir.async_delete_issue(self.hass, DOMAIN, ISSUE_NO_NORDPOOL)
 
         # gisteren bewaren: de grafieken kijken na middernacht een paar uur terug, en een lopend blok

@@ -19,6 +19,7 @@ from .coordinator import SystemCoordinator
 from .energy_link import async_link_energy_dashboard, async_repair_energy_dashboard
 from .dashboards import async_remove_dashboards, async_setup_dashboards
 from .hub import MshHub
+from .nordpool import async_setup_nordpool
 from .prices import PriceCoordinator
 from .sidebar import async_apply_default_sidebar, async_setup_sidebar_ws
 from .updater import UpdateManager
@@ -85,6 +86,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
     await async_apply_default_sidebar(hass)
     await async_link_energy_dashboard(hass)
     entry.async_on_unload(async_setup_hourly_weather(hass, entry))
+    entry.async_on_unload(async_setup_nordpool(hass, entry))
     entry.async_on_unload(
         hass.bus.async_listen(
             EVENT_USER_ADDED, lambda _e: entry.async_create_background_task(

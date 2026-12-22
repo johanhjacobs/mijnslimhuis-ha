@@ -110,7 +110,7 @@ Bewoners kunnen niet bij *Instellingen* van Home Assistant. Alles wat zij zelf m
 | **P1-meter** via de integratie [HomeWizard](https://www.home-assistant.io/integrations/homewizard/) **of** [DSMR Slimme Meter](https://www.home-assistant.io/integrations/dsmr/) | inkoop, verkoop en netvermogen | ja, een van de twee (zie hieronder) |
 | **[Energiedashboard](https://www.home-assistant.io/docs/energy/)** met het net | bron van net, zon en batterij | ja; staat er nog niets, dan koppelt de integratie eenmalig de P1-meter |
 | Zonnepanelen en thuisbatterij **in het Energiedashboard** | zon en batterij op Start | alleen als je die hebt; zet bij zonnepanelen ook het vermogen (W) erbij |
-| **[Nord Pool](https://www.home-assistant.io/integrations/nordpool/)** (ingebouwd), gebied NL, valuta EUR | beursprijs voor de dynamische stroomprijzen | alleen voor dynamische prijzen; zonder Nord Pool komt er een reparatiemelding |
+| **[Nord Pool](https://www.home-assistant.io/integrations/nordpool/)** (ingebouwd), gebied NL, valuta EUR | beursprijs voor de dynamische stroomprijzen | ja, altijd; de integratie zet Nord Pool er zelf bij, ook zonder dynamische prijzen |
 | **[Solcast](https://github.com/BJReplay/ha-solcast-solar)** of **[Forecast.Solar](https://www.home-assistant.io/integrations/forecast_solar/)** | zonverwachting (Start, blokkenkaart, prijsgrafieken) | optioneel; zie [Zonverwachting](#zonverwachting) |
 | Een weerdienst met uurverwachting | weer in de energiestroom | nee; ontbreekt die, dan zet de integratie zelf Met.no erbij |
 | Een gebruiker `admin` (of de naam uit de opties) | beheer op afstand aan en uit | alleen voor beheer op afstand |
@@ -120,7 +120,7 @@ Bewoners kunnen niet bij *Instellingen* van Home Assistant. Alles wat zij zelf m
 - [HomeWizard Energy](https://my.home-assistant.io/redirect/config_flow_start/?domain=homewizard) voor de HomeWizard P1-meter (HWE-P1) via wifi.
 - [DSMR Slimme Meter](https://my.home-assistant.io/redirect/config_flow_start/?domain=dsmr) voor een P1-kabel (USB) direct aan de Home Assistant-computer. Bij twee tarieven telt de integratie tarief 1 en 2 vanzelf op.
 
-**Voor dynamische prijzen** is [Nord Pool](https://my.home-assistant.io/redirect/config_flow_start/?domain=nordpool) nodig, met gebied NL en valuta EUR.
+**Nord Pool** hoef je niet zelf toe te voegen. Staat hij er al, dan blijven je instellingen zoals ze zijn. Lukt het toevoegen niet (bijvoorbeeld zonder internet), dan volgt elke tien minuten een nieuwe poging en komt er een reparatiemelding. Zelf toevoegen kan ook: [Nord Pool](https://my.home-assistant.io/redirect/config_flow_start/?domain=nordpool), met gebied NL en valuta EUR.
 
 De links openen het toevoegen van die integratie in je eigen Home Assistant.
 
@@ -330,7 +330,7 @@ Voor een gebruiker die nog geen zijbalk heeft ingesteld, zet de integratie eenma
 
 | Wat je ziet | Oorzaak en oplossing |
 |---|---|
-| Prijssensoren niet beschikbaar, melding "Nord Pool-integratie ontbreekt" | Voeg de integratie Nord Pool toe met gebied NL en valuta EUR. |
+| Prijssensoren niet beschikbaar, melding "Nord Pool-integratie ontbreekt" | Het vanzelf toevoegen lukte nog niet; controleer het internet, elke tien minuten volgt een nieuwe poging. Staat Nord Pool uitgeschakeld, zet hem dan aan. Anders zelf toevoegen met gebied NL en valuta EUR. |
 | Melding "Zonnepanelen in Energie wijzen naar een sensor die niet meer bestaat" | Kies in het Energiedashboard bij Zonnepanelen de opwek-sensor van de omvormer. |
 | Zon telt dubbel of te weinig | Kijk wat er in het Energiedashboard bij Zonnepanelen staat: de integratie gebruikt precies dat. |
 | Melding "Beheer-account niet gevonden" | Controleer de gebruikersnaam in de opties. |

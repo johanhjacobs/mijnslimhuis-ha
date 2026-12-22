@@ -1,6 +1,8 @@
 """Gedeelde testopzet: een echte Home Assistant met deze integratie beschikbaar."""
 from __future__ import annotations
 
+from unittest.mock import AsyncMock, patch
+
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -12,6 +14,13 @@ pytest_plugins = "pytest_homeassistant_custom_component"
 @pytest.fixture(autouse=True)
 def _enable_custom_integrations(enable_custom_integrations):
     yield
+
+
+@pytest.fixture(autouse=True)
+def add_nordpool():
+    """Geen echte Nord Pool-aanvraag in de andere tests; test_nordpool.py overschrijft dit."""
+    with patch("custom_components.mijnslimhuis.nordpool._async_add", AsyncMock()):
+        yield
 
 
 @pytest.fixture
