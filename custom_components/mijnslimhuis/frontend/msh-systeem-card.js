@@ -254,7 +254,7 @@ class MshSysteemCard extends LitElement {
         ${c.show_house ? this._check(c.show_house, "Huisverbruik tonen", "", "mdi:home-lightning-bolt-outline") : nothing}
         ${s({ entity: c.house_style, name: "Huis", icon: "mdi:home-variant-outline",
           labels: { modern: "Modern plat dak", hollands: "Hollands baksteen", schuur: "Schuurwoning", aanbouw: "Kap met aanbouw",
-            bungalow: "Bungalow", kasteel: "Kasteel", tent: "Tent", wit: "Wit huis" } })}
+            bungalow: "Bungalow", kasteel: "Kasteel", tent: "Tent", wit: "Wit huis", blokjes: "Bouwsteentjes" } })}
         ${c.festive ? this._check(c.festive, "Feestelijk", "", "mdi:party-popper") : nothing}` : nothing}
       ${c.dynamic_price ? html`
         <div class="ghd">Stroomprijzen</div>

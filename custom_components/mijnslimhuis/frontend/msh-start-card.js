@@ -354,17 +354,17 @@ class MshStartCard extends LitElement {
     return cloudI(x, y, k, "#e6ebf3");
   }
 
-  /** Gekozen huisje (select op Systeem): 1 modern, 2 hollands, 3 schuur, 4 aanbouw, 5 bungalow, 6 kasteel, 7 tent, 8 wit. */
+  /** Gekozen huisje (select op Systeem): 1 modern, 2 hollands, 3 schuur, 4 aanbouw, 5 bungalow, 6 kasteel, 7 tent, 8 wit, 9 bouwsteentjes. */
   _houseStyle() {
     const st = this._st(this._config.house_style);
-    return { modern: 1, hollands: 2, schuur: 3, aanbouw: 4, bungalow: 5, kasteel: 6, tent: 7, wit: 8 }[st?.state] || 3;
+    return { modern: 1, hollands: 2, schuur: 3, aanbouw: 4, bungalow: 5, kasteel: 6, tent: 7, wit: 8, blokjes: 9 }[st?.state] || 3;
   }
 
   /** Breedte van het huisje links en rechts van het midden op de hoogte van de lijnen; de pijlpunt blijft er net buiten. */
-  _houseSide() { return { 1: [66, 66], 2: [60, 60], 3: [78, 78], 4: [58, 72], 5: [80, 80], 6: [70, 70], 7: [46, 46], 8: [66, 66] }[this._houseStyle()]; }
+  _houseSide() { return { 1: [66, 66], 2: [60, 60], 3: [78, 78], 4: [58, 72], 5: [80, 80], 6: [70, 70], 7: [46, 46], 8: [66, 66], 9: [66, 66] }[this._houseStyle()]; }
 
   /** Waar de zonnepijl eindigt: net boven het dak, per huisje. */
-  _houseTip() { return { 1: [-17, -114], 2: [-22, -130], 3: [-14, -130], 4: [-30, -136], 5: [-10, -92], 6: [-8, -124], 7: [-6, -106], 8: [-8, -132] }[this._houseStyle()]; }
+  _houseTip() { return { 1: [-17, -114], 2: [-22, -130], 3: [-14, -130], 4: [-30, -136], 5: [-10, -92], 6: [-8, -124], 7: [-6, -106], 8: [-8, -132], 9: [-8, -146] }[this._houseStyle()]; }
 
   /** Huis in eigen eenheden: grond op y=0, midden op x=0 (geschaald met s). */
   _house(cx, cy, s, night, id, solar) {
@@ -531,6 +531,33 @@ class MshStartCard extends LitElement {
           ${shine(x + 1, y + 1, 22, 17)}<path d="M${x + 12} ${y}v19M${x} ${y + 6.5}h24" stroke="#3f4650" stroke-width="1.2"></path>${sill(x, y + 20, 24, "#cfd3d6")}`))}
         <rect x="-8" y="-67" width="16" height="15" fill=${win} stroke="#3f4650" stroke-width="1.8"></rect>${shine(-7, -66, 14, 13)}${sill(-8, -51, 16, "#cfd3d6")}`;
       front = svg`${bush(-52, .8, "#f06292")}${bush(-32, .7)}${bush(32, .7)}${bush(52, .8, "#f06292")}`;
+    } else if (v === 9) {     // bouwsteentjes: gele muren, rood trapdak met noppen en een groene bouwplaat
+      const stud = (x, y, c, hi) => svg`<rect x=${x - 3.5} y=${y - 4} width="7" height="4.5" rx="1" fill=${c}></rect><rect x=${x - 3.5} y=${y - 4} width="7" height="1.4" rx=".7" fill=${hi}></rect>`;
+      const studs = (x0, x1, y, c, hi) => { const out = []; for (let x = x0 + 7; x < x1 - 3; x += 14) out.push(stud(x, y, c, hi)); return out; };
+      const red = "#d5281f", redHi = "#ee5a4c", redLo = "#a81a14";
+      // elke laag van het dak is aan beide kanten een nop smaller dan die eronder
+      const layers = [77, 63, 49, 35, 21].map((w, i) => [w, -72 - 13 * (i + 1)]);
+      body = svg`<rect x="-91" y="-2" width="182" height="7" rx="1" fill="#2e8b3d"></rect><rect x="-91" y="-2" width="182" height="1.8" fill="#57b263"></rect>
+        ${studs(-91, -63, -2, "#2e8b3d", "#57b263")}${studs(63, 91, -2, "#2e8b3d", "#57b263")}
+        <rect x="-63" y="-72" width="126" height="70" fill="#f6c21c"></rect>
+        <path d="M-63 -71.3H63M-63 -57.3H63M-63 -43.3H63M-63 -29.3H63M-63 -15.3H63" stroke="#ffe07a" stroke-width="1.3"></path>
+        ${joints(-63, 63, -72, -2, 14, 28, "#c99608")}
+        ${eave(-63, -72, 126, 4)}
+        ${layers.map(([w, y], i) => svg`${studs(-w, w, y, red, redHi)}<rect x=${-w} y=${y} width=${2 * w} height="13" fill=${red}></rect>
+          <rect x=${-w} y=${y} width=${2 * w} height="1.5" fill=${redHi}></rect><rect x=${-w} y=${y + 12} width=${2 * w} height="1" fill=${redLo}></rect>
+          <path d=${Array.from({ length: Math.ceil(2 * w / 28) - 1 }, (_, k) => `M${-w + 28 * (k + 1) - (i % 2 ? 14 : 0)} ${y + 1}v12`).join("")} stroke=${redLo} stroke-width=".9"></path>
+          ${solar && i < 4 ? Array.from({ length: 5 - i }, (_, k) => (k - (4 - i) / 2) * 21).map((x) => svg`<rect x=${x - 9.5} y=${y + 2} width="19" height="9.5" rx=".8" fill="#1b2d4f" stroke="#6f93c4" stroke-width=".8"></rect>
+            <path d="M${x} ${y + 2}v9.5" stroke="#6f93c4" stroke-width=".6"></path>`) : nothing}`)}
+        <rect x="-12" y="-46" width="24" height="44" fill="#fff"></rect><rect x="-9" y="-43" width="18" height="41" fill="var(--msh-house)"></rect>
+        <rect x="-5.5" y="-39" width="11" height="12" fill=${night ? "#ffd97a" : "#cfe6f5"}></rect><circle cx="5.5" cy="-20" r="1.5" fill="#fff"></circle>`;
+      glass = svg`${[-51, 23].map((x) => svg`<rect x=${x} y="-57" width="28" height="28" fill=${win} stroke=${frame} stroke-width="3.5"></rect>
+        ${shine(x + 2, -55, 24, 24)}<path d="M${x + 14} -57v28M${x} -43h28" stroke=${frame} stroke-width="2.4"></path>`)}`;
+      // boompje en bloemen van steentjes
+      front = svg`<rect x="-49" y="-7" width="5" height="5" fill="#7a4a2b"></rect>
+        ${[[-56.5, 20, -15], [-53, 13, -23]].map(([x, w, y]) => svg`<rect x=${x} y=${y} width=${w} height="8" fill="#1f8a45"></rect><rect x=${x} y=${y} width=${w} height="1.5" fill="#4db36c"></rect>`)}
+        ${stud(-46.5, -23, "#1f8a45", "#4db36c")}
+        ${[[24, "#d5281f"], [36, "#fff"], [48, "#d5281f"]].map(([x, c]) => svg`<rect x=${x - 1} y="-10" width="2" height="8" fill="#1f8a45"></rect>
+          <rect x=${x - 3.5} y="-15" width="7" height="6" rx="1.5" fill=${c}></rect><rect x=${x - 1.5} y="-17" width="3" height="2.5" fill=${c}></rect>`)}`;
     } else {                  // twee volumes: hoge kap met panelen en lage glazen aanbouw
       body = svg`<rect x="10" y="-44" width="62" height="44" fill="#e9e4da"></rect>${eave(12, -42, 60, 5)}
         <rect x="6" y="-49" width="70" height="7" fill="#3b3f45"></rect><rect x="6" y="-49" width="70" height="1.8" fill="#626870"></rect>
