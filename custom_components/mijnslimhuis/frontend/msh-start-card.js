@@ -407,7 +407,7 @@ class MshStartCard extends LitElement {
         <path d="M-72 -72 L0 -138 L72 -72Z" fill="#3c4148"></path>
         ${[-126, -117, -108, -99, -90, -81].map((y) => { const w = (y + 138) * 72 / 66; return svg`<line x1=${-w} x2=${w} y1=${y} y2=${y} stroke="#2c3036" stroke-width="1.1"></line>`; })}
         ${grid([[-14, -125], [-2, -125], [-46, -80], [-60, -80]], 3, 2)}
-        <path d="M-73 -70.5 L0 -138 L73 -70.5" fill="none" stroke="#f3efe6" stroke-width="3" stroke-linejoin="round"></path>
+        <path d="M-72 -72H72" stroke="#59626b" stroke-width="2.4" stroke-linecap="round"></path>
         ${eave(-60, -72, 120, 5)}
         ${[-50, 24].map((x) => svg`<rect x=${x} y="-66" width="28" height="4.5" fill="#8f3d2a"></rect>`)}
         <path d="M-15 -47 h30 l-3 -5 h-24z" fill="#2c3036"></path>${door(-10, -42, 20, 42)}`;
@@ -515,7 +515,7 @@ class MshStartCard extends LitElement {
         <path d="M-66 -78 L-23 -136 L20 -78Z" fill="#4a4f57"></path>
         ${[-124, -115, -106, -97, -88].map((y) => { const w = (y + 136) * 43 / 58; return svg`<line x1=${-23 - w} x2=${-23 + w} y1=${y} y2=${y} stroke="#393d44" stroke-width="1.1"></line>`; })}
         ${grid([[-28, -128], [-20, -128], [-52, -84], [-60, -84]], 3, 2)}
-        <path d="M-67 -76.5 L-23 -136 L21 -76.5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"></path>
+        <path d="M-66 -78H20" stroke="#6b727b" stroke-width="2.4" stroke-linecap="round"></path>
         ${eave(-58, -78, 70, 5)}
         ${door(-30, -40, 18, 40)}<rect x="-35" y="-46" width="28" height="3.5" fill="#3b3f45"></rect>`;
       glass = svg`<rect x="18" y="-36" width="48" height="31" fill=${win} stroke="#3b3f45" stroke-width="2"></rect>
