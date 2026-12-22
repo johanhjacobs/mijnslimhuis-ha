@@ -551,12 +551,12 @@ class MshStartCard extends LitElement {
   _homeBattery(bx, cy, s, soc, laden, night) {
     return svg`<g transform="translate(${bx} ${cy}) scale(${s})"><ellipse cx="0" cy="3" rx="38" ry="6" fill="#000" opacity=".18"></ellipse>
       <g style=${night ? "filter:brightness(.62) saturate(.85)" : ""}><rect x="-24" y="-3" width="48" height="4" fill="#8d9299"></rect>
-        <rect x="-10" y="-100" width="20" height="9" rx="2.5" fill="#c4c8cc"></rect>
         <rect x="-28" y="-94" width="56" height="92" rx="6" fill="#fbfaf6"></rect>
         <path d="M20 -94 h2 a6 6 0 0 1 6 6 v80 a6 6 0 0 1 -6 6 h-2z" fill="#dcdad2"></path></g>
-      <rect x="-17" y="-84" width="30" height="72" rx="4" fill="#2b3138"></rect>
-      <rect x="-14" y=${-15 - 66 * soc} width="24" height=${66 * soc} rx="2" fill=${laden ? BATT_CHARGE : BATT_DISCHARGE}></rect>
-      ${laden ? svg`<path transform="translate(-2 -48) scale(.85)" d="M3 -22 L-9 4 H1 L-3 24 L10 -4 H0 Z" fill="#fff"></path>` : nothing}</g>`;
+      <rect x="-8" y="-85" width="12" height="8" rx="2" fill="#2b3138"></rect>
+      <rect x="-17" y="-80" width="30" height="68" rx="4" fill="#2b3138"></rect>
+      <rect x="-14" y=${-15 - 62 * soc} width="24" height=${62 * soc} rx="2" fill=${laden ? BATT_CHARGE : BATT_DISCHARGE}></rect>
+      ${laden ? svg`<path transform="translate(-2 -46) scale(.85)" d="M3 -22 L-9 4 H1 L-3 24 L10 -4 H0 Z" fill="#fff"></path>` : nothing}</g>`;
   }
 
   /** De maan in de stand van vandaag: verlicht deel uit de maanfase (synodische maand vanaf de nieuwe maan van
