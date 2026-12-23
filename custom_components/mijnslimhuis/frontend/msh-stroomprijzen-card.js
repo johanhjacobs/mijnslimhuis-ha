@@ -600,15 +600,16 @@ class MshStroomprijzenCard extends LitElement {
       .map(([a, b]) => ({ a, b, l: (Math.max(a, D.first) - D.first) / span * 100, w: (Math.min(b, D.last) - Math.max(a, D.first)) / span * 100 }));
   }
 
-  /** Daggrenzen en de Nu-lijn, voor elke strook (blokken en zon). */
-  _guides(D, ax) {
-    const nowLeft = (D.now - D.first) / (D.last - D.first) * 100;
-    return html`${ax.mids.map((m) => html`<div class="mid" style="left:${m}%"></div>`)}
-      ${nowLeft >= 0 && nowLeft <= 100 ? html`<div class="nl" style="left:${nowLeft}%;border-color:${D.nowCol}"></div>` : nothing}`;
+  /** Daggrenzen, voor elke strook (inkoop, blokken en zon). De Nu-streep loopt er in één keer doorheen (_nowLine). */
+  _guides(ax) { return ax.mids.map((m) => html`<div class="mid" style="left:${m}%"></div>`); }
+
+  /** Eén lange Nu-streep over alle stroken. */
+  _nowLine(D) {
+    const left = (D.now - D.first) / (D.last - D.first) * 100;
+    return left >= 0 && left <= 100 ? html`<div class="nl" style="left:${left}%;border-color:${D.nowCol}"><span style=${left > 90 ? "right:5px" : "left:5px"}>Nu</span></div>` : nothing;
   }
 
   _track(D, r, ax, small) {
-    const nowLeft = (D.now - D.first) / (D.last - D.first) * 100;
     const anySel = !!this._sel || this._sunSel;
     // 1e keus vol, 2e keus lichter, verwacht (ligt nog niet vast) alleen een stippelrand
     const blk = (x) => {
@@ -619,9 +620,8 @@ class MshStroomprijzenCard extends LitElement {
     };
     const clear = (e) => { if (e.target === e.currentTarget) { this._sel = null; this._sunSel = false; } };
     return html`<div class="track ${small ? "small" : ""}" @click=${clear}>
-      ${ax.mids.map((m) => html`<div class="mid" style="left:${m}%"></div>`)}
+      ${this._guides(ax)}
       ${r.track.map(blk)}
-      ${nowLeft >= 0 && nowLeft <= 100 ? html`<div class="nl" style="left:${nowLeft}%;border-color:${D.nowCol}"></div>` : nothing}
     </div>`;
   }
 
@@ -668,7 +668,7 @@ class MshStroomprijzenCard extends LitElement {
       ${this._selBlocks(D).map((b) => { const l = Math.max(0, x(b.s)); return html`<i style="left:${l}%;width:${Math.min(100, x(b.e)) - l}%;background:${b.kind === "cheap" ? D.col.g2 : D.col.d2}"></i>`; })}
       ${lo < 0 && hi > 0 ? html`<div class="zl" style="top:${y(0)}px"></div>` : nothing}
       <svg viewBox="0 0 100 ${H}" preserveAspectRatio="none" aria-hidden="true">${svg`<polyline points=${pts} fill="none" stroke=${BUY} stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline>`}</svg>
-      ${this._guides(D, ax)}
+      ${this._guides(ax)}
     </div>`;
   }
 
@@ -683,6 +683,7 @@ class MshStroomprijzenCard extends LitElement {
       <section class="box">
         <div class="head"><h2>Goedkoopste en duurste blokken</h2>
           <span class="sub">${this._selText(D) || (nowDear ? "Nu in het duurste blok, voor elke duur" : nowCheap ? "Nu in het goedkoopste blok, voor elke duur" : "Tik op een blok, of op de duur voor allebei")}${this._resetButton()}</span></div>
+        <div class="rows"><div class="brow nowrow"><span></span><div class="rel">${this._nowLine(D)}</div><span></span><span></span></div>
         <div class="brow"><span class="buy">Inkoop</span>${this._spark(D, ax)}<span></span><span></span></div>
         ${rows.map((r) => html`<div class="brow">
           <button class="bb muted" aria-label="Goedkoopste en duurste blok van ${r.hours} uur samen" @click=${() => this._pickBoth(r.hours)}>${r.hours} uur</button>
@@ -694,12 +695,12 @@ class MshStroomprijzenCard extends LitElement {
           <button class="bb muted" ?disabled=${!sun.length} aria-pressed=${this._sunSel ? "true" : "false"}
             style="${this._sunSel ? "background:rgba(127,127,127,.16)" : ""}" @click=${pickSun}>Zon</button>
           <div class="track" @click=${(e) => { if (e.target === e.currentTarget) { this._sunSel = false; } }}>
-            ${this._guides(D, ax)}
+            ${this._guides(ax)}
             ${sun.map((p) => html`<button class="tb sunp" aria-label="Zon boven ${drempel} W" aria-pressed=${this._sunSel ? "true" : "false"} @click=${pickSun}
               style="left:${p.l}%;width:${p.w}%;background:${this._sel ? D.col.grey : SUN_BAR};${this._sunSel ? "box-shadow:0 0 0 2px var(--msh-card),0 0 0 4px var(--primary-text-color)" : ""}"></button>`)}
             ${sun.length ? nothing : html`<span class="tnote">geen zon boven ${drempel} W</span>`}
           </div><span></span><span></span>
-        </div>` : nothing}
+        </div>` : nothing}</div>
         <div class="brow axis"><span></span>
           <div class="bax">${ax.ticks.map((t) => html`<span style="left:${t.left}%;transform:translateX(${t.shift})">${t.text}</span>`)}</div>
           <span></span><span></span></div>
@@ -738,13 +739,14 @@ class MshStroomprijzenCard extends LitElement {
           ${rows.map((x) => html`<button class=${x.hours === r.hours ? "seg on" : "seg"} aria-pressed=${x.hours === r.hours ? "true" : "false"}
             @click=${() => pickHours(x.hours)}>${x.hours} u</button>`)}
         </div>
-        <div style="margin-top:10px">${this._spark(D, ax)}</div>
+        <div class="rows" style="margin-top:8px">${this._nowLine(D)}
+        <div>${this._spark(D, ax)}</div>
         <div style="margin-top:6px">${this._track(D, r, ax, true)}</div>
         ${sun ? html`<div class="track small" style="margin-top:6px" @click=${(e) => { if (e.target === e.currentTarget) this._sunSel = false; }}>
-          ${this._guides(D, ax)}
+          ${this._guides(ax)}
           ${sun.map((p) => html`<button class="tb sunp" aria-label="Zon boven ${drempel} W" aria-pressed=${this._sunSel ? "true" : "false"} @click=${pickSun}
             style="left:${p.l}%;width:${p.w}%;background:${this._sel ? D.col.grey : SUN_BAR};${this._sunSel ? "box-shadow:0 0 0 2px var(--msh-card),0 0 0 4px var(--primary-text-color)" : ""}"></button>`)}
-        </div>` : nothing}
+        </div>` : nothing}</div>
         <div class="bax" style="margin-top:4px">${ax.ticks.map((t) => html`<span style="left:${t.left}%;transform:translateX(${t.shift})">${t.text}</span>`)}</div>
         ${r.order.map((x) => big(x, x.colour, x.name))}
         ${sun ? html`<button class="bigb" ?disabled=${!sun.length} style="${this._sunSel ? "background:rgba(127,127,127,.16)" : ""}" aria-pressed=${this._sunSel ? "true" : "false"} @click=${pickSun}>
@@ -974,7 +976,11 @@ class MshStroomprijzenCard extends LitElement {
     .track .mid { position: absolute; top: 0; bottom: 0; border-left: 1px solid rgba(127, 127, 127, .35);  pointer-events: none; }
     .tb { position: absolute; top: 3px; bottom: 3px; min-width: 6px; border: 0; padding: 0; border-radius: 2px; cursor: pointer; }
     .tb::before { content: ""; position: absolute; inset: -8px -6px; }   /* groter tikvlak */
-    .nl { position: absolute; top: -5px; bottom: -5px; border-left: 1.5px solid; pointer-events: none; z-index: 3; }
+    .rows { position: relative; padding-top: 18px; }   /* ruimte voor het woord Nu */
+    .rows .nowrow { position: absolute; inset: 0; border: 0; padding: 0; align-items: stretch; pointer-events: none; z-index: 3; }
+    .rel { position: relative; }
+    .nl { position: absolute; top: 0; bottom: 0; border-left: 1.5px solid; pointer-events: none; z-index: 3; }
+    .nl span { position: absolute; top: 0; font-size: 11px; font-weight: 500; line-height: 14px; }
     .sunp { position: absolute; top: 3px; bottom: 3px; background: #e3b341; border-radius: 2px; }
     .tnote { font-size: 11px; color: var(--secondary-text-color); line-height: 20px; padding-left: 8px; }
     .bb { font: inherit; font-size: 13px; color: inherit; background: transparent; border: 0; border-radius: 6px; padding: 6px 8px;
