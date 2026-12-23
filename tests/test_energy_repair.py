@@ -35,3 +35,39 @@ def test_new_grid_form_of_ha_2026_12():
     assert changed
     assert new[0]["stat_energy_from"] == "sensor.msh_in" and new[0]["stat_energy_to"] == "sensor.msh_uit"
     assert new[0]["stat_rate"] == "sensor.msh_w" and new[0]["power_config"] == {"stat_rate": "sensor.msh_w"}
+
+
+def _grid(imp, exp, **extra):
+    return {"type": "grid", "stat_energy_from": imp, "stat_energy_to": exp, **extra}
+
+
+def test_dead_meter_next_to_live_tariffs_is_not_replaced():
+    """Tarief 1 en 2 werken nog en de uitgeschakelde P1-meter niet: onze sensor zou alles dubbel tellen."""
+    sources = [_grid("sensor.t1_in", "sensor.t1_uit", stat_rate="sensor.p1_w"), _grid("sensor.t2_in", "sensor.t2_uit"),
+               _grid("sensor.net_import_totaal", "sensor.net_export_totaal", stat_rate="sensor.net_vermogen")]
+    new, changed, _ = repair_sources(sources, DEAD.__contains__, GRID)
+    assert not changed and new == sources
+
+
+def test_dead_flow_next_to_live_flows_is_not_replaced_in_the_old_form():
+    sources = [{"type": "grid", "flow_from": [{"stat_energy_from": "sensor.t1_in"}, {"stat_energy_from": "sensor.net_import_totaal"}],
+                "flow_to": [{"stat_energy_to": "sensor.t1_uit"}, {"stat_energy_to": "sensor.net_export_totaal"}],
+                "power": [{"stat_rate": "sensor.p1_w"}, {"stat_rate": "sensor.net_vermogen"}]}]
+    new, changed, _ = repair_sources(sources, DEAD.__contains__, GRID)
+    assert not changed and new == sources
+
+
+def test_two_dead_tariffs_get_our_sensors_only_once():
+    dead = {"sensor.t1_in", "sensor.t1_uit", "sensor.t2_in", "sensor.t2_uit"}
+    sources = [_grid("sensor.t1_in", "sensor.t1_uit"), _grid("sensor.t2_in", "sensor.t2_uit")]
+    new, changed, _ = repair_sources(sources, dead.__contains__, GRID)
+    assert changed
+    assert new == [_grid("sensor.msh_in", "sensor.msh_uit"), sources[1]]
+    again, changed, _ = repair_sources(new, dead.__contains__, GRID)      # tien minuten later: niets meer te doen
+    assert not changed and again == new
+
+
+def test_missing_export_is_still_repaired_when_only_import_works():
+    sources = [_grid("sensor.p1_in", "sensor.net_export_totaal")]
+    new, changed, _ = repair_sources(sources, DEAD.__contains__, GRID)
+    assert changed and new == [_grid("sensor.p1_in", "sensor.msh_uit")]

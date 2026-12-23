@@ -68,6 +68,28 @@ async def async_link_energy_dashboard(hass: HomeAssistant) -> None:
 ISSUE_SOLAR_DEAD = "energy_solar_missing"
 
 
+def _rate_ids(power: dict[str, Any]) -> list[str]:
+    """De vermogenssensoren van één vermogenskoppeling (stat_rate, of los stat_rate_from en stat_rate_to)."""
+    return [v for k, v in power.items() if k.startswith("stat_rate") and isinstance(v, str)]
+
+
+def _grid_ids(sources: list[dict[str, Any]], stat: str) -> set[str]:
+    """Alle sensoren die in de netkoppelingen op deze plek staan, in de oude en de nieuwe vorm."""
+    ids: set[str] = set()
+    for src in sources:
+        if src.get("type") != "grid":
+            continue
+        if isinstance(src.get(stat), str):
+            ids.add(src[stat])
+        for flow in (src.get("flow_from") or []) + (src.get("flow_to") or []):
+            if isinstance(flow.get(stat), str):
+                ids.add(flow[stat])
+        if stat == "stat_rate":
+            for pw in src.get("power") or []:
+                ids.update(_rate_ids(pw))
+    return ids
+
+
 def repair_sources(
     sources: list[dict[str, Any]], dead, grid: tuple[str | None, str | None, str | None]
 ) -> tuple[list[dict[str, Any]], bool, list[str]]:
@@ -76,29 +98,38 @@ def repair_sources(
     Na het weghalen van het oude package wijst het net vaak nog naar verdwenen template-sensoren
     (sensor.net_import_totaal en dergelijke). Die vervangen we door onze eigen sensoren voor inkoop,
     verkoop en netvermogen; de statistiek loopt dan gewoon verder op de echte P1-meter. Zonnepanelen
-    kunnen we niet raden: die geven we terug zodat er een melding komt.
+    kunnen we niet raden: die geven we terug zodat er een melding komt. Werkt er nog een netkoppeling,
+    dan blijft een verdwenen koppeling ernaast staan zoals hij is.
     Geeft (nieuwe bronnen, gewijzigd, dode zonnesensoren).
     """
     imp, exp, power = grid
     changed = False
     dead_solar: list[str] = []
     out: list[dict[str, Any]] = []
+
+    # Per soort hooguit één keer onze eigen sensor, en alleen als er geen werkende koppeling is. Staat het
+    # net er al via een andere sensor in (bijv. tarief 1 en 2), dan zou onze sensor alles dubbel tellen.
+    used = {"imp": _grid_ids(sources, "stat_energy_from"), "exp": _grid_ids(sources, "stat_energy_to"),
+            "power": _grid_ids(sources, "stat_rate")}
+    free = {kind: new for kind, new in (("imp", imp), ("exp", exp), ("power", power))
+            if new and new not in used[kind] and all(dead(i) for i in used[kind])}
+
     for src in sources:
         src = dict(src)
         if src.get("type") == "grid":
             # nieuwe vorm (HA 2026.12): één netaansluiting met de sensoren direct in de bron
-            for stat, new in (("stat_energy_from", imp), ("stat_energy_to", exp), ("stat_rate", power)):
-                if new and stat in src and dead(src[stat]) and src[stat] != new:
-                    src[stat] = new
+            for stat, kind in (("stat_energy_from", "imp"), ("stat_energy_to", "exp"), ("stat_rate", "power")):
+                if kind in free and dead(src.get(stat)):
+                    src[stat] = free.pop(kind)
                     if stat == "stat_rate" and isinstance(src.get("power_config"), dict):
-                        src["power_config"] = {"stat_rate": new}
+                        src["power_config"] = {"stat_rate": src[stat]}
                     changed = True
             # oude vorm: lijsten flow_from, flow_to en power
-            for key, stat, new in (("flow_from", "stat_energy_from", imp), ("flow_to", "stat_energy_to", exp)):
+            for key, stat, kind in (("flow_from", "stat_energy_from", "imp"), ("flow_to", "stat_energy_to", "exp")):
                 flows = []
                 for flow in src.get(key) or []:
-                    if new and dead(flow.get(stat)) and flow.get(stat) != new:
-                        flow = {**flow, stat: new}
+                    if kind in free and dead(flow.get(stat)):
+                        flow = {**flow, stat: free.pop(kind)}
                         changed = True
                     flows.append(flow)
                 if key in src:
@@ -106,9 +137,9 @@ def repair_sources(
             if "power" in src:
                 powers = []
                 for pw in src.get("power") or []:
-                    ids = [v for k, v in pw.items() if k.startswith("stat_rate") and isinstance(v, str)]
-                    if power and ids and all(dead(i) for i in ids) and pw.get("stat_rate") != power:
-                        pw = {"stat_rate": power}
+                    ids = _rate_ids(pw)
+                    if "power" in free and ids and all(dead(i) for i in ids):
+                        pw = {"stat_rate": free.pop("power")}
                         changed = True
                     powers.append(pw)
                 src["power"] = powers
