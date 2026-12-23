@@ -57,7 +57,7 @@ class MshStroomprijzenCard extends LitElement {
     _hover: { state: true },     // {day, i}
     _sunHover: { state: true },  // {day, t}: aangewezen zonbalkje
     _sunSel: { state: true },    // true: zonperiodes gekozen (grafiek geel in die uren)
-    _sel: { state: true },       // {hours, kinds: ["cheap"|"dear"]}: goedkoopste, duurste of allebei van één duur
+    _sel: { state: true },       // {hours, kinds: ["cheap"|"dear"], at, all}: één blok (at = begin) of alle blokken van één duur
     _askReset: { state: true },  // reload-icoontje wacht op "Zeker?"
     _day: { state: true },       // smal scherm: 0 vandaag, 1 morgen
     _open: { state: true },      // uitgeklapte delen van de prijsopbouw
@@ -517,18 +517,16 @@ class MshStroomprijzenCard extends LitElement {
 
   // ---------- blokken ----------
 
-  /** De gekozen blokken (een of twee, van dezelfde duur), met hun soort. */
+  /** De gekozen blokken, met hun soort: één blok, of met `all` alle blokken van een duur (ook 2e keus en verwacht). */
   _selBlocks(D) {
-    if (!this._sel) return [];
-    const b = D.blocks.find((x) => x.hours === this._sel.hours);
-    const { kinds, at } = this._sel;
-    return kinds.map((k) => { const x = at ? b?.all[k].find((y) => y.s === at) : b?.[k]; return x ? { ...x, kind: k } : null; }).filter(Boolean);
+    const b = this._sel && D.blocks.find((x) => x.hours === this._sel.hours);
+    if (!b) return [];
+    return this._sel.kinds.flatMap((kind) => b.all[kind].filter((x) => this._isSel(b, kind, x)).map((x) => ({ ...x, kind })));
   }
 
-  /** Tik op de duur: goedkoopste en duurste samen aan, of allebei uit. */
-  _pickBoth(hours) {
-    const both = this._isSel(hours, "cheap") && this._isSel(hours, "dear");
-    this._sel = both ? null : { hours, kinds: ["cheap", "dear"] };
+  /** Tik op de duur: alle goedkoopste en duurste blokken samen aan, of alles uit. */
+  _pickAll(hours) {
+    this._sel = this._sel?.all && this._sel.hours === hours ? null : { hours, kinds: ["cheap", "dear"], all: true };
     this._sunSel = false;
     this._hours = hours;
   }
@@ -539,18 +537,20 @@ class MshStroomprijzenCard extends LitElement {
     if (i !== undefined) { this._day = i; this._hover = null; }
   }
 
-  /** at: begin van één bepaald blok; zonder at gaat het om het eerste (zie main in _data). */
-  _isSel(hours, kind, at) {
-    return !!this._sel && this._sel.hours === hours && this._sel.kinds.includes(kind) && (!at || !this._sel.at || this._sel.at === at);
+  /** Is blok x van duur b gekozen? Zonder all en at gaat het om het eerste blok van die soort (zie main in _data). */
+  _isSel(b, kind, x) {
+    const sel = this._sel;
+    if (!sel || sel.hours !== b.hours || !sel.kinds.includes(kind)) return false;
+    return !!sel.all || (sel.at ? sel.at === x.s : x === b[kind]);
   }
 
-  _pick(hours, kind, at) {
+  _pick(b, kind, x) {
     // tikken kiest alleen dit blok (de rest gaat uit); nog eens tikken zet het uit.
-    // Beide van één duur: op de pc tik op de duur, op de telefoon dubbeltik op de duur.
-    const only = this._sel && this._sel.hours === hours && this._sel.kinds.length === 1 && this._isSel(hours, kind, at);
-    this._sel = only ? null : { hours, kinds: [kind], at };
+    // Alles van één duur: op de pc tik op de duur, op de telefoon dubbeltik op de duur.
+    const only = !this._sel?.all && this._isSel(b, kind, x);
+    this._sel = only ? null : { hours: b.hours, kinds: [kind], at: x.s };
     this._sunSel = false;
-    this._hours = hours;
+    this._hours = b.hours;
   }
 
   _blockRows(D) {
@@ -564,16 +564,18 @@ class MshStroomprijzenCard extends LitElement {
     return D.blocks.map((b) => {
       const one = (kind, x) => {
         if (!x) return null;
-        const sel = this._isSel(b.hours, kind, x.s) && (this._sel.at || x === b[kind]);
+        const sel = this._isSel(b, kind, x);
         return { ...x, ...pos(x), kind, sel, text: this._span(x.s, x.e), now: x.s <= D.now && D.now < x.e,
           colour: kind === "cheap" ? D.col.g2 : D.col.d2, name: kind === "cheap" ? "Goedkoopste" : "Duurste",
-          ct: x.avg === null ? null : `${f1(x.avg)} ct`, p: x.exp ? "verwacht" : x.keus === 2 ? "2e keus" : "", pick: () => { this._pick(b.hours, kind, x.s); if (this._sel) this._follow(D, x.s, x.e); } };
+          ct: x.avg === null ? null : `${f1(x.avg)} ct`, p: x.exp ? "verwacht" : x.keus === 2 ? "2e keus" : "", pick: () => { this._pick(b, kind, x); if (this._sel) this._follow(D, x.s, x.e); } };
       };
       const cheap = one("cheap", b.cheap), dear = one("dear", b.dear), g = gain(b);
       const track = ["cheap", "dear"].flatMap((k) => b.all[k].map((x) => one(k, x))).sort((a, z) => a.s - z.s);
       const order = [cheap, dear].filter(Boolean).sort((a, z) => a.s - z.s);
       if (order.length === 2 && g !== null && order.every((x) => x.keus === 1 && !x.exp)) order[1].p = pct(order[1].kind === "dear" ? g : -g);
-      return { hours: b.hours, cheap, dear, order, track };
+      // telefoon: onder de 1e keus ook de andere blokken die nog komen
+      const list = [...order, ...track.filter((x) => x.e > D.now && !order.some((o) => o.kind === x.kind && o.s === x.s))].sort((a, z) => a.s - z.s);
+      return { hours: b.hours, cheap, dear, order, track, list };
     });
   }
 
@@ -614,7 +616,8 @@ class MshStroomprijzenCard extends LitElement {
     // 1e keus vol, 2e keus lichter, verwacht (ligt nog niet vast) alleen een stippelrand
     const blk = (x) => {
       const c = anySel && !x.sel ? D.col.grey : x.colour;
-      const look = x.exp ? `background:transparent;border:2px dashed ${c}` : `background:${c}${x.keus === 2 ? ";opacity:.45" : ""}`;
+      const look = x.exp ? `background:transparent;border:2px dashed ${c}` : x.keus !== 2 || c === D.col.grey ? `background:${c}`
+        : x.sel ? `background:color-mix(in srgb, ${c} 45%, var(--msh-card))` : `background:${c};opacity:.45`;   // gekozen: rand wel vol
       return html`<button class="tb" style="left:${x.l}%;width:${x.w}%;${look};z-index:${x.sel ? 2 : 1};${x.sel ? "box-shadow:0 0 0 2px var(--msh-card),0 0 0 4px var(--primary-text-color)" : ""}"
         aria-label="${x.name} blok van ${r.hours} uur, ${x.text}${x.exp ? ", verwacht" : ""}${x.keus === 2 ? ", 2e keus" : ""}" aria-pressed=${x.sel ? "true" : "false"} @click=${x.pick}></button>`;
     };
@@ -627,10 +630,14 @@ class MshStroomprijzenCard extends LitElement {
 
   /** Gemiddelde prijs van de gekozen blokken, voor in de kop. */
   _selText(D) {
-    const sel = this._selBlocks(D);
-    if (!sel.length) return "";
-    return sel.sort((a, b) => a.s - b.s)
-      .map((x) => `${x.kind === "cheap" ? "Goedkoopste" : "Duurste"}${x.exp ? ", verwacht," : ""}${x.keus === 2 ? ", 2e keus," : ""} gemiddeld ${x.avg === null ? "–" : f1(x.avg)} ct`).join(" · ");
+    const sel = this._selBlocks(D).sort((a, b) => a.s - b.s), name = { cheap: "Goedkoopste", dear: "Duurste" };
+    const ct = (x) => (x.avg === null ? "–" : f1(x.avg));
+    if (sel.length === 1) {
+      const [x] = sel;
+      // de tijd van een 2e keus staat niet in de lijst rechts, dus hier
+      return `${name[x.kind]}${x.exp ? ", verwacht" : ""}${x.keus === 2 ? `, 2e keus, ${this._span(x.s, x.e)}` : ""}${x.exp || x.keus === 2 ? "," : ""} gemiddeld ${ct(x)} ct`;
+    }
+    return [...new Set(sel.map((x) => x.kind))].map((k) => `${name[k]} gemiddeld ${sel.filter((x) => x.kind === k).map(ct).join(" en ")} ct`).join(" · ");
   }
 
   _blockText(D, x, colour = x?.colour) {
@@ -682,11 +689,11 @@ class MshStroomprijzenCard extends LitElement {
     return html`
       <section class="box">
         <div class="head"><h2>Goedkoopste en duurste blokken</h2>
-          <span class="sub">${this._selText(D) || (nowDear ? "Nu in het duurste blok, voor elke duur" : nowCheap ? "Nu in het goedkoopste blok, voor elke duur" : "Tik op een blok, of op de duur voor allebei")}${this._resetButton()}</span></div>
+          <span class="sub">${this._selText(D) || (nowDear ? "Nu in het duurste blok, voor elke duur" : nowCheap ? "Nu in het goedkoopste blok, voor elke duur" : "Tik op een blok, of op de duur voor alles")}${this._resetButton()}</span></div>
         <div class="rows"><div class="brow nowrow"><span></span><div class="rel">${this._nowLine(D)}</div><span></span><span></span></div>
-        <div class="brow"><span class="buy">Inkoop</span>${this._spark(D, ax)}<span></span><span></span></div>
+        <div class="brow"><span class="buy" style="line-height:15px">Inkoop<br>prijs</span>${this._spark(D, ax)}<span></span><span></span></div>
         ${rows.map((r) => html`<div class="brow">
-          <button class="bb muted" aria-label="Goedkoopste en duurste blok van ${r.hours} uur samen" @click=${() => this._pickBoth(r.hours)}>${r.hours} uur</button>
+          <button class="bb muted" aria-label="Alle blokken van ${r.hours} uur samen" @click=${() => this._pickAll(r.hours)}>${r.hours} uur</button>
           ${this._track(D, r, ax, false)}
           ${this._blockText(D, r.order[0])}
           ${this._blockText(D, r.order[1])}
@@ -719,13 +726,13 @@ class MshStroomprijzenCard extends LitElement {
       this._sunSel = !this._sunSel;
       if (this._sunSel) { this._sel = null; if (sun?.length) this._follow(D, Math.min(...sun.map((p) => p.a)), Math.max(...sun.map((p) => p.b))); }
     };
-    const followSel = () => { const b = this._selBlocks(D); if (b.length) this._follow(D, Math.min(...b.map((x) => x.s)), Math.max(...b.map((x) => x.e))); };
+    const followSel = () => { const m = D.blocks.find((x) => x.hours === this._sel?.hours), b = (this._sel?.kinds ?? []).map((k) => m?.[k]).filter(Boolean); if (b.length) this._follow(D, Math.min(...b.map((x) => x.s)), Math.max(...b.map((x) => x.e))); };
     const pickHours = (h) => {
-      // dubbeltik op dezelfde duur: goedkoopste en duurste samen
+      // dubbeltik op dezelfde duur: alle blokken samen
       const now = Date.now(), dbl = this._lastTap && this._lastTap.h === h && now - this._lastTap.t < 400;
       this._lastTap = dbl ? null : { h, t: now };
-      if (dbl) { this._pickBoth(h); followSel(); return; }
-      this._hours = h; if (kinds) { this._sel = { hours: h, kinds }; followSel(); }
+      if (dbl) { this._pickAll(h); followSel(); return; }
+      this._hours = h; if (kinds) { this._sel = { hours: h, kinds, all: this._sel.all }; followSel(); }
     };
     const big = (x, colour, name) => x ? html`<button class="bigb" style="${x.sel ? "background:rgba(127,127,127,.16)" : ""}" aria-pressed=${x.sel ? "true" : "false"} @click=${x.pick}>
       <i class="sq" style="background:${colour}"></i>
@@ -734,7 +741,7 @@ class MshStroomprijzenCard extends LitElement {
     </button>` : nothing;
     return html`
       <section class="box">
-        <div class="head"><h2>Blokken</h2><span class="sub">${this._selBlocks(D).length ? `gemiddeld ${this._selBlocks(D).sort((a, z) => a.s - z.s).map((x) => (x.avg === null ? "–" : f1(x.avg))).join(" en ")} ct` : "tik op een blok"}${this._resetButton()}</span></div>
+        <div class="head"><h2>Blokken</h2><span class="sub">${this._selBlocks(D).length ? `gemiddeld ${this._selBlocks(D).sort((a, z) => a.s - z.s).map((x) => (x.avg === null ? "–" : f1(x.avg))).join(" · ")} ct` : "tik op een blok"}${this._resetButton()}</span></div>
         <div class="segs four" role="group" aria-label="Duur">
           ${rows.map((x) => html`<button class=${x.hours === r.hours ? "seg on" : "seg"} aria-pressed=${x.hours === r.hours ? "true" : "false"}
             @click=${() => pickHours(x.hours)}>${x.hours} u</button>`)}
@@ -748,7 +755,7 @@ class MshStroomprijzenCard extends LitElement {
             style="left:${p.l}%;width:${p.w}%;background:${this._sel ? D.col.grey : SUN_BAR};${this._sunSel ? "box-shadow:0 0 0 2px var(--msh-card),0 0 0 4px var(--primary-text-color)" : ""}"></button>`)}
         </div>` : nothing}</div>
         <div class="bax" style="margin-top:4px">${ax.ticks.map((t) => html`<span style="left:${t.left}%;transform:translateX(${t.shift})">${t.text}</span>`)}</div>
-        ${r.order.map((x) => big(x, x.colour, x.name))}
+        ${r.list.map((x) => big(x, x.colour, x.name))}
         ${sun ? html`<button class="bigb" ?disabled=${!sun.length} style="${this._sunSel ? "background:rgba(127,127,127,.16)" : ""}" aria-pressed=${this._sunSel ? "true" : "false"} @click=${pickSun}>
           <i class="sq" style="background:${SUN_BAR}"></i>
           <span class="lab">Zon</span><span class="val">${sun.length ? sun.map((p) => this._span(p.a, p.b)).join(", ") : "geen"}</span>
