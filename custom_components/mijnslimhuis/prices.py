@@ -28,8 +28,9 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .blokken import GROEN, KWARTIER, ROOD, Planner, eenheden
+from .blokken import GROEN, KWARTIER, REGELS, ROOD, Planner, eenheden
 from .const import (
+    CONF_BLOCK_RULE,
     CONF_PRICE_AUTO,
     CONF_PRICE_FILLED,
     CONF_PRICE_MARKUP,
@@ -152,7 +153,7 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
         )
         self.catalog = CatalogManager(hass)
         self._cache: dict[date, list[Slot]] = {}
-        # groene en rode blokken, per (prijs per uur, blokduur); wat gekozen is ligt vast, ook na een herstart
+        # groene en rode blokken, per (regel, prijs per uur, blokduur); wat gekozen is ligt vast, ook na een herstart
         self._planners = self._new_planners()
         self._older: dict[date, list[Slot]] = {}         # dagen van voor gisteren, alleen om op gang te komen
         self._yesterday_tried: date | None = None
@@ -163,32 +164,48 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
         await self._load_blocks()
 
     @staticmethod
-    def _new_planners() -> dict[tuple[bool, int], Planner]:
-        """Allebei de afrekeningen lopen mee, zodat wisselen van uur naar kwartier meteen klopt."""
+    def _new_planners() -> dict[tuple[str, bool, int], Planner]:
+        """Alle regels en allebei de afrekeningen lopen altijd mee. Wisselen toont dus meteen de blokken die daar al
+        vastlagen, en terugwisselen precies weer dezelfde als eerst."""
         zone = dt_util.get_time_zone(TIMEZONE)
-        return {(per_hour, h): Planner(h, per_hour, zone) for per_hour in (True, False) for h in BLOCK_HOURS}
+        return {(rule, per_hour, h): cls(h, per_hour, zone)
+                for rule, cls in REGELS.items() for per_hour in (True, False) for h in BLOCK_HOURS}
+
+    @staticmethod
+    def _planner_key(rule: str, per_hour: bool, hours: int) -> str:
+        return f"{rule}_{RES_HOUR if per_hour else RES_QUARTER}_{hours}"
+
+    @property
+    def block_rule(self) -> str:
+        """Hoe blokken gekozen worden: keuze van de klant op Systeem."""
+        rule = self.config_entry.options.get(CONF_BLOCK_RULE)
+        return rule if rule in REGELS else next(iter(REGELS))
 
     async def _load_blocks(self) -> None:
         """Gekozen blokken van voor de herstart terugzetten. Het formaat van voor 0.23.28b3 (een andere regel,
         zonder "planners") telt niet meer mee."""
-        try:
-            stored = (await self._store.async_load() or {}).get("planners") or {}
-            for (per_hour, h), planner in self._planners.items():
-                if (d := stored.get(f"{RES_HOUR if per_hour else RES_QUARTER}_{h}")) is not None:
-                    planner.lees(d)
-        except (ValueError, KeyError, TypeError, AttributeError) as err:
-            _LOGGER.warning("Opgeslagen prijsblokken onleesbaar, ze worden opnieuw gekozen: %s", err)
-            self._planners = self._new_planners()
+        stored = await self._store.async_load()
+        stored = stored.get("planners") if isinstance(stored, dict) else None
+        if not isinstance(stored, dict):
+            return
+        # 0.23.28b3 kende alleen de golf, zonder naam ervoor
+        stored = {k if k.split("_")[0] in REGELS else f"golf_{k}": v for k, v in stored.items()}
+        for key, planner in self._planners.items():
+            if (d := stored.get(self._planner_key(*key))) is None:
+                continue
+            try:
+                planner.lees(d)
+            except (ValueError, KeyError, TypeError, AttributeError) as err:
+                _LOGGER.warning("Opgeslagen prijsblokken (%s) onleesbaar, ze worden opnieuw gekozen: %s", key, err)
 
     def _blocks_to_save(self) -> dict[str, Any]:
-        return {"planners": {f"{RES_HOUR if per_hour else RES_QUARTER}_{h}": p.naar_dict()
-                             for (per_hour, h), p in self._planners.items()}}
+        return {"planners": {self._planner_key(*key): p.naar_dict() for key, p in self._planners.items()}}
 
     async def _plan_blocks(self, np_entry: ConfigEntry, today: date) -> None:
         """Blokken kiezen zodra de prijzen van morgen er zijn; gemiste dagen (herstart, storing) eerst inhalen.
 
-        Een planner die nog niets weet, of meer dan een dag gemist heeft, begint bij de keuze van gisteren
-        (de blokken van vandaag) en kijkt daarvoor ook naar de prijzen van eergisteren.
+        Een planner die nog niets weet, of te veel dagen gemist heeft, begint een paar dagen terug (AANLOOP) en
+        kijkt daarvoor ook naar de prijzen van de dag ervoor.
         """
         one = timedelta(days=1)
         last = today if self._cache.get(today + one) else today - one
@@ -197,8 +214,9 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
             done = planner.laatste
             if done is not None and done >= last:
                 continue
-            fresh = done is None or done < today - 2 * one
-            day = today - one if fresh else done + one
+            start = today - planner.AANLOOP * one
+            fresh = done is None or done < start - one
+            day = start if fresh else done + one
             need = [day - one] if fresh else []
             need += [day + i * one for i in range((last - day).days + 2)]
             prices: dict[date, dict[int, int]] = {}
@@ -357,7 +375,7 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
         if not self._cache.get(today):
             raise UpdateFailed("Nord Pool heeft nog geen prijzen voor vandaag")
         # wat niet lukte opnieuw proberen, en oude dagen vergeten
-        self._older = {d: s for d, s in self._older.items() if s and d >= today - timedelta(days=3)}
+        self._older = {d: s for d, s in self._older.items() if s and d >= today - timedelta(days=10)}
         await self._plan_blocks(np_entry, today)
         return dict(self._cache)
 
@@ -381,7 +399,7 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
         """Alle lopende en komende blokken van deze kleur en duur op volgorde: 1e keus, 2e keus en verwacht.
         De regel staat in blokken.py."""
         now = now or dt_util.utcnow()
-        planner = self._planners.get((self.tariffs().resolution == RES_HOUR, hours))
+        planner = self._planners.get((self.block_rule, self.tariffs().resolution == RES_HOUR, hours))
         if planner is None:
             return []
         out = []

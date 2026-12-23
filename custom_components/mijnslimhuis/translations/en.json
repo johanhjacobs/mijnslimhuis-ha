@@ -190,6 +190,14 @@
           "kwartier": "Per quarter hour"
         }
       },
+      "block_rule": {
+        "name": "How green and red blocks are chosen",
+        "state": {
+          "golf": "Follow the waves",
+          "speling": "Every 24 hours, 6 hours either way",
+          "kalenderdag": "Fixed, per calendar day"
+        }
+      },
       "house_style": {
         "name": "House in energy flow",
         "state": {

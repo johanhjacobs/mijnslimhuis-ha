@@ -1,11 +1,13 @@
-"""Groene en rode blokken kiezen: de golf in de prijs volgen (strategie 15 van mijnslimhuis.nl/blokken-simulatie).
+"""Groene en rode blokken kiezen, op een van drie manieren (REGELS); de klant kiest op Systeem.
 
-Een dal in de prijs wordt groen, een piek rood, als de prijs daarna echt draait (GOLF). Zodra de prijzen van
-morgen er zijn (rond 13:00) wordt gekozen tot het einde van die prijzen, en een gekozen blok verandert nooit meer.
-Ligt het beste blok tegen het einde van de bekende prijzen, dan wacht het op de volgende dag ("verwacht").
+golf          De golf volgen (standaard). Een dal in de prijs wordt groen, een piek rood, als de prijs daarna echt
+              draait. Ligt het beste blok tegen het einde van de bekende prijzen, dan wacht het nog ("verwacht").
+speling       Elke 24 uur, met 6 uur speling. Het volgende blok begint 18 tot 30 uur na het vorige.
+kalenderdag   Vast, per kalenderdag. Voor morgen een groen en een rood blok, nooit over middernacht.
 
-Dit is dezelfde regel als golfRustig in public/js/blokken-rekenen.js van de site, op dezelfde prijzen met dezelfde
-uitkomst (tests/test_blokken.py rekent dat na op echte prijzen). Wijzig ze dus alleen samen.
+Bij alle drie wordt gekozen zodra de prijzen van morgen er zijn (rond 13:00), en een gekozen blok verandert nooit meer.
+Het zijn strategie 15, 12 en 3 (golfRustig, speling, perDag) in public/js/blokken-rekenen.js van de site, op dezelfde
+prijzen met dezelfde uitkomst (tests/test_blocks.py rekent dat na op echte prijzen). Wijzig ze dus alleen samen.
 
 Alles rekent in kwartieren sinds 1970 (UTC) en in de beursprijs zonder btw, zonder Home Assistant erbij.
 """
@@ -93,12 +95,96 @@ def _beter(soort: str, a: float, b: float, marge: float = 0) -> bool:
 class Planner:
     """Kiest de blokken voor één blokduur. Elke dag één keer stap(); wat gekozen is blijft staan."""
 
+    AANLOOP = 1                        # bij een eerste start zoveel dagen terug beginnen met kiezen
+
     def __init__(self, uren: int, per_uur: bool, zone: ZoneInfo) -> None:
         self.duur, self.per_uur, self.zone = uren * UUR, per_uur, zone
-        self.blik = max(self.duur, BLIK)
         self.blokken: dict[str, list[Blok]] = {GROEN: [], ROOD: []}
         self.verwacht: list[Blok] = []
         self.laatste: date | None = None                 # laatste dag waarop gekozen is
+
+    def stap(self, vandaag: date, prijzen: dict[date, dict[int, int]]) -> None:
+        """Kies om 13:00 van vandaag. prijzen: per dag {kwartier: eenheden}, minstens vandaag en morgen, en bij een
+        eerste keer ook de dagen ervoor: zonder gisteren is niet te zien waar we in de golf zitten."""
+        if self.laatste is not None and vandaag <= self.laatste:
+            return
+        een, morgen = timedelta(days=1), vandaag + timedelta(days=1)
+        opnieuw = self.laatste is None or vandaag > self.laatste + een    # eerste keer, of dagen gemist
+        dagen, dag = {morgen: prijzen[morgen], vandaag: prijzen[vandaag]}, vandaag - een
+        while opnieuw and dag in prijzen:                # aaneengesloten dagen ervoor
+            dagen[dag] = prijzen[dag]
+            dag -= een
+        r = _Prijzen(dagen, self.per_uur, self.zone)
+        nu = _kwartier(vandaag, 13, self.zone)
+        self.verwacht = []
+        self._kies(r, nu, _kwartier(morgen, 13, self.zone), opnieuw)
+        self.laatste = vandaag
+        for rij in self.blokken.values():
+            rij[:] = [b for b in rij if b.eind > nu - BEWAAR]
+
+    def _kies(self, r: _Prijzen, nu: int, straks: int, opnieuw: bool) -> None:
+        """nu en straks: 13:00 vandaag en morgen. De prijzen zijn bekend tot r.eind."""
+        raise NotImplementedError
+
+    def _bewaar(self, blok: Blok) -> None:
+        self.blokken[blok.soort].append(blok)
+        self.blokken[blok.soort].sort(key=lambda b: b.begin)
+
+    def komend(self, soort: str, nu: float) -> list[Blok]:
+        """Lopende en komende blokken op volgorde, ook wat pas verwacht wordt. nu: kwartieren sinds 1970."""
+        rij = self.blokken[soort] + [b for b in self.verwacht if b.soort == soort]
+        return sorted((b for b in rij if b.eind > nu), key=lambda b: b.begin)
+
+    # ---- bewaren ----
+    def naar_dict(self) -> dict[str, Any]:
+        return {"laatste": self.laatste.isoformat() if self.laatste else None,
+                "blokken": [asdict(b) for rij in self.blokken.values() for b in rij],
+                "verwacht": [asdict(b) for b in self.verwacht]}
+
+    def lees(self, d: dict[str, Any]) -> None:
+        """Alles terugzetten van voor een herstart; gooit KeyError/TypeError/ValueError bij onleesbare gegevens."""
+        blokken: dict[str, list[Blok]] = {GROEN: [], ROOD: []}
+        for b in (Blok(**x) for x in d["blokken"]):
+            blokken[b.soort].append(b)
+        verwacht = [Blok(**x) for x in d["verwacht"]]
+        self.laatste = date.fromisoformat(d["laatste"]) if d["laatste"] else None
+        self.blokken, self.verwacht = blokken, verwacht
+
+
+class KalenderdagPlanner(Planner):
+    """Voor de kalenderdag van morgen het goedkoopste blok, en het duurste daarbuiten."""
+
+    def _kies(self, r: _Prijzen, nu: int, straks: int, opnieuw: bool) -> None:
+        groen = r.beste(*r.dag(straks), self.duur, GROEN)
+        rood = r.beste(*r.dag(straks), self.duur, ROOD, [groen])
+        for b in (groen, rood):
+            self._bewaar(replace(b, gekozen=nu))
+
+
+class SpelingPlanner(Planner):
+    """Het beste moment 18 tot 30 uur na het begin van het vorige blok, zodra al die prijzen bekend zijn."""
+
+    AANLOOP = 7                        # elk blok hangt aan het vorige: na een week loopt het meestal gelijk
+
+    def _kies(self, r: _Prijzen, nu: int, straks: int, opnieuw: bool) -> None:
+        for soort, ander in ((GROEN, ROOD), (ROOD, GROEN)):
+            rij = self.blokken[soort]
+            vorige = None if opnieuw or not rij else rij[-1].begin
+            while True:
+                van = nu if vorige is None else max(nu, vorige + 18 * UUR)
+                tot = (nu + 24 * UUR if vorige is None else vorige + 30 * UUR) + self.duur
+                if tot > r.eind or (b := r.beste(van, tot, self.duur, soort, self.blokken[ander][-3:])) is None:
+                    break
+                self._bewaar(replace(b, gekozen=nu))
+                vorige = b.begin
+
+
+class GolfPlanner(Planner):
+    """Toppen en dalen in de prijs volgen."""
+
+    def __init__(self, uren: int, per_uur: bool, zone: ZoneInfo) -> None:
+        super().__init__(uren, per_uur, zone)
+        self.blik = max(self.duur, BLIK)
         # waar we in de golf zitten
         self._punten: list[Blok] = []                    # bevestigde toppen en dalen
         self._kant = 0                                   # 1 = op weg omhoog, -1 = omlaag, 0 = nog onbekend
@@ -107,21 +193,10 @@ class Planner:
         self._hoog: tuple[Blok, Blok] | None = None
         self._nr = 0
 
-    # ---- kiezen ----
-    def stap(self, vandaag: date, prijzen: dict[date, dict[int, int]]) -> None:
-        """Kies om 13:00 van vandaag. prijzen: per dag {kwartier: eenheden}, minstens vandaag en morgen, en bij een
-        eerste keer ook gisteren: zonder gisteren is niet te zien waar we in de golf zitten."""
-        if self.laatste is not None and vandaag <= self.laatste:
-            return
-        morgen = vandaag + timedelta(days=1)
-        if self.laatste is not None and vandaag > self.laatste + timedelta(days=1):
-            self._vergeet_golf()                         # dagen gemist: de golf opnieuw oppakken
-        dagen, dag = {morgen: prijzen[morgen], vandaag: prijzen[vandaag]}, vandaag - timedelta(days=1)
-        while self._verder is None and dag in prijzen:   # aaneengesloten dagen ervoor
-            dagen[dag] = prijzen[dag]
-            dag -= timedelta(days=1)
-        r = _Prijzen(dagen, self.per_uur, self.zone)
-        nu, straks, bekend = _kwartier(vandaag, 13, self.zone), _kwartier(morgen, 13, self.zone), r.eind
+    def _kies(self, r: _Prijzen, nu: int, straks: int, opnieuw: bool) -> None:
+        if opnieuw:
+            self._vergeet_golf()
+        bekend = r.eind
         self._volg(r, bekend)
         punten = self._punten[-12:]
         open_ = self._open()
@@ -130,21 +205,13 @@ class Planner:
             punten.append(replace(open_[1], golf=self._nr))
         for b in self._plan(r, punten, nu, bekend):
             self._bewaar(replace(b, gekozen=nu))
-        self.verwacht = []
         if open_ and op_grens:
             self._reserve(r, open_[0].soort, nu, bekend)
             self.verwacht = [replace(b, gekozen=straks, verwacht=True)
                              for b in self._plan(r, [replace(open_[1], golf=self._nr)], nu, bekend, rand=True)]
-        self.laatste = vandaag
-        for rij in self.blokken.values():
-            rij[:] = [b for b in rij if b.eind > nu - BEWAAR]
 
     def _vergeet_golf(self) -> None:
         self._punten, self._kant, self._verder, self._laag, self._hoog = [], 0, None, None, None
-
-    def _bewaar(self, blok: Blok) -> None:
-        self.blokken[blok.soort].append(blok)
-        self.blokken[blok.soort].sort(key=lambda b: b.begin)
 
     def _open(self) -> tuple[Blok, Blok] | None:
         """De laatste top of het laatste dal: nog niet bevestigd, want de prijs is nog niet gedraaid."""
@@ -215,32 +282,21 @@ class Planner:
         if b and _beter(soort, b.prijs, r.gemiddeld(*r.dag(b.begin))):
             self._bewaar(replace(b, keus=2, gekozen=nu))
 
-    # ---- lezen ----
-    def komend(self, soort: str, nu: float) -> list[Blok]:
-        """Lopende en komende blokken op volgorde, ook wat pas verwacht wordt. nu: kwartieren sinds 1970."""
-        rij = self.blokken[soort] + [b for b in self.verwacht if b.soort == soort]
-        return sorted((b for b in rij if b.eind > nu), key=lambda b: b.begin)
-
     # ---- bewaren ----
     def naar_dict(self) -> dict[str, Any]:
         def paar(x: tuple[Blok, Blok] | None) -> Any:
             return [asdict(b) for b in x] if x else None
-        return {"laatste": self.laatste.isoformat() if self.laatste else None,
-                "blokken": [asdict(b) for rij in self.blokken.values() for b in rij],
-                "verwacht": [asdict(b) for b in self.verwacht], "punten": [asdict(b) for b in self._punten],
-                "kant": self._kant, "verder": self._verder, "nr": self._nr,
-                "laag": paar(self._laag), "hoog": paar(self._hoog)}
+        return {**super().naar_dict(), "punten": [asdict(b) for b in self._punten], "kant": self._kant,
+                "verder": self._verder, "nr": self._nr, "laag": paar(self._laag), "hoog": paar(self._hoog)}
 
     def lees(self, d: dict[str, Any]) -> None:
-        """Alles terugzetten van voor een herstart; gooit KeyError/TypeError/ValueError bij onleesbare gegevens."""
         def paar(x: Any) -> tuple[Blok, Blok] | None:
             return (Blok(**x[0]), Blok(**x[1])) if x else None
-        blokken: dict[str, list[Blok]] = {GROEN: [], ROOD: []}
-        for b in (Blok(**x) for x in d["blokken"]):
-            blokken[b.soort].append(b)
-        verwacht, punten = [Blok(**x) for x in d["verwacht"]], [Blok(**x) for x in d["punten"]]
-        laag, hoog = paar(d["laag"]), paar(d["hoog"])
-        laatste = date.fromisoformat(d["laatste"]) if d["laatste"] else None
+        punten, laag, hoog = [Blok(**x) for x in d["punten"]], paar(d["laag"]), paar(d["hoog"])
         self._kant, self._verder, self._nr = int(d["kant"]), d["verder"], int(d["nr"])
-        self.blokken, self.verwacht, self._punten = blokken, verwacht, punten
-        self._laag, self._hoog, self.laatste = laag, hoog, laatste
+        self._punten, self._laag, self._hoog = punten, laag, hoog
+        super().lees(d)
+
+
+# keuze van de klant (optie block_rule) -> planner; de eerste is de standaard
+REGELS: dict[str, type[Planner]] = {"golf": GolfPlanner, "speling": SpelingPlanner, "kalenderdag": KalenderdagPlanner}

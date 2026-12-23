@@ -190,6 +190,14 @@
           "kwartier": "Per kwartier"
         }
       },
+      "block_rule": {
+        "name": "Groene en rode blokken kiezen",
+        "state": {
+          "golf": "De golf volgen",
+          "speling": "Elke 24 uur, met 6 uur speling",
+          "kalenderdag": "Vast, per kalenderdag"
+        }
+      },
       "house_style": {
         "name": "Huis in energiestroom",
         "state": {

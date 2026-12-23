@@ -8,10 +8,12 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import MshConfigEntry, MshData
+from .blokken import REGELS
 from .const import (
     CHART_BOTH,
     CHART_BUY,
     CHART_SELL,
+    CONF_BLOCK_RULE,
     CONF_PRICE_RESOLUTION,
     CONF_PRICE_START_CHART,
     CONF_PRICE_SUPPLIER,
@@ -29,6 +31,7 @@ OWN_LABEL = "Eigen opslag"
 UNIQUE_SUPPLIER = "msh_select_price_supplier"
 UNIQUE_CHART = "msh_select_price_start_chart"
 UNIQUE_RESOLUTION = "msh_select_price_resolution"
+UNIQUE_BLOCK_RULE = "msh_select_block_rule"
 UNIQUE_HOUSE = "msh_select_house_style"
 
 
@@ -129,6 +132,32 @@ class ResolutionSelect(SelectEntity):
         self.async_write_ha_state()
 
 
+class BlockRuleSelect(SelectEntity):
+    """Hoe de groene en rode blokken gekozen worden. Elke regel houdt zijn eigen vaste blokken bij, dus wisselen
+    toont de blokken van die regel en verschuift er geen."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "block_rule"
+    _attr_icon = "mdi:chart-bell-curve"
+    _attr_should_poll = False
+    _attr_options = list(REGELS)
+
+    def __init__(self, entry: ConfigEntry, data: MshData, prices: PriceCoordinator) -> None:
+        self._entry = entry
+        self._prices = prices
+        self._attr_unique_id = UNIQUE_BLOCK_RULE
+        self._attr_device_info = data.hub.device_info
+
+    @property
+    def current_option(self) -> str | None:
+        return self._prices.block_rule
+
+    async def async_select_option(self, option: str) -> None:
+        _set_option(self.hass, self._entry, CONF_BLOCK_RULE, option)
+        self._prices.async_update_listeners()
+        self.async_write_ha_state()
+
+
 class HouseStyleSelect(SelectEntity):
     """Welk huisje er in de energiestroom op Start staat."""
 
@@ -161,10 +190,10 @@ async def async_setup_entry(
     if data.prices is not None:
         async_add_entities([
             SupplierSelect(entry, data, data.prices), ResolutionSelect(entry, data, data.prices),
-            StartChartSelect(entry, data),
+            StartChartSelect(entry, data), BlockRuleSelect(entry, data, data.prices),
         ])
         return
     reg = er.async_get(hass)                        # dynamische prijzen uit: keuzes ook uit het register
-    for uid in (UNIQUE_SUPPLIER, UNIQUE_RESOLUTION, UNIQUE_CHART):
+    for uid in (UNIQUE_SUPPLIER, UNIQUE_RESOLUTION, UNIQUE_CHART, UNIQUE_BLOCK_RULE):
         if (eid := reg.async_get_entity_id("select", DOMAIN, uid)) is not None:
             reg.async_remove(eid)

@@ -232,14 +232,25 @@ De integratie haalt het bestand één keer per dag op en bewaart de laatste vers
 
 Voor 1, 2, 3 en 4 uur kiest de integratie het **goedkoopste** (groen) en **duurste** (rood) aaneengesloten blok. Daar kun je de vaatwasser, de boiler of de thuisbatterij aan hangen.
 
-> Elke dag om 13:00, als de prijzen van morgen er zijn, kiezen we het goedkoopste dal en de duurste piek. Daarna ligt het vast.
+Elke dag om 13:00, als de prijzen van morgen er zijn, wordt gekozen. **Een gekozen blok verandert nooit meer**, ook niet na een herstart of update. Heeft Home Assistant een dag stilgestaan, dan wordt de keuze ingehaald met de prijzen van toen.
 
-- **Een gekozen blok verandert nooit meer**, ook niet na een herstart of update. Heeft Home Assistant een dag stilgestaan, dan wordt de keuze ingehaald met de prijzen van toen.
+De bewoner kiest op Systeem hoe dat gaat (*Blokken kiezen*):
+
+| Keuze | Wat het doet |
+|---|---|
+| **De golf volgen** (standaard) | groen in een dal van de prijs, rood op een piek |
+| **Elke 24 uur, met 6 uur speling** | het volgende blok begint 18 tot 30 uur na het vorige, op het beste moment daarbinnen |
+| **Vast, per kalenderdag** | elke dag een groen en een rood blok, nooit over middernacht heen |
+
+Elke keuze houdt zijn eigen vaste blokken bij. Wisselen toont dus de blokken die daar al vastlagen, en terugwisselen weer precies dezelfde als eerst.
+
+Bij *De golf volgen* geldt verder:
+
 - Een dal of piek telt als de prijs daarna minstens 2 ct draait. Een hikje korter dan 3 uur telt niet, en op een vlakke dag komt er geen blok.
 - Het beste blok van een dag is de **1e keus**. Volgt de prijs die dag nog een golf, dan is dat de **2e keus** (lichter op de kaart).
 - Ligt het beste blok tegen het einde van de bekende prijzen, dan ligt het nog niet vast: na middernacht kan het nog beter worden. De kaart toont het als **verwacht** (stippelrand).
 
-De regel staat in [`blokken.py`](custom_components/mijnslimhuis/blokken.py) en geeft dezelfde blokken als de [simulatie op mijnslimhuis.nl](https://mijnslimhuis.nl/blokken-simulatie). De tests rekenen dat na op 15 maanden echte prijzen.
+De regels staan in [`blokken.py`](custom_components/mijnslimhuis/blokken.py) en geven dezelfde blokken als de [simulatie op mijnslimhuis.nl](https://mijnslimhuis.nl/blokken-simulatie). De tests rekenen dat na op 15 maanden echte prijzen.
 
 Per duur `N` bestaan:
 
@@ -313,7 +324,7 @@ Voor een gebruiker die nog geen zijbalk heeft ingesteld, zet de integratie eenma
 | Goedkoopste / Duurste N uur, Nu in goedkoopste / duurste N uur | sensor, binary_sensor | zie [blokken](#goedkoopste-en-duurste-blokken-in-automations) |
 | Prijzen morgen bekend | binary_sensor | |
 | Zon verwacht boven drempel | binary_sensor | attributen `periodes` en `per_uur`; bestaat ook zonder dynamische prijzen |
-| Leverancier stroomprijs, Prijs per uur of kwartier, Grafiek op Start | select | |
+| Leverancier stroomprijs, Prijs per uur of kwartier, Grafiek op Start, Groene en rode blokken kiezen | select | |
 | Inkoopopslag, Terugleveropslag, Btw stroomprijs, Zon-drempel | number | opslagen in ct/kWh incl. btw; zon-drempel standaard 1000 W |
 | Btw over teruglevering, Kleurenblind-vriendelijke kleuren | switch | |
 | Tarieven van Mijn Slim Huis invullen, Blokschema opnieuw plannen, Dynamische prijzen ophalen bij mijnslimhuis.nl | button | de laatste alleen op de apparaatpagina |

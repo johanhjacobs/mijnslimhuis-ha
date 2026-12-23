@@ -128,15 +128,15 @@ async def test_sensors_show_buy_and_sell_today_and_tomorrow(hass, admin, aioclie
     assert a["laagste_vandaag"] == buy_price(0.08, t) and a["hoogste_vandaag"] == buy_price(0.175, t)
     assert a["goedkoopste_uur_vandaag"].startswith("2026-12-12T23:00") and a["duurste_uur_morgen"].startswith("2026-12-14T22:00")
     assert buy.attributes["unit_of_measurement"] == "EUR/kWh"
-    # gisteren voor de grafieken; eergisteren voor de blokken (daar ontbreekt hij, dus dan nog geen blokken)
-    assert sorted(asked) == ["2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14"]
+    # gisteren voor de grafieken; 11 en 5 december voor de blokken (die ontbreken, dus dan nog geen blokken)
+    assert sorted(asked) == ["2026-12-05", "2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14"]
 
     # volgend kwartier: nieuwe prijs, zonder opnieuw te vragen
     freezer.move_to("2026-12-13T13:30:01+01:00")
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert float(_state(hass, "msh_dynamic_price").state) == buy_price(0.134, t)
-    assert len(asked) == 4
+    assert len(asked) == 5
 
 
 async def test_tomorrow_is_asked_only_in_the_afternoon(hass, admin, aioclient_mock, freezer):
@@ -145,7 +145,7 @@ async def test_tomorrow_is_asked_only_in_the_afternoon(hass, admin, aioclient_mo
     aioclient_mock.get(STROOMTARIEVEN_URL, status=404)            # website niet bereikbaar: ingebouwde waarden
     asked = _nordpool(hass, {"2026-12-13": _rows(date(2026, 12, 13), 80.0)})
     await setup(hass, _entry(hass, dynamic_price=True))
-    assert asked == ["2026-12-13", "2026-12-12", "2026-12-11"]    # eergisteren alleen voor de blokken
+    assert asked == ["2026-12-13", "2026-12-12", "2026-12-11", "2026-12-05"]    # de laatste twee alleen voor de blokken
     a = _state(hass, "msh_dynamic_price").attributes
     assert a["morgen"] == [] and a["morgen_bekend"] is False
     assert a["opslag"] == 0.02 and a["btw"] == 21.0 and a["leverancier"] == "zelf ingevuld"
@@ -153,7 +153,8 @@ async def test_tomorrow_is_asked_only_in_the_afternoon(hass, admin, aioclient_mo
     freezer.move_to("2026-12-13T12:31:00+01:00")
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
-    assert asked == ["2026-12-13", "2026-12-12", "2026-12-11", "2026-12-14", "2026-12-11"]    # morgen gevraagd, nog leeg; gisteren niet opnieuw
+    assert asked == ["2026-12-13", "2026-12-12", "2026-12-11", "2026-12-05",
+                     "2026-12-14", "2026-12-11", "2026-12-05"]    # morgen gevraagd, nog leeg; gisteren niet opnieuw
     assert _state(hass, "msh_dynamic_price").attributes["morgen"] == []
 
 
