@@ -1,5 +1,5 @@
 // Gedeelde stukken voor de kaarten Start en Systeem van Mijn Slim Huis.
-import { css } from "./lit.js";
+import { css, html, nothing } from "./lit.js";
 
 export const BUY = "#488fc2", SELL = "#9a6fd0", SELL_TEXT = "#b48ee6", SUN = "#e3b341";
 export const BATT_CHARGE = "#f06292", BATT_DISCHARGE = "#4db6ac";
@@ -32,6 +32,66 @@ export const level = (v, avg) => {
   const r = (v - avg) / Math.max(Math.abs(avg), 10);
   return r <= -0.12 ? "g2" : r <= -0.05 ? "g1" : r < 0.05 ? "n" : r < 0.12 ? "d1" : "d2";
 };
+
+/** Negatieve prijzen: verkoop (kost geld) altijd gestreept, inkoop (levert geld op) altijd egaal, zodat het
+ * verschil ook zonder kleur te zien is. Kleurenblind: verkoop zwart-wit. */
+export const negColours = (dark, cb) => {
+  const c = cb ? (dark ? "#ffffff" : "#111111") : dark ? "#ff4fa3" : "#b8006b";
+  const gap = dark ? "#1c1c1c" : "#ffffff";
+  return { sell: c, sellText: dark ? "#111111" : "#ffffff", buy: dark ? "#22d3ee" : "#007c89", buyText: dark ? "#111111" : "#ffffff",
+    sellBar: `repeating-linear-gradient(135deg, ${c} 0 6px, ${gap} 6px 10px)` };
+};
+/** Aaneengesloten periodes onder nul uit [{s, e, v}] (v in ct), met de laagste prijs. */
+export const negPeriods = (slots) => {
+  const out = [];
+  for (const x of slots) {
+    if (x.v === null || Math.round(x.v * 10) >= 0) continue;
+    const p = out[out.length - 1];
+    if (p && p.e === x.s) { p.e = x.e; p.min = Math.min(p.min, x.v); } else out.push({ s: x.s, e: x.e, min: x.v });
+  }
+  return out;
+};
+/** Meldingen op Start en Stroomprijzen: gevuld als het nu zo is, met alleen een rand als het nog komt. */
+export const negAlerts = (hass, sellSlots, buySlots, colours) => {
+  const f = timeFmt(hass), now = Date.now(), today = f.day(now);
+  const end = (t) => (f.hm(t) === "00:00" ? "24:00" : f.hm(t));
+  const make = (kind, slots, icon, title, soon, tip) => {
+    const p = negPeriods(slots).find((x) => x.e > now);
+    if (!p) return nothing;
+    const on = p.s <= now, c = colours[kind], day = f.day(p.s) === today ? "vandaag" : "morgen";
+    return html`<div class="neg ${on ? "on" : ""}" style="--c:${c};--t:${colours[`${kind}Text`]}">
+      <i style="background:${kind === "sell" ? colours.sellBar : c}"></i><ha-icon icon=${icon}></ha-icon>
+      <span><b>${on ? title : `${soon} ${day} ${f.hm(p.s)}–${end(p.e)}`}</b>
+        ${on ? `Tot ${end(p.e)}. ` : ""}${tip} Laagste prijs ${fx(p.min)} ct.</span></div>`;
+  };
+  return [make("sell", sellSlots, "mdi:transmission-tower-off", "Verkopen kost nu geld", "Verkopen kost geld:", "Gebruik je stroom liever zelf."),
+    make("buy", buySlots, "mdi:cash-plus", "Stroom gebruiken levert nu geld op", "Stroom gebruiken levert geld op:", "Goed moment om te laden, wassen of verwarmen.")];
+};
+/** Strook onder een prijsgrafiek van s tot e: een regel voor verkoop en een voor inkoop, alleen als ze onder nul komen. */
+export const negLanes = (sellSlots, buySlots, colours, s, e) => {
+  const lane = (kind, slots, text) => {
+    const ps = negPeriods(slots).filter((p) => p.e > s && p.s < e);
+    if (!ps.length) return nothing;
+    return html`<div class="nlane">${ps.map((p) => {
+      const l = (Math.max(p.s, s) - s) / (e - s) * 100, r = (Math.min(p.e, e) - s) / (e - s) * 100;
+      return html`<i style="left:${l}%;width:${r - l}%;background:${kind === "sell" ? colours.sellBar : colours[kind]};box-shadow:inset 0 0 0 1.5px ${colours[kind]}"></i>
+        ${p === ps[ps.length - 1] ? html`<span style="color:${colours[kind]};${r > 55 ? `right:${100 - l}%;padding-right:6px` : `left:${r}%;padding-left:6px`}">${text}</span>` : nothing}`;
+    })}</div>`;
+  };
+  return html`${lane("sell", sellSlots, "verkoop kost geld")}${lane("buy", buySlots, "inkoop levert geld op")}`;
+};
+export const negStyles = css`
+  .neg { position: relative; overflow: hidden; border-radius: 10px; padding: 12px 14px 12px 28px; font-size: 14px; line-height: 1.4;
+    display: flex; gap: 10px; align-items: flex-start; background: var(--msh-card); box-shadow: inset 0 0 0 2px var(--c); color: var(--primary-text-color); }
+  .neg i { position: absolute; left: 0; top: 0; bottom: 0; width: 14px; }
+  .neg ha-icon { --mdc-icon-size: 22px; flex: none; color: var(--c); }
+  .neg b { display: block; font-size: 16px; font-weight: 700; color: var(--c); }
+  .neg.on { background: var(--c); color: var(--t); } .neg.on b, .neg.on ha-icon { color: var(--t); }
+  .nlane { position: relative; height: 14px; margin-top: 4px; }
+  .nlane i { position: absolute; top: 0; bottom: 0; border-radius: 2px; }
+  .nlane span { position: absolute; font-size: 11px; font-weight: 700; line-height: 14px; white-space: nowrap; }
+  .negnum { background: var(--c); color: var(--t) !important; border-radius: 8px; padding: 0 6px; margin: 0 0 4px -6px; display: inline-block; flex: none; }
+`;
 
 const cache = {};
 /** Tijden in de tijdzone van Home Assistant. */

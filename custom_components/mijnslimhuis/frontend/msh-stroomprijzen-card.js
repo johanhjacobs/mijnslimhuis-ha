@@ -8,7 +8,7 @@
  * Smal scherm (< 600 px): een eenvoudiger indeling met één grafiek en een schakelaar Vandaag/Morgen.
  */
 import { LitElement, html, svg, css, nothing } from "./lit.js";
-import { energyStatIds, hourlyKwh } from "./msh-common.js";
+import { energyStatIds, hourlyKwh, negAlerts, negColours, negLanes, negPeriods, negStyles } from "./msh-common.js";
 
 const H = 200;                       // hoogte van de grafiek in SVG-eenheden
 const SW = 10;                       // breedte van één tijdblok in SVG-eenheden
@@ -169,6 +169,7 @@ class MshStroomprijzenCard extends LitElement {
     const pal = dark ? COLOURS : COLOURS_LIGHT;
     const col = { ...(cb ? pal.colourblind : pal.normal), n: dark ? "#3b4450" : "#c3ccd5",
       grey: dark ? "#5f6368" : "#d5d8dc" };
+    const neg = negColours(dark, cb);
     const nowCol = cb ? NOW_COLOURBLIND : "var(--primary-text-color)";
 
     // tijdblokken van vandaag en morgen (EUR/kWh naar ct/kWh)
@@ -229,7 +230,7 @@ class MshStroomprijzenCard extends LitElement {
     const inWin = allSlots.filter((x) => x.s >= first && x.s < last);
     const wAvg = inWin.length ? inWin.reduce((a, x) => a + x.v, 0) / inWin.length : null;
 
-    return { buy, sell, col, nowCol, days, ymin, ymax, y, grid, perUur, done, drempel, maxWh, kwh, blocks, first, last, wAvg, lvAvg, now };
+    return { buy, sell, col, neg, nowCol, days, ymin, ymax, y, grid, perUur, done, drempel, maxWh, kwh, blocks, first, last, wAvg, lvAvg, now };
   }
 
   // ---------- onderdelen ----------
@@ -244,6 +245,7 @@ class MshStroomprijzenCard extends LitElement {
   _renderWide(D) {
     return html`
       <div class="page">
+        ${this._negAlerts(D)}
         ${this._hero(D)}
         ${this._blocksCard(D)}
         <div class="cols">
@@ -261,6 +263,7 @@ class MshStroomprijzenCard extends LitElement {
     const seg = (on) => (on ? "seg on" : "seg");
     return html`
       <div class="page narrow">
+        ${this._negAlerts(D)}
         ${this._heroNarrow(D)}
         ${this._blocksNarrow(D)}
         <section class="box">
@@ -285,11 +288,19 @@ class MshStroomprijzenCard extends LitElement {
       lvText: LABEL[lv][0].toUpperCase() + LABEL[lv].slice(1), lvBg: D.col[lv] };
   }
 
-  _warnings(n) {
-    return html`
-      ${n.s !== null && n.s < 0 ? html`<div class="warn">Terugleveren kost nu geld: gebruik de stroom liever zelf.</div>` : nothing}
-      ${n.b !== null && n.b < 0 ? html`<div class="warn">Stroom gebruiken levert nu geld op.</div>` : nothing}`;
+  /** Verkoop- en inkoopprijzen van vandaag en morgen als [{s, e, v}]. */
+  _negSlots(D) {
+    const all = D.days.flatMap((d) => d.slots);
+    return { sell: all.map((x) => ({ s: x.s, e: x.e, v: x.sv })), buy: all };
   }
+
+  _negAlerts(D) {
+    const p = this._negSlots(D);
+    return negAlerts(this.hass, p.sell, p.buy, D.neg);
+  }
+
+  /** Stijl voor een prijs onder nul: gevuld vlak in de waarschuwingskleur. */
+  _negStyle(D, kind, v) { return v !== null && Math.round(v * 10) < 0 ? `--c:${D.neg[kind]};--t:${D.neg[`${kind}Text`]}` : ""; }
 
   _cheap3(D) {
     const b = D.blocks.find((x) => x.hours === 3)?.cheap;
@@ -309,12 +320,11 @@ class MshStroomprijzenCard extends LitElement {
       <section class="box hero">
         <div class="stat">
           <span class="lab">Nu${n.t ? ` · ${f.hm(n.t.s)}–${f.hm(n.t.e)}` : ""}</span>
-          <div class="row"><span class="big buy">${n.b === null ? "–" : f1(n.b)}</span><span class="unit">ct inkoop</span></div>
+          <div class="row"><span class="big buy ${this._negStyle(D, "buy", n.b) ? "negnum" : ""}" style=${this._negStyle(D, "buy", n.b)}>${n.b === null ? "–" : f1(n.b)}</span><span class="unit">ct inkoop</span></div>
           <div class="row wrap">
-            ${n.s !== null ? html`<span class="sell">${f1(n.s)} ct verkoop</span>` : nothing}
+            ${n.s !== null ? html`<span class="sell ${this._negStyle(D, "sell", n.s) ? "negnum" : ""}" style=${this._negStyle(D, "sell", n.s)}>${f1(n.s)} ct verkoop</span>` : nothing}
             <span class="pill" style="background:${n.lvBg}">${n.lvText}</span>
           </div>
-          ${this._warnings(n)}
         </div>
         <div class="stat">
           <span class="lab">Gemiddeld vandaag</span>
@@ -343,10 +353,9 @@ class MshStroomprijzenCard extends LitElement {
         <div class="row between"><span class="lab">Nu${n.t ? ` · ${f.hm(n.t.s)}–${f.hm(n.t.e)}` : ""}</span>
           <span class="pill" style="background:${n.lvBg}">${n.lvText}</span></div>
         <div class="pair">
-          <div><span class="big buy">${n.b === null ? "–" : f1(n.b)}</span><span class="unit ctu">ct</span><div class="unit">inkoop</div></div>
-          ${n.s !== null ? html`<div><span class="big selltxt">${f1(n.s)}</span><span class="unit ctu">ct</span><div class="unit">verkoop</div></div>` : nothing}
+          <div><span class="big buy ${this._negStyle(D, "buy", n.b) ? "negnum" : ""}" style=${this._negStyle(D, "buy", n.b)}>${n.b === null ? "–" : f1(n.b)}</span><span class="unit ctu">ct</span><div class="unit">inkoop</div></div>
+          ${n.s !== null ? html`<div><span class="big selltxt ${this._negStyle(D, "sell", n.s) ? "negnum" : ""}" style=${this._negStyle(D, "sell", n.s)}>${f1(n.s)}</span><span class="unit ctu">ct</span><div class="unit">verkoop</div></div>` : nothing}
         </div>
-        ${this._warnings(n)}
         <div class="sub divided">${m === null ? "De prijzen voor morgen komen rond 13:00."
           : `Morgen gemiddeld ${f1(m)} ct, ${pct((m - n.avg) / Math.max(Math.abs(n.avg), 10))} ten opzichte van vandaag`}</div>
       </section>`;
@@ -476,6 +485,7 @@ class MshStroomprijzenCard extends LitElement {
           ${sunTip}
         </div>` : nothing}
       <div class="plot" style="margin-left:${gut}px;height:${narrow ? 180 : 210}px">
+        ${negPeriods(d.slots.map((x) => ({ s: x.s, e: x.e, v: x.sv }))).map((p) => html`<div class="nband" style="left:${(p.s - ds) / (de - ds) * 100}%;width:${(p.e - p.s) / (de - ds) * 100}%;--c:${D.neg.sell}"></div>`)}
         ${D.grid.map((g) => html`<div class="gl" style="top:${g.top}%"><span style="left:-${gut}px;width:${gut - 6}px">${Math.round(g.v)}</span></div>`)}
         <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img"
           aria-label="${d.title}: inkoopprijs per tijdblok van ${f1(Math.min(...d.slots.map((x) => x.v)))} tot ${f1(Math.max(...d.slots.map((x) => x.v)))} ct">
@@ -492,9 +502,11 @@ class MshStroomprijzenCard extends LitElement {
           <div class="tip" style="left:${tt.lp}%;transform:translateX(${tt.shift})">
             <div class="sub">${f.hm(tt.x.s)}–${f.hm(tt.x.e)} · ${tt.lv}</div>
             <div class="tr"><span>Inkoop</span><span>${f1(tt.x.v)} ct</span></div>
-            ${tt.x.sv !== null ? html`<div class="tr sv"><span>Verkoop</span><span>${f1(tt.x.sv)} ct</span></div>` : nothing}
+            ${tt.x.sv !== null ? html`<div class="tr sv"><span>Verkoop</span><span>${f1(tt.x.sv)} ct</span></div>
+              ${Math.round(tt.x.sv * 10) < 0 ? html`<div style="color:${D.neg.sell};font-weight:700">verkopen kost geld</div>` : nothing}` : nothing}
           </div>` : nothing}
       </div>
+      <div style="margin-left:${gut}px">${negLanes(d.slots.map((x) => ({ s: x.s, e: x.e, v: x.sv })), d.slots, D.neg, ds, de)}</div>
       <div class="xax" style="margin-left:${gut}px">
         ${ticks.map((t) => html`<span style="left:${t.left}%">${t.text}</span>`)}
       </div>`;
@@ -807,7 +819,7 @@ class MshStroomprijzenCard extends LitElement {
                 <div class="wb" style="left:${p.l}%;width:${p.w}%;background:${p.v < 0 ? hatch(g.col) : g.col};${p.v < 0 ? `box-shadow:inset 0 0 0 1px ${g.col}` : ""}"></div></div>
               <span class="num muted">${f1(p.v)}</span>
             </div>`) : nothing}
-            ${g.name === "Verkoop" && g.tot < 0 ? html`<div class="warn" style="padding-left:26px">Je betaalt nu voor teruglevering.</div>` : nothing}
+            ${g.name === "Verkoop" && g.tot < 0 ? html`<div class="warn" style="padding-left:26px">Verkopen kost nu geld.</div>` : nothing}
           </div>`;
         })}
         <p class="note">Bedragen in ct/kWh. Klap Inkoop of Verkoop uit voor de opbouw; gearceerd gaat eraf.
@@ -828,7 +840,7 @@ class MshStroomprijzenCard extends LitElement {
           ${P.groups.map((g) => html`
             <div class="row between" style="color:${g.text};font-weight:500;padding-top:6px"><span>${g.name}</span><span class="num">${f1(g.tot)} ct</span></div>
             ${g.parts.map((p) => html`<div class="row between muted small" style="padding-left:12px"><span>${p.name}</span><span class="num">${f1(p.v)}</span></div>`)}
-            ${g.name === "Verkoop" && g.tot < 0 ? html`<div class="warn">Je betaalt nu voor teruglevering.</div>` : nothing}`)}
+            ${g.name === "Verkoop" && g.tot < 0 ? html`<div class="warn">Verkopen kost nu geld.</div>` : nothing}`)}
           ${P.lev ? html`<div class="note">Leverancier: ${P.lev}${P.afr ? `, afrekening ${P.afr}` : ""}</div>` : nothing}
         </div>` : nothing}
       </section>`;
@@ -839,7 +851,9 @@ class MshStroomprijzenCard extends LitElement {
     return url ? html`<div class="link"><a href=${url} target="_blank" rel="noreferrer">Alle stroomtarieven op mijnslimhuis.nl ↗</a></div>` : nothing;
   }
 
-  static styles = css`
+  static styles = [negStyles, css`
+    .nband { position: absolute; top: 0; bottom: -4px; background: color-mix(in srgb, var(--c) 13%, transparent);
+      border: solid var(--c); border-width: 0 1.5px; }
     .rb { display: inline-grid; place-items: center; width: 26px; height: 26px; margin-left: 10px; padding: 0; vertical-align: middle;
       border: 0; border-radius: 6px; cursor: pointer; background: transparent; color: var(--secondary-text-color); }
     .rb:hover { background: var(--secondary-background-color, rgba(127,127,127,.15)); color: var(--primary-text-color); }
@@ -975,7 +989,7 @@ class MshStroomprijzenCard extends LitElement {
     a { color: var(--primary-color, #488fc2); }
     @media (max-width: 900px) { .brow { grid-template-columns: 52px minmax(0, 1fr) 180px 180px; } }
     @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
-  `;
+  `];
 }
 
 if (!customElements.get("msh-stroomprijzen-card")) {

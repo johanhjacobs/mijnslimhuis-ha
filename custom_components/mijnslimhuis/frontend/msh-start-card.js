@@ -3,8 +3,7 @@
 import { LitElement, html, svg, nothing, css } from "./lit.js";
 import {
   BUY, SELL, SELL_TEXT, SUN, BATT_CHARGE, BATT_DISCHARGE, num, ms, fx, watt, LEVELS, LABEL, levelColours, level,
-  timeFmt, navigate, baseStyles, energyStatIds, hourlyKwh, followConfig,
-} from "./msh-common.js";
+  timeFmt, navigate, baseStyles, energyStatIds, hourlyKwh, followConfig, negAlerts, negColours, negLanes, negStyles } from "./msh-common.js";
 
 const HOUR = 3600000;
 const MAX_KWH = 50; // meer dan dit in één uur kan een woning niet: telt niet mee
@@ -1030,31 +1029,16 @@ class MshStartCard extends LitElement {
 
   // ---------- negatieve prijs ----------
 
-  /** Tot wanneer de prijs van `id` onder nul blijft (einde van de aaneengesloten negatieve tijdblokken). */
-  _negUntil(st) {
-    const now = Date.now();
-    const slots = [...(st.attributes.vandaag || []), ...(st.attributes.morgen || [])]
-      .map((p) => ({ s: ms(p.start), e: ms(p.eind), v: num(p.prijs) })).filter((p) => p.s !== null);
-    let i = slots.findIndex((p) => p.s <= now && now < p.e);
-    if (i < 0) return null;
-    while (i + 1 < slots.length && slots[i + 1].v < 0 && slots[i + 1].s === slots[i].e) i++;
-    return slots[i].e;
+  /** Alle bekende prijzen van een prijssensor als [{s, e, v}] in ct. */
+  _slots(id) {
+    const a = this._st(id)?.attributes || {};
+    return [...(a.vandaag || []), ...(a.morgen || [])].map((p) => ({ s: ms(p.start), e: ms(p.eind), v: num(p.prijs) }))
+      .filter((p) => p.s !== null && p.e !== null && p.v !== null).map((p) => ({ ...p, v: p.v * 100 }));
   }
 
-  _warnings() {
-    const c = this._config, f = timeFmt(this.hass), out = [];
-    for (const [id, cls, title, text] of [
-      [c.sell, "sell", "Verkopen kost nu geld.", "De verkoopprijs is negatief"],
-      [c.buy, "sell", "Stroom gebruiken levert nu geld op.", "De inkoopprijs is negatief"],
-    ]) {
-      const st = this._st(id), v = st ? num(st.state) : null;
-      if (v === null || v >= 0) continue;
-      const until = this._negUntil(st);
-      out.push(html`<div class="alert ${cls}"><ha-icon icon="mdi:alert-outline"></ha-icon>
-        <span><b>${title}</b> ${text} (${fx(v * 100)} ct)${until ? ` tot ${f.hm(until)}` : ""}.</span></div>`);
-    }
-    return out;
-  }
+  _neg() { return negColours(!!this.hass.themes?.darkMode, this._st(this._config.colourblind)?.state === "on"); }
+
+  _warnings() { return negAlerts(this.hass, this._slots(this._config.sell), this._slots(this._config.buy), this._neg()); }
 
   // ---------- afgelopen 24 uur ----------
 
@@ -1149,6 +1133,7 @@ class MshStartCard extends LitElement {
     const f = timeFmt(this.hass), now = Date.now();
     const dark = !!this.hass.themes?.darkMode, cb = this._st(c.colourblind)?.state === "on";
     const col = levelColours(dark, cb);
+    const neg = this._neg();
     const strip = c.chart === "verkoop" && sell ? sell : buy;
     // per uur (gemiddelde van de kwartieren), zodat de strook rustig blijft
     const byHour = new Map();
@@ -1171,12 +1156,13 @@ class MshStartCard extends LitElement {
     return html`<section class="box price">
       <div class="head"><h2>Stroomprijs</h2>${lv ? html`<span class="pill" style="background:${col[lv]};color:${lv === "n" ? "var(--primary-text-color)" : "#fff"}">${LABEL[lv]}</span>` : nothing}</div>
       <div class="pair">
-        <div><span class="big" style="color:${BUY}">${b === null ? "–" : fx(b * 100)}</span><span class="unit">ct inkoop</span></div>
-        ${sell ? html`<div><span class="big" style="color:${SELL_TEXT}">${s === null ? "–" : fx(s * 100)}</span><span class="unit">ct verkoop</span></div>` : nothing}
+        <div><span class="big ${b !== null && Math.round(b * 1000) < 0 ? "negnum" : ""}" style="color:${BUY};--c:${neg.buy};--t:${neg.buyText}">${b === null ? "–" : fx(b * 100)}</span><span class="unit">ct inkoop</span></div>
+        ${sell ? html`<div><span class="big ${s !== null && Math.round(s * 1000) < 0 ? "negnum" : ""}" style="color:${SELL_TEXT};--c:${neg.sell};--t:${neg.sellText}">${s === null ? "–" : fx(s * 100)}</span><span class="unit">ct verkoop</span></div>` : nothing}
       </div>
       ${slots.length ? html`<div>
         <div class="strip">${slots.map((p) => html`<i class=${p.s <= now && now < p.e ? "now" : ""}
           style="height:${Math.max(6, (p.v - lo) / (hi - lo) * 44)}px;background:${col[level(p.v, lvAvg)]}"></i>`)}</div>
+        ${negLanes(this._slots(c.sell), this._slots(c.buy), neg, slots[0].s, slots[slots.length - 1].e)}
         <div class="head sub tiny"><span>00:00</span><span>12:00</span><span>24:00</span></div>
       </div>` : nothing}
       ${span ? html`<div class="line"><span>Goedkoopste 3 uur</span><span class="num">${span}</span></div>` : nothing}
@@ -1374,7 +1360,7 @@ class MshStartCard extends LitElement {
     </div>`;
   }
 
-  static styles = [baseStyles, css`
+  static styles = [baseStyles, negStyles, css`
     :host { --msh-house: #f57c00; }   /* huis: warm oranje, nog niet in gebruik */
     .hero { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 20px 32px; padding: 20px 24px; }
     .tile { display: flex; flex-direction: column; gap: 4px; }
@@ -1444,7 +1430,7 @@ class MshStartCard extends LitElement {
     .tiptime { margin-left: 10px; font-size: .8em; font-weight: 500; color: var(--secondary-text-color); white-space: nowrap; }
     .price { display: flex; flex-direction: column; gap: 12px; }
     .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    .pair > div { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }   /* eenheid naast de prijs */
+    .pair > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; white-space: nowrap; }   /* eenheid naast de prijs */
     .strip { display: flex; align-items: flex-end; gap: 2px; height: 46px; }
     .strip i { flex: 1; border-radius: 1px; }
     .strip i.now { outline: 2px solid var(--primary-text-color); outline-offset: 1px; z-index: 1; }
