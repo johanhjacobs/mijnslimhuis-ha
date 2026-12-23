@@ -1134,7 +1134,9 @@ class MshStartCard extends LitElement {
     const dark = !!this.hass.themes?.darkMode, cb = this._st(c.colourblind)?.state === "on";
     const col = levelColours(dark, cb);
     const neg = this._neg();
-    const strip = c.chart === "verkoop" && sell ? sell : buy;
+    // keuze "Prijs op Start": alleen inkoop, alleen verkoop of beide (dan is de strook de inkoopprijs)
+    const onlySell = c.chart === "verkoop" && !!sell, showBuy = !onlySell, showSell = !!sell && c.chart !== "inkoop";
+    const strip = onlySell ? sell : buy;
     // per uur (gemiddelde van de kwartieren), zodat de strook rustig blijft
     const byHour = new Map();
     for (const p of strip.attributes.vandaag || []) {
@@ -1149,23 +1151,24 @@ class MshStartCard extends LitElement {
     // niveau ten opzichte van het gemiddelde van ALLE bekende prijzen (vandaag en morgen), net als op Stroomprijzen
     const known = [...(buy.attributes.vandaag || []), ...(buy.attributes.morgen || [])].map((p) => num(p.prijs)).filter((v) => v !== null);
     const lvAvg = known.length ? known.reduce((a, v) => a + v * 100, 0) / known.length : 0;
-    const lv = b !== null && known.length ? level(b * 100, lvAvg) : null;
+    // goedkoop en duur gaan over inkoop; bij alleen verkoop geen label en een strook in de verkoopkleur
+    const lv = showBuy && b !== null && known.length ? level(b * 100, lvAvg) : null;
     const lo = Math.min(0, ...slots.map((p) => p.v)), hi = Math.max(1, ...slots.map((p) => p.v));
     const blk = this._st(c.cheap3), bs = blk ? ms(blk.state) : null, be = blk ? ms(blk.attributes.eind) : null;
     const span = bs && be ? `${f.wd(bs)} ${f.hm(bs)}–${f.hm(be) === "00:00" ? "24:00" : f.hm(be)}` : null;
     return html`<section class="box price">
       <div class="head"><h2>Stroomprijs</h2>${lv ? html`<span class="pill" style="background:${col[lv]};color:${lv === "n" ? "var(--primary-text-color)" : "#fff"}">${LABEL[lv]}</span>` : nothing}</div>
       <div class="pair">
-        <div><span class="big ${b !== null && Math.round(b * 1000) < 0 ? "negnum" : ""}" style="color:${BUY};--c:${neg.buy};--t:${neg.buyText}">${b === null ? "–" : fx(b * 100)}</span><span class="unit">ct inkoop</span></div>
-        ${sell ? html`<div><span class="big ${s !== null && Math.round(s * 1000) < 0 ? "negnum" : ""}" style="color:${SELL_TEXT};--c:${neg.sell};--t:${neg.sellText}">${s === null ? "–" : fx(s * 100)}</span><span class="unit">ct verkoop</span></div>` : nothing}
+        ${showBuy ? html`<div><span class="big ${b !== null && Math.round(b * 1000) < 0 ? "negnum" : ""}" style="color:${BUY};--c:${neg.buy};--t:${neg.buyText}">${b === null ? "–" : fx(b * 100)}</span><span class="unit">ct inkoop</span></div>` : nothing}
+        ${showSell ? html`<div><span class="big ${s !== null && Math.round(s * 1000) < 0 ? "negnum" : ""}" style="color:${SELL_TEXT};--c:${neg.sell};--t:${neg.sellText}">${s === null ? "–" : fx(s * 100)}</span><span class="unit">ct verkoop</span></div>` : nothing}
       </div>
       ${slots.length ? html`<div>
         <div class="strip">${slots.map((p) => html`<i class=${p.s <= now && now < p.e ? "now" : ""}
-          style="height:${Math.max(6, (p.v - lo) / (hi - lo) * 44)}px;background:${col[level(p.v, lvAvg)]}"></i>`)}</div>
-        ${negLanes(this._slots(c.sell), this._slots(c.buy), neg, slots[0].s, slots[slots.length - 1].e)}
+          style="height:${Math.max(6, (p.v - lo) / (hi - lo) * 44)}px;background:${onlySell ? SELL : col[level(p.v, lvAvg)]}"></i>`)}</div>
+        ${negLanes(showSell ? this._slots(c.sell) : [], showBuy ? this._slots(c.buy) : [], neg, slots[0].s, slots[slots.length - 1].e)}
         <div class="head sub tiny"><span>00:00</span><span>12:00</span><span>24:00</span></div>
       </div>` : nothing}
-      ${span ? html`<div class="line"><span>Goedkoopste 3 uur</span><span class="num">${span}</span></div>` : nothing}
+      ${span && showBuy ? html`<div class="line"><span>Goedkoopste 3 uur</span><span class="num">${span}</span></div>` : nothing}
       ${c.prices_url ? html`<span class="link" role="link" tabindex="0" @click=${() => navigate(c.prices_url)}
         @keydown=${(e) => e.key === "Enter" && navigate(c.prices_url)}>Alle stroomprijzen ›</span>` : nothing}
     </section>`;
