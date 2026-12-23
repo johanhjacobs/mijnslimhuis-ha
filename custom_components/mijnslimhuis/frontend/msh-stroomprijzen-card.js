@@ -27,6 +27,7 @@ const COLOURS_LIGHT = {
 const NOW_COLOURBLIND = "#CC79A7";
 const SOLAR_LOW = "#8a8a8a", SOLAR_HIGH = "#e3b341";
 const SUN_BAR = SOLAR_HIGH;   // gekozen zonperiodes in de prijsgrafiek
+const BATTERY_LOSS = 0.2;       // deel van de stroom dat een thuisbatterij verliest, voor het rendement bij de blokken
 
 const num = (v) => { const x = parseFloat(v); return Number.isFinite(x) ? x : null; };
 const ms = (v) => { const t = Date.parse(v); return Number.isNaN(t) ? null : t; };
@@ -560,14 +561,14 @@ class MshStroomprijzenCard extends LitElement {
   _blockRows(D) {
     const span = D.last - D.first;
     const pos = (x) => ({ l: Math.max(0, (x.s - D.first) / span * 100), w: Math.max(0.4, (Math.min(x.e, D.last) - Math.max(x.s, D.first)) / span * 100) });
-    // De twee blokken van een duur staan op tijd (eerste eerst), daarachter wat het oplevert om in groen te laden en
-    // in rood te gebruiken: het verschil in ct en het rendement (duur - goedkoop) / goedkoop, vóór batterijverlies.
-    // Rendement kan alleen als groen eerst komt; komt rood eerst, dan alleen het verschil. Bij een groene prijs van
-    // 1 ct of lager zegt een percentage niets meer.
+    // De twee blokken van een duur staan op tijd (eerste eerst), daarachter het rendement alsof je een thuisbatterij
+    // in groen laadt en in rood gebruikt, ná verlies, per ingekochte kWh: 0,8 x duur - goedkoop (Johan 24-12).
+    // Voor iedereen gelijk, ook zonder batterij. Komt rood eerst, dan is er geen rendement en blijft het leeg.
+    // Bij een groene prijs van 1 ct of lager zegt een percentage niets meer: dan alleen de ct.
     const yieldOf = (b, order) => {
-      if (order.length !== 2 || order.some((x) => x.keus !== 1 || x.exp || x.avg === null)) return null;
-      const d = b.dear.avg - b.cheap.avg, first = order[0].kind === "cheap";
-      return { ct: `${first ? "+" : ""}${f1(d)} ct`, p: first && b.cheap.avg > 1 ? pct(d / b.cheap.avg) : "" };
+      if (order.length !== 2 || order[0].kind !== "cheap" || order.some((x) => x.keus !== 1 || x.exp || x.avg === null)) return null;
+      const d = b.dear.avg * (1 - BATTERY_LOSS) - b.cheap.avg;
+      return { ct: `${d >= 0.05 ? "+" : ""}${f1(Math.abs(d) < 0.05 ? 0 : d)} ct`, p: b.cheap.avg > 1 ? pct(d / b.cheap.avg) : "" };
     };
     return D.blocks.map((b) => {
       const one = (kind, x) => {
@@ -698,13 +699,13 @@ class MshStroomprijzenCard extends LitElement {
         <div class="head"><h2>Goedkoopste en duurste blokken</h2>
           <span class="sub">${this._selText(D) || (nowDear ? "Nu in het duurste blok, voor elke duur" : nowCheap ? "Nu in het goedkoopste blok, voor elke duur" : "Tik op een blok, of op de duur voor alles")}${this._resetButton()}</span></div>
         <div class="rows"><div class="brow nowrow"><span></span><div class="rel">${this._nowLine(D)}</div><span></span><span></span><span></span></div>
-        <div class="brow"><span class="buy" style="line-height:15px">Inkoop<br>prijs</span>${this._spark(D, ax)}<span></span><span></span><span class="yh">${rows.some((x) => x.y) ? (this._mid ? "Verschil" : "Rendement") : ""}</span></div>
+        <div class="brow"><span class="buy" style="line-height:15px">Inkoop<br>prijs</span>${this._spark(D, ax)}<span></span><span></span><span class="yh">${rows.some((x) => x.y) ? html`Rendement<br>batterij` : ""}</span></div>
         ${rows.map((r) => html`<div class="brow">
           <button class="bb muted" aria-label="Alle blokken van ${r.hours} uur samen" @click=${() => this._pickAll(r.hours)}>${r.hours} uur</button>
           ${this._track(D, r, ax, false)}
           ${this._blockText(D, r.order[0])}
           ${this._blockText(D, r.order[1])}
-          <span class="yv">${r.y ? html`${r.y.ct}${r.y.p && !this._mid ? html` <span class="muted">· ${r.y.p}</span>` : nothing}` : nothing}</span>
+          <span class="yv">${r.y ? (this._mid ? r.y.p || r.y.ct : html`${r.y.ct}${r.y.p ? html` <span class="muted">· ${r.y.p}</span>` : nothing}`) : nothing}</span>
         </div>`)}
         ${sun ? html`<div class="brow">
           <button class="bb muted" ?disabled=${!sun.length} aria-pressed=${this._sunSel ? "true" : "false"}
@@ -764,7 +765,7 @@ class MshStroomprijzenCard extends LitElement {
         </div>` : nothing}</div>
         <div class="bax" style="margin-top:4px">${ax.ticks.map((t) => html`<span style="left:${t.left}%;transform:translateX(${t.shift})">${t.text}</span>`)}</div>
         ${r.list.map((x) => big(x, x.colour, x.name))}
-        ${r.y ? html`<div class="bigb" style="cursor:default;background:none"><i class="sq"></i><span class="lab">${r.y.p ? "Rendement" : "Verschil"}</span><span class="val">${r.y.ct}${r.y.p ? html` <span class="muted">· ${r.y.p}</span>` : nothing}</span></div>` : nothing}
+        ${r.y ? html`<div class="bigb" style="cursor:default;background:none"><i class="sq"></i><span class="lab">Rendement</span><span class="val">${r.y.ct}${r.y.p ? html` <span class="muted">· ${r.y.p}</span>` : nothing}</span></div>` : nothing}
         ${sun ? html`<button class="bigb" ?disabled=${!sun.length} style="${this._sunSel ? "background:rgba(127,127,127,.16)" : ""}" aria-pressed=${this._sunSel ? "true" : "false"} @click=${pickSun}>
           <i class="sq" style="background:${SUN_BAR}"></i>
           <span class="lab">Zon</span><span class="val">${sun.length ? sun.map((p) => this._span(p.a, p.b)).join(", ") : "geen"}</span>
@@ -1001,7 +1002,7 @@ class MshStroomprijzenCard extends LitElement {
     .tnote { font-size: 11px; color: var(--secondary-text-color); line-height: 20px; padding-left: 8px; }
     .bb { font: inherit; font-size: 13px; color: inherit; background: transparent; border: 0; border-radius: 6px; padding: 6px 8px;
       margin: -2px -8px; text-align: left; cursor: pointer; font-variant-numeric: tabular-nums; min-height: 34px; }
-    .yh { align-self: end; text-align: right; color: var(--secondary-text-color); font-size: 12px; padding-bottom: 2px; }
+    .yh { align-self: end; text-align: right; line-height: 15px; white-space: nowrap; color: var(--secondary-text-color); font-size: 12px; padding-bottom: 2px; }
     .yv { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
     /* pc: regels dicht op elkaar; het tikvlak loopt tot halverwege de volgende regel */
     .rows .brow { padding: 1px 0; }
@@ -1057,7 +1058,7 @@ class MshStroomprijzenCard extends LitElement {
     .link { display: flex; justify-content: flex-end; font-size: 14px; }
     .narrow .link { justify-content: center; }
     a { color: var(--primary-color, #488fc2); }
-    .tablet .brow { grid-template-columns: 48px minmax(0, 1fr) 164px 164px 60px; column-gap: 8px; }
+    .tablet .brow { grid-template-columns: 48px minmax(0, 1fr) 164px 164px 68px; column-gap: 8px; }
     @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
   `];
 }
