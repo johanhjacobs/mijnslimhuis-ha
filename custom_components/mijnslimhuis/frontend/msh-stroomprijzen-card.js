@@ -655,19 +655,19 @@ class MshStroomprijzenCard extends LitElement {
       <svg viewBox="0 0 24 24"><path fill="currentColor" d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z"/></svg></button>`;
   }
 
-  /** Klein verloop van de verkoopprijs op de tijdlijn van de blokken, zonder getallen: zo zie je welk dal of welke
+  /** Klein verloop van de inkoopprijs op de tijdlijn van de blokken, zonder getallen: zo zie je welk dal of welke
    *  piek bij een blok hoort. Gekozen blokken staan als band achter de lijn. */
   _spark(D, ax) {
     const span = D.last - D.first, H = 40, x = (t) => (t - D.first) / span * 100;
-    const sl = D.days.flatMap((d) => d.slots).filter((p) => p.sv !== null && p.e > D.first && p.s < D.last);
+    const sl = D.days.flatMap((d) => d.slots).filter((p) => p.e > D.first && p.s < D.last);
     if (sl.length < 2) return nothing;
-    const lo = Math.min(...sl.map((p) => p.sv)), hi = Math.max(...sl.map((p) => p.sv));
+    const lo = Math.min(...sl.map((p) => p.v)), hi = Math.max(...sl.map((p) => p.v));
     const y = (v) => 3 + (H - 6) * (hi - v) / Math.max(hi - lo, 1);
-    const pts = sl.map((p) => `${x((p.s + p.e) / 2).toFixed(2)},${y(p.sv).toFixed(1)}`).join(" ");
+    const pts = sl.map((p) => `${x((p.s + p.e) / 2).toFixed(2)},${y(p.v).toFixed(1)}`).join(" ");
     return html`<div class="spark">
       ${this._selBlocks(D).map((b) => { const l = Math.max(0, x(b.s)); return html`<i style="left:${l}%;width:${Math.min(100, x(b.e)) - l}%;background:${b.kind === "cheap" ? D.col.g2 : D.col.d2}"></i>`; })}
       ${lo < 0 && hi > 0 ? html`<div class="zl" style="top:${y(0)}px"></div>` : nothing}
-      <svg viewBox="0 0 100 ${H}" preserveAspectRatio="none" aria-hidden="true">${svg`<polyline points=${pts} fill="none" stroke=${SELL} stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline>`}</svg>
+      <svg viewBox="0 0 100 ${H}" preserveAspectRatio="none" aria-hidden="true">${svg`<polyline points=${pts} fill="none" stroke=${BUY} stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline>`}</svg>
       ${this._guides(D, ax)}
     </div>`;
   }
@@ -683,7 +683,7 @@ class MshStroomprijzenCard extends LitElement {
       <section class="box">
         <div class="head"><h2>Goedkoopste en duurste blokken</h2>
           <span class="sub">${this._selText(D) || (nowDear ? "Nu in het duurste blok, voor elke duur" : nowCheap ? "Nu in het goedkoopste blok, voor elke duur" : "Tik op een blok, of op de duur voor allebei")}${this._resetButton()}</span></div>
-        ${D.sell ? html`<div class="brow"><span class="muted selltxt">Verkoop</span>${this._spark(D, ax)}<span></span><span></span></div>` : nothing}
+        <div class="brow"><span class="buy">Inkoop</span>${this._spark(D, ax)}<span></span><span></span></div>
         ${rows.map((r) => html`<div class="brow">
           <button class="bb muted" aria-label="Goedkoopste en duurste blok van ${r.hours} uur samen" @click=${() => this._pickBoth(r.hours)}>${r.hours} uur</button>
           ${this._track(D, r, ax, false)}
@@ -738,7 +738,7 @@ class MshStroomprijzenCard extends LitElement {
           ${rows.map((x) => html`<button class=${x.hours === r.hours ? "seg on" : "seg"} aria-pressed=${x.hours === r.hours ? "true" : "false"}
             @click=${() => pickHours(x.hours)}>${x.hours} u</button>`)}
         </div>
-        ${D.sell ? html`<div style="margin-top:10px">${this._spark(D, ax)}</div>` : nothing}
+        <div style="margin-top:10px">${this._spark(D, ax)}</div>
         <div style="margin-top:6px">${this._track(D, r, ax, true)}</div>
         ${sun ? html`<div class="track small" style="margin-top:6px" @click=${(e) => { if (e.target === e.currentTarget) this._sunSel = false; }}>
           ${this._guides(D, ax)}
