@@ -187,7 +187,7 @@ class BlocksResetButton(ButtonEntity):
         self._attr_device_info = data.hub.device_info
 
     async def async_press(self) -> None:
-        self._prices.reset_blocks()
+        await self._prices.async_reset_blocks()
 
 
 async def async_setup_entry(

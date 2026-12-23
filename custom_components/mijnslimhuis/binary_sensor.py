@@ -18,7 +18,7 @@ from . import MshConfigEntry
 from .const import CONF_SOLAR_THRESHOLD, DEFAULT_SOLAR_THRESHOLD, SIGNAL_SOLAR_THRESHOLD, DOMAIN, P1_ONLINE_WINDOW
 from .coordinator import SystemCoordinator
 from .hub import MshHub
-from .prices import BLOCK_HOURS, CHEAP, EXPENSIVE, PriceCoordinator, local_today
+from .prices import BLOCK_HOURS, CHEAP, EXPENSIVE, OLD_BLOCK_HOURS, PriceCoordinator, local_today
 from .solar_forecast import forecast_watts, hourly, periods_above
 
 SCAN_INTERVAL = timedelta(seconds=60)
@@ -103,8 +103,8 @@ class TunnelConnected(CoordinatorEntity[SystemCoordinator], BinarySensorEntity):
 
 
 class PriceBlockActive(CoordinatorEntity[PriceCoordinator], BinarySensorEntity):
-    """Aan zolang het goedkoopste of duurste blok van N uur loopt. Een lopend blok ligt vast tot
-    het einde, dus een automatisering wisselt niet halverwege."""
+    """Aan zolang het goedkoopste of duurste blok van N uur loopt (1e keus). Een gekozen blok
+    ligt vast, dus een automatisering wisselt niet halverwege."""
 
     _attr_has_entity_name = True
 
@@ -219,6 +219,7 @@ class SolarAbove(BinarySensorEntity):
 
 BLOCK_ACTIVE_IDS = tuple(f"msh_block_{k}_{h}h_active" for k in (CHEAP, EXPENSIVE) for h in BLOCK_HOURS) + (
     "msh_prices_tomorrow_known",)
+OLD_BLOCK_ACTIVE_IDS = tuple(f"msh_block_{k}_{h}h_active" for k in (CHEAP, EXPENSIVE) for h in OLD_BLOCK_HOURS)
 
 
 async def async_setup_entry(
@@ -230,11 +231,11 @@ async def async_setup_entry(
          SolarAbove(entry, data.hub)],
         update_before_add=True,
     )
-    if data.prices is None:             # dynamische prijs uit: ook uit het register halen
-        reg = er.async_get(hass)
-        for uid in BLOCK_ACTIVE_IDS:
-            if (eid := reg.async_get_entity_id("binary_sensor", DOMAIN, uid)) is not None:
-                reg.async_remove(eid)
-    else:
+    # blokken van 6 uur zijn vervallen; dynamische prijs uit: alles uit het register halen
+    reg = er.async_get(hass)
+    for uid in OLD_BLOCK_ACTIVE_IDS + (() if data.prices else BLOCK_ACTIVE_IDS):
+        if (eid := reg.async_get_entity_id("binary_sensor", DOMAIN, uid)) is not None:
+            reg.async_remove(eid)
+    if data.prices is not None:
         async_add_entities([PriceBlockActive(data.prices, data.hub, k, h)
                             for k in (CHEAP, EXPENSIVE) for h in BLOCK_HOURS] + [TomorrowKnown(data.prices, data.hub)])

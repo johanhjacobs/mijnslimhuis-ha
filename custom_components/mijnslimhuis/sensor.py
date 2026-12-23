@@ -31,7 +31,7 @@ from . import updates as upd
 from .const import DOMAIN, RES_HOUR
 from .coordinator import SystemCoordinator
 from .hub import MshHub
-from .prices import BLOCK_HOURS, CHEAP, EXPENSIVE, PriceCoordinator, Slot, hourly, local_today
+from .prices import BLOCK_HOURS, CHEAP, EXPENSIVE, OLD_BLOCK_HOURS, PriceCoordinator, Slot, hourly, local_today
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -583,11 +583,13 @@ def block_name(kind: str, hours: int) -> str:
 
 
 class PriceBlockSensor(CoordinatorEntity[PriceCoordinator], SensorEntity):
-    """Begin van het goedkoopste of duurste aaneengesloten blok van N uur (inkoopprijs), met eind
-    als attribuut. Voor de kaart op Stroomprijzen en om later batterij of boiler te sturen."""
+    """Begin van het goedkoopste of duurste aaneengesloten blok van N uur (inkoopprijs, 1e keus), met eind
+    als attribuut. Voor de kaart op Stroomprijzen en om later batterij of boiler te sturen.
+    Attribuut blokken: alle lopende en komende blokken, ook 2e keus en verwacht, voor de kaart."""
 
     _attr_has_entity_name = True
     _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _unrecorded_attributes = frozenset({"blokken"})      # alleen voor de kaart, niet in de geschiedenis
 
     def __init__(self, coordinator: PriceCoordinator, hub: MshHub, kind: str, hours: int) -> None:
         super().__init__(coordinator)
@@ -606,7 +608,10 @@ class PriceBlockSensor(CoordinatorEntity[PriceCoordinator], SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         b = self.coordinator.block(self._kind, self._hours)
         return {"eind": b.end.isoformat() if b else None, "uren": self._hours,
-                "gemiddelde_prijs": b.average if b else None}
+                "gemiddelde_prijs": b.average if b else None,
+                "blokken": [{"begin": x.start.isoformat(), "eind": x.end.isoformat(), "gemiddelde_prijs": x.average,
+                             "keus": x.choice, "verwacht": x.expected}
+                            for x in self.coordinator.blocks(self._kind, self._hours)]}
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
@@ -620,6 +625,7 @@ class PriceBlockSensor(CoordinatorEntity[PriceCoordinator], SensorEntity):
 
 
 BLOCK_SENSOR_IDS = tuple(f"msh_block_{k}_{h}h" for k in (CHEAP, EXPENSIVE) for h in BLOCK_HOURS)
+OLD_BLOCK_SENSOR_IDS = tuple(f"msh_block_{k}_{h}h" for k in (CHEAP, EXPENSIVE) for h in OLD_BLOCK_HOURS)
 
 
 def _wanted(hub: MshHub, key: str) -> bool:
@@ -640,12 +646,13 @@ async def async_setup_entry(
         reg = er.async_get(hass)
         if (eid := reg.async_get_entity_id("sensor", DOMAIN, "msh_house_power")) is not None:
             reg.async_remove(eid)
-    if data.prices is None:             # dynamische prijs uit: sensoren ook weghalen
-        reg = er.async_get(hass)
-        for uid in ("msh_dynamic_price", "msh_dynamic_price_sell", *BLOCK_SENSOR_IDS):
-            if (eid := reg.async_get_entity_id("sensor", DOMAIN, uid)) is not None:
-                reg.async_remove(eid)
-    else:
+    # blokken van 6 uur zijn vervallen; dynamische prijs uit: alle prijssensoren weghalen
+    reg = er.async_get(hass)
+    for uid in OLD_BLOCK_SENSOR_IDS + (
+            () if data.prices else ("msh_dynamic_price", "msh_dynamic_price_sell", *BLOCK_SENSOR_IDS)):
+        if (eid := reg.async_get_entity_id("sensor", DOMAIN, uid)) is not None:
+            reg.async_remove(eid)
+    if data.prices is not None:
         async_add_entities([DynamicPriceSensor(data.prices, data.hub, sell) for sell in (False, True)])
         async_add_entities([PriceBlockSensor(data.prices, data.hub, k, h)
                             for k in (CHEAP, EXPENSIVE) for h in BLOCK_HOURS])

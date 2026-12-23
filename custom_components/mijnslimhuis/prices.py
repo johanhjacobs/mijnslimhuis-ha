@@ -16,7 +16,7 @@ De beursprijs is zonder btw; opslagen en energiebelasting zijn inclusief btw.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 import logging
 from typing import Any
 
@@ -28,6 +28,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
+from .blokken import GROEN, KWARTIER, ROOD, Planner, eenheden
 from .const import (
     CONF_PRICE_AUTO,
     CONF_PRICE_FILLED,
@@ -110,12 +111,9 @@ def per_hour(slots: list[Slot]) -> list[Slot]:
     ]
 
 
-BLOCK_HOURS = (1, 2, 3, 4, 6)
-CHEAP, EXPENSIVE = "goedkoop", "duur"
-# een nieuw blok wordt alleen gekozen als er zoveel prijzen vooruit bekend zijn (rond 12:00 tot middernacht;
-# daarna pas weer als morgen binnen is), anders kiest hij uit een te korte reeks
-BLOCK_MIN_AHEAD = timedelta(hours=12)
-BLOCKS_AHEAD = 1                      # per kleur één blok (lopend of komend)
+BLOCK_HOURS = (1, 2, 3, 4)
+OLD_BLOCK_HOURS = (6,)                # bestond t/m 0.23.28b2; die entiteiten ruimen we op
+CHEAP, EXPENSIVE = GROEN, ROOD
 
 
 @dataclass(frozen=True)
@@ -125,55 +123,20 @@ class Block:
     start: datetime
     end: datetime
     average: float
+    choice: int = 1                   # 1 = beste van de dag (1e keus), 2 = 2e keus
+    expected: bool = False            # ligt nog niet vast: wacht op de prijzen van de dag erna
 
 
-def best_block(
-    points: list[tuple[datetime, datetime, float]], hours: int, cheap: bool, now: datetime,
-    not_before: datetime | None = None, avoid: tuple[Block, ...] = (), before: datetime | None = None,
-) -> Block | None:
-    """Goedkoopste (of duurste) aaneengesloten blok van `hours` uur dat nog niet voorbij is.
-
-    points: (begin, eind, prijs) per periode, op volgorde. Een blok mag al begonnen zijn
-    (eind na nu), maar niet vóór not_before (het eind van het vorige blok).
-    Bij gelijke prijs wint het vroegste blok. avoid: blokken waar dit blok niet mee mag overlappen.
-    before: het blok moet vóór dit tijdstip beginnen.
-    """
-    span = timedelta(hours=hours)
-    best: Block | None = None
-    for i, (start, _end, _p) in enumerate(points):
-        if not_before is not None and start < not_before:
-            continue
-        if before is not None and start >= before:
-            break
-        total, j, last = 0.0, i, start
-        while j < len(points) and points[j][0] < start + span:
-            if points[j][0] != last:          # gat in de prijzen: geen aaneengesloten blok
-                break
-            total += points[j][2] * (points[j][1] - points[j][0]).total_seconds()
-            last = points[j][1]
-            j += 1
-        if last != start + span or last <= now:
-            continue
-        if any(start < a.end and last > a.start for a in avoid):
-            continue
-        avg = round(total / span.total_seconds(), 6)
-        if best is None or (avg < best.average if cheap else avg > best.average):
-            best = Block(start, last, avg)
-    return best
-
-
-def pick(
-    points: list[tuple[datetime, datetime, float]], hours: int, cheap: bool, now: datetime,
-    not_before: datetime | None, avoid: tuple[Block, ...],
-) -> Block | None:
-    """Het beste blok uit alle bekende prijzen, maar niet als het tegen het einde van de bekende prijzen
-    (de daggrens) aan loopt: dan kan het echte blok nog doorlopen in prijzen die we niet kennen. Dan nog geen
-    blok; bij de nieuwe prijzen (rond 13:00) wordt opnieuw gepland (Johan 19-12).
-    """
-    found = best_block(points, hours, cheap, now, not_before=not_before, avoid=avoid)
-    if found is None or not points or found.end < points[-1][1]:
-        return found
-    return None
+def quarters(slots: list[Slot], day: date) -> dict[int, int] | None:
+    """Beursprijs per kwartier van een hele dag, voor de planner. None als er een stuk ontbreekt."""
+    out: dict[int, int] = {}
+    for s in slots:
+        first = int(s.start.timestamp()) // KWARTIER
+        for q in range(first, int(s.end.timestamp()) // KWARTIER):
+            out[q] = eenheden(s.market)
+    zone = dt_util.get_time_zone(TIMEZONE)
+    begin, end = (int(datetime.combine(d, time(), zone).timestamp()) // KWARTIER for d in (day, day + timedelta(days=1)))
+    return out if set(out) == set(range(begin, end)) else None
 
 
 class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
@@ -189,11 +152,9 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
         )
         self.catalog = CatalogManager(hass)
         self._cache: dict[date, list[Slot]] = {}
-        # gekozen blokken per (soort, uren), eerste en volgende: liggen vast tot ze afgelopen zijn
-        self._blocks: dict[tuple[str, int], list[Block]] = {}
-        self._after: dict[tuple[str, int], datetime] = {}   # eind van het laatst afgelopen blok
-        # tot waar de prijzen bekend waren bij de laatste planning: komen er nieuwe bij, dan opnieuw plannen
-        self._planned: dict[int, datetime] = {}   # per blokduur
+        # groene en rode blokken, per (prijs per uur, blokduur); wat gekozen is ligt vast, ook na een herstart
+        self._planners = self._new_planners()
+        self._older: dict[date, list[Slot]] = {}         # dagen van voor gisteren, alleen om op gang te komen
         self._yesterday_tried: date | None = None
         self._store: Store | None = Store(hass, 1, f"{DOMAIN}_blocks")
 
@@ -201,31 +162,70 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
         await self.catalog.async_load()
         await self._load_blocks()
 
+    @staticmethod
+    def _new_planners() -> dict[tuple[bool, int], Planner]:
+        """Allebei de afrekeningen lopen mee, zodat wisselen van uur naar kwartier meteen klopt."""
+        zone = dt_util.get_time_zone(TIMEZONE)
+        return {(per_hour, h): Planner(h, per_hour, zone) for per_hour in (True, False) for h in BLOCK_HOURS}
+
     async def _load_blocks(self) -> None:
-        """Gekozen blokken van voor de herstart terugzetten, anders kiest hij na een herstart opnieuw."""
+        """Gekozen blokken van voor de herstart terugzetten. Het formaat van voor 0.23.28b3 (een andere regel,
+        zonder "planners") telt niet meer mee."""
         try:
-            stored = await self._store.async_load() or {}
-            for k, blocks in (stored.get("blocks") or {}).items():
-                kind, hours = k.split("_")
-                self._blocks[(kind, int(hours))] = [
-                    Block(dt_util.parse_datetime(b["start"]), dt_util.parse_datetime(b["end"]), float(b["average"]))
-                    for b in blocks]
-            for k, end in (stored.get("after") or {}).items():
-                kind, hours = k.split("_")
-                self._after[(kind, int(hours))] = dt_util.parse_datetime(end)
-            for h, end in (stored.get("planned") or {}).items():
-                self._planned[int(h)] = dt_util.parse_datetime(end)
+            stored = (await self._store.async_load() or {}).get("planners") or {}
+            for (per_hour, h), planner in self._planners.items():
+                if (d := stored.get(f"{RES_HOUR if per_hour else RES_QUARTER}_{h}")) is not None:
+                    planner.lees(d)
         except (ValueError, KeyError, TypeError, AttributeError) as err:
             _LOGGER.warning("Opgeslagen prijsblokken onleesbaar, ze worden opnieuw gekozen: %s", err)
-            self._blocks, self._after, self._planned = {}, {}, {}
+            self._planners = self._new_planners()
 
     def _blocks_to_save(self) -> dict[str, Any]:
-        return {
-            "blocks": {f"{k}_{h}": [{"start": b.start.isoformat(), "end": b.end.isoformat(), "average": b.average}
-                                    for b in bl] for (k, h), bl in self._blocks.items()},
-            "after": {f"{k}_{h}": e.isoformat() for (k, h), e in self._after.items()},
-            "planned": {str(h): e.isoformat() for h, e in self._planned.items()},
-        }
+        return {"planners": {f"{RES_HOUR if per_hour else RES_QUARTER}_{h}": p.naar_dict()
+                             for (per_hour, h), p in self._planners.items()}}
+
+    async def _plan_blocks(self, np_entry: ConfigEntry, today: date) -> None:
+        """Blokken kiezen zodra de prijzen van morgen er zijn; gemiste dagen (herstart, storing) eerst inhalen.
+
+        Een planner die nog niets weet, of meer dan een dag gemist heeft, begint bij de keuze van gisteren
+        (de blokken van vandaag) en kijkt daarvoor ook naar de prijzen van eergisteren.
+        """
+        one = timedelta(days=1)
+        last = today if self._cache.get(today + one) else today - one
+        changed = False
+        for planner in self._planners.values():
+            done = planner.laatste
+            if done is not None and done >= last:
+                continue
+            fresh = done is None or done < today - 2 * one
+            day = today - one if fresh else done + one
+            need = [day - one] if fresh else []
+            need += [day + i * one for i in range((last - day).days + 2)]
+            prices: dict[date, dict[int, int]] = {}
+            for d in need:
+                if (q := quarters(await self._slots_for(np_entry, d), d)) is None:
+                    # niets half kiezen: een gekozen blok ligt vast. Over een half uur opnieuw.
+                    _LOGGER.debug("Blokken nog niet te kiezen: prijzen van %s ontbreken", d)
+                    break
+                prices[d] = q
+            while day <= last and day in prices and day + one in prices:
+                planner.stap(day, prices)
+                changed = True
+                day += one
+        if changed:
+            self._store.async_delay_save(self._blocks_to_save, 1)
+
+    async def _slots_for(self, np_entry: ConfigEntry, day: date) -> list[Slot]:
+        if slots := self._cache.get(day):
+            return slots
+        if day in self._older:                           # ook als hij leeg was: per ronde één keer vragen
+            return self._older[day]
+        try:
+            self._older[day] = await self._fetch(np_entry, day)
+        except HomeAssistantError as err:
+            _LOGGER.debug("Prijzen van %s niet op te halen: %s", day, err)
+            self._older[day] = []
+        return self._older[day]
 
     def _fix_resolution(self) -> None:
         """De keuze "zoals de leverancier afrekent" bestaat niet meer: vastleggen als uur of kwartier."""
@@ -356,6 +356,9 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
                 self._cache[day] = slots
         if not self._cache.get(today):
             raise UpdateFailed("Nord Pool heeft nog geen prijzen voor vandaag")
+        # wat niet lukte opnieuw proberen, en oude dagen vergeten
+        self._older = {d: s for d, s in self._older.items() if s and d >= today - timedelta(days=3)}
+        await self._plan_blocks(np_entry, today)
         return dict(self._cache)
 
     # ---- voor de sensoren ----
@@ -375,77 +378,27 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
         return slots
 
     def blocks(self, kind: str, hours: int, now: datetime | None = None) -> list[Block]:
-        """Het goedkoopste of duurste blok (lopend of komend) op inkoopprijs, als lijst van hooguit één.
-
-        Plannen gebeurt als er nieuwe prijzen zijn (rond 13:00 de prijzen van morgen): een blok dat nog niet
-        begonnen is wordt dan opnieuw gekozen, een lopend blok blijft staan. Gekozen wordt uit alle bekende
-        prijzen, maar een blok dat tegen het einde daarvan aan loopt wordt niet gepland (zie pick). Tussen twee
-        planningen ligt het blok vast; is het klaar, dan wordt een nieuw blok gekozen.
-        Eerst groen, rood daarbuiten. Een nieuw blok alleen met minstens BLOCK_MIN_AHEAD aan prijzen vooruit.
-        """
+        """Alle lopende en komende blokken van deze kleur en duur op volgorde: 1e keus, 2e keus en verwacht.
+        De regel staat in blokken.py."""
         now = now or dt_util.utcnow()
-        changed = False
-        chains = {k: self._blocks.setdefault((k, hours), []) for k in (CHEAP, EXPENSIVE)}
-        for k, chain in chains.items():
-            while chain and chain[0].end <= now:
-                self._after[(k, hours)] = chain.pop(0).end
-                changed = True
-        slots = [s for d in sorted(self.data or {}) for s in self.day(d)]
-        horizon = slots[-1].end if slots else None
-        if horizon and hours not in self._planned and any(chains.values()):
-            # blokken van voor een herstart of update (ook uit een ouder opslagformaat): die blijven staan
-            self._planned[hours] = horizon
-            changed = True
-        plan = bool(horizon and (hours not in self._planned or horizon > self._planned[hours])
-                    and horizon - now >= BLOCK_MIN_AHEAD)
-        if plan:                                    # nieuwe prijzen: alles wat nog niet loopt opnieuw
-            self._planned[hours] = horizon
-            for chain in chains.values():
-                chain[:] = [b for b in chain if b.start <= now]
-            changed = True
-        if horizon and horizon - now >= BLOCK_MIN_AHEAD and (plan or any(not c for c in chains.values())):
-            points = [(s.start, s.end, self.buy(s)) for s in slots]
-            green, red = chains[CHEAP], chains[EXPENSIVE]
-            for _ in range(2):                      # nog een keer als groen een rood blok verdrong
-                for n in range(BLOCKS_AHEAD if plan else 1):
-                    for k, chain in chains.items():
-                        if len(chain) != n:
-                            continue
-                        key = (k, hours)
-                        not_before = chain[-1].end if chain else self._after.get(key)
-                        # rood kiest buiten groen; groen niet in een lopend rood blok of een rood blok dat
-                        # eerder gekozen wordt (groen 2 niet in rood 1)
-                        avoid = tuple(green) if k == EXPENSIVE else tuple(
-                            b for i, b in enumerate(red) if b.start <= now or i < n)
-                        found = pick(points, hours, k == CHEAP, now, not_before, avoid)
-                        if found and k == CHEAP and red:  # even goed buiten rood (vlakke prijzen): dat dan
-                            free = pick(points, hours, True, now, not_before, tuple(red))
-                            if free and free.average <= found.average:
-                                found = free
-                        if not found:
-                            continue
-                        chain.append(found)
-                        changed = True
-                        if k == CHEAP:
-                            hit = next((i for i, b in enumerate(red) if i >= n and b.start > now
-                                        and b.start < found.end and b.end > found.start), None)
-                            if hit is not None:            # rood dat nog niet liep: opnieuw, buiten groen
-                                del red[hit:]
-        if changed and getattr(self, "_store", None):
-            self._store.async_delay_save(self._blocks_to_save, 1)
-        return list(chains[kind])
+        planner = self._planners.get((self.tariffs().resolution == RES_HOUR, hours))
+        if planner is None:
+            return []
+        out = []
+        for b in planner.komend(kind, now.timestamp() / KWARTIER):
+            start, end = (dt_util.utc_from_timestamp(q * KWARTIER) for q in (b.begin, b.eind))
+            price = round(buy_price(b.prijs, self.tariffs(local_today(start))), 6)
+            out.append(Block(start, end, price, b.keus, b.verwacht))
+        return out
 
-    def reset_blocks(self) -> None:
-        """Alles vergeten; de sensoren kiezen meteen opnieuw (zoals bij een eerste start)."""
-        self._blocks, self._after, self._planned = {}, {}, {}
-        if getattr(self, "_store", None):
-            self._store.async_delay_save(self._blocks_to_save, 1)
-        self.async_update_listeners()
+    async def async_reset_blocks(self) -> None:
+        """Alles vergeten en opnieuw kiezen (zoals bij een eerste start)."""
+        self._planners = self._new_planners()
+        await self.async_refresh()
 
     def block(self, kind: str, hours: int, now: datetime | None = None) -> Block | None:
-        """Het lopende of eerstvolgende blok (zie blocks)."""
-        found = self.blocks(kind, hours, now)
-        return found[0] if found else None
+        """Het lopende of eerstvolgende blok dat 1e keus is en vastligt: daar stuurt een automation op."""
+        return next((b for b in self.blocks(kind, hours, now) if b.choice == 1 and not b.expected), None)
 
     def buy(self, slot: Slot) -> float:
         return buy_price(slot.market, self.tariffs(local_today(slot.start)))

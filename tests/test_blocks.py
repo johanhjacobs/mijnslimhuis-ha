@@ -1,210 +1,199 @@
-"""Goedkoopste en duurste aaneengesloten uren: berekening, vastzetten van een lopend blok, entiteiten en kaart."""
+"""Groene en rode blokken: dezelfde uitkomst als de simulatie, eenmaal gekozen blijft staan, entiteiten en kaart."""
 from datetime import date, datetime, timedelta, timezone
+import gzip
+import json
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
+import pytest
 
+from custom_components.mijnslimhuis.blokken import GROEN, KWARTIER, ROOD, Planner, eenheden
 from custom_components.mijnslimhuis.const import DOMAIN, STROOMTARIEVEN_URL
-from custom_components.mijnslimhuis.prices import CHEAP, EXPENSIVE, Block, PriceCoordinator, best_block
 
 from .conftest import setup
-from .test_prices import CATALOG, _entry, _nordpool, _rows
+from .test_prices import CATALOG, _entry, _nordpool
 
 UTC = timezone.utc
-T0 = datetime(2026, 12, 13, 0, 0, tzinfo=ZoneInfo("Europe/Amsterdam"))   # middernacht lokaal
-
-
-def _points(prices: list[float], minutes: int = 60) -> list[tuple[datetime, datetime, float]]:
-    d = timedelta(minutes=minutes)
-    return [(T0 + i * d, T0 + (i + 1) * d, p) for i, p in enumerate(prices)]
+ZONE = ZoneInfo("Europe/Amsterdam")
+T0 = datetime(2026, 12, 13, 0, 0, tzinfo=ZONE)   # middernacht lokaal
+ECHT = json.loads(gzip.decompress((Path(__file__).parent / "data" / "blokken-strategie-15.json.gz").read_bytes()))
+VANAF = int(datetime.fromisoformat(ECHT["vanaf"]).timestamp()) // KWARTIER
 
 
 def _h(n: float) -> datetime:
     return T0 + timedelta(hours=n)
 
 
-def test_best_block_is_contiguous_and_earliest_on_a_tie():
-    pts = _points([5, 1, 9, 1, 1, 9, 3, 3])
-    b = best_block(pts, 2, True, _h(0))
-    assert (b.start, b.end, b.average) == (_h(3), _h(5), 1.0)            # niet 1 + 1 uit elkaar
-    assert best_block(pts, 1, True, _h(0)).start == _h(1)                 # gelijk: het vroegste
-    assert best_block(pts, 1, False, _h(0)).start == _h(2)
-    assert best_block(pts, 9, True, _h(0)) is None                        # langer dan wat bekend is
+def _dagen() -> dict[date, dict[int, int]]:
+    out: dict[date, dict[int, int]] = {}
+    for i, p in enumerate(ECHT["prijzen"]):
+        q = VANAF + i
+        out.setdefault(datetime.fromtimestamp(q * KWARTIER, ZONE).date(), {})[q] = eenheden(p / 1000)
+    return out
 
 
-def test_best_block_may_be_running_but_not_over_and_not_before_the_previous():
-    pts = _points([1, 1, 5, 5, 2, 2])
-    assert best_block(pts, 2, True, _h(1.5)).start == _h(0)               # loopt nog: mag
-    assert best_block(pts, 2, True, _h(2)).start == _h(4)                 # voorbij: niet meer
-    assert best_block(pts, 2, True, _h(1.5), not_before=_h(1)).start == _h(4)
+DAGEN = _dagen()
 
 
-def test_best_block_with_quarters_and_a_gap():
-    pts = _points([4] * 4 + [1] * 4 + [4] * 4, minutes=15)
-    assert best_block(pts, 1, True, _h(0)).start == _h(1)
-    gap = [p for p in _points([1] * 8) if p[0] != _h(2)]
-    assert best_block(gap, 2, True, _h(0)).start == _h(0)
-    assert best_block(gap, 3, True, _h(0)).start == _h(3)
+def _tekst(q: int) -> str:
+    return datetime.fromtimestamp(q * KWARTIER, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-class _Coordinator:
-    """Alleen wat PriceCoordinator.blocks nodig heeft (zonder opslag)."""
-
-    blocks = PriceCoordinator.blocks
-    block = PriceCoordinator.block
-    _load_blocks = PriceCoordinator._load_blocks
-    _blocks_to_save = PriceCoordinator._blocks_to_save
-
-    def __init__(self, prices):
-        self.prices = prices
-        self.data = {date(2026, 12, 13): None}
-        self._blocks, self._after, self._planned = {}, {}, {}
-
-    def day(self, _d):
-        return [type("S", (), {"start": s, "end": e, "p": p})() for s, e, p in _points(self.prices)]
-
-    def buy(self, slot):
-        return slot.p
+def _herstart(p: Planner, uren: int, per_uur: bool) -> Planner:
+    nieuw = Planner(uren, per_uur, ZONE)
+    nieuw.lees(json.loads(json.dumps(p.naar_dict())))
+    return nieuw
 
 
-def _starts(c, kind, hours, now):
-    return [b.start for b in c.blocks(kind, hours, now)]
+@pytest.mark.parametrize("uren", [1, 2, 3, 4])
+@pytest.mark.parametrize("afrekening", ["uur", "kwartier"])
+def test_same_blocks_as_the_simulation_and_never_changed(afrekening, uren):
+    """15 maanden echte prijzen, elke dag met alleen wat dan bekend is en met een herstart ertussen."""
+    p, alles, dagen = Planner(uren, afrekening == "uur", ZONE), {}, sorted(DAGEN)
+    for vandaag, morgen in zip(dagen, dagen[1:]):
+        p.stap(vandaag, {vandaag: DAGEN[vandaag], morgen: DAGEN[morgen]})
+        p = _herstart(p, uren, afrekening == "uur")
+        nu = {(soort, b.begin): b for soort, rij in p.blokken.items() for b in rij}
+        assert all(nu.get(k, b) == b for k, b in alles.items())                    # gekozen = vast
+        assert not [k for k, b in alles.items() if k not in nu and _tekst(b.eind)[:10] >= vandaag.isoformat()]
+        assert not any(g.begin < r.eind and r.begin < g.eind for g in p.blokken[GROEN] for r in p.blokken[ROOD])
+        alles.update(nu)
+    for soort, kleur in ((GROEN, "groen"), (ROOD, "rood")):
+        zelf = sorted([_tekst(b.begin), b.keus, _tekst(b.gekozen)] for (s, _), b in alles.items() if s == soort)
+        assert zelf == sorted(x[:3] for x in ECHT["blokken"][afrekening][str(uren)][kleur])
 
 
-def test_blocks_are_planned_when_new_prices_arrive_from_all_known_prices():
-    p = [5] * 24
-    p[2], p[5], p[20], p[10], p[12] = 1, 2, 0, 9, 8
-    c = _Coordinator(p)
-    # alleen vandaag bekend: heel vandaag (20:00 is het goedkoopst); één blok per kleur
-    assert _starts(c, CHEAP, 1, _h(0)) == [_h(20)]
-    assert _starts(c, EXPENSIVE, 1, _h(0)) == [_h(10)]
-    c.prices[3] = -1                                                      # geen nieuwe dag: alles ligt vast
-    assert _starts(c, CHEAP, 1, _h(1)) == [_h(20)]
-    c.prices = c.prices + [5] * 24                                        # 13:00: morgen binnen, opnieuw plannen
-    c.prices[26], c.prices[40] = -2, -9
-    assert _starts(c, CHEAP, 1, _h(13)) == [_h(40)]                       # ook na 13:00 morgen (Johan 19-12)
-    assert _starts(c, CHEAP, 1, _h(40.5)) == [_h(40)]                     # ligt vast
-    c = _Coordinator(p)
-    assert _starts(c, EXPENSIVE, 1, _h(10.5))[0] == _h(10)
-    c.prices = p + [9] * 24                                               # nieuwe prijzen: lopend blok blijft
-    assert _starts(c, EXPENSIVE, 1, _h(10.5))[0] == _h(10)
-
-def test_block_is_the_real_best_unless_it_runs_into_the_end_of_the_prices():
-    import random
-    rnd = random.Random(7)
-    for _ in range(200):
-        p = [round(rnd.uniform(-5, 30), 1) for _ in range(48)]
-        c = _Coordinator(p)
-        for h in (1, 2, 3, 4, 6):
-            g, r = c.blocks(CHEAP, h, _h(0.5)), c.blocks(EXPENSIVE, h, _h(0.5))
-            pts = _points(c.prices)
-            # groen: het echte optimum, of nog geen blok als dat tegen het einde van de prijzen aan loopt
-            best = best_block(pts, h, True, _h(0.5))
-            assert (g == []) if best.end == _h(48) else (g[0].average == best.average)
-            assert all(b.end < _h(48) for b in g + r)
-            assert not any(a.start < b.end and b.start < a.end for a in g for b in r)
-
-def test_no_block_against_the_end_of_the_known_prices():
-    # 's avonds: vandaag en morgen bekend. Piek morgen 17:00: dat wordt rood, ook al is het na 13:00.
-    p = [5] * 24 + [5] * 10 + [6, 7, 8] + [9, 10, 11, 12, 13] + [8] * 6
-    c = _Coordinator(p)
-    assert _starts(c, EXPENSIVE, 1, _h(20)) == [_h(41)]
-    # loopt de prijs op tot het einde van wat bekend is, dan nog geen rood blok (wachten op 13:00)
-    c = _Coordinator([5] * 24 + [5] * 18 + [6, 7, 8, 9, 10, 11])
-    assert _starts(c, EXPENSIVE, 1, _h(20)) == []
-    assert _starts(c, CHEAP, 1, _h(20)) != []                              # groen gewoon wel
-
-def test_new_block_only_with_twelve_hours_of_prices_ahead():
-    c = _Coordinator([3, 1, 1, 5] + [4] * 8)                              # 12 uur bekend
-    assert c.block(CHEAP, 2, _h(0)).start == _h(1)
-    c = _Coordinator([3, 1, 1, 5] + [4] * 8)
-    assert c.block(CHEAP, 2, _h(0.5)) is None                             # 11,5 uur vooruit: nog niets kiezen
-    c = _Coordinator([4] * 12)
-    c._blocks[(CHEAP, 2)] = [Block(_h(0), _h(2), 4.0)]
-    assert c.blocks(CHEAP, 2, _h(1)) == [Block(_h(0), _h(2), 4.0)]        # vastgelegd blijft, geen nieuw volgend
-    assert c.blocks(CHEAP, 2, _h(2)) == []
+def test_a_first_start_needs_only_a_few_days():
+    """Een nieuwe installatie kiest hetzelfde als een die al maanden loopt."""
+    dagen = sorted(DAGEN)
+    for uren in (1, 3):
+        lang = Planner(uren, False, ZONE)
+        for i in range(len(dagen) - 1):
+            lang.stap(dagen[i], {d: DAGEN[d] for d in dagen[i:i + 2]})
+            if i < 5 or i % 7:
+                continue
+            vers = Planner(uren, False, ZONE)
+            for j in (i - 1, i):
+                vers.stap(dagen[j], {d: DAGEN[d] for d in dagen[i - 2:i + 2]})
+            nu = lang.laatste and next(q for q in DAGEN[dagen[i]] if datetime.fromtimestamp(q * KWARTIER, ZONE).hour == 13)
+            zie = lambda p: [(b.soort, b.begin, b.keus, b.verwacht) for s in (GROEN, ROOD) for b in p.komend(s, nu)]  # noqa: E731
+            assert zie(vers) == zie(lang), dagen[i]
 
 
-async def test_blocks_survive_a_restart():
-    c = _Coordinator([3, 1, 1, 5] + [4] * 8)
-    first = c.blocks(CHEAP, 2, _h(0))
-    saved = c._blocks_to_save()
+def _echte_rijen(dag: date) -> list[dict]:
+    """Zoals nordpool.get_prices_for_date ze geeft (EUR/MWh)."""
+    iso = lambda q: datetime.fromtimestamp(q * KWARTIER, UTC).isoformat()  # noqa: E731
+    return [{"start": iso(q), "end": iso(q + 1), "price": ECHT["prijzen"][q - VANAF]} for q in DAGEN[dag]]
+
+
+def _verwacht(kleur: str, uren: int, na: str, keus: int = 1) -> str:
+    """Eerste blok uit de simulatie dat na dit moment nog loopt of komt."""
+    eind = datetime.fromisoformat(na) - timedelta(hours=uren)
+    return next(x[0] for x in ECHT["blokken"]["kwartier"][str(uren)][kleur]
+                if x[1] == keus and datetime.fromisoformat(x[0]) > eind)[:16]
+
+
+OPTIES = dict(dynamic_price=True, price_supplier="groen", price_vat=21, price_resolution="kwartier")
+
+
+async def _start(hass, aioclient_mock, freezer, nu: str, dagen: list[date]):
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    freezer.move_to(nu)
+    aioclient_mock.get(STROOMTARIEVEN_URL, json=CATALOG)
+    prijzen = {d.isoformat(): _echte_rijen(d) for d in dagen}
+    _nordpool(hass, prijzen)
+    return prijzen
+
+
+def _get(hass, domain, uid):
+    return hass.states.get(er.async_get(hass).async_get_entity_id(domain, DOMAIN, uid))
+
+
+async def test_block_sensors_follow_the_simulation(hass, admin, aioclient_mock, freezer):
+    dagen = [date(2026, 12, d) for d in range(5, 9)]
+    prijzen = await _start(hass, aioclient_mock, freezer, "2026-12-07T12:20:00+01:00", dagen)
+    morgen = prijzen.pop("2026-12-08")
+    # een oude 6-uursensor van een vorige versie verdwijnt
+    entry, reg = _entry(hass, **OPTIES), er.async_get(hass)
+    for domain, uid in (("sensor", "msh_block_duur_6h"), ("binary_sensor", "msh_block_goedkoop_6h_active")):
+        reg.async_get_or_create(domain, DOMAIN, uid, config_entry=entry)
+    await setup(hass, entry)
+    for domain, uid in (("sensor", "msh_block_duur_6h"), ("binary_sensor", "msh_block_goedkoop_6h_active")):
+        assert reg.async_get_entity_id(domain, DOMAIN, uid) is None
+
+    vroeg = {(k, h): _get(hass, "sensor", f"msh_block_{k}_{h}h").attributes["blokken"]
+             for k in ("goedkoop", "duur") for h in (1, 2, 3, 4)}
+    prijzen["2026-12-08"] = morgen                                        # 13:00: de prijzen van morgen
+    freezer.move_to("2026-12-07T13:01:00+01:00")
+    await entry.runtime_data.prices.async_refresh()
+    await hass.async_block_till_done()
+    for (k, h), oud in vroeg.items():
+        s = _get(hass, "sensor", f"msh_block_{k}_{h}h")
+        assert s.state[:16] == _verwacht("groen" if k == "goedkoop" else "rood", h, "2026-12-07T12:01:00+00:00")
+        assert s.attributes["uren"] == h and s.attributes["gemiddelde_prijs"] > 0
+        begin = datetime.fromisoformat(s.state)
+        assert datetime.fromisoformat(s.attributes["eind"]) - begin == timedelta(hours=h)
+        for b in oud:                                                     # wat vastlag staat er nog precies zo
+            if not b["verwacht"] and datetime.fromisoformat(b["eind"]) > _h(-24 * 6 + 13.1):
+                assert b in s.attributes["blokken"]
+
+    s = _get(hass, "sensor", "msh_block_goedkoop_3h")
+    assert _get(hass, "binary_sensor", "msh_block_goedkoop_3h_active").state == "off"
+    freezer.move_to(datetime.fromisoformat(s.state) + timedelta(seconds=2))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert _get(hass, "binary_sensor", "msh_block_goedkoop_3h_active").state == "on"
+    assert _get(hass, "binary_sensor", "msh_block_duur_3h_active").state == "off"
+
+
+async def test_nothing_is_chosen_while_a_day_is_missing(hass, admin, aioclient_mock, freezer):
+    dagen = [date(2026, 12, d) for d in range(5, 9)]
+    prijzen = await _start(hass, aioclient_mock, freezer, "2026-12-07T13:20:00+01:00", dagen)
+    weg = prijzen.pop("2026-12-05")                                       # eergisteren is niet op te halen
+    entry = _entry(hass, **OPTIES)
+    await setup(hass, entry)
+    assert _get(hass, "sensor", "msh_block_goedkoop_3h").state == "unknown"
+    prijzen["2026-12-05"] = weg
+    await entry.runtime_data.prices.async_refresh()
+    await hass.async_block_till_done()
+    assert _get(hass, "sensor", "msh_block_goedkoop_3h").state[:16] == _verwacht("groen", 3, "2026-12-07T12:20:00+00:00")
+
+
+async def test_blocks_survive_a_restart_and_missed_days(hass, admin, aioclient_mock, freezer):
+    dagen = [date(2026, 12, d) for d in range(5, 13)]
+    await _start(hass, aioclient_mock, freezer, "2026-12-07T13:20:00+01:00", dagen)
+    entry = _entry(hass, **OPTIES)
+    await setup(hass, entry)
+    prices = entry.runtime_data.prices
+    bewaard = json.loads(json.dumps(prices._blocks_to_save()))
+    vast = {k: [b for b in prices.blocks(k, 3) if not b.expected] for k in (GROEN, ROOD)}
 
     class _Store:
         async def async_load(self):
-            return saved
+            return bewaard
 
         def async_delay_save(self, *_):
             pass
 
-    d = _Coordinator([0] * 12)                                            # na de herstart andere prijzen
-    d._store = _Store()
-    await d._load_blocks()
-    assert d.blocks(CHEAP, 2, _h(0)) == first
-    saved.pop("planned")                                                  # ouder opslagformaat (0.21.6b6)
-    saved["known"] = {}
-    d = _Coordinator([0] * 12)
-    d._store = _Store()
-    await d._load_blocks()
-    assert d.blocks(CHEAP, 2, _h(0)) == first
+    prices._store, prices._planners = _Store(), prices._new_planners()
+    await prices._load_blocks()
+    assert {k: [b for b in prices.blocks(k, 3) if not b.expected] for k in (GROEN, ROOD)} == vast
+    for nu in ("2026-12-09T20:00:00+01:00", "2026-12-11T14:00:00+01:00"):  # een dag gemist: inhalen
+        freezer.move_to(nu)
+        await prices.async_refresh()
+        for soort, kleur in ((GROEN, "groen"), (ROOD, "rood")):
+            assert prices.block(soort, 3).start.isoformat()[:16] == _verwacht(kleur, 3, nu)
 
-
-async def test_block_sensors_and_binary_sensors(hass, admin, aioclient_mock, freezer):
-    await hass.config.async_set_time_zone("Europe/Amsterdam")
-    freezer.move_to("2026-12-13T13:20:00+01:00")
-    aioclient_mock.get(STROOMTARIEVEN_URL, json=CATALOG)
-    _nordpool(hass, {"2026-12-13": _rows(date(2026, 12, 13), 80.0), "2026-12-14": _rows(date(2026, 12, 14), 50.0)})
-    await setup(hass, _entry(hass, dynamic_price=True, price_supplier="groen", price_vat=21,
-                             price_resolution="kwartier"))
-    reg = er.async_get(hass)
-
-    def get(domain, uid):
-        return hass.states.get(reg.async_get_entity_id(domain, DOMAIN, uid))
-
-    cheap3 = get("sensor", "msh_block_goedkoop_3h")
-    assert cheap3.state.startswith("2026-12-13T23:00:00")                 # morgen 00:00 lokaal
-    assert cheap3.attributes["eind"].startswith("2026-12-14T02:00") and cheap3.attributes["uren"] == 3
-    assert get("sensor", "msh_block_duur_1h").state.startswith("2026-12-13T22:00:00")   # vandaag 23:00
-    assert get("binary_sensor", "msh_block_goedkoop_3h_active").state == "off"
-    assert get("binary_sensor", "msh_prices_tomorrow_known").state == "on"
-    for h in (1, 2, 3, 4, 6):
-        assert get("sensor", f"msh_block_duur_{h}h") and get("binary_sensor", f"msh_block_goedkoop_{h}h_active")
-
-    freezer.move_to("2026-12-14T00:30:01+01:00")
-    async_fire_time_changed(hass)
-    await hass.async_block_till_done()
-    assert get("binary_sensor", "msh_block_goedkoop_3h_active").state == "on"
-    assert get("binary_sensor", "msh_block_duur_1h_active").state == "off"
-
-
-def test_red_never_overlaps_green_and_none_without_room():
-    c = _Coordinator([1, 9, 9, 9] + [6] * 8)
-    green, red = c.block(CHEAP, 2, _h(0)), c.block(EXPENSIVE, 2, _h(0))
-    assert (green.start, red.start) == (_h(0), _h(2))                     # zonder regel: rood 01:00-03:00
-    c = _Coordinator([5] * 12)                                            # vlak: niet allebei het vroegste blok
-    assert c.block(CHEAP, 2, _h(0)).start == _h(0) and c.block(EXPENSIVE, 2, _h(0)).start == _h(2)
-    c = _Coordinator([1] * 13)
-    assert c.blocks(CHEAP, 6, _h(0)) == [Block(_h(0), _h(6), 1.0)]
-    assert c.blocks(EXPENSIVE, 6, _h(0)) == [Block(_h(6), _h(12), 1.0)]
-    c.prices = [1] * 17                                                   # nieuwe prijzen: groen 2 niet in rood 1
-    g, r = c.blocks(CHEAP, 6, _h(0)), c.blocks(EXPENSIVE, 6, _h(0))
-    assert not any(a.start < b.end and b.start < a.end for a in g for b in r)
-    c = _Coordinator([1] * 16)
-    c._blocks[(EXPENSIVE, 2)] = [Block(_h(1), _h(3), 9.0)]                # rood loopt al
-    assert c.block(CHEAP, 2, _h(2)).start >= _h(3)                        # groen niet in het lopende rood
-
-
-
-def test_reset_forgets_everything():
-    c = _Coordinator([3, 1, 1, 5] + [4] * 8)
-    c.async_update_listeners = lambda: None
-    c.reset_blocks = PriceCoordinator.reset_blocks.__get__(c)
-    assert c.block(CHEAP, 2, _h(0)).start == _h(1)
-    c.prices = [0, 0] + [4] * 10
-    assert c.block(CHEAP, 2, _h(0)).start == _h(1)                        # vast
-    c.reset_blocks()
-    assert c.block(CHEAP, 2, _h(0)).start == _h(0)                        # opnieuw gekozen
+    # onleesbaar of het oude formaat: opnieuw kiezen in plaats van een fout
+    for kapot in ({"planners": {"uur_1": {"laatste": 3}}}, {"blocks": {"goedkoop_1": []}, "planned": {}}, {}):
+        bewaard = kapot
+        prices._planners = prices._new_planners()
+        await prices._load_blocks()
+        assert prices.blocks(GROEN, 1) == []
+    await prices.async_reset_blocks()
+    assert prices.block(GROEN, 3).start.isoformat()[:16] == _verwacht("groen", 3, "2026-12-11T14:00:00+01:00")
 
 
 def test_solar_periods_above_threshold():

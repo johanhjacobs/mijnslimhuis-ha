@@ -83,7 +83,7 @@ Wat er nu gebeurt, de afgelopen 24 uur, de stroomprijs en de zon.
 
 ### Stroomprijzen
 
-Voor wie een dynamisch contract heeft. Bovenaan de prijs van nu, dan de goedkoopste (groen) en duurste (rood) blokken van 1 tot 6 uur op één tijdlijn, grafieken voor vandaag en morgen met de zon erboven, de cijfers van de dag en de prijsopbouw als watervaltrap. Onder 600 px breed schakelt de kaart naar een eenvoudiger telefoonindeling.
+Voor wie een dynamisch contract heeft. Bovenaan de prijs van nu, dan de goedkoopste (groen) en duurste (rood) blokken van 1 tot 4 uur op één tijdlijn, grafieken voor vandaag en morgen met de zon erboven, de cijfers van de dag en de prijsopbouw als watervaltrap. Onder 600 px breed schakelt de kaart naar een eenvoudiger telefoonindeling.
 
 Komt een prijs onder nul, dan staat dat op Start en Stroomprijzen bovenaan, ook al vooraf zodra de prijzen bekend zijn, en is het gemarkeerd onder de grafiek: magenta gestreept als verkopen geld kost, turquoise als stroom gebruiken geld oplevert. Met kleurenblind-vriendelijke kleuren is verkoop zwart-wit gestreept. De integratie stuurt batterijen niet aan.
 
@@ -230,20 +230,25 @@ De integratie haalt het bestand één keer per dag op en bewaart de laatste vers
 
 <img src="docs/images/prijzen-blokken.webp" alt="Blokkenkaart met goedkoopste en duurste blokken" width="340" align="right">
 
-Voor 1, 2, 3, 4 en 6 uur kiest de integratie het **goedkoopste** (groen) en **duurste** (rood) aaneengesloten blok op de inkoopprijs. Daar kun je de vaatwasser, de boiler of de thuisbatterij aan hangen.
+Voor 1, 2, 3 en 4 uur kiest de integratie het **goedkoopste** (groen) en **duurste** (rood) aaneengesloten blok. Daar kun je de vaatwasser, de boiler of de thuisbatterij aan hangen.
 
-- Gepland wordt als er nieuwe prijzen zijn (rond 13:00 die van morgen), uit alle bekende prijzen. Een lopend blok blijft staan; een blok dat nog niet begonnen is, wordt opnieuw gekozen.
-- Een blok dat tegen het einde van de bekende prijzen aanloopt, wordt nog niet gepland: het echte blok kan dan doorlopen in prijzen die nog niet bekend zijn. Na 13:00 is er dus altijd een groen en een rood blok.
-- Tussen twee planningen ligt alles vast. Gekozen blokken blijven bewaard over een herstart of update heen.
+> Elke dag om 13:00, als de prijzen van morgen er zijn, kiezen we het goedkoopste dal en de duurste piek. Daarna ligt het vast.
+
+- **Een gekozen blok verandert nooit meer**, ook niet na een herstart of update. Heeft Home Assistant een dag stilgestaan, dan wordt de keuze ingehaald met de prijzen van toen.
+- Een dal of piek telt als de prijs daarna minstens 2 ct draait. Een hikje korter dan 3 uur telt niet, en op een vlakke dag komt er geen blok.
+- Het beste blok van een dag is de **1e keus**. Volgt de prijs die dag nog een golf, dan is dat de **2e keus** (lichter op de kaart).
+- Ligt het beste blok tegen het einde van de bekende prijzen, dan ligt het nog niet vast: na middernacht kan het nog beter worden. De kaart toont het als **verwacht** (stippelrand).
+
+De regel staat in [`blokken.py`](custom_components/mijnslimhuis/blokken.py) en geeft dezelfde blokken als de [simulatie op mijnslimhuis.nl](https://mijnslimhuis.nl/blokken-simulatie). De tests rekenen dat na op 15 maanden echte prijzen.
 
 Per duur `N` bestaan:
 
 | Entiteit | Inhoud |
 |---|---|
-| `sensor.mijn_slim_huis_goedkoopste_N_uur` | begin van het blok (timestamp), attributen `eind`, `uren`, `gemiddelde_prijs` |
+| `sensor.mijn_slim_huis_goedkoopste_N_uur` | begin van het lopende of eerstvolgende blok dat 1e keus is (timestamp), attributen `eind`, `uren`, `gemiddelde_prijs`; `blokken` heeft ook de 2e keus en wat verwacht wordt |
 | `sensor.mijn_slim_huis_duurste_N_uur` | idem voor het duurste blok |
-| `binary_sensor.mijn_slim_huis_nu_in_goedkoopste_N_uur` | aan zolang het goedkoopste blok loopt |
-| `binary_sensor.mijn_slim_huis_nu_in_duurste_N_uur` | aan zolang het duurste blok loopt |
+| `binary_sensor.mijn_slim_huis_nu_in_goedkoopste_N_uur` | aan zolang het goedkoopste blok (1e keus) loopt |
+| `binary_sensor.mijn_slim_huis_nu_in_duurste_N_uur` | aan zolang het duurste blok (1e keus) loopt |
 
 <br clear="right">
 
