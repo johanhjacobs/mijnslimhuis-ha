@@ -83,7 +83,7 @@ Wat er nu gebeurt, de afgelopen 24 uur, de stroomprijs en de zon.
 
 ### Stroomprijzen
 
-Voor wie een dynamisch contract heeft. Bovenaan de prijs van nu, dan de goedkoopste (groen) en duurste (rood) blokken van 1 tot 4 uur op één tijdlijn met het verloop van de inkoopprijs erboven, grafieken voor vandaag en morgen met de zon erboven, de cijfers van de dag en de prijsopbouw als watervaltrap. Onder 600 px breed schakelt de kaart naar een eenvoudiger telefoonindeling.
+Voor wie een dynamisch contract heeft. Bovenaan de prijs van nu, dan de goedkoopste (groen) en duurste (rood) blokken van 1 tot 4 uur op één tijdlijn met het verloop van de inkoopprijs erboven en het rendement ernaast (hoeveel procent goedkoper groen is dan rood), grafieken voor vandaag en morgen met de zon erboven, de cijfers van de dag en de prijsopbouw als watervaltrap. Onder 600 px breed schakelt de kaart naar een eenvoudiger telefoonindeling.
 
 Komt een prijs onder nul, dan staat dat op Start en Stroomprijzen bovenaan, ook al vooraf zodra de prijzen bekend zijn, en is het gemarkeerd onder de grafiek: magenta gestreept als verkopen geld kost, turquoise als stroom gebruiken geld oplevert. Met kleurenblind-vriendelijke kleuren is verkoop zwart-wit gestreept. De integratie stuurt batterijen niet aan.
 
