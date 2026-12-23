@@ -11,8 +11,11 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import MshConfigEntry, MshData
-from .const import CONF_DYNAMIC_PRICE, CONF_PRICE_VAT_SELL, CONF_SHOW_HOUSE_POWER, DOMAIN
+from .const import CONF_DYNAMIC_PRICE, CONF_PRICE_VAT_SELL, CONF_SECOND_CHOICE, CONF_SHOW_HOUSE_POWER, DOMAIN
 from .prices import PriceCoordinator
+
+UNIQUE_VAT_SELL = "msh_switch_price_vat_sell"
+UNIQUE_SECOND_CHOICE = "msh_switch_block_second_choice"
 
 
 class RemoteAccessSwitch(SwitchEntity):
@@ -168,7 +171,7 @@ class VatSellSwitch(SwitchEntity):
     def __init__(self, entry: ConfigEntry, data: MshData, prices: PriceCoordinator) -> None:
         self._entry = entry
         self._prices = prices
-        self._attr_unique_id = "msh_switch_price_vat_sell"
+        self._attr_unique_id = UNIQUE_VAT_SELL
         self._attr_device_info = data.hub.device_info
 
     @property
@@ -190,6 +193,34 @@ class VatSellSwitch(SwitchEntity):
         await self._set(False)
 
 
+class SecondChoiceSwitch(SwitchEntity):
+    """2e keus op de blokkenkaart tonen. Alleen wat de kaart laat zien: de blokken zelf veranderen niet."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "block_second_choice"
+    _attr_icon = "mdi:numeric-2-box-outline"
+    _attr_should_poll = False
+
+    def __init__(self, entry: ConfigEntry, data: MshData) -> None:
+        self._entry = entry
+        self._attr_unique_id = UNIQUE_SECOND_CHOICE
+        self._attr_device_info = data.hub.device_info
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self._entry.options.get(CONF_SECOND_CHOICE, True))
+
+    def _set(self, on: bool) -> None:
+        self.hass.config_entries.async_update_entry(self._entry, options={**self._entry.options, CONF_SECOND_CHOICE: on})
+        self.async_write_ha_state()
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        self._set(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        self._set(False)
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: MshConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
@@ -201,6 +232,9 @@ async def async_setup_entry(
     )
     data = entry.runtime_data
     if data.prices is not None:
-        async_add_entities([VatSellSwitch(entry, data, data.prices)])
-    elif (eid := er.async_get(hass).async_get_entity_id("switch", DOMAIN, "msh_switch_price_vat_sell")) is not None:
-        er.async_get(hass).async_remove(eid)
+        async_add_entities([VatSellSwitch(entry, data, data.prices), SecondChoiceSwitch(entry, data)])
+        return
+    registry = er.async_get(hass)
+    for uid in (UNIQUE_VAT_SELL, UNIQUE_SECOND_CHOICE):
+        if (eid := registry.async_get_entity_id("switch", DOMAIN, uid)) is not None:
+            registry.async_remove(eid)

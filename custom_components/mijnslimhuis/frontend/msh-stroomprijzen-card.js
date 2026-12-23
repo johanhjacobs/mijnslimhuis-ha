@@ -152,7 +152,7 @@ class MshStroomprijzenCard extends LitElement {
   _data() {
     const c = this._config;
     const ids = [c.buy, c.sell, c.solar, c.solar_today, c.forecast_today_remaining, c.forecast_tomorrow,
-      c.colourblind, ...(c.blocks || []).flatMap((b) => [b.cheap, b.dear])];
+      c.colourblind, c.second_choice, ...(c.blocks || []).flatMap((b) => [b.cheap, b.dear])];
     const now = Date.now();
     const key = ids.map((i) => this._st(i)?.last_updated ?? "").join("|") + "|" + Math.floor(now / 60000)
       + "|" + (this.hass.themes?.darkMode ? 1 : 0);
@@ -218,11 +218,13 @@ class MshStroomprijzenCard extends LitElement {
     // per duur en kleur: alle lopende en komende blokken op volgorde (1e keus, 2e keus en wat nog niet vastligt);
     // cheap en dear zijn het eerste blok waar het om gaat: vast en 1e keus, anders verwacht, anders 2e keus
     const main = (l) => l.find((x) => x.keus === 1 && !x.exp) ?? l.find((x) => x.exp) ?? l[0] ?? null;
+    // 2e keus alleen als dat op Systeem aan staat
+    const second = this._st(c.second_choice)?.state !== "off";
     const blocks = (c.blocks || []).map((b) => {
       const list = (id) => (this._st(id)?.attributes?.blokken || []).map((x) => {
         const avg = num(x.gemiddelde_prijs);
         return { s: ms(x.begin), e: ms(x.eind), avg: avg === null ? null : avg * 100, keus: x.keus, exp: !!x.verwacht };
-      }).filter((x) => x.s !== null && x.e !== null && x.e > now);
+      }).filter((x) => x.s !== null && x.e !== null && x.e > now && (second || x.keus !== 2));
       const all = { cheap: list(b.cheap), dear: list(b.dear) };
       return { hours: b.hours, all, cheap: main(all.cheap), dear: main(all.dear) };
     });

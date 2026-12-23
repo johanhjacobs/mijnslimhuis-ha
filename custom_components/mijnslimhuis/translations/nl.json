@@ -164,6 +164,9 @@
       "price_vat_sell": {
         "name": "Btw over teruglevering"
       },
+      "block_second_choice": {
+        "name": "2e keus tonen"
+      },
       "colourblind": {
         "name": "Kleurenblind-vriendelijke kleuren"
       },

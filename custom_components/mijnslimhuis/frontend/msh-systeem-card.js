@@ -307,6 +307,7 @@ class MshSysteemCard extends LitElement {
           ${s({ entity: c.start_chart, name: "Prijs op Start", style: "seg", labels: { inkoop: "inkoop", verkoop: "verkoop", beide: "beide" }, icon: "mdi:chart-bar" })}
           ${s({ entity: c.block_rule, name: "Blokken kiezen", icon: "mdi:chart-bell-curve", labels: BLOCK_RULES, wide: true })}
           ${BLOCK_HINTS[this._st(c.block_rule)?.state] ? html`<p class="hint block">${BLOCK_HINTS[this._st(c.block_rule).state]}</p>` : nothing}
+          ${this._st(c.block_rule)?.state === "golf" ? this._check(c.second_choice, "2e keus tonen", "Een extra, minder goed blok op dezelfde dag, lichter gekleurd.", "mdi:numeric-2-box-outline") : nothing}
           ${n({ entity: c.solar_threshold, name: "Zon-drempel", unit: "W", step: 100, decimals: 0, icon: "mdi:solar-power-variant" })}
           ${this._check(c.colourblind, "Kleurenblind-vriendelijke kleuren", "", "mdi:eye-outline")}
           <div class="btns">

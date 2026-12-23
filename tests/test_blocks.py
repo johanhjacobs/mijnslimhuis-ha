@@ -246,6 +246,22 @@ async def test_customer_chooses_the_rule_and_nothing_moves(hass, admin, aioclien
     assert entry.runtime_data.prices.block_rule == "golf"
 
 
+async def test_second_choice_switch_only_changes_what_the_card_shows(hass, admin, aioclient_mock, freezer):
+    await _start(hass, aioclient_mock, freezer, "2026-12-07T13:20:00+01:00", [date(2026, 11, 29) + timedelta(days=d) for d in range(10)])
+    entry = _entry(hass, **OPTIES)
+    await setup(hass, entry)
+    eid = er.async_get(hass).async_get_entity_id("switch", DOMAIN, "msh_switch_block_second_choice")
+    assert hass.states.get(eid).state == "on"                             # standaard tonen
+    voor = _get(hass, "sensor", "msh_block_duur_3h").attributes["blokken"]
+    await hass.services.async_call("switch", "turn_off", {"entity_id": eid}, blocking=True)
+    await hass.async_block_till_done()
+    assert hass.states.get(eid).state == "off" and entry.options["block_second_choice"] is False
+    assert _get(hass, "sensor", "msh_block_duur_3h").attributes["blokken"] == voor
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(eid).state == "off"                            # blijft na herladen
+
+
 def test_solar_periods_above_threshold():
     from custom_components.mijnslimhuis.solar_forecast import periods_above
 
