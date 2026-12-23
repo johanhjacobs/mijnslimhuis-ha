@@ -136,7 +136,7 @@ class MshSysteemCard extends LitElement {
           aria-checked=${o === st.state ? "true" : "false"} class=${o === st.state ? "on" : ""} @click=${() => pick(o)}>${label(o)}</button>`)}</span>`
       : html`<span class="selwrap"><select @change=${(e) => pick(e.target.value)} aria-label=${row.name}>
           ${opts.map((o) => html`<option value=${o} ?selected=${o === st.state}>${label(o)}</option>`)}</select></span>`;
-    return html`<div class="field"><span class="grow">${row.icon ? html`<ha-icon icon=${row.icon}></ha-icon>` : nothing}${row.name}${this._note(row.entity)}</span>${control}</div>`;
+    return html`<div class="field ${row.wide ? "wide" : ""}"><span class="grow">${row.icon ? html`<ha-icon icon=${row.icon}></ha-icon>` : nothing}${row.name}${this._note(row.entity)}</span>${control}</div>`;
   }
 
   _status(label, value, colour, icon) {
@@ -305,7 +305,7 @@ class MshSysteemCard extends LitElement {
           ${this._check(c.vat_sell, "Btw ook over verkoop", "", "mdi:percent-circle-outline")}
           ${s({ entity: c.resolution, name: "Prijs per", style: "seg", labels: { uur: "uur", kwartier: "kwartier" }, icon: "mdi:clock-outline" })}
           ${s({ entity: c.start_chart, name: "Prijs op Start", style: "seg", labels: { inkoop: "inkoop", verkoop: "verkoop", beide: "beide" }, icon: "mdi:chart-bar" })}
-          ${s({ entity: c.block_rule, name: "Blokken kiezen", icon: "mdi:chart-bell-curve", labels: BLOCK_RULES })}
+          ${s({ entity: c.block_rule, name: "Blokken kiezen", icon: "mdi:chart-bell-curve", labels: BLOCK_RULES, wide: true })}
           ${BLOCK_HINTS[this._st(c.block_rule)?.state] ? html`<p class="hint block">${BLOCK_HINTS[this._st(c.block_rule).state]}</p>` : nothing}
           ${n({ entity: c.solar_threshold, name: "Zon-drempel", unit: "W", step: 100, decimals: 0, icon: "mdi:solar-power-variant" })}
           ${this._check(c.colourblind, "Kleurenblind-vriendelijke kleuren", "", "mdi:eye-outline")}
@@ -419,6 +419,9 @@ class MshSysteemCard extends LitElement {
     .seg button { font: inherit; font-size: 13px; padding: 6px 11px; border-radius: 6px; border: 0; background: transparent;
       color: var(--secondary-text-color); cursor: pointer; }
     .seg button.on { background: var(--msh-card); color: var(--primary-text-color); box-shadow: 0 1px 2px rgba(0, 0, 0, .25); }
+    .field.wide { flex-wrap: wrap; }   /* lange keuzes: op een smal scherm onder de naam */
+    .field.wide .selwrap, .field.wide select { max-width: none; }
+    .field.wide .selwrap { flex: 0 1 auto; margin-left: auto; }
     .selwrap { position: relative; flex: none; }
     .selwrap::after { content: ""; position: absolute; right: 12px; top: 50%; width: 6px; height: 6px; margin-top: -5px;
       border: solid var(--secondary-text-color); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none; }
