@@ -219,7 +219,7 @@ class MshStroomprijzenCard extends LitElement {
     // cheap en dear zijn het eerste blok waar het om gaat: vast en 1e keus, anders verwacht, anders 2e keus
     const main = (l) => l.find((x) => x.keus === 1 && !x.exp) ?? l.find((x) => x.exp) ?? l[0] ?? null;
     // 2e keus alleen als dat op Systeem aan staat
-    const second = this._st(c.second_choice)?.state !== "off";
+    const second = this._st(c.second_choice)?.state === "on";
     const blocks = (c.blocks || []).map((b) => {
       const list = (id) => (this._st(id)?.attributes?.blokken || []).map((x) => {
         const avg = num(x.gemiddelde_prijs);

@@ -251,15 +251,15 @@ async def test_second_choice_switch_only_changes_what_the_card_shows(hass, admin
     entry = _entry(hass, **OPTIES)
     await setup(hass, entry)
     eid = er.async_get(hass).async_get_entity_id("switch", DOMAIN, "msh_switch_block_second_choice")
-    assert hass.states.get(eid).state == "on"                             # standaard tonen
+    assert hass.states.get(eid).state == "off"                            # standaard niet tonen
     voor = _get(hass, "sensor", "msh_block_duur_3h").attributes["blokken"]
-    await hass.services.async_call("switch", "turn_off", {"entity_id": eid}, blocking=True)
+    await hass.services.async_call("switch", "turn_on", {"entity_id": eid}, blocking=True)
     await hass.async_block_till_done()
-    assert hass.states.get(eid).state == "off" and entry.options["block_second_choice"] is False
+    assert hass.states.get(eid).state == "on" and entry.options["block_second_choice"] is True
     assert _get(hass, "sensor", "msh_block_duur_3h").attributes["blokken"] == voor
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
-    assert hass.states.get(eid).state == "off"                            # blijft na herladen
+    assert hass.states.get(eid).state == "on"                             # blijft na herladen
 
 
 def test_solar_periods_above_threshold():

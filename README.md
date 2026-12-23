@@ -247,7 +247,7 @@ Elke keuze houdt zijn eigen vaste blokken bij. Wisselen toont dus de blokken die
 Bij *De golf volgen* geldt verder:
 
 - Een dal of piek telt als de prijs daarna minstens 2 ct draait. Een hikje korter dan 3 uur telt niet, en op een vlakke dag komt er geen blok.
-- Het beste blok van een dag is de **1e keus**. Volgt de prijs die dag nog een golf, dan is dat de **2e keus** (lichter op de kaart). Wil de bewoner die niet zien, dan gaat *2e keus tonen* op Systeem uit; de blokken zelf veranderen daar niet door.
+- Het beste blok van een dag is de **1e keus**. Volgt de prijs die dag nog een golf, dan is dat de **2e keus** (lichter op de kaart). De kaart toont die pas als *2e keus tonen* op Systeem aan staat; de blokken zelf veranderen daar niet door.
 - Ligt het beste blok tegen het einde van de bekende prijzen, dan ligt het nog niet vast: na middernacht kan het nog beter worden. De kaart toont het als **verwacht** (stippelrand).
 
 De regels staan in [`blokken.py`](custom_components/mijnslimhuis/blokken.py) en geven dezelfde blokken als de [simulatie op mijnslimhuis.nl](https://mijnslimhuis.nl/blokken-simulatie). De tests rekenen dat na op 15 maanden echte prijzen.

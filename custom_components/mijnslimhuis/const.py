@@ -24,7 +24,7 @@ CONF_PRICE_VAT_SELL = "price_vat_sell"        # btw ook over teruglevering?
 CONF_PRICE_START_CHART = "price_start_chart"  # inkoop, verkoop of beide
 CONF_PRICE_RESOLUTION = "price_resolution"    # uur of kwartier ("leverancier" = oude waarde, wordt omgezet)
 CONF_BLOCK_RULE = "block_rule"                # hoe groene en rode blokken gekozen worden (REGELS in blokken.py)
-CONF_SECOND_CHOICE = "block_second_choice"      # 2e keus op de blokkenkaart tonen (standaard aan)
+CONF_SECOND_CHOICE = "block_second_choice"      # 2e keus op de blokkenkaart tonen (standaard uit)
 SUPPLIER_OWN = "eigen"
 CONF_PRICE_SAVED = "price_saved"              # per leverancier de laatst ingevulde opslagen (terugschakelen)
 CONF_PRICE_AUTO = "price_auto"                # per leverancier de laatst van mijnslimhuis.nl overgenomen waarden

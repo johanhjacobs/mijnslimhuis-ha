@@ -194,7 +194,7 @@ class VatSellSwitch(SwitchEntity):
 
 
 class SecondChoiceSwitch(SwitchEntity):
-    """2e keus op de blokkenkaart tonen. Alleen wat de kaart laat zien: de blokken zelf veranderen niet."""
+    """2e keus op de blokkenkaart tonen, standaard uit. Alleen wat de kaart laat zien: de blokken zelf veranderen niet."""
 
     _attr_has_entity_name = True
     _attr_translation_key = "block_second_choice"
@@ -208,7 +208,7 @@ class SecondChoiceSwitch(SwitchEntity):
 
     @property
     def is_on(self) -> bool:
-        return bool(self._entry.options.get(CONF_SECOND_CHOICE, True))
+        return bool(self._entry.options.get(CONF_SECOND_CHOICE, False))
 
     def _set(self, on: bool) -> None:
         self.hass.config_entries.async_update_entry(self._entry, options={**self._entry.options, CONF_SECOND_CHOICE: on})

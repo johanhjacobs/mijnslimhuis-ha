@@ -422,6 +422,7 @@ class MshSysteemCard extends LitElement {
     .seg button.on { background: var(--msh-card); color: var(--primary-text-color); box-shadow: 0 1px 2px rgba(0, 0, 0, .25); }
     .field.wide { flex-wrap: wrap; }   /* lange keuzes: op een smal scherm onder de naam */
     .field.wide .selwrap, .field.wide select { max-width: none; }
+    .field.wide > .grow { flex: 1 0 auto; }   /* naam met icoon op één regel */
     .field.wide .selwrap { flex: 0 1 auto; margin-left: auto; }
     .selwrap { position: relative; flex: none; }
     .selwrap::after { content: ""; position: absolute; right: 12px; top: 50%; width: 6px; height: 6px; margin-top: -5px;
