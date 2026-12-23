@@ -561,13 +561,12 @@ class MshStroomprijzenCard extends LitElement {
     const span = D.last - D.first;
     const pos = (x) => ({ l: Math.max(0, (x.s - D.first) / span * 100), w: Math.max(0.4, (Math.min(x.e, D.last) - Math.max(x.s, D.first)) / span * 100) });
     // De twee blokken van een duur staan op tijd (eerste eerst), daarachter het rendement: hoeveel je van de dure
-    // prijs bespaart met stroom uit het goedkope blok (1 - goedkoop/duur). Met + als groen eerst komt; komt rood
-    // eerst, dan is het de besparing als je wacht, zonder teken (geen min, dat leest als verlies). Een batterij met x% verlies is rendabel als dit getal boven x% ligt
+    // prijs bespaart met stroom uit het goedkope blok (1 - goedkoop/duur). Zonder teken, welk blok ook eerst komt
+    // (komt rood eerst, dan is het de besparing als je wacht). Een batterij met x% verlies is rendabel als dit getal boven x% ligt
     // (duur x (1 - verlies) > goedkoop) (Johan 19-12; het woord rendement 24-12).
     const yieldOf = (b, order) => {
       if (order.length !== 2 || order.some((x) => x.keus !== 1 || x.exp || x.avg === null) || !(b.dear.avg > 0)) return "";
-      const p = pct(1 - b.cheap.avg / b.dear.avg);
-      return order[0].kind === "cheap" ? p : p.replace("+", "");
+      return pct(1 - b.cheap.avg / b.dear.avg).replace(/[+±]/, "");
     };
     return D.blocks.map((b) => {
       const one = (kind, x) => {
