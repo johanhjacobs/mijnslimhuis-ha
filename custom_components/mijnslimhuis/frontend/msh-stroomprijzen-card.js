@@ -666,7 +666,7 @@ class MshStroomprijzenCard extends LitElement {
     const pts = sl.map((p) => `${x((p.s + p.e) / 2).toFixed(2)},${y(p.v).toFixed(1)}`).join(" ");
     return html`<div class="spark">
       ${this._selBlocks(D).map((b) => { const l = Math.max(0, x(b.s)); return html`<i style="left:${l}%;width:${Math.min(100, x(b.e)) - l}%;background:${b.kind === "cheap" ? D.col.g2 : D.col.d2}"></i>`; })}
-      ${lo < 0 && hi > 0 ? html`<div class="zl" style="top:${y(0)}px"></div>` : nothing}
+      ${lo < 0 && hi > 0 ? html`<div class="zl" style="top:${y(0) / H * 100}%"></div>` : nothing}
       <svg viewBox="0 0 100 ${H}" preserveAspectRatio="none" aria-hidden="true">${svg`<polyline points=${pts} fill="none" stroke=${BUY} stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline>`}</svg>
       ${this._guides(ax)}
     </div>`;
@@ -985,6 +985,16 @@ class MshStroomprijzenCard extends LitElement {
     .tnote { font-size: 11px; color: var(--secondary-text-color); line-height: 20px; padding-left: 8px; }
     .bb { font: inherit; font-size: 13px; color: inherit; background: transparent; border: 0; border-radius: 6px; padding: 6px 8px;
       margin: -2px -8px; text-align: left; cursor: pointer; font-variant-numeric: tabular-nums; min-height: 34px; }
+    /* pc: regels dicht op elkaar; het tikvlak loopt tot halverwege de volgende regel */
+    .rows .brow { padding: 1px 0; }
+    .rows .brow.nowrow { padding: 0; }
+    .rows .brow .bb { padding: 0 8px; min-height: 24px; }
+    .rows .brow .track { height: 16px; }
+    .rows .brow .tb { top: 2px; bottom: 2px; }
+    .rows .brow .tb::before { inset: -5px -6px; }
+    .rows .brow .tnote { line-height: 16px; }
+    .rows .brow .spark { height: 32px; }
+    @media (pointer: coarse) { .rows .brow .bb { min-height: 34px; } .rows .brow .tb::before { inset: -9px -6px; } }   /* tablet: met de vinger */
     .bb:hover, .bigb:hover { background: rgba(127, 127, 127, .1); }
     button:focus-visible { outline: 2px solid #488fc2; outline-offset: 2px; }
     i.sq { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; flex: none; }
