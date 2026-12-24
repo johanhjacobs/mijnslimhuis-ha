@@ -414,11 +414,13 @@
           "data": {
             "naam": "Naam",
             "entiteit": "Thermostaat of gewenste temperatuur",
+            "graden_gewoon": "Gewone temperatuur (mag leeg blijven)",
             "graden_hoger": "Hoger bij groen",
             "graden_lager": "Lager bij rood"
           },
           "data_description": {
             "entiteit": "Een thermostaat, warmwatertoestel of een getal zoals 'warmwatertemperatuur'.",
+            "graden_gewoon": "Aanbevolen bij warm water. Hierna gaan we altijd terug naar deze temperatuur, ook als iets anders hem intussen veranderde. Leeg: terug naar hoe het stond.",
             "graden_hoger": "Vloerverwarming: 0,5 is genoeg. Warm water: bijvoorbeeld 5. Vul 0 in om dit niet te doen.",
             "graden_lager": "Vul 0 in om dit niet te doen."
           }

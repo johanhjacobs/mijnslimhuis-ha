@@ -414,11 +414,13 @@
           "data": {
             "naam": "Name",
             "entiteit": "Thermostat or target temperature",
+            "graden_gewoon": "Normal temperature (may stay empty)",
             "graden_hoger": "Higher at green",
             "graden_lager": "Lower at red"
           },
           "data_description": {
             "entiteit": "A thermostat, water heater or a number such as 'hot water temperature'.",
+            "graden_gewoon": "Recommended for hot water. We always go back to this temperature, even if something else changed it meanwhile. Empty: back to how it was.",
             "graden_hoger": "Underfloor heating: 0.5 is enough. Hot water: for example 5. Enter 0 to skip this.",
             "graden_lager": "Enter 0 to skip this."
           }

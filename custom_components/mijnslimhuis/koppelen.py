@@ -27,6 +27,7 @@ WAARDE_IN, WAARDE_UIT = "waarde_in", "waarde_uit"      # stand of getal bij in e
 TERUG_KNOP = "terug_knop"                              # bij knoppen: de knop die het weer terugzet
 ACTIES_IN, ACTIES_UIT = "acties_in", "acties_uit"
 GRADEN_HOGER, GRADEN_LAGER = "graden_hoger", "graden_lager"
+GRADEN_GEWOON = "graden_gewoon"                        # vaste gewone temperatuur; weggelaten = zoals het stond
 EXTRA, EXTRA_WAARDE = "extra", "extra_waarde"          # tweede instelling, bv. laadvermogen van de batterij
 VERMOGEN, VERMOGEN_SENSOR, ALLEEN_ALS = "vermogen", "vermogen_sensor", "alleen_als"
 PANELEN_MANIER, BERICHT_NAAR = "manier", "bericht_naar"
@@ -148,12 +149,16 @@ async def _temperatuur(hass: HomeAssistant, k: dict[str, Any], stand: str, geheu
     if nu is None:
         raise KoppelFout(f"{st.name} heeft nu geen waarde")
     ongemoeid = oud is not None and zelfde(nu, oud["gezet"])
+    vast = _getal(k.get(GRADEN_GEWOON))                    # dan kan een andere integratie de basis niet verschuiven
     if stand == NORMAAL:
-        if ongemoeid and not zelfde(oud["was"], nu):
+        if vast is not None:
+            if not zelfde(vast, nu):
+                await _zet_waarde(hass, entiteit, vast, context)
+        elif ongemoeid and not zelfde(oud["was"], nu):
             await _zet_waarde(hass, entiteit, oud["was"], context)
         geheugen.pop(entiteit, None)
         return True
-    basis = float(oud["was"]) if ongemoeid else nu         # zelf veranderd: dat is voortaan de basis
+    basis = vast if vast is not None else float(oud["was"]) if ongemoeid else nu         # zelf veranderd: dat is voortaan de basis
     erbij = float(k[GRADEN_HOGER]) if stand == HOGER else -float(k[GRADEN_LAGER])
     if domein(entiteit) == "climate" and st.state == "cool":
         erbij = -erbij                                     # koelen: "extra" is juist kouder

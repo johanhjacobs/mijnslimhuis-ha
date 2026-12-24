@@ -669,7 +669,8 @@ def omschrijf(hass: HomeAssistant, k: dict[str, Any]) -> str:
         return "Eigen acties"
     if s.GRADEN_HOGER in k:
         hoger, lager = (f"{float(k[g]):g}".replace(".", ",") for g in (s.GRADEN_HOGER, s.GRADEN_LAGER))
-        return f"{naam(k[s.ENTITEIT])}: +{hoger} bij groen, −{lager} bij rood"
+        vast = f"gewoon {waarde(float(k[s.GRADEN_GEWOON]))}, " if k.get(s.GRADEN_GEWOON) is not None else ""
+        return f"{naam(k[s.ENTITEIT])}: {vast}+{hoger} bij groen, −{lager} bij rood"
     if s.TERUG_KNOP in k:
         return f"{naam(k[s.ENTITEIT])}, terug met {naam(k[s.TERUG_KNOP])}"
     tekst = f"{naam(k[s.ENTITEIT])}: {waarde(k[s.WAARDE_IN])}"

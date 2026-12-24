@@ -16,8 +16,8 @@ from homeassistant.helpers import selector
 from . import regels
 from .const import CONF_DYNAMIC_PRICE
 from .koppelen import (
-    AAN_UIT, ACTIES_IN, ACTIES_UIT, ALLEEN_ALS, BERICHT_NAAR, ENTITEIT, EXTRA, EXTRA_WAARDE, GETAL, GRADEN_HOGER,
-    GRADEN_LAGER, KEUZE, KNOP, NAAM, PANELEN_MANIER, SOORT, TERUG_KNOP, VERMOGEN, VERMOGEN_SENSOR, WAARDE_IN,
+    AAN_UIT, ACTIES_IN, ACTIES_UIT, ALLEEN_ALS, BERICHT_NAAR, ENTITEIT, EXTRA, EXTRA_WAARDE, GETAL, GRADEN_GEWOON,
+    GRADEN_HOGER, GRADEN_LAGER, KEUZE, KNOP, NAAM, PANELEN_MANIER, SOORT, TERUG_KNOP, VERMOGEN, VERMOGEN_SENSOR, WAARDE_IN,
     WAARDE_UIT, WANNEER, WARM, domein, zelfde,
 )
 from .vaatwasser import HOME_CONNECT, NODIG, TOESTEL, entiteiten, vaatwassers
@@ -123,6 +123,7 @@ class SlimApparaatFlow(ConfigSubentryFlow):
                 _kies([regels.BEGRENZEN, regels.UITZETTEN], "slim_manier"))
         elif soort == regels.WARMTE:
             velden[vol.Required(ENTITEIT)] = _entiteit([*WARM, *GETAL])
+            velden[vol.Optional(GRADEN_GEWOON)] = _getal(5, 80, 0.5, "°C")
             velden[vol.Required(GRADEN_HOGER, default=0.5)] = _getal(0, 20, 0.1, "°C")
             velden[vol.Required(GRADEN_LAGER, default=0.5)] = _getal(0, 20, 0.1, "°C")
             return vol.Schema(velden)

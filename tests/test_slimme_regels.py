@@ -192,6 +192,25 @@ async def test_hot_water_up_down_and_back(huis):
     assert w() == 52
 
 
+async def test_fixed_normal_temperature_survives_another_integration(huis):
+    """Een badknop van een andere integratie zet het doel op 60 en later op 56: de regel blijft rond 50 werken."""
+    await huis.start({**WARMTE, K.GRADEN_GEWOON: 50, K.GRADEN_HOGER: 8, K.GRADEN_LAGER: 10})
+    w = lambda: float(huis.st("input_number.water"))  # noqa: E731
+    await huis.zet("input_number.water", 60)
+    await huis.straks()
+    assert w() == 60                                   # blijft staan tot de volgende wissel
+    for wat, graden in (("groen", 58), ("gewoon", 50), ("rood", 40), ("gewoon", 50)):
+        await huis.alsof(wat)
+        assert w() == graden
+    await huis.alsof("groen")
+    await huis.zet("input_number.water", 56)
+    await huis.alsof("rood")
+    assert w() == 40
+    huis.regelaar.zet_aan(False)
+    await huis.hass.async_block_till_done()
+    assert w() == 50
+
+
 async def test_panels_are_limited_after_five_minutes_and_given_back(huis):
     await huis.start(ZON)
     huis.hass.states.async_set("sensor.x", "1")
