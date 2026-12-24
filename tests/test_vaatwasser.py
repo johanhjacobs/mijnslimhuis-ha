@@ -172,3 +172,68 @@ async def test_coupling_is_one_screen(huis):  # noqa: F811
     assert huis.regel().meekijken and huis.eid("button", f"msh_regel_{huis.regel().id}_nu_starten")
     assert (await _loop(huis, "vaatwasser", {K.NAAM: "Nog een", V.TOESTEL: v.id}))["errors"] == {
         V.TOESTEL: "al_gekoppeld"}
+
+
+async def test_message_when_it_really_runs(huis):  # noqa: F811
+    v, starts = Vaatwasser(huis.hass), async_mock_service(huis.hass, V.HOME_CONNECT, START)
+    berichten = async_mock_service(huis.hass, "notify", "mobile_app_telefoon")
+    await huis.start({**v.k, K.BERICHT_NAAR: ["notify.mobile_app_telefoon"]})
+    await v.zet(remote="on")
+    await huis.alsof("groen")
+    assert len(starts) == 1 and not berichten                # het startsein is gegeven, maar hij draait nog niet
+    await v.zet(remote="off")
+    await v.zet(toestand="run")
+    await huis.straks()
+    assert [m.data["title"] for m in berichten] == ["Vaatwasser is begonnen"]
+    assert berichten[0].data["message"].startswith("Stroom is nu goedkoop, tot")
+    await v.zet(toestand="finished")
+    await v.zet(toestand="run")                              # zelf nog eens gestart: geen bericht
+    assert len(berichten) == 1
+
+
+async def test_message_when_it_does_not_start(huis):  # noqa: F811
+    v, starts = Vaatwasser(huis.hass), async_mock_service(huis.hass, V.HOME_CONNECT, START)
+    berichten = async_mock_service(huis.hass, "notify", "mobile_app_telefoon")
+    await huis.start({**v.k, K.BERICHT_NAAR: ["notify.mobile_app_telefoon"]})
+    await v.zet(remote="on")
+    await huis.alsof("groen")
+    for _ in range(8):
+        await huis.straks()
+    assert len(starts) == 1 and [m.data["title"] for m in berichten] == ["Vaatwasser is niet begonnen"]
+    await v.zet(toestand="run")                              # toch nog
+    assert [m.data["title"] for m in berichten][1:] == ["Vaatwasser is begonnen"]
+
+
+async def test_message_after_errors_comes_once(huis):  # noqa: F811
+    async def stuk(_call):
+        raise HomeAssistantError("geen verbinding")
+
+    v = Vaatwasser(huis.hass)
+    huis.hass.services.async_register(V.HOME_CONNECT, START, stuk)
+    berichten = async_mock_service(huis.hass, "notify", "mobile_app_telefoon")
+    await huis.start({**v.k, K.BERICHT_NAAR: ["notify.mobile_app_telefoon"]})
+    await v.zet(remote="on")
+    await huis.alsof("groen")
+    for _ in range(3):
+        await huis.straks()
+    assert not berichten                                     # een hapering van even is geen bericht waard
+    for _ in range(5):
+        await huis.straks()
+    assert len(berichten) == 1 and "geen verbinding" in berichten[0].data["message"]
+
+
+async def test_choosing_a_phone_keeps_the_dishwasher_ready(huis):  # noqa: F811
+    v = Vaatwasser(huis.hass)
+    berichten = async_mock_service(huis.hass, "notify", "mobile_app_telefoon")
+    await huis.start(v.k)
+    await huis.alsof("gewoon")
+    await v.zet(remote="on")
+    sub = next(iter(huis.entry.subentries.values()))
+    res = await huis.entry.start_subentry_reconfigure_flow(huis.hass, sub.subentry_id)
+    res = await huis.hass.config_entries.subentries.async_configure(res["flow_id"], {
+        K.NAAM: "Vaatwasser", V.TOESTEL: v.id, K.BERICHT_NAAR: ["notify.mobile_app_telefoon"]})
+    assert res["type"] == "abort" and res["reason"] == "reconfigure_successful"
+    await huis.hass.async_block_till_done()
+    assert huis.regel().besluit.reden == "wacht" and not huis.regel().meekijken
+    await huis.dienst("button", "press", f"msh_regel_{huis.regel().id}_testen")
+    assert berichten[0].data["title"].startswith("Proefbericht")

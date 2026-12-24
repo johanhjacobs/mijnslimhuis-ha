@@ -577,7 +577,11 @@
           "description": "Load it, choose a program, press Remote Start and close the door. It then starts once, in the next green block. Keep Remote Start on manual in the Home Connect app, not on permanent.",
           "data": {
             "naam": "Name",
-            "toestel": "Which dishwasher?"
+            "toestel": "Which dishwasher?",
+            "bericht_naar": "Message when it starts (may stay empty)"
+          },
+          "data_description": {
+            "bericht_naar": "On these phones. You also hear it if starting fails."
           }
         },
         "warmte_thermostaat": {

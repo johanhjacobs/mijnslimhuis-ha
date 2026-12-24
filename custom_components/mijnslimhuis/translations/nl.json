@@ -577,7 +577,11 @@
           "description": "Inruimen, programma kiezen, op Remote Start drukken en de deur dicht. Hij start dan één keer, in het volgende groene blok. Laat Remote Start in de Home Connect-app op handmatig staan, niet op altijd aan.",
           "data": {
             "naam": "Naam",
-            "toestel": "Welke vaatwasser?"
+            "toestel": "Welke vaatwasser?",
+            "bericht_naar": "Bericht als hij begint (mag leeg blijven)"
+          },
+          "data_description": {
+            "bericht_naar": "Op deze telefoons. Lukt het starten niet, dan hoor je dat ook."
           }
         },
         "warmte_thermostaat": {

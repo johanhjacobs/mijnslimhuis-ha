@@ -102,6 +102,8 @@ class SlimApparaatFlow(ConfigSubentryFlow):
             if not fouten:
                 eigen = invoer.pop(EIGEN_ACTIES, False)
                 self._k = {SOORT: soort, **invoer, NAAM: invoer[NAAM].strip()}
+                if not self._k.get(BERICHT_NAAR):
+                    self._k.pop(BERICHT_NAAR, None)
                 if soort in EEN_SCHERM:
                     return self._klaar()
                 if soort == regels.WARMTE:
@@ -132,14 +134,18 @@ class SlimApparaatFlow(ConfigSubentryFlow):
             gevonden = vaatwassers(self.hass)          # is er maar één, dan staat hij al ingevuld
             velden[vol.Required(TOESTEL, description={"suggested_value": gevonden[0] if len(gevonden) == 1 else None})] = (
                 selector.DeviceSelector(selector.DeviceSelectorConfig(integration=HOME_CONNECT)))
+            velden[vol.Optional(BERICHT_NAAR)] = self._kies_telefoons()
             return vol.Schema(velden)
         elif soort == regels.SEINTJE:
-            velden[vol.Required(BERICHT_NAAR)] = selector.SelectSelector(selector.SelectSelectorConfig(
-                options=self._telefoons(), multiple=True, mode=selector.SelectSelectorMode.DROPDOWN))
+            velden[vol.Required(BERICHT_NAAR)] = self._kies_telefoons()
             return vol.Schema(velden)
         velden[vol.Optional(ENTITEIT)] = _entiteit(SCHAKELBAAR)
         velden[vol.Optional(EIGEN_ACTIES, default=False)] = selector.BooleanSelector()
         return vol.Schema(velden)
+
+    def _kies_telefoons(self) -> selector.SelectSelector:
+        return selector.SelectSelector(selector.SelectSelectorConfig(
+            options=self._telefoons(), multiple=True, mode=selector.SelectSelectorMode.DROPDOWN))
 
     def _telefoons(self) -> list[selector.SelectOptionDict]:
         """Telefoons met de app van Home Assistant eerst, dan de rest waar een bericht heen kan."""

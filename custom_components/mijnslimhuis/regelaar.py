@@ -36,6 +36,7 @@ STORE_KEY = f"{DOMAIN}.regels"
 LOG_LENGTE = 60
 OPSTARTEN = timedelta(minutes=15)                      # zolang wachten we na een start op de prijzen
 TEST_DUUR = timedelta(minutes=1)
+START_MIS, START_VERGEET = timedelta(minutes=5), timedelta(hours=2)  # vaatwasser: draait hij na het startsein nog niet?
 ALSOF_DUUR = timedelta(minutes=15)
 ALSOF_NIET = "niet"
 ALSOF = (ALSOF_NIET, "groen", "rood", "gewoon", "verkoop_onder_nul", "inkoop_onder_nul")
@@ -82,6 +83,7 @@ class Regel:
     graden: dict[str, float] | None = None             # warm water: temperatuur bij groen, gewoon en rood
     warm: list[str] | None = None                      # begin en eind van de laatste keer warm water bij groen
     nieuwe_vaat: bool = False                          # vaatwasser: Remote Start is uit geweest sinds de vorige beurt
+    startbericht: dict[str, Any] | None = None         # vaatwasser: {sinds, gelukt, tekst, mis}, tot het bericht weg is
     gemeld: str | None = None                          # bij meekijken: laatste stand in het logboek
     # alleen in het geheugen
     besluit: Besluit | None = None
@@ -92,7 +94,7 @@ class Regel:
     lijn: tuple[Any, list[list[str]]] | None = None    # tijdlijn voor het dashboard, met waar hij bij hoort
 
     BEWAAR = ("aan", "meekijken", "uren", "klaar_om", "gezet", "geheugen", "hand", "voor", "bericht", "zon_aan", "al_uit",
-              "graden", "warm", "nieuwe_vaat", "gemeld")
+              "graden", "warm", "nieuwe_vaat", "startbericht", "gemeld")
 
     @property
     def soort(self) -> str:
@@ -160,7 +162,7 @@ class Regelaar:
             r.graden = _graden_uit(k)
             if oud:
                 self._lees(r, oud)
-                if oud.get("koppeling") != k:
+                if _zonder_telefoon(oud.get("koppeling") or {}) != _zonder_telefoon(k):
                     self._oud.append(self._lees(Regel(sid, oud["titel"], oud["koppeling"]), oud))
                     r.gezet, r.geheugen, r.voor, r.hand, r.zon_aan, r.al_uit = None, None, None, None, False, False
                     r.nieuwe_vaat, r.graden = False, _graden_uit(k)
@@ -313,6 +315,9 @@ class Regelaar:
         if r.soort == regels.VAATWASSER:               # niets starten, alleen laten zien wat we van hem weten
             self._noteer(r, f"Gezien: {vaatwasser_tekst(self._volg(r))}.", "test")
             self._meld()
+            if naar := r.k.get(koppelen.BERICHT_NAAR):
+                await koppelen.stuur(self.hass, naar, "Proefbericht van Mijn Slim Huis",
+                                     f"Zo hoor je straks dat de {r.titel.lower()} begonnen is.")
             return
         if r.soort == regels.SEINTJE:
             await koppelen.stuur(self.hass, r.k[koppelen.BERICHT_NAAR], "Proefbericht van Mijn Slim Huis",
@@ -624,6 +629,7 @@ class Regelaar:
 
     async def _vaatwasser(self, r: Regel, besluit: Besluit) -> None:
         """Eén keer starten. Uitzetten of terugzetten bestaat hier niet: een programma loopt altijd gewoon af."""
+        await self._startbericht(r, besluit)
         if besluit.stand != AAN or besluit.reden == "bezig":
             r.gemeld, r.fout = None, None
             return
@@ -638,10 +644,39 @@ class Regelaar:
             if r.fout != str(err):
                 self._noteer(r, f"Starten lukte niet: {err}. We proberen het opnieuw.", "fout")
             r.fout = str(err)
+            if r.startbericht is None:
+                r.startbericht = {"sinds": dt_util.utcnow().isoformat(), "gelukt": False, "tekst": str(err)}
             return
+        r.startbericht = {"sinds": dt_util.utcnow().isoformat(), "gelukt": True, "tekst": besluit.tekst}
         r.nieuwe_vaat, r.fout, r.gemeld = False, None, None
         self._noteer(r, f"Gestart. {besluit.tekst}")
         r.besluit = replace(besluit, tekst=f"Gestart. {besluit.tekst}")
+
+    async def _startbericht(self, r: Regel, besluit: Besluit) -> None:
+        """Bericht op de telefoon zodra hij echt draait, of als dat na een paar minuten nog niet zo is."""
+        if (s := r.startbericht) is None:
+            return
+        duurt = dt_util.utcnow() - datetime.fromisoformat(s["sinds"])
+        if besluit.reden == "bezig":
+            r.startbericht = None
+            if s["gelukt"]:                            # anders heeft iemand hem zelf gestart
+                await self._stuur(r, f"{r.titel} is begonnen", s["tekst"])
+        elif besluit.reden == "wacht" or duurt > START_VERGEET:
+            r.startbericht = None
+        elif duurt >= START_MIS and not s.get("mis"):
+            r.startbericht = {**s, "mis": True}
+            await self._stuur(r, f"{r.titel} is niet begonnen", "Hij kreeg het startsein, maar draait nog niet." if s["gelukt"]
+                              else f"Starten lukt niet: {s['tekst']}. We blijven het proberen zolang het groene blok duurt.")
+
+    async def _stuur(self, r: Regel, titel: str, tekst: str) -> None:
+        if not (naar := r.k.get(koppelen.BERICHT_NAAR)):
+            return
+        try:
+            await koppelen.stuur(self.hass, naar, titel, tekst)
+        except KoppelFout as err:
+            self._noteer(r, f"Bericht sturen lukte niet: {err}", "fout")
+            return
+        self._noteer(r, f"Bericht gestuurd: {titel}.")
 
     async def _seintje(self, r: Regel, b: Beeld) -> None:
         if (m := regels.bericht(b)) is None or m.sleutel == r.bericht:
@@ -700,6 +735,11 @@ class Regelaar:
                             "fout": r.fout} for r in self.regels.values()]}
 
 
+def _zonder_telefoon(k: dict[str, Any]) -> dict[str, Any]:
+    """Een andere telefoon kiezen verandert niets aan het apparaat zelf."""
+    return {s: w for s, w in k.items() if s != koppelen.BERICHT_NAAR}
+
+
 def _graden_uit(k: dict[str, Any]) -> dict[str, float] | None:
     return {v: float(k[v]) for v in koppelen.DOEL.values()} if koppelen.DOEL_GEWOON in k else None
 
@@ -727,7 +767,10 @@ def omschrijf(hass: HomeAssistant, k: dict[str, Any]) -> str:
     s = koppelen
     if vaatwasser.TOESTEL in k:
         d = dr.async_get(hass).async_get(k[vaatwasser.TOESTEL])
-        return f"{d.name_by_user or d.name} (Home Connect)" if d else "Home Connect-apparaat bestaat niet (meer)"
+        if d is None:
+            return "Home Connect-apparaat bestaat niet (meer)"
+        naar = ", ".join(k.get(s.BERICHT_NAAR) or [])
+        return f"{d.name_by_user or d.name} (Home Connect)" + (f", bericht naar {naar}" if naar else "")
     if s.BERICHT_NAAR in k:
         return "Bericht naar " + ", ".join(k[s.BERICHT_NAAR])
     if s.ACTIES_IN in k:
