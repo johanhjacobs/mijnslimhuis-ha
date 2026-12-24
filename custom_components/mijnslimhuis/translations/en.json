@@ -172,6 +172,9 @@
       },
       "festive": {
         "name": "Festive"
+      },
+      "show_phases": {
+        "name": "Show phases on Start"
       }
     },
     "select": {

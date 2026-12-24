@@ -126,6 +126,17 @@ class FestiveSwitch(ShowAdminFieldsSwitch):
         self._attr_unique_id = "msh_switch_festive"
 
 
+class PhasesSwitch(ShowAdminFieldsSwitch):
+    """Grafiekje onderaan Start met inkoop en verkoop per fase (L1, L2, L3). Beheerveld op Systeem, standaard uit."""
+
+    _attr_translation_key = "show_phases"
+    _attr_icon = "mdi:chart-bar"
+
+    def __init__(self, data: MshData) -> None:
+        super().__init__(data)
+        self._attr_unique_id = "msh_switch_show_phases"
+
+
 class OptionSwitch(SwitchEntity):
     """Zet een optie van de integratie aan/uit en laadt de integratie opnieuw (zoals de opties-flow)."""
 
@@ -226,7 +237,7 @@ async def async_setup_entry(
 ) -> None:
     async_add_entities(
         [RemoteAccessSwitch(entry.runtime_data), AutoUpdateSwitch(entry.runtime_data), ShowAdminFieldsSwitch(entry.runtime_data),
-         ColourBlindSwitch(entry.runtime_data), FestiveSwitch(entry.runtime_data),
+         ColourBlindSwitch(entry.runtime_data), FestiveSwitch(entry.runtime_data), PhasesSwitch(entry.runtime_data),
          OptionSwitch(entry, entry.runtime_data, CONF_SHOW_HOUSE_POWER, True, "mdi:home-lightning-bolt"),
          OptionSwitch(entry, entry.runtime_data, CONF_DYNAMIC_PRICE, False, "mdi:cash-clock")]
     )

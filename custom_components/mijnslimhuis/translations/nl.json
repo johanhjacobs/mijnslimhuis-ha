@@ -172,6 +172,9 @@
       },
       "festive": {
         "name": "Feestelijk"
+      },
+      "show_phases": {
+        "name": "Fases op Start tonen"
       }
     },
     "select": {

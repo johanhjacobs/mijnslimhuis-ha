@@ -25,6 +25,7 @@ from .const import (
     DOMAIN,
     STROOMTARIEVEN_PAGE,
 )
+from .p1 import Phases, discover_p1, discover_phases
 from .prices import BLOCK_HOURS, CHEAP, EXPENSIVE
 
 _LOGGER = logging.getLogger(__name__)
@@ -49,7 +50,7 @@ def _panel(title: str, path: str, icon: str, card: dict[str, Any]) -> dict[str, 
     return {"title": title, "views": [{"title": title, "path": path, "icon": icon, "type": "panel", "cards": [card]}]}
 
 
-def build_start(r: Resolver, chart: str = CHART_BOTH) -> dict[str, Any]:
+def build_start(r: Resolver, chart: str = CHART_BOTH, phases: Phases = Phases()) -> dict[str, Any]:
     """Dashboard Start: één eigen kaart (custom:msh-start-card) met Nu (huis, inkoop/verkoop, zon, batterij),
     een melding bij een negatieve prijs, de afgelopen 24 uur, de stroomprijs en de zon. De kaart laat
     weg wat er niet is; hier krijgt hij de entiteit-id's mee."""
@@ -65,10 +66,11 @@ def build_start(r: Resolver, chart: str = CHART_BOTH) -> dict[str, Any]:
         "cheap3": s(f"msh_block_{CHEAP}_3h"), "colourblind": r("switch", "msh_switch_colourblind"),
         "prices_url": f"/{URL_PRIJZEN}", "house_style": r("select", "msh_select_house_style"),
         "festive": r("switch", "msh_switch_festive"),
+        "show_phases": r("switch", "msh_switch_show_phases"), "phases": list(phases.items),
     })
 
 
-def build_systeem(r: Resolver, admin_id: str | None) -> dict[str, Any]:
+def build_systeem(r: Resolver, admin_id: str | None, phases: Phases = Phases()) -> dict[str, Any]:
     """Dashboard Systeem: één eigen kaart (custom:msh-systeem-card). Beheervelden ziet alleen het
     beheer-account, of iedereen als 'beheervelden tonen' aan staat; dat regelt de kaart zelf."""
     def ids(domain: str, **keys: str) -> dict[str, str | None]:
@@ -77,11 +79,13 @@ def build_systeem(r: Resolver, admin_id: str | None) -> dict[str, Any]:
     return _panel("Systeem", "systeem", "mdi:cog", {
         "type": f"custom:{SYSTEEM_CARD}", "admin_id": admin_id,
         "logo": f"{CARDS_URL}/logo.svg", "logo_dark": f"{CARDS_URL}/logo-donker.svg", "help_mail": HELP_MAIL,
+        "phases_found": len(phases.items), "phases_disabled": phases.disabled,
         **ids("switch", remote_access="msh_switch_remote_access", show_admin="msh_switch_show_admin_fields",
               auto_updates="msh_switch_auto_updates", show_house="msh_switch_show_house_power",
               dynamic_price="msh_switch_dynamic_price", vat_sell="msh_switch_price_vat_sell",
               colourblind="msh_switch_colourblind", festive="msh_switch_festive",
-              second_choice="msh_switch_block_second_choice"),
+              second_choice="msh_switch_block_second_choice",
+              show_phases="msh_switch_show_phases"),
         **ids("button", access_start="msh_button_temp_access_start", access_stop="msh_button_temp_access_stop",
               updates_now="msh_button_updates_now", backup="msh_button_backup", reboot="msh_button_reboot",
               shutdown="msh_button_shutdown", tariffs_fill="msh_button_tariffs_fill",
@@ -232,11 +236,14 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
             return lambda: None
         cls = _make_class()
 
+        def phases() -> Phases:
+            return discover_phases(hass, discover_p1(hass))
+
         async def build_start_() -> dict[str, Any]:
-            return build_start(_resolver(hass), entry.options.get(CONF_PRICE_START_CHART, CHART_BOTH))
+            return build_start(_resolver(hass), entry.options.get(CONF_PRICE_START_CHART, CHART_BOTH), phases())
 
         async def build_systeem_() -> dict[str, Any]:
-            return build_systeem(_resolver(hass), await admin_user_id())
+            return build_systeem(_resolver(hass), await admin_user_id(), phases())
 
         async def build_prijzen_() -> dict[str, Any]:
             return build_prijzen(_resolver(hass), await admin_user_id())

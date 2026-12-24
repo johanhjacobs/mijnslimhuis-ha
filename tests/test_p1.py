@@ -1,7 +1,8 @@
 """P1-herkenning tegen het echte entiteitenregister."""
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.mijnslimhuis.p1 import discover_p1
+from custom_components.mijnslimhuis.p1 import Phases, discover_p1, discover_phases
 
 
 def _add(hass, platform, unique_id, object_id, **kw):
@@ -62,3 +63,38 @@ async def test_legacy_names_as_fallback(hass):
 
 async def test_nothing_found(hass):
     assert discover_p1(hass) is None
+
+
+def _device(hass, platform):
+    entry = MockConfigEntry(domain=platform)
+    entry.add_to_hass(hass)
+    dev = dr.async_get(hass).async_get_or_create(config_entry_id=entry.entry_id, identifiers={(platform, "p1")})
+    return {"config_entry": entry, "device_id": dev.id}
+
+
+async def test_phases_of_homewizard_p1(hass):
+    kw = _device(hass, "homewizard")
+    _add(hass, "homewizard", "HWE-P1_abc_total_power_import_kwh", "imp", **kw)
+    _add(hass, "homewizard", "HWE-P1_abc_active_power_w", "power", **kw)
+    ids = [_add(hass, "homewizard", f"HWE-P1_abc_active_power_l{n}_w", f"l{n}", **kw).entity_id for n in (1, 2, 3)]
+    # een andere meter (omvormer) heeft ook fases, die tellen niet
+    _add(hass, "homewizard", "HWE-KWH3_x_active_power_l1_w", "a_kwh_l1", **_device(hass, "homewizard_x"))
+    phases = discover_phases(hass, discover_p1(hass))
+    assert phases == Phases(tuple({"name": f"L{n}", "plus": i, "minus": None} for n, i in enumerate(ids, 1)), False)
+
+
+async def test_phases_of_dsmr_disabled_and_single_phase(hass):
+    kw = _device(hass, "dsmr")
+    for key in ("electricity_used_tariff_1", "electricity_used_tariff_2", "current_electricity_usage"):
+        _add(hass, "dsmr", f"d_{key}", key, translation_key=key, **kw)
+    keys = [f"instantaneous_active_power_l1_{x}" for x in ("positive", "negative")]
+    ents = [_add(hass, "dsmr", f"d_{k}", k, translation_key=k, disabled_by=er.RegistryEntryDisabler.INTEGRATION, **kw) for k in keys]
+    assert discover_phases(hass, discover_p1(hass)) == Phases((), True)
+    for e in ents:
+        er.async_get(hass).async_update_entity(e.entity_id, disabled_by=None)
+    assert discover_phases(hass, discover_p1(hass)) == Phases(
+        ({"name": "L1", "plus": ents[0].entity_id, "minus": ents[1].entity_id},), False)
+
+
+async def test_no_phases_without_p1(hass):
+    assert discover_phases(hass, None) == Phases()

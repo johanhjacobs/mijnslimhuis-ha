@@ -1231,6 +1231,35 @@ class MshStartCard extends LitElement {
     </section>`;
   }
 
+  // ---------- fases (beheer: vinkje op Systeem) ----------
+
+  /** Vermogen van een sensor in W; de DSMR-meter geeft kW. */
+  _watts(id) {
+    const v = this._num(id);
+    return v === null ? null : v * (this._st(id).attributes.unit_of_measurement === "kW" ? 1000 : 1);
+  }
+
+  /** Per fase een balkje vanaf de middellijn: inkoop omhoog, verkoop omlaag; vol = 5 kW, net als de andere meters. */
+  _phases() {
+    const c = this._config;
+    if (this._st(c.show_phases)?.state !== "on" || !c.phases?.length) return nothing;
+    return html`<section class="box">
+      <div class="head"><h2>Fases</h2><div class="legend"><span><i style="background:${BUY}"></i>inkoop</span>
+        <span><i style="background:${SELL}"></i>verkoop</span></div></div>
+      <div class="phases">${c.phases.map((p) => {
+        const plus = this._watts(p.plus), minus = p.minus ? this._watts(p.minus) : 0;
+        const v = plus === null || minus === null ? null : Math.round(plus - minus);
+        const h = Math.min(1, Math.abs(v ?? 0) / MAX_W) * 50;
+        const text = v === null ? "geen meting" : v === 0 ? "0 W" : `${v < 0 ? "verkoop" : "inkoop"} ${watt(v)} W`;
+        return html`<div class="phase" role="img" aria-label="${p.name}: ${text}">
+          <div class="pbar"><i style="height:${h}%;${v < 0 ? "top" : "bottom"}:calc(50% + 1px);background:${v < 0 ? SELL : BUY};border-radius:${v < 0 ? "0 0 4px 4px" : "4px 4px 0 0"}"></i></div>
+          <span class="lab">${p.name}</span>
+          <span class="pval" style="color:${!v ? ZERO : v < 0 ? SELL_TEXT : BUY}">${v === null ? "–" : watt(v)}<span class="sub"> W</span></span>
+        </div>`;
+      })}</div>
+    </section>`;
+  }
+
   // ---------- historie (Johan 19-12: klik op een wattage) ----------
 
   /** Wat er bij elk getal hoort: sensor, titel en kleuren boven en onder nul. */
@@ -1357,7 +1386,7 @@ class MshStartCard extends LitElement {
       ${this._warnings()}
       <div class="cols">
         <div class="col">${this._energy()}${this._gasChart()}</div>
-        <div class="col">${this._price()}${this._sun()}</div>
+        <div class="col">${this._price()}${this._sun()}${this._phases()}</div>
       </div>
       ${this._histView()}
     </div>`;
@@ -1431,6 +1460,14 @@ class MshStartCard extends LitElement {
     .xax span { position: absolute; transform: translateX(-50%); }
     .tipline { display: flex; gap: 6px 14px; flex-wrap: wrap; color: var(--primary-text-color); }
     .tiptime { margin-left: 10px; font-size: .8em; font-weight: 500; color: var(--secondary-text-color); white-space: nowrap; }
+    .phases { display: flex; margin-top: 14px; }
+    .phase { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+    .pbar { position: relative; width: 100%; height: 96px; margin-bottom: 4px; }
+    .pbar::before { content: ""; position: absolute; inset: 0; left: calc(50% - 14px); width: 28px; border-radius: 4px; background: var(--msh-field); }
+    .pbar::after { content: ""; position: absolute; left: 0; right: -.5px; top: calc(50% - 1px); height: 2px; background: var(--primary-text-color); }   /* middellijn loopt door over alle fases */
+    .pbar i { position: absolute; left: calc(50% - 14px); width: 28px; transition: height .6s ease; }
+    @media (prefers-reduced-motion: reduce) { .pbar i { transition: none; } }
+    .pval { font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .price { display: flex; flex-direction: column; gap: 12px; }
     .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     .pair > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; white-space: nowrap; }   /* eenheid naast de prijs */
