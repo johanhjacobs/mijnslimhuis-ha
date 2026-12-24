@@ -76,7 +76,7 @@ Wat er nu gebeurt, de afgelopen 24 uur, de stroomprijs en de zon.
 - **Gas afgelopen 24 uur** per uur, als er een gasmeter in het Energiedashboard staat.
 - **Stroomprijs** van nu met prijsniveau en de goedkoopste 3 uur (alleen met dynamische prijzen).
 - **Zon**: opgewekt vandaag, nog verwacht en morgen, met per uur gemeten tegenover verwacht.
-- **Fases** (standaard uit, beheerveld op Systeem): inkoop en verkoop van nu per fase (L1, L2, L3), als de P1-meter dat doorgeeft. De balk is vol bij 5000 W (zekering 25 A) of 7000 W (35 A, te kiezen op Systeem) en wordt daarboven rood. Bij een DSMR-meter staan de fasesensoren standaard uit; zet ze eerst aan bij het apparaat.
+- **Fases** (standaard uit, beheerveld op Systeem): inkoop en verkoop van nu per fase (L1, L2, L3), als de P1-meter dat doorgeeft. Tik erop voor het verloop van alle fases in één grafiek (1, 6 of 24 uur), met een lichte band tot de hoogste en laagste meting zodat korte pieken zichtbaar blijven. De balk is vol bij 5000 W (zekering 25 A) of 7000 W (35 A, te kiezen op Systeem) en wordt daarboven rood. Bij een DSMR-meter staan de fasesensoren standaard uit; zet ze eerst aan bij het apparaat.
 
 | Geschiedenis | Afgelopen 24 uur | Zon |
 |:---:|:---:|:---:|

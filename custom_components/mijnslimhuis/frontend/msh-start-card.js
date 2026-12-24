@@ -18,6 +18,9 @@ const ICON = {
 };
 const MAX_W = 5000;                       // volle meter
 const ZERO = "var(--secondary-text-color)";   // 0 W bij net en batterij: grijs zoals de W, geen richting
+/** L1, L2, L3 in het historievenster: eigen kleuren (niet die van inkoop en verkoop), ook te onderscheiden bij
+ *  kleurenblindheid; [licht thema, donker thema]. */
+const PHASE_COL = { L1: ["#0d9488", "#2bb3a3"], L2: ["#d97706", "#d98a1f"], L3: ["#9d174d", "#c2306f"] };
 const NEEDLE_V = 3500, NEEDLE_A = 4000;   // wijzer: W/s en W/s²
 const STATS_EVERY = 5 * 60000;
 const HOT = 30;   // °C: boven deze temperatuur staat er bij Feestelijk een ligbedje met parasol
@@ -1249,7 +1252,7 @@ class MshStartCard extends LitElement {
     return html`<section class="box">
       <div class="head"><h2>Fases</h2><div class="legend"><span><i style="background:${BUY}"></i>inkoop</span>
         <span><i style="background:${SELL}"></i>verkoop</span></div></div>
-      <div class="phases">${c.phases.map((p) => {
+      <div class="phases clk" @click=${() => this._openHist("phases")}>${c.phases.map((p) => {
         const plus = this._watts(p.plus), minus = p.minus ? this._watts(p.minus) : 0;
         const v = plus === null || minus === null ? null : Math.round(plus - minus);
         const h = Math.min(1, Math.abs(v ?? 0) / full) * 50, high = Math.abs(v ?? 0) > full;
@@ -1265,6 +1268,122 @@ class MshStartCard extends LitElement {
 
   // ---------- historie (Johan 19-12: klik op een wattage) ----------
 
+  /** Verloop van alle fases op dezelfde tijdvakken: [{t, s: [{v, hi, lo} | null per fase]}], in W, verkoop negatief.
+   *  hi en lo zijn de hoogste en laagste meting in het vak: het is diagnostiek, dus een korte piek mag niet
+   *  wegvallen in het gemiddelde (Johan 24-12). 1 uur: metingen in vakken van 10 s; langer: statistiek per 5 minuten. */
+  async _loadPhases(range, start, end) {
+    const ph = this._config.phases, ids = ph.flatMap((p) => [p.plus, p.minus]).filter(Boolean);
+    const join = (a, b, two) => (!a || (two && !b) ? null
+      : !two ? a : { v: a.v - b.v, hi: b.hi > 0 && a.hi <= 0 ? -b.lo : a.hi, lo: b.hi > 0 ? -b.hi : a.lo });
+    const rows = (times, get, half) => times.map((t) => ({ t: t + half,
+      s: ph.map((p) => join(get(p.plus, t), p.minus ? get(p.minus, t) : null, !!p.minus)) })).filter((r) => r.s.some(Boolean));
+    if (range > 1) {
+      try {
+        const res = await this.hass.callWS({ type: "recorder/statistics_during_period", start_time: new Date(start).toISOString(),
+          end_time: new Date(end).toISOString(), statistic_ids: ids, period: "5minute", types: ["mean", "min", "max"], units: { power: "W" } });
+        const m = {}, times = new Set();
+        for (const id of ids) {
+          m[id] = new Map();
+          for (const r of res[id] || []) {
+            const t = typeof r.start === "number" ? r.start : Date.parse(r.start);
+            if (Number.isFinite(r.mean)) { m[id].set(t, { v: r.mean, hi: r.max ?? r.mean, lo: r.min ?? r.mean }); times.add(t); }
+          }
+        }
+        if (times.size) return rows([...times].sort((a, b) => a - b), (id, t) => m[id].get(t), 150000);
+      } catch (e) { /* valt terug op de geschiedenis */ }
+    }
+    try {
+      const res = await this.hass.callWS({ type: "history/history_during_period", start_time: new Date(start).toISOString(),
+        end_time: new Date(end).toISOString(), entity_ids: ids, minimal_response: true, no_attributes: true, significant_changes_only: false });
+      const size = range > 1 ? 300000 : 10000, m = {}, times = [];
+      for (let t = start; t < end; t += size) times.push(t);
+      for (const id of ids) {
+        const k = this._st(id)?.attributes.unit_of_measurement === "kW" ? 1000 : 1;
+        const ev = (res[id] || []).map((r) => ({ t: (r.lu ?? r.lc ?? 0) * 1000, v: parseFloat(r.s) * k }));
+        m[id] = new Map();
+        let i = 0, cur = null;     // een meting geldt tot de volgende; gemiddelde naar tijd
+        for (const t of times) {
+          const stop = Math.min(t + size, end);
+          let at = t, sum = 0, dur = 0, hi = -Infinity, lo = Infinity;
+          const add = (to) => {
+            if (cur !== null && Number.isFinite(cur) && to > at) { sum += cur * (to - at); dur += to - at; hi = Math.max(hi, cur); lo = Math.min(lo, cur); }
+            at = Math.max(at, to);
+          };
+          while (i < ev.length && ev[i].t < stop) { add(ev[i].t); cur = ev[i].v; i += 1; }
+          add(stop);
+          if (dur) m[id].set(t, { v: sum / dur, hi, lo });
+        }
+      }
+      return rows(times, (id, t) => m[id].get(t), size / 2);
+    } catch (e) { return []; }
+  }
+
+  /** Grafiek met alle fases: per fase een lijn (gemiddelde) en een lichte band van laagste tot hoogste meting. */
+  _phaseChart(h) {
+    const c = this._config, f = timeFmt(this.hass), data = h.data, dark = !!this.hass.themes?.darkMode, rng = h.drange;
+    const cols = c.phases.map((p) => PHASE_COL[p.name][dark ? 1 : 0]);
+    const full = (this._num(c.phase_fuse) || 25) * 200;
+    const red = levelColours(dark, this._st(c.colourblind)?.state === "on").d2;
+    const W = 640, H = 220, L = 46, B = 24, T = 8, t0 = h.t1 - rng * HOUR, t1 = h.t1;
+    const all = data.flatMap((r) => r.s.filter(Boolean));
+    let lo = Math.min(0, ...all.map((x) => x.lo)), hi = Math.max(0, ...all.map((x) => x.hi));
+    const raw = Math.max(hi - lo, 100) / 4, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((k) => k >= raw);
+    lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step; if (hi === lo) hi = lo + step;
+    const X = (t) => L + (t - t0) / (t1 - t0) * (W - L), Y = (v) => T + (hi - v) / (hi - lo) * (H - B - T);
+    const gap = 3 * (rng > 1 ? 300000 : 10000);     // geen meting: lijn onderbreken, niet doortrekken
+    const paths = c.phases.map((p, i) => {
+      const runs = [];
+      let prev = null;
+      for (const r of data) {
+        const x = r.s[i];
+        if (!x) { prev = null; continue; }
+        if (prev === null || r.t - prev > gap) runs.push([]);
+        runs[runs.length - 1].push({ t: r.t, ...x }); prev = r.t;
+      }
+      const to = (pts, k) => pts.map((q) => `${X(q.t).toFixed(1)} ${Y(q[k]).toFixed(1)}`).join("L");
+      return { line: runs.map((q) => `M${to(q, "v")}`).join(""), band: runs.map((q) => `M${to(q, "hi")}L${to([...q].reverse(), "lo")}Z`).join("") };
+    });
+    const grid = []; for (let v = lo; v <= hi + 1e-9; v += step) grid.push(v);
+    const every = rng > 6 ? 6 * HOUR : rng > 1 ? HOUR : HOUR / 4, ticks = [];
+    for (let t = Math.ceil(t0 / every) * every; t <= t1; t += every) ticks.push(t);
+    const tl = (v) => (Math.abs(v) >= 1000 ? `${fx(v / 1000, step < 1000 ? 1 : 0)} kW` : v ? `${fx(v, 0)} W` : "0");
+    const side = (v) => (Math.abs(v) < 0.5 ? "" : v < 0 ? "verkoop" : "inkoop");
+    const top = (x) => (-x.lo > x.hi ? x.lo : x.hi);     // de grootste uitschieter, inkoop of verkoop
+    const hv = h.hv === null ? null : data[h.hv];
+    const move = (e) => {
+      const r = e.currentTarget.getBoundingClientRect(), t = t0 + ((e.clientX - r.left) / r.width * W - L) / (W - L) * (t1 - t0);
+      let bi = 0; data.forEach((p, i) => { if (Math.abs(p.t - t) < Math.abs(data[bi].t - t)) bi = i; });
+      if (bi !== h.hv) this._hist = { ...h, hv: bi };
+    };
+    const at = (t) => (rng > 1 ? f.hm(t) : `${f.hm(t)}:${String(Math.floor(t / 1000) % 60).padStart(2, "0")}`);
+    const chart = html`<div class="hchart">
+      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Vermogen per fase" @pointermove=${move} @pointerdown=${move}
+        @pointerleave=${(e) => { if (e.pointerType === "mouse") this._hist = { ...h, hv: null }; }}>
+        ${grid.map((v) => svg`<line x1=${L} x2=${W} y1=${Y(v)} y2=${Y(v)} stroke=${Math.abs(v) < 1e-9 ? "var(--secondary-text-color)" : "var(--msh-line)"}
+          stroke-width=${Math.abs(v) < 1e-9 ? 1.5 : 1} vector-effect="non-scaling-stroke"></line>`)}
+        ${paths.map((p, i) => svg`<path d=${p.band} fill=${cols[i]} fill-opacity=".2" stroke=${cols[i]} stroke-opacity=".35" stroke-width="1" vector-effect="non-scaling-stroke"></path>`)}
+        ${paths.map((p, i) => svg`<path d=${p.line} fill="none" stroke=${cols[i]} stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"></path>`)}
+      </svg>
+      ${grid.map((v) => html`<span class="hy" style="top:${Y(v) / H * 100}%">${tl(v)}</span>`)}
+      ${ticks.map((t) => html`<span class="hx" style="left:${X(t) / W * 100}%">${f.hm(t)}</span>`)}
+      ${hv ? html`${hv.s.map((x, i) => (x ? html`<i class="hdot" style="left:${X(hv.t) / W * 100}%;top:${Y(x.v) / H * 100}%;background:${cols[i]}"></i>` : nothing))}
+        <div class="tip htip" style="top:0;${X(hv.t) / W > .5 ? `left:${L / W * 100}%` : "right:0"}">
+          <div class="sub">${at(hv.t)}</div>
+          <table class="ptab">${hv.s.map((x, i) => html`<tr><td><i class="sw" style="background:${cols[i]}"></i>${c.phases[i].name}</td>
+            <td class="r">${x ? `${watt(x.v)} W` : "–"}</td><td class="sub">${x ? side(x.v) : ""}</td>
+            <td class="sub">${x && Math.abs(top(x)) - Math.abs(x.v) >= 50 ? `piek ${watt(top(x))} W${side(top(x)) !== side(x.v) ? ` ${side(top(x))}` : ""}` : ""}</td></tr>`)}</table>
+        </div>` : nothing}
+    </div>`;
+    const facts = html`<div class="hfacts pf">${c.phases.map((p, i) => {
+      const best = data.reduce((a, r) => (r.s[i] && (!a || Math.abs(top(r.s[i])) > Math.abs(top(a.x))) ? { x: r.s[i], t: r.t } : a), null);
+      const v = best ? top(best.x) : null;
+      return html`<div><div class="lab"><i class="sw" style="background:${cols[i]}"></i>${p.name} piek</div>
+        <div class="hval" style=${v !== null && Math.abs(v) > full ? `color:${red}` : ""}>${v === null ? "–" : `${watt(v)} W`}</div>
+        ${v === null ? nothing : html`<div class="sub">${side(v)} ${at(best.t)}</div>`}</div>`;
+    })}</div>`;
+    return { chart, facts };
+  }
+
   /** Wat er bij elk getal hoort: sensor, titel en kleuren boven en onder nul. */
   _histDef(key) {
     const c = this._config, dark = this.hass.themes?.darkMode;
@@ -1273,16 +1392,17 @@ class MshStartCard extends LitElement {
       net: { id: c.net, title: "Inkoop en verkoop", pos: BUY, neg: SELL, posLab: "inkoop", negLab: "verkoop", unit: "W" },
       sun: { id: c.solar, title: "Zon levert", pos: dark ? SUN : SUN_TEXT_LIGHT, fill: SUN, unit: "W" },
       bat: { id: c.battery, title: "Batterij", pos: BATT_DISCHARGE, neg: BATT_CHARGE, posLab: "ontladen", negLab: "laden", unit: "W" },
+      phases: { id: c.phases?.[0]?.plus, title: "Fases", unit: "W", ranges: [[1, "1 uur"], [6, "6 uur"], [24, "24 uur"]], first: 1 },
       soc: { id: c.soc, title: "Batterij laadniveau", pos: BATT_DISCHARGE, unit: "%" },
     }[key] || null;
   }
 
-  _openHist(key, range = this._hist?.range || 24) {
+  _openHist(key, range = this._hist?.range || this._histDef(key)?.first || 24) {
     const d = this._histDef(key);
     if (!d?.id) return;
     // bij een andere periode blijft de oude grafiek staan tot de nieuwe binnen is, anders springt het venster
     const keep = this._hist?.key === key ? this._hist : null;
-    this._hist = { key, range, data: keep?.data ?? null, drange: keep?.drange ?? range, hv: null };
+    this._hist = { key, range, data: keep?.data ?? null, drange: keep?.drange ?? range, t1: keep?.t1 ?? Date.now(), hv: null };
     this._loadHist();
   }
 
@@ -1291,6 +1411,11 @@ class MshStartCard extends LitElement {
     const h = this._hist, d = h && this._histDef(h.key);
     if (!d) return;
     const end = Date.now(), start = end - h.range * HOUR;
+    if (h.key === "phases") {
+      const data = await this._loadPhases(h.range, start, end);
+      if (this._hist === h) this._hist = { ...h, data, drange: h.range, t1: end, hv: null };
+      return;
+    }
     let pts = [];
     try {
       const res = await this.hass.callWS({ type: "recorder/statistics_during_period", start_time: new Date(start).toISOString(),
@@ -1317,9 +1442,10 @@ class MshStartCard extends LitElement {
     const close = () => { this._hist = null; };
     const unit = d.unit, fmt = (v) => (unit === "%" ? `${Math.round(v)}%` : `${watt(Math.abs(v))} W`);
     const big = (v) => (unit === "%" ? `${Math.round(v)}%` : `${watt(v)} W`);
-    const ranges = [[6, "6 uur"], [24, "24 uur"], [168, "7 dagen"]];
+    const ranges = d.ranges || [[6, "6 uur"], [24, "24 uur"], [168, "7 dagen"]];
     let chart = html`<div class="hempty">${data === null ? "Even laden…" : "Nog geen gegevens."}</div>`, facts = html`<div class="hfacts"></div>`;
-    if (data && data.length > 1) {
+    if (h.key === "phases" && data && data.length > 1) ({ chart, facts } = this._phaseChart(h));
+    else if (data && data.length > 1) {
       const rng = h.drange;   // periode van de getoonde gegevens
       const W = 640, H = 220, L = 46, B = 24, T = 8, t0 = Date.now() - rng * HOUR, t1 = Date.now();
       const vals = data.map((p) => p.v);
@@ -1419,6 +1545,10 @@ class MshStartCard extends LitElement {
       border: 1px solid var(--msh-line); border-radius: 8px; padding: 6px 10px; font-size: 13px; box-shadow: 0 4px 14px rgba(0, 0, 0, .25); }
     .hempty { height: 240px; margin: 4px 0 18px; display: grid; place-items: center; color: var(--secondary-text-color); }
     .hfacts { display: flex; flex-wrap: wrap; gap: 12px 40px; min-height: 66px; }   /* venster blijft even groot, ook zonder verkoop of gegevens */
+    .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+    .ptab { border-spacing: 0; margin-top: 2px; } .ptab td { padding: 1px 8px 1px 0; } .ptab .r { text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; }
+    .hfacts.pf { flex-wrap: nowrap; gap: 12px 40px; }
+    @container (max-width: 700px) { .hfacts.pf { justify-content: space-between; gap: 8px; } }
     .hval { font-size: 22px; font-weight: 500; font-variant-numeric: tabular-nums; }
     @media (max-width: 600px) { .ov { place-items: end center; padding: 0; } .sheet { border-radius: 16px 16px 0 0; }
       .sheet .head { flex-wrap: wrap; } .sheet .head h2 { flex: 1; } .hseg { order: 3; flex: 1 1 100%; margin: 0; } .hseg button { flex: 1; } }   /* telefoon: titel heel, periodes eronder */
