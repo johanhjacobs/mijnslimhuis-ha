@@ -211,6 +211,9 @@
       },
       "regel_nu_aan": {
         "name": "On anyway"
+      },
+      "show_phases": {
+        "name": "Show phases on Start"
       }
     },
     "select": {
@@ -278,6 +281,13 @@
         "name": "Ready at",
         "state": {
           "niet": "Not needed"
+        }
+      },
+      "phase_fuse": {
+        "name": "Fuse per phase",
+        "state": {
+          "25": "25 A",
+          "35": "35 A"
         }
       }
     },

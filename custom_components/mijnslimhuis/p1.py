@@ -108,3 +108,49 @@ def discover_p1(hass: HomeAssistant) -> P1Sources | None:
             (_LEGACY_DSMR["delivery"],) if has(_LEGACY_DSMR["delivery"]) else (),
         )
     return None
+
+
+@dataclass(frozen=True)
+class Phases:
+    """Vermogen per fase van de P1-meter, voor het grafiekje Fases op Start."""
+
+    items: tuple[dict[str, str | None], ...] = ()   # {name, plus, minus}; minus alleen bij DSMR
+    disabled: bool = False                            # de meter heeft ze wel, maar ze staan uit (standaard bij DSMR)
+
+
+# HomeWizard: één sensor per fase (negatief = verkoop). DSMR: inkoop en verkoop apart, standaard uitgeschakeld.
+_HW_PHASE = "_active_power_l{}_w"
+_DSMR_PHASE = "instantaneous_active_power_l{}_{}"
+
+
+def discover_phases(hass: HomeAssistant, p1: P1Sources | None) -> Phases:
+    """De fasesensoren van hetzelfde apparaat als de gevonden P1-meter. Een fase die de meter niet heeft
+    (aansluiting met één fase) komt er niet in."""
+    reg = er.async_get(hass)
+    main = reg.async_get(p1.power_plus[0]) if p1 else None
+    if main is None or main.device_id is None:
+        return Phases()
+    entries = er.async_entries_for_device(reg, main.device_id, include_disabled_entities=True)
+    items: list[dict[str, str | None]] = []
+    disabled = False
+    for n in (1, 2, 3):
+        plus = minus = None
+        for ent in entries:
+            if ent.domain != "sensor" or ent.platform != main.platform:
+                continue
+            if ent.platform == "homewizard":
+                is_plus, is_minus = (ent.unique_id or "").endswith(_HW_PHASE.format(n)), False
+            else:
+                is_plus = ent.translation_key == _DSMR_PHASE.format(n, "positive")
+                is_minus = ent.translation_key == _DSMR_PHASE.format(n, "negative")
+            if not (is_plus or is_minus):
+                continue
+            if ent.disabled_by:
+                disabled = True
+            elif is_plus:
+                plus = ent.entity_id
+            else:
+                minus = ent.entity_id
+        if plus:
+            items.append({"name": f"L{n}", "plus": plus, "minus": minus})
+    return Phases(tuple(items), disabled)

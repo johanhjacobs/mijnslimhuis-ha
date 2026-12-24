@@ -6,10 +6,12 @@ from homeassistant.components.lovelace.const import LOVELACE_DATA
 from homeassistant.config_entries import ConfigEntryDisabler
 from homeassistant.const import EVENT_PANELS_UPDATED
 from homeassistant.core import callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.json import json_bytes
 from homeassistant.setup import async_setup_component
 
 from custom_components.mijnslimhuis.dashboards import URL_PRIJZEN, URL_START, URL_SYSTEEM, build_start, build_systeem
+from custom_components.mijnslimhuis.p1 import Phases
 
 from .conftest import setup
 
@@ -98,3 +100,29 @@ def test_systeem_is_one_card_that_knows_the_admin():
         "switch.dyn", "number.op", "button.uit", "select.lev")
     assert card["logo"] == "/mijnslimhuis_static/logo.svg" and card["logo_dark"].endswith("logo-donker.svg") and card["help_mail"].startswith("mailto:")
     json.dumps(build_systeem(lambda d, u: None, None))
+
+
+def test_phases_on_start_and_the_admin_option_on_systeem():
+    r = lambda d, u: "switch.fases" if u == "msh_switch_show_phases" else None  # noqa: E731
+    phases = Phases(({"name": "L1", "plus": "sensor.l1", "minus": None},), True)
+    start = build_start(r, phases=phases)["views"][0]["cards"][0]
+    assert start["show_phases"] == "switch.fases" and start["phases"] == [{"name": "L1", "plus": "sensor.l1", "minus": None}]
+    systeem = build_systeem(r, "abc", phases)["views"][0]["cards"][0]
+    assert (systeem["show_phases"], systeem["phases_found"], systeem["phases_disabled"]) == ("switch.fases", 1, True)
+    json.dumps([start, systeem])
+
+
+async def test_phases_switch_is_off_by_default(hass, entry, admin):
+    await setup(hass, entry)
+    eid = er.async_get(hass).async_get_entity_id("switch", "mijnslimhuis", "msh_switch_show_phases")
+    assert hass.states.get(eid).state == "off"
+    await hass.services.async_call("switch", "turn_on", {"entity_id": eid}, blocking=True)
+    assert hass.states.get(eid).state == "on"
+
+
+async def test_phase_fuse_default_and_saved(hass, entry, admin):
+    await setup(hass, entry)
+    eid = er.async_get(hass).async_get_entity_id("select", "mijnslimhuis", "msh_select_phase_fuse")
+    assert hass.states.get(eid).state == "25"
+    await hass.services.async_call("select", "select_option", {"entity_id": eid, "option": "35"}, blocking=True)
+    assert hass.states.get(eid).state == "35" and entry.options["phase_fuse"] == "35"

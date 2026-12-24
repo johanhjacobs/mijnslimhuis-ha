@@ -9,6 +9,9 @@ CONF_SHOW_HOUSE_POWER = "show_house_power"
 CONF_HOUSE_STYLE = "house_style"            # huisje in de energiestroom op Start
 HOUSE_STYLES = ["modern", "hollands", "schuur", "aanbouw", "bungalow", "kasteel", "tent", "wit", "blokjes"]
 DEFAULT_HOUSE_STYLE = "schuur"
+CONF_PHASE_FUSE = "phase_fuse"              # zekering per fase (A), voor het grafiekje Fases op Start
+PHASE_FUSES = ["25", "35"]
+DEFAULT_PHASE_FUSE = "25"
 DEFAULT_ADMIN_USER = "admin"
 
 # Dynamische stroomprijs (Nord Pool, NL)

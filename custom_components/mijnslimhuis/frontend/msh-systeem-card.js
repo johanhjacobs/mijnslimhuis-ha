@@ -289,7 +289,15 @@ class MshSysteemCard extends LitElement {
         ${s({ entity: c.house_style, name: "Huis", icon: "mdi:home-variant-outline",
           labels: { modern: "Modern plat dak", hollands: "Hollands baksteen", schuur: "Schuurwoning", aanbouw: "Kap met aanbouw",
             bungalow: "Bungalow", kasteel: "Kasteel", tent: "Tent", wit: "Wit huis", blokjes: "Bouwsteentjes" } })}
-        ${c.festive ? this._check(c.festive, "Feestelijk", "", "mdi:party-popper") : nothing}` : nothing}
+        ${c.festive ? this._check(c.festive, "Feestelijk", "", "mdi:party-popper") : nothing}
+        ${adm && this._st(c.show_phases) ? html`<div class="part ${this._hid}">
+          ${this._check(c.show_phases, "Fases tonen (L1, L2, L3)", !c.phases_found && !c.phases_disabled
+            ? "De P1-meter geeft geen vermogen per fase door, dus er is niets te tonen."
+            : c.phases_disabled ? "Niet alle fasesensoren staan aan. Zet ze aan bij het apparaat van de P1-meter in Home Assistant en open Start daarna opnieuw."
+            : "Grafiekje onderaan Start met inkoop en verkoop per fase.", "mdi:chart-bar")}
+          ${this._on(c.show_phases) && this._st(c.phase_fuse) ? html`
+            ${s({ entity: c.phase_fuse, name: "Zekering per fase", style: "seg", labels: { 25: "25 A", 35: "35 A" }, icon: "mdi:fuse" })}
+            <p class="hint block">Boven ${(num(this._st(c.phase_fuse).state) || 25) * 200} W wordt de balk rood.</p>` : nothing}</div>` : nothing}` : nothing}
       ${c.dynamic_price ? html`
         <div class="ghd">Stroomprijzen</div>
         ${this._check(c.dynamic_price, "Dynamische stroomprijzen tonen", dynOn ? ""

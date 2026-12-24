@@ -18,8 +18,11 @@ from .const import (
     CONF_PRICE_START_CHART,
     CONF_PRICE_SUPPLIER,
     CONF_HOUSE_STYLE,
+    CONF_PHASE_FUSE,
     DEFAULT_HOUSE_STYLE,
+    DEFAULT_PHASE_FUSE,
     HOUSE_STYLES,
+    PHASE_FUSES,
     DOMAIN,
     RES_HOUR,
     RES_QUARTER,
@@ -34,6 +37,7 @@ UNIQUE_CHART = "msh_select_price_start_chart"
 UNIQUE_RESOLUTION = "msh_select_price_resolution"
 UNIQUE_BLOCK_RULE = "msh_select_block_rule"
 UNIQUE_HOUSE = "msh_select_house_style"
+UNIQUE_FUSE = "msh_select_phase_fuse"
 
 
 def _set_option(hass: HomeAssistant, entry: ConfigEntry, key: str, value: str) -> None:
@@ -183,11 +187,34 @@ class HouseStyleSelect(SelectEntity):
         self.async_write_ha_state()
 
 
+class PhaseFuseSelect(SelectEntity):
+    """Zekering per fase: bepaalt wanneer een balk in het grafiekje Fases op Start vol is (en daarboven rood)."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "phase_fuse"
+    _attr_icon = "mdi:fuse"
+    _attr_should_poll = False
+    _attr_options = PHASE_FUSES
+
+    def __init__(self, entry: ConfigEntry, data: MshData) -> None:
+        self._entry = entry
+        self._attr_unique_id = UNIQUE_FUSE
+        self._attr_device_info = data.hub.device_info
+
+    @property
+    def current_option(self) -> str | None:
+        return self._entry.options.get(CONF_PHASE_FUSE, DEFAULT_PHASE_FUSE)
+
+    async def async_select_option(self, option: str) -> None:
+        _set_option(self.hass, self._entry, CONF_PHASE_FUSE, option)
+        self.async_write_ha_state()
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: MshConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     data = entry.runtime_data
-    async_add_entities([HouseStyleSelect(entry, data)])
+    async_add_entities([HouseStyleSelect(entry, data), PhaseFuseSelect(entry, data)])
     voeg_toe("select", data.regelaar, data.hub, async_add_entities)
     if data.prices is not None:
         async_add_entities([

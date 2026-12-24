@@ -211,6 +211,9 @@
       },
       "regel_nu_aan": {
         "name": "Nu toch aan"
+      },
+      "show_phases": {
+        "name": "Fases op Start tonen"
       }
     },
     "select": {
@@ -278,6 +281,13 @@
         "name": "Klaar om",
         "state": {
           "niet": "Niet nodig"
+        }
+      },
+      "phase_fuse": {
+        "name": "Zekering per fase",
+        "state": {
+          "25": "25 A",
+          "35": "35 A"
         }
       }
     },
