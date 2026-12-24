@@ -1325,7 +1325,8 @@ class MshStartCard extends LitElement {
     const full = (this._num(c.phase_fuse) || 25) * 200;
     const red = levelColours(dark, this._st(c.colourblind)?.state === "on").d2;
     const W = 640, H = 220, L = 46, B = 24, T = 8, t0 = h.t1 - rng * HOUR, t1 = h.t1;
-    const all = data.flatMap((r) => r.s.filter(Boolean));
+    const off = h.off || [], on = (i) => !off.includes(c.phases[i].name);     // uitgezet in de legenda; de schaal volgt wat er te zien is
+    const all = data.flatMap((r) => r.s.filter((x, i) => x && on(i)));
     let lo = Math.min(0, ...all.map((x) => x.lo)), hi = Math.max(0, ...all.map((x) => x.hi));
     const raw = Math.max(hi - lo, 100) / 4, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((k) => k >= raw);
     lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step; if (hi === lo) hi = lo + step;
@@ -1361,15 +1362,15 @@ class MshStartCard extends LitElement {
         @pointerleave=${(e) => { if (e.pointerType === "mouse") this._hist = { ...h, hv: null }; }}>
         ${grid.map((v) => svg`<line x1=${L} x2=${W} y1=${Y(v)} y2=${Y(v)} stroke=${Math.abs(v) < 1e-9 ? "var(--secondary-text-color)" : "var(--msh-line)"}
           stroke-width=${Math.abs(v) < 1e-9 ? 1.5 : 1} vector-effect="non-scaling-stroke"></line>`)}
-        ${paths.map((p, i) => svg`<path d=${p.band} fill=${cols[i]} fill-opacity=".2" stroke=${cols[i]} stroke-opacity=".35" stroke-width="1" vector-effect="non-scaling-stroke"></path>`)}
-        ${paths.map((p, i) => svg`<path d=${p.line} fill="none" stroke=${cols[i]} stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"></path>`)}
+        ${paths.map((p, i) => !on(i) ? nothing : svg`<path d=${p.band} fill=${cols[i]} fill-opacity=".2" stroke=${cols[i]} stroke-opacity=".35" stroke-width="1" vector-effect="non-scaling-stroke"></path>`)}
+        ${paths.map((p, i) => !on(i) ? nothing : svg`<path d=${p.line} fill="none" stroke=${cols[i]} stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"></path>`)}
       </svg>
       ${grid.map((v) => html`<span class="hy" style="top:${Y(v) / H * 100}%">${tl(v)}</span>`)}
       ${ticks.map((t) => html`<span class="hx" style="left:${X(t) / W * 100}%">${f.hm(t)}</span>`)}
-      ${hv ? html`${hv.s.map((x, i) => (x ? html`<i class="hdot" style="left:${X(hv.t) / W * 100}%;top:${Y(x.v) / H * 100}%;background:${cols[i]}"></i>` : nothing))}
+      ${hv && off.length < c.phases.length ? html`${hv.s.map((x, i) => (x && on(i) ? html`<i class="hdot" style="left:${X(hv.t) / W * 100}%;top:${Y(x.v) / H * 100}%;background:${cols[i]}"></i>` : nothing))}
         <div class="tip htip" style="top:0;${X(hv.t) / W > .5 ? `left:${L / W * 100}%` : "right:0"}">
           <div class="sub">${at(hv.t)}</div>
-          <table class="ptab">${hv.s.map((x, i) => html`<tr><td><i class="sw" style="background:${cols[i]}"></i>${c.phases[i].name}</td>
+          <table class="ptab">${hv.s.map((x, i) => !on(i) ? nothing : html`<tr><td><i class="sw" style="background:${cols[i]}"></i>${c.phases[i].name}</td>
             <td class="r">${x ? `${watt(x.v)} W` : "–"}</td><td class="sub">${x ? side(x.v) : ""}</td>
             <td class="sub">${x && Math.abs(top(x)) - Math.abs(x.v) >= 50 ? `piek ${watt(top(x))} W${side(top(x)) !== side(x.v) ? ` ${side(top(x))}` : ""}` : ""}</td></tr>`)}</table>
         </div>` : nothing}
@@ -1377,9 +1378,11 @@ class MshStartCard extends LitElement {
     const facts = html`<div class="hfacts pf">${c.phases.map((p, i) => {
       const best = data.reduce((a, r) => (r.s[i] && (!a || Math.abs(top(r.s[i])) > Math.abs(top(a.x))) ? { x: r.s[i], t: r.t } : a), null);
       const v = best ? top(best.x) : null;
-      return html`<div><div class="lab"><i class="sw" style="background:${cols[i]}"></i>${p.name} piek</div>
+      const toggle = () => { this._hist = { ...this._hist, off: on(i) ? [...off, p.name] : off.filter((x) => x !== p.name) }; };
+      return html`<button class="pleg ${on(i) ? "" : "off"}" aria-pressed=${on(i) ? "true" : "false"} title="${p.name} ${on(i) ? "verbergen" : "tonen"}" @click=${toggle}>
+        <div class="lab"><i class="sw" style="box-shadow:inset 0 0 0 2px ${cols[i]};background:${on(i) ? cols[i] : "transparent"}"></i>${p.name} piek</div>
         <div class="hval" style=${v !== null && Math.abs(v) > full ? `color:${red}` : ""}>${v === null ? "–" : `${watt(v)} W`}</div>
-        ${v === null ? nothing : html`<div class="sub">${side(v)} ${at(best.t)}</div>`}</div>`;
+        ${v === null ? nothing : html`<div class="sub">${side(v)} ${at(best.t)}</div>`}</button>`;
     })}</div>`;
     return { chart, facts };
   }
@@ -1402,7 +1405,7 @@ class MshStartCard extends LitElement {
     if (!d?.id) return;
     // bij een andere periode blijft de oude grafiek staan tot de nieuwe binnen is, anders springt het venster
     const keep = this._hist?.key === key ? this._hist : null;
-    this._hist = { key, range, data: keep?.data ?? null, drange: keep?.drange ?? range, t1: keep?.t1 ?? Date.now(), hv: null };
+    this._hist = { key, range, data: keep?.data ?? null, drange: keep?.drange ?? range, t1: keep?.t1 ?? Date.now(), off: keep?.off, hv: null };
     this._loadHist();
   }
 
@@ -1413,7 +1416,7 @@ class MshStartCard extends LitElement {
     const end = Date.now(), start = end - h.range * HOUR;
     if (h.key === "phases") {
       const data = await this._loadPhases(h.range, start, end);
-      if (this._hist === h) this._hist = { ...h, data, drange: h.range, t1: end, hv: null };
+      if (this._hist?.key === h.key && this._hist.range === h.range) this._hist = { ...this._hist, data, drange: h.range, t1: end, hv: null };
       return;
     }
     let pts = [];
@@ -1547,8 +1550,11 @@ class MshStartCard extends LitElement {
     .hfacts { display: flex; flex-wrap: wrap; gap: 12px 40px; min-height: 66px; }   /* venster blijft even groot, ook zonder verkoop of gegevens */
     .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
     .ptab { border-spacing: 0; margin-top: 2px; } .ptab td { padding: 1px 8px 1px 0; } .ptab .r { text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; }
-    .hfacts.pf { flex-wrap: nowrap; gap: 12px 40px; }
-    @container (max-width: 700px) { .hfacts.pf { justify-content: space-between; gap: 8px; } }
+    .hfacts.pf { flex-wrap: nowrap; gap: 8px; }
+    .pleg { font: inherit; color: inherit; text-align: left; border: 0; border-radius: 8px; padding: 8px 14px 8px 10px; background: var(--msh-field); cursor: pointer; }
+    .pleg.off > * { opacity: .45; } .pleg.off .lab { text-decoration: line-through; }
+    .pleg:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); outline-offset: 2px; }
+    @container (max-width: 700px) { .hfacts.pf { gap: 6px; } .pleg { flex: 1; padding: 8px 6px 8px 8px; } .pleg .hval { font-size: 19px; } .pleg .sub { font-size: 11px; white-space: nowrap; } }
     .hval { font-size: 22px; font-weight: 500; font-variant-numeric: tabular-nums; }
     @media (max-width: 600px) { .ov { place-items: end center; padding: 0; } .sheet { border-radius: 16px 16px 0 0; }
       .sheet .head { flex-wrap: wrap; } .sheet .head h2 { flex: 1; } .hseg { order: 3; flex: 1 1 100%; margin: 0; } .hseg button { flex: 1; } }   /* telefoon: titel heel, periodes eronder */
