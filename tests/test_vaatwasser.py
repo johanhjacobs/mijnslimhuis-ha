@@ -1,0 +1,174 @@
+"""Slimme regels: de vaatwasser via Home Connect start één keer, in een groen blok, en alleen als hij klaargezet is."""
+from datetime import timedelta
+
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr, entity_registry as er
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
+import pytest
+
+from custom_components.mijnslimhuis import koppelen as K, vaatwasser as V
+
+from .test_slimme_regels import _loop, huis  # noqa: F401
+
+KORT = timedelta(minutes=20)
+START = "start_selected_program"
+
+
+class Vaatwasser:
+    """Een nagemaakte vaatwasser met de entiteiten zoals Home Connect ze maakt."""
+
+    def __init__(self, hass, programmas=("dishcare_dishwasher_program_eco_50",), ha_id="SIEMENS-1"):
+        self.hass, self.e = hass, {}
+        entry = MockConfigEntry(domain=V.HOME_CONNECT, title="Home Connect")
+        entry.add_to_hass(hass)
+        self.id = dr.async_get(hass).async_get_or_create(
+            config_entry_id=entry.entry_id, identifiers={(V.HOME_CONNECT, ha_id)}, name="Vaatwasser keuken").id
+        for wat, domein in ((V.REMOTE_START, "binary_sensor"), (V.TOESTAND, "sensor"), (V.DEUR, "sensor"), (V.PROGRAMMA, "select")):
+            self.e[wat] = er.async_get(hass).async_get_or_create(
+                domein, V.HOME_CONNECT, f"{ha_id}-{wat}", config_entry=entry, device_id=self.id,
+                capabilities={"options": list(programmas)} if domein == "select" else None).entity_id
+        self.stand(remote="off", toestand="ready", deur="closed", programma=programmas[0])
+        self.k = {K.SOORT: "vaatwasser", K.NAAM: "Vaatwasser", V.TOESTEL: self.id}
+
+    def stand(self, remote=None, toestand=None, deur=None, programma=None):
+        for wat, waarde in ((V.REMOTE_START, remote), (V.TOESTAND, toestand), (V.DEUR, deur), (V.PROGRAMMA, programma)):
+            if waarde is not None:
+                self.hass.states.async_set(self.e[wat], waarde)
+
+    async def zet(self, **stand):
+        self.stand(**stand)
+        await self.hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_starts_once_in_a_green_block(huis):  # noqa: F811
+    v, starts = Vaatwasser(huis.hass), async_mock_service(huis.hass, V.HOME_CONNECT, START)
+    await huis.start(v.k)
+    await huis.alsof("gewoon")
+    assert huis.regel().besluit.reden == "remote_uit"
+    await v.zet(remote="on")
+    assert huis.regel().besluit.reden == "wacht" and huis.regel().besluit.tekst.startswith("Klaargezet. Start")
+    await huis.alsof("rood")
+    assert not starts
+    await huis.alsof("groen")
+    assert [s.data for s in starts] == [{"device_id": v.id}]
+    assert huis.regelaar.log[-1]["tekst"].startswith("Gestart. Stroom is nu goedkoop")
+    await v.zet(toestand="run")
+    assert huis.regel().besluit.reden == "bezig"
+    await v.zet(toestand="finished")                   # Remote Start staat nog aan: dit is de schone vaat
+    await huis.straks()
+    assert len(starts) == 1 and huis.regel().besluit.reden == "remote_opnieuw"
+    await v.zet(deur="open", remote="off")             # uitruimen, weer inruimen en opnieuw drukken
+    await v.zet(deur="closed", toestand="ready", remote="on")
+    assert len(starts) == 2
+
+
+async def test_nothing_happens_when_not_ready_or_only_watching(huis):  # noqa: F811
+    v, starts = Vaatwasser(huis.hass), async_mock_service(huis.hass, V.HOME_CONNECT, START)
+    await huis.start(v.k, aan=False)
+    await huis.alsof("groen")
+    await v.zet(remote="on")
+    await huis.straks()
+    assert not starts and [x["tekst"].split(".")[0] for x in huis.regelaar.log] == ["Zou nu starten"]
+    await v.zet(deur="open")
+    huis.regelaar.zet_optie(huis.regel(), "meekijken", False)
+    await huis.hass.async_block_till_done()
+    assert not starts and huis.regel().besluit.reden == "deur_open"
+    await v.zet(remote="unavailable", deur="closed")
+    assert not starts and huis.regel().besluit.reden == "onbekend"
+    await v.zet(remote="on")                           # weer bereikbaar: nog steeds klaargezet
+    assert len(starts) == 1
+
+
+async def test_permanent_remote_start_never_starts_by_itself(huis):  # noqa: F811
+    v, starts = Vaatwasser(huis.hass), async_mock_service(huis.hass, V.HOME_CONNECT, START)
+    v.stand(remote="on")
+    await huis.start(v.k)
+    await huis.alsof("groen")
+    assert not starts and huis.regel().besluit.reden == "remote_opnieuw"
+
+
+async def test_does_not_start_when_green_is_almost_over(huis):  # noqa: F811
+    v, starts = Vaatwasser(huis.hass), async_mock_service(huis.hass, V.HOME_CONNECT, START)
+    await huis.start(v.k)
+    groen = next(g for g in huis.regelaar.beeld(3).groen if g.begin > huis.regelaar.beeld(3).nu)
+    huis.freezer.move_to(groen.eind - KORT)
+    await huis.tik()
+    await v.zet(remote="on")
+    assert not starts and huis.regel().besluit.reden == "wacht"
+
+
+async def test_real_green_block_on_a_real_day(huis):  # noqa: F811
+    v, starts = Vaatwasser(huis.hass), async_mock_service(huis.hass, V.HOME_CONNECT, START)
+    await huis.start(v.k)
+    await v.zet(remote="on")
+    b = huis.regelaar.beeld(3)
+    groen = min(g.begin for g in b.groen if g.begin > b.nu)
+    assert huis.regel().besluit.tot == groen and not starts
+    huis.freezer.move_to(groen - KORT)
+    await huis.tik()
+    assert not starts
+    huis.freezer.move_to(groen)
+    await huis.tik()
+    assert len(starts) == 1
+
+
+async def test_retries_and_says_why(huis):  # noqa: F811
+    async def stuk(_call):
+        raise HomeAssistantError("SDK.Error.RemoteControlStartNotAllowed")
+
+    v = Vaatwasser(huis.hass)
+    huis.hass.services.async_register(V.HOME_CONNECT, START, stuk)
+    await huis.start(v.k)
+    await v.zet(remote="on")
+    await huis.alsof("groen")
+    await huis.straks()
+    assert [x["soort"] for x in huis.regelaar.log] == ["fout"] and "NotAllowed" in huis.regel().fout
+    starts = async_mock_service(huis.hass, V.HOME_CONNECT, START)
+    await huis.straks()
+    assert len(starts) == 1 and huis.regel().fout is None
+
+
+async def test_older_home_assistant_and_start_now(huis):  # noqa: F811
+    v, starts = Vaatwasser(huis.hass), async_mock_service(huis.hass, V.HOME_CONNECT, "set_program_and_options")
+    await huis.start(v.k)
+    await huis.alsof("rood")
+    uid = f"msh_regel_{huis.regel().id}_nu_starten"
+    with pytest.raises(HomeAssistantError, match="Remote Start staat uit"):
+        await huis.dienst("button", "press", uid)
+    await v.zet(remote="on")
+    await huis.dienst("button", "press", uid)
+    assert [s.data for s in starts] == [
+        {"device_id": v.id, "affects_to": "active_program", "program": "dishcare_dishwasher_program_eco_50"}]
+    await huis.dienst("button", "press", f"msh_regel_{huis.regel().id}_testen")
+    assert huis.regelaar.log[-1]["tekst"] == "Gezien: Remote Start aan, deur dicht, programma eco_50, niet bezig."
+    assert len(starts) == 1
+
+
+async def test_ready_survives_a_restart(huis):  # noqa: F811
+    v, starts = Vaatwasser(huis.hass), async_mock_service(huis.hass, V.HOME_CONNECT, START)
+    await huis.start(v.k)
+    await huis.alsof("gewoon")
+    await v.zet(remote="on")
+    await huis.hass.config_entries.async_reload(huis.entry.entry_id)
+    await huis.hass.async_block_till_done()
+    assert huis.regel().besluit.reden == "wacht" and not starts
+
+
+async def test_coupling_is_one_screen(huis):  # noqa: F811
+    await huis.start()
+    assert (await _loop(huis, "vaatwasser"))["reason"] == "geen_home_connect"
+    v, was = Vaatwasser(huis.hass), Vaatwasser(huis.hass, ("laundry_care_washer_program_cotton",), "SIEMENS-2")
+    assert V.vaatwassers(huis.hass) == [v.id]
+    res = await _loop(huis, "vaatwasser")
+    veld = next(x for x in res["data_schema"].schema if x == V.TOESTEL)
+    assert veld.description["suggested_value"] == v.id and was.id != v.id
+    er.async_get(huis.hass).async_remove(was.e[V.REMOTE_START])
+    flows = huis.hass.config_entries.subentries
+    res = await flows.async_configure(res["flow_id"], {K.NAAM: "Vaatwasser", V.TOESTEL: was.id})
+    assert res["errors"] == {V.TOESTEL: "geen_remote_start"}
+    res = await flows.async_configure(res["flow_id"], {K.NAAM: "Vaatwasser", V.TOESTEL: v.id})
+    assert res["type"] == "create_entry" and dict(res["data"]) == v.k
+    await huis.hass.async_block_till_done()
+    assert huis.regel().meekijken and huis.eid("button", f"msh_regel_{huis.regel().id}_nu_starten")
+    assert (await _loop(huis, "vaatwasser", {K.NAAM: "Nog een", V.TOESTEL: v.id}))["errors"] == {
+        V.TOESTEL: "al_gekoppeld"}

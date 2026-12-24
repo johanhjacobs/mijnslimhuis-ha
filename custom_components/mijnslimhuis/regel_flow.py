@@ -20,14 +20,17 @@ from .koppelen import (
     GRADEN_LAGER, KEUZE, KNOP, NAAM, PANELEN_MANIER, SOORT, TERUG_KNOP, VERMOGEN, VERMOGEN_SENSOR, WAARDE_IN,
     WAARDE_UIT, WANNEER, WARM, domein, zelfde,
 )
+from .vaatwasser import HOME_CONNECT, NODIG, TOESTEL, entiteiten, vaatwassers
 
 EIGEN_ACTIES = "eigen_acties"                          # alleen een vinkje in het scherm, wordt niet bewaard
 NAMEN = {
     regels.BOILER: "Boiler", regels.AUTO: "Laadpaal", regels.APPARAAT: "Apparaat", regels.WARMTE: "Verwarming",
     regels.ZON: "Zonnepanelen", regels.BATTERIJ: "Thuisbatterij", regels.SEINTJE: "Seintje op de telefoon",
+    regels.VAATWASSER: "Vaatwasser",
 }
 SCHAKELBAAR = [*AAN_UIT, *KEUZE, *GETAL, *KNOP]
 SENSOR_ALS = ["binary_sensor", "input_boolean", "switch", "device_tracker"]
+EEN_SCHERM = (regels.WARMTE, regels.SEINTJE, regels.VAATWASSER)
 BEKENDE_LAADSTAND = ("to_full", "manual")              # HomeWizard, Zendure: alvast invullen
 
 
@@ -74,6 +77,11 @@ class SlimApparaatFlow(ConfigSubentryFlow):
     async def async_step_apparaat(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         return await self._wat(regels.APPARAAT, user_input)
 
+    async def async_step_vaatwasser(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        if not self._oud and not self.hass.config_entries.async_entries(HOME_CONNECT):
+            return self.async_abort(reason="geen_home_connect")
+        return await self._wat(regels.VAATWASSER, user_input)
+
     async def async_step_warmte(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         return await self._wat(regels.WARMTE, user_input)
 
@@ -94,7 +102,7 @@ class SlimApparaatFlow(ConfigSubentryFlow):
             if not fouten:
                 eigen = invoer.pop(EIGEN_ACTIES, False)
                 self._k = {SOORT: soort, **invoer, NAAM: invoer[NAAM].strip()}
-                if soort in (regels.WARMTE, regels.SEINTJE):
+                if soort in EEN_SCHERM:
                     return self._klaar()
                 if eigen:
                     self._k.pop(ENTITEIT, None)
@@ -102,7 +110,7 @@ class SlimApparaatFlow(ConfigSubentryFlow):
                 return await self.async_step_knop() if domein(self._k[ENTITEIT]) in KNOP else await self.async_step_stand()
         voor = invoer or {**self._oud, EIGEN_ACTIES: ACTIES_IN in self._oud}
         return self.async_show_form(
-            step_id=soort, errors=fouten, last_step=soort in (regels.WARMTE, regels.SEINTJE),
+            step_id=soort, errors=fouten, last_step=soort in EEN_SCHERM,
             data_schema=self.add_suggested_values_to_schema(self._schema_wat(soort), voor))
 
     def _schema_wat(self, soort: str) -> vol.Schema:
@@ -117,6 +125,11 @@ class SlimApparaatFlow(ConfigSubentryFlow):
             velden[vol.Required(ENTITEIT)] = _entiteit([*WARM, *GETAL])
             velden[vol.Required(GRADEN_HOGER, default=0.5)] = _getal(0, 20, 0.1, "°C")
             velden[vol.Required(GRADEN_LAGER, default=0.5)] = _getal(0, 20, 0.1, "°C")
+            return vol.Schema(velden)
+        elif soort == regels.VAATWASSER:
+            gevonden = vaatwassers(self.hass)          # is er maar één, dan staat hij al ingevuld
+            velden[vol.Required(TOESTEL, description={"suggested_value": gevonden[0] if len(gevonden) == 1 else None})] = (
+                selector.DeviceSelector(selector.DeviceSelectorConfig(integration=HOME_CONNECT)))
             return vol.Schema(velden)
         elif soort == regels.SEINTJE:
             velden[vol.Required(BERICHT_NAAR)] = selector.SelectSelector(selector.SelectSelectorConfig(
@@ -146,6 +159,10 @@ class SlimApparaatFlow(ConfigSubentryFlow):
             return {NAAM: "naam_leeg"}
         if soort == regels.SEINTJE:
             return {} if invoer[BERICHT_NAAR] else {BERICHT_NAAR: "telefoon_leeg"}
+        if soort == regels.VAATWASSER:
+            if any(wat not in entiteiten(self.hass, invoer[TOESTEL]) for wat in NODIG):
+                return {TOESTEL: "geen_remote_start"}
+            return {TOESTEL: "al_gekoppeld"} if self._al_gekoppeld(invoer[TOESTEL], TOESTEL) else {}
         if soort == regels.WARMTE and not (invoer[GRADEN_HOGER] or invoer[GRADEN_LAGER]):
             return {GRADEN_HOGER: "graden_nul"}
         if invoer.get(EIGEN_ACTIES):
@@ -155,11 +172,12 @@ class SlimApparaatFlow(ConfigSubentryFlow):
             return {ENTITEIT: "entiteit_leeg"}
         if self.hass.states.get(entiteit) is None:
             return {ENTITEIT: "entiteit_weg"}
+        return {ENTITEIT: "al_gekoppeld"} if self._al_gekoppeld(entiteit, ENTITEIT, EXTRA) else {}
+
+    def _al_gekoppeld(self, wat: str, *velden: str) -> bool:
         zelf = self._get_reconfigure_subentry().subentry_id if self.source == SOURCE_RECONFIGURE else None
-        for sid, sub in self._get_entry().subentries.items():
-            if sid != zelf and entiteit in (sub.data.get(ENTITEIT), sub.data.get(EXTRA)):
-                return {ENTITEIT: "al_gekoppeld"}
-        return {}
+        return any(sid != zelf and wat in [sub.data.get(v) for v in velden]
+                   for sid, sub in self._get_entry().subentries.items())
 
     # ---- scherm 2: welke stand hoort bij aan en uit? ----
     async def async_step_stand(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:

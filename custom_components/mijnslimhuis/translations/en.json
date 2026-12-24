@@ -170,6 +170,9 @@
       },
       "regel_testen": {
         "name": "Test"
+      },
+      "regel_nu_starten": {
+        "name": "Start now"
       }
     },
     "switch": {
@@ -373,7 +376,8 @@
       },
       "abort": {
         "geen_prijzen": "Turn on dynamic electricity prices first (Configure, or on the System dashboard). Without prices there are no green and red blocks.",
-        "reconfigure_successful": "The coupling was changed."
+        "reconfigure_successful": "The coupling was changed.",
+        "geen_home_connect": "Add the Home Connect integration first and connect the dishwasher there."
       },
       "error": {
         "naam_leeg": "Enter a name.",
@@ -386,7 +390,8 @@
         "zelfde_knop": "Choose the other button here: the one to go back.",
         "extra_leeg": "Also enter the value for this setting.",
         "extra_zelfde": "This is the same entity as above.",
-        "acties_leeg": "Choose at least one action here."
+        "acties_leeg": "Choose at least one action here.",
+        "geen_remote_start": "This appliance has no Remote Start or no program choice in Home Connect. Switch it on and try again."
       },
       "step": {
         "user": {
@@ -395,6 +400,7 @@
           "menu_options": {
             "boiler": "Boiler: off at red",
             "auto": "Car: charge at green",
+            "vaatwasser": "Dishwasher (Home Connect): start at green",
             "warmte": "Heating or hot water: a bit higher at green, a bit lower at red",
             "zon": "Solar panels: do not sell when that costs money",
             "batterij": "Home battery: charge from the grid when the purchase price is below zero",
@@ -558,6 +564,14 @@
           "data_description": {
             "entiteit": "A switch, a list or a button. Mind the power a smart plug can handle.",
             "eigen_acties": "If one entity is not enough."
+          }
+        },
+        "vaatwasser": {
+          "title": "Dishwasher",
+          "description": "Load it, choose a program, press Remote Start and close the door. It then starts once, in the next green block. Keep Remote Start on manual in the Home Connect app, not on permanent.",
+          "data": {
+            "naam": "Name",
+            "toestel": "Which dishwasher?"
           }
         }
       }

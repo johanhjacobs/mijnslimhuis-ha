@@ -15,13 +15,14 @@ import logging
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import CALLBACK_TYPE, HassJob, HomeAssistant, callback
-from homeassistant.helpers.event import async_track_time_change
+from homeassistant.core import CALLBACK_TYPE, Event, HassJob, HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import calc, koppelen, regels
+from . import calc, koppelen, regels, vaatwasser
 from .const import DOMAIN
 from .hub import MshHub
 from .koppelen import KoppelFout
@@ -78,6 +79,7 @@ class Regel:
     bericht: str | None = None                         # laatste seintje
     zon_aan: bool = False
     al_uit: bool = False                               # stond al uit toen rood begon: dan zetten wij hem niet aan
+    nieuwe_vaat: bool = False                          # vaatwasser: Remote Start is uit geweest sinds de vorige beurt
     gemeld: str | None = None                          # bij meekijken: laatste stand in het logboek
     # alleen in het geheugen
     besluit: Besluit | None = None
@@ -87,7 +89,7 @@ class Regel:
     lijn: tuple[Any, list[list[str]]] | None = None    # tijdlijn voor het dashboard, met waar hij bij hoort
 
     BEWAAR = ("aan", "meekijken", "uren", "klaar_om", "gezet", "geheugen", "hand", "voor", "bericht", "zon_aan", "al_uit",
-              "gemeld")
+              "nieuwe_vaat", "gemeld")
 
     @property
     def soort(self) -> str:
@@ -140,6 +142,7 @@ class Regelaar:
                 if oud.get("koppeling") != k:
                     self._oud.append(self._lees(Regel(sid, oud["titel"], oud["koppeling"]), oud))
                     r.gezet, r.geheugen, r.voor, r.hand, r.zon_aan, r.al_uit = None, None, None, None, False, False
+                    r.nieuwe_vaat = False
             self.regels[sid] = r
         for sid, oud in bekend.items():
             self._oud.append(self._lees(Regel(sid, oud["titel"], oud["koppeling"]), oud))
@@ -157,6 +160,10 @@ class Regelaar:
     async def _ha_gestart(self, _hass: HomeAssistant) -> None:
         self._gestart = dt_util.utcnow()
         self._af.append(async_track_time_change(self.hass, self._tik, second=3))
+        # de vaatwasser meteen volgen: kort uit en weer aan drukken mogen we niet missen
+        if hoort_bij := [e for r in self.regels.values() if r.soort == regels.VAATWASSER
+                         for e in vaatwasser.entiteiten(self.hass, r.k[vaatwasser.TOESTEL]).values()]:
+            self._af.append(async_track_state_change_event(self.hass, hoort_bij, self._vaatwasser_anders))
         if self.prices is not None:
             self._af.append(self.prices.async_add_listener(self.nu_kijken))
         self.nu_kijken()
@@ -257,8 +264,27 @@ class Regelaar:
         r.hand = {"stand": AAN, "tot": (dt_util.utcnow() + regels.NU_AAN[r.soort]).isoformat()} if aan else None
         self.nu_kijken()
 
+    async def nu_starten(self, r: Regel) -> None:
+        """Vaatwasser: niet wachten op groen. Gooit KoppelFout als het niet kan."""
+        async with self._slot:
+            await vaatwasser.start(self.hass, r.k[vaatwasser.TOESTEL])
+            r.nieuwe_vaat, r.fout = False, None
+            self._noteer(r, "Zelf gestart, niet gewacht op groen.", "echt")
+        self.nu_kijken()
+
+    @callback
+    def _vaatwasser_anders(self, _event: Event) -> None:
+        for r in self.regels.values():
+            if r.soort == regels.VAATWASSER:
+                self._volg(r)
+        self.nu_kijken()
+
     async def test(self, r: Regel) -> None:
         """Koppeling testen: een minuut in de andere stand en dan weer terug, ook bij meekijken."""
+        if r.soort == regels.VAATWASSER:               # niets starten, alleen laten zien wat we van hem weten
+            self._noteer(r, f"Gezien: {vaatwasser_tekst(self._volg(r))}.", "test")
+            self._meld()
+            return
         if r.soort == regels.SEINTJE:
             await koppelen.stuur(self.hass, r.k[koppelen.BERICHT_NAAR], "Proefbericht van Mijn Slim Huis",
                                  "Zo ziet een seintje eruit als stroom goedkoop is.")
@@ -396,6 +422,9 @@ class Regelaar:
             return regels.verbruiker(b, r.wanneer, r.uren, r.klaar_om, self._zon_over(r, b))
         if r.soort == regels.WARMTE:
             return regels.warmte(b)
+        if r.soort == regels.VAATWASSER:
+            nu = self._volg(r)
+            return regels.vaatwasser(b, self._niet_klaar(r, nu), nu.bezig)
         if r.soort == regels.BATTERIJ:
             return regels.batterij(b)
         if r.soort == regels.SEINTJE:
@@ -430,6 +459,9 @@ class Regelaar:
         r.besluit = besluit
         if r.soort == regels.SEINTJE:
             await self._seintje(r, b)
+            return
+        if r.soort == regels.VAATWASSER:
+            await self._vaatwasser(r, besluit)
             return
         if r.meekijken and not test:
             if not await self._terug(r, helemaal=True):    # net op meekijken gezet: laat het apparaat gewoon achter
@@ -510,6 +542,47 @@ class Regelaar:
             r.besluit = Besluit(gewoon(r.k), "uit", "Slim regelen staat uit.")
         r.gezet, r.fout = None, None
 
+    def _volg(self, r: Regel) -> vaatwasser.Stand:
+        """Bijhouden of er een nieuwe vaat klaarstaat. Remote Start gaat uit als de deur opengaat. Is hij sinds de vorige
+        beurt niet uit geweest, dan zit daar waarschijnlijk nog de schone vaat in, of Remote Start staat op altijd aan."""
+        nu = vaatwasser.stand(self.hass, r.k[vaatwasser.TOESTEL])
+        if nu.bezig:
+            r.nieuwe_vaat = False
+        elif nu.remote_start is False:
+            r.nieuwe_vaat = True
+        return nu
+
+    @staticmethod
+    def _niet_klaar(r: Regel, nu: vaatwasser.Stand) -> str | None:
+        if nu.remote_start is None:
+            return "onbekend"
+        if not nu.remote_start:
+            return "remote_uit"
+        if nu.deur_open:
+            return "deur_open"
+        return None if r.nieuwe_vaat else "remote_opnieuw"
+
+    async def _vaatwasser(self, r: Regel, besluit: Besluit) -> None:
+        """Eén keer starten. Uitzetten of terugzetten bestaat hier niet: een programma loopt altijd gewoon af."""
+        if besluit.stand != AAN or besluit.reden == "bezig":
+            r.gemeld, r.fout = None, None
+            return
+        if r.meekijken:
+            if r.gemeld != AAN:
+                self._noteer(r, f"Zou nu starten. {besluit.tekst}")
+            r.gemeld, r.fout = AAN, None
+            return
+        try:
+            await vaatwasser.start(self.hass, r.k[vaatwasser.TOESTEL])
+        except KoppelFout as err:
+            if r.fout != str(err):
+                self._noteer(r, f"Starten lukte niet: {err}. We proberen het opnieuw.", "fout")
+            r.fout = str(err)
+            return
+        r.nieuwe_vaat, r.fout, r.gemeld = False, None, None
+        self._noteer(r, f"Gestart. {besluit.tekst}")
+        r.besluit = replace(besluit, tekst=f"Gestart. {besluit.tekst}")
+
     async def _seintje(self, r: Regel, b: Beeld) -> None:
         if (m := regels.bericht(b)) is None or m.sleutel == r.bericht:
             return
@@ -566,6 +639,15 @@ class Regelaar:
                             "fout": r.fout} for r in self.regels.values()]}
 
 
+def vaatwasser_tekst(nu: vaatwasser.Stand) -> str:
+    """Wat we van de vaatwasser weten, voor het logboek."""
+    if nu.remote_start is None:
+        return "niet bereikbaar"
+    return ", ".join((f"Remote Start {'aan' if nu.remote_start else 'uit'}", f"deur {'open' if nu.deur_open else 'dicht'}",
+                      f"programma {(nu.programma or 'niet gekozen').removeprefix('dishcare_dishwasher_program_')}",
+                      "bezig" if nu.bezig else "niet bezig"))
+
+
 def omschrijf(hass: HomeAssistant, k: dict[str, Any]) -> str:
     """De koppeling in gewone woorden, voor de beheerder."""
     def naam(eid: str | None) -> str:
@@ -578,6 +660,9 @@ def omschrijf(hass: HomeAssistant, k: dict[str, Any]) -> str:
         return {"on": "aan", "off": "uit"}.get(str(w), str(w))
 
     s = koppelen
+    if vaatwasser.TOESTEL in k:
+        d = dr.async_get(hass).async_get(k[vaatwasser.TOESTEL])
+        return f"{d.name_by_user or d.name} (Home Connect)" if d else "Home Connect-apparaat bestaat niet (meer)"
     if s.BERICHT_NAAR in k:
         return "Bericht naar " + ", ".join(k[s.BERICHT_NAAR])
     if s.ACTIES_IN in k:

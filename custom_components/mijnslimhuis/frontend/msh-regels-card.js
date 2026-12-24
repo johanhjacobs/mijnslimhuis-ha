@@ -4,7 +4,7 @@ import { LitElement, html, nothing, css } from "./lit.js";
 import { ms, watt, timeFmt, levelColours, negColours, baseStyles, followConfig, navigate } from "./msh-common.js";
 
 const OFF = ["unknown", "unavailable", ""];
-const ICONS = { boiler: "mdi:water-boiler", auto: "mdi:car-electric", warmte: "mdi:heat-wave", zon: "mdi:solar-power-variant",
+const ICONS = { boiler: "mdi:water-boiler", auto: "mdi:car-electric", vaatwasser: "mdi:dishwasher", warmte: "mdi:heat-wave", zon: "mdi:solar-power-variant",
   batterij: "mdi:home-battery", seintje: "mdi:cellphone-message", apparaat: "mdi:power-plug" };
 const STAND = { aan: "Aan", uit: "Uit", hoger: "Iets hoger", lager: "Iets lager", normaal: "Gewoon", beperkt: "Verkoopt niet",
   laden: "Laadt uit het net", staat_uit: "Niet slim" };
@@ -16,6 +16,9 @@ const NU = {
 const ALSOF = { niet: "Niet", groen: "Stroom is goedkoop", rood: "Stroom is duur", gewoon: "Gewone prijs",
   verkoop_onder_nul: "Verkoop onder nul", inkoop_onder_nul: "Inkoop onder nul" };
 const VERBRUIKERS = ["boiler", "auto", "apparaat"];
+/** Vaatwasser: kort wat hij doet, naar de reden. De rest is "Wacht". */
+const VAAT = { bezig: "Bezig", groen: "Start", inkoop_negatief: "Start", wacht: "Wacht op groen", geen_prijs: "Wacht op prijzen", opstarten: "Even wachten",
+  onbekend: "Niet bereikbaar" };
 const KORT = 6;                                         // zoveel regels van het logboek meteen zichtbaar
 
 class MshRegelsCard extends LitElement {
@@ -79,7 +82,7 @@ class MshRegelsCard extends LitElement {
     if (reden === "inkoop_negatief") return { bg: neg.buy };
     if (stand === "beperkt") return { bg: neg.sellBar };
     if (stand === "uit" || stand === "lager") return { bg: reden === "rood" ? kleur.d2 : kleur.n, dun: true };
-    if (["groen", "nacht", "zon"].includes(reden)) return { bg: kleur.g2 };
+    if (["groen", "nacht", "zon", "bezig"].includes(reden)) return { bg: kleur.g2 };
     return { bg: kleur.n };
   }
 
@@ -109,14 +112,14 @@ class MshRegelsCard extends LitElement {
     const d = st.attributes, stand = st.state, slim = stand !== "staat_uit", kijkt = this._on(a.meekijken);
     const hand = this._st(a.nu_aan), handAan = hand?.state === "on";
     const vak = this._vak(stand, d.reden, kleur, neg);
-    const actief = ["groen", "nacht", "zon", "rood", "inkoop_negatief", "verkoop_negatief"].includes(d.reden);
+    const actief = ["groen", "nacht", "zon", "rood", "inkoop_negatief", "verkoop_negatief", "bezig"].includes(d.reden);
     const c = !slim || !actief ? "" : stand === "beperkt" ? neg.sell : vak.bg;
     return html`<section class="box app ${slim ? "" : "stil"}">
       <div class="kop">
         <span class="rond" style=${c ? `background:${c};color:${stand === "beperkt" ? neg.sellText : d.reden === "inkoop_negatief" ? neg.buyText : "#fff"}` : ""}>
           <ha-icon icon=${ICONS[a.soort]}></ha-icon></span>
         <span class="naam"><h2>${a.naam}</h2>
-          <span class="stand">${kijkt && slim ? "Zou nu: " : ""}${a.soort === "seintje" ? (stand === "aan" ? "Goed moment" : slim ? "Wacht" : STAND[stand]) : STAND[stand] || "Even wachten"}${
+          <span class="stand">${kijkt && slim ? "Zou nu: " : ""}${a.soort === "vaatwasser" && slim ? (VAAT[d.reden] || "Niet klaargezet") : a.soort === "seintje" ? (stand === "aan" ? "Goed moment" : slim ? "Wacht" : STAND[stand]) : STAND[stand] || "Even wachten"}${
             d.vermogen !== null && d.vermogen !== undefined ? html`<span class="sub"> · ${watt(d.vermogen)} W</span>` : nothing}</span></span>
         ${kijkt && slim ? html`<span class="tag"><ha-icon icon="mdi:eye-outline"></ha-icon>Kijkt mee</span>` : nothing}
       </div>
@@ -132,10 +135,12 @@ class MshRegelsCard extends LitElement {
       ${VERBRUIKERS.includes(a.soort) && hand && !OFF.includes(hand.state) && (handAan || stand === "uit") ? html`<div class="btns">
         <button class="btn ${handAan ? "quiet" : ""}" @click=${() => this._call(a.nu_aan, "switch", handAan ? "turn_off" : "turn_on")}>
           <ha-icon icon=${handAan ? "mdi:auto-mode" : "mdi:power"}></ha-icon>${handAan ? "Weer slim regelen" : "Nu toch aan"}</button></div>${this._note(a.nu_aan)}` : nothing}
+      ${a.nu_starten && slim && (["wacht", "geen_prijs", "remote_opnieuw"].includes(d.reden) || (kijkt && d.reden === "groen")) ? html`<div class="btns">
+        <button class="btn" @click=${() => this._call(a.nu_starten, "button", "press")}><ha-icon icon="mdi:play"></ha-icon>Nu starten</button></div>${this._note(a.nu_starten)}` : nothing}
       ${this._admin ? html`<div class="part ${this._hid}">
         ${this._check(a.meekijken, "Alleen meekijken", "Vinkje uit: vanaf nu wordt er echt geschakeld.")}
         <div class="field"><span class="grow">Gekoppeld aan<div class="hint">${d.koppeling}</div></span>
-          <button class="btn quiet" @click=${async () => { if (await this._call(a.testen, "button", "press")) this._flash(a.testen, a.soort === "seintje" ? "Proefbericht verstuurd." : "Over een minuut gaat het vanzelf terug."); }}>
+          <button class="btn quiet" @click=${async () => { if (await this._call(a.testen, "button", "press")) this._flash(a.testen, a.soort === "seintje" ? "Proefbericht verstuurd." : a.soort === "vaatwasser" ? "Kijk bij Wat er gebeurde. Er is niets gestart." : "Over een minuut gaat het vanzelf terug."); }}>
             <ha-icon icon="mdi:play-circle-outline"></ha-icon>Testen</button></div>${this._note(a.testen)}
       </div>` : nothing}
     </section>`;

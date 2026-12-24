@@ -172,6 +172,16 @@ class RegelTesten(_VanRegel, ButtonEntity):
         await self._regelaar.test(self._r)
 
 
+class RegelNuStarten(_VanRegel, ButtonEntity):
+    """Vaatwasser: niet wachten op groen."""
+
+    _wat = "nu_starten"
+    _attr_icon = "mdi:play"
+
+    async def async_press(self) -> None:
+        await self._regelaar.nu_starten(self._r)
+
+
 # ---- voor alles samen ----
 class HoofdSchakelaar(_Basis, SwitchEntity):
     _attr_translation_key = "rules"
@@ -244,7 +254,7 @@ PER_REGEL: dict[str, tuple[type[_VanRegel], ...]] = {
     "switch": (RegelAan, RegelMeekijken, RegelNuAan),
     "select": (RegelUren, RegelKlaarOm),
     "sensor": (RegelStatus,),
-    "button": (RegelTesten,),
+    "button": (RegelTesten, RegelNuStarten),
 }
 SAMEN: dict[str, type[_Basis]] = {"switch": HoofdSchakelaar, "select": AlsofKeuze, "sensor": Logboek}
 UNIQUE_SAMEN = {"switch": UNIQUE_MASTER, "select": UNIQUE_ALSOF, "sensor": UNIQUE_LOG}
@@ -254,6 +264,8 @@ def past(klasse: type[_VanRegel], soort: str) -> bool:
     """Niet elk apparaat heeft elke knop."""
     if klasse is RegelNuAan:
         return soort in regels.VERBRUIKERS
+    if klasse is RegelNuStarten:
+        return soort == regels.VAATWASSER
     if klasse is RegelUren:
         return soort in regels.MET_BLOKKEN
     if klasse is RegelKlaarOm:

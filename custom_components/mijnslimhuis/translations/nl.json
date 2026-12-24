@@ -170,6 +170,9 @@
       },
       "regel_testen": {
         "name": "Testen"
+      },
+      "regel_nu_starten": {
+        "name": "Nu starten"
       }
     },
     "switch": {
@@ -373,7 +376,8 @@
       },
       "abort": {
         "geen_prijzen": "Zet eerst de dynamische stroomprijzen aan (Configureren, of op het dashboard Systeem). Zonder prijzen zijn er geen groene en rode blokken.",
-        "reconfigure_successful": "De koppeling is gewijzigd."
+        "reconfigure_successful": "De koppeling is gewijzigd.",
+        "geen_home_connect": "Voeg eerst de integratie Home Connect toe en koppel daar de vaatwasser."
       },
       "error": {
         "naam_leeg": "Vul een naam in.",
@@ -386,7 +390,8 @@
         "zelfde_knop": "Kies hier de andere knop: die om terug te gaan.",
         "extra_leeg": "Vul ook in waar deze instelling op moet staan.",
         "extra_zelfde": "Dit is dezelfde entiteit als hierboven.",
-        "acties_leeg": "Kies hier minstens één actie."
+        "acties_leeg": "Kies hier minstens één actie.",
+        "geen_remote_start": "Dit apparaat heeft geen Remote Start of geen programmakeuze in Home Connect. Zet het aan en probeer het opnieuw."
       },
       "step": {
         "user": {
@@ -395,6 +400,7 @@
           "menu_options": {
             "boiler": "Boiler: uit bij rood",
             "auto": "Auto: laden bij groen",
+            "vaatwasser": "Vaatwasser (Home Connect): start bij groen",
             "warmte": "Verwarming of warm water: iets hoger bij groen, iets lager bij rood",
             "zon": "Zonnepanelen: niet verkopen als dat geld kost",
             "batterij": "Thuisbatterij: laden uit het net als inkoop onder nul is",
@@ -558,6 +564,14 @@
           "data_description": {
             "entiteit": "Een schakelaar, een keuzelijst of een knop. Let bij een slimme stekker op het vermogen dat hij aankan.",
             "eigen_acties": "Als het niet met één entiteit kan."
+          }
+        },
+        "vaatwasser": {
+          "title": "Vaatwasser",
+          "description": "Inruimen, programma kiezen, op Remote Start drukken en de deur dicht. Hij start dan één keer, in het volgende groene blok. Laat Remote Start in de Home Connect-app op handmatig staan, niet op altijd aan.",
+          "data": {
+            "naam": "Naam",
+            "toestel": "Welke vaatwasser?"
           }
         }
       }

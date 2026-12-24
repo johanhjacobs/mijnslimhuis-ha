@@ -10,8 +10,8 @@ Eén lijst voor alles wat stroom verbruikt. Van boven naar beneden, de eerste di
     6. Al lang geen groen en het komt ook niet snel           aan
     7. Anders: "uit bij rood" staat aan, "aan bij groen" wacht
 
-Zonder prijzen staat alles gewoon aan. Verwarming, zonnepanelen, batterij en seintje hebben hun eigen korte
-regel hieronder. Schakelen doet regelaar.py, via koppelen.py.
+Zonder prijzen staat alles gewoon aan. Vaatwasser, verwarming, zonnepanelen, batterij en seintje hebben hun eigen
+korte regel hieronder. Schakelen doet regelaar.py, via koppelen.py.
 """
 from __future__ import annotations
 
@@ -28,19 +28,21 @@ STANDEN = (AAN, UIT, HOGER, LAGER, NORMAAL, BEPERKT, LADEN)
 # ---- soorten apparaten ----
 BOILER, AUTO, APPARAAT = "boiler", "auto", "apparaat"
 WARMTE, ZON, BATTERIJ, SEINTJE = "warmte", "zon", "batterij", "seintje"
+VAATWASSER = "vaatwasser"
 VERBRUIKERS = (BOILER, AUTO, APPARAAT)
-SOORTEN = (BOILER, AUTO, WARMTE, ZON, BATTERIJ, SEINTJE, APPARAAT)
-MET_BLOKKEN = (*VERBRUIKERS, WARMTE, SEINTJE)          # deze volgen de groene en rode blokken
+SOORTEN = (BOILER, AUTO, VAATWASSER, WARMTE, ZON, BATTERIJ, SEINTJE, APPARAAT)
+MET_BLOKKEN = (*VERBRUIKERS, VAATWASSER, WARMTE, SEINTJE)  # deze volgen de groene en rode blokken
 
 BEHALVE_ROOD, ALLEEN_GROEN = "behalve_rood", "alleen_groen"
 
-UREN_STANDAARD = {BOILER: 3, AUTO: 4, APPARAAT: 3, WARMTE: 2, SEINTJE: 3}
+UREN_STANDAARD = {BOILER: 3, AUTO: 4, APPARAAT: 3, WARMTE: 2, SEINTJE: 3, VAATWASSER: 3}
 NU_AAN = {BOILER: timedelta(hours=3), AUTO: timedelta(hours=12), APPARAAT: timedelta(hours=3)}
 KLAAR_NIET = "niet"
 
 # ---- grenzen ----
 LANG_GEEN_GROEN = timedelta(hours=20)                  # zo lang na het vorige groene blok ...
 GROEN_KOMT = timedelta(hours=12)                       # ... en geen nieuw blok binnen deze tijd: gewoon aan
+NOG_STARTEN = timedelta(minutes=30)                    # vaatwasser: niet meer beginnen als groen bijna voorbij is
 NACHT_VANAF = time(18)                                 # vanaf dan zoeken we de nachturen voor de auto
 ZON_AAN_NA = timedelta(minutes=5)                      # zoveel minuten achter elkaar zon over, dan pas aan
 ZON_UIT_NA = timedelta(minutes=10)
@@ -218,6 +220,38 @@ def verbruiker(b: Beeld, wanneer: str, uren: int, klaar_om: str = KLAAR_NIET, zo
     return Besluit(UIT, "wacht", f"Wacht op goedkope stroom, {misschien}vanaf {b.tijd(begin)}.", begin)
 
 
+# ---- vaatwasser ----
+
+NIET_KLAAR = {
+    "remote_uit": "Ruim hem in, druk op Remote Start en doe de deur dicht.",
+    "remote_opnieuw": "Remote Start stond al aan. Druk hem uit en weer aan als er een nieuwe vaat in zit.",
+    "deur_open": "De deur staat nog open.",
+    "onbekend": "De vaatwasser is nu niet bereikbaar.",
+}
+
+
+def vaatwasser(b: Beeld, niet_klaar: str | None = None, bezig: bool = False) -> Besluit:
+    """Eén keer starten zodra er een groen blok is. Alleen als hij klaargezet is (niet_klaar = waarom nog niet), en
+    een lopend programma laten we altijd met rust. Komt er geen groen blok, dan blijft hij wachten."""
+    if bezig:
+        return Besluit(AAN, "bezig", "Hij is bezig.")
+    if niet_klaar:
+        return Besluit(UIT, niet_klaar, NIET_KLAAR[niet_klaar])
+    if b.prijs() is None:
+        return Besluit(UIT, "geen_prijs", "Klaargezet, maar er zijn nu geen prijzen. Start hem zelf als je niet wilt wachten.")
+    if besluit := _inkoop_onder_nul(b, AAN, ""):
+        return besluit
+    if (g := _loopt(b.groen, b.nu)) and g.eind - b.nu >= min(NOG_STARTEN, (g.eind - g.begin) / 2):
+        return Besluit(AAN, "groen", f"Stroom is nu goedkoop, tot {b.tijd(g.eind)}.", g.eind)
+    vast = [x.begin for x in b.groen if x.begin > b.nu]
+    straks = vast or [x.begin for x in b.verwacht if x.begin > b.nu]
+    if not straks:
+        return Besluit(UIT, "wacht", "Klaargezet. Wacht op het volgende groene blok, dat is nog niet bekend.")
+    dag, _, uur = b.tijd(min(straks)).rpartition(" ")
+    return Besluit(UIT, "wacht", f"Klaargezet. Start {'' if vast else 'waarschijnlijk '}{dag}{' ' if dag else ''}om {uur}, "
+                                 "in het groene blok.", min(straks))
+
+
 # ---- verwarming, airco, warm water ----
 
 def warmte(b: Beeld) -> Besluit:
@@ -366,6 +400,8 @@ def verloop(b: Beeld, soort: str, wanneer: str = BEHALVE_ROOD, uren: int = 3, kl
         dan = replace(b, nu=van)
         if soort in VERBRUIKERS:
             d = verbruiker(dan, wanneer, uren, klaar_om)
+        elif soort == VAATWASSER:
+            d = vaatwasser(dan)
         elif soort == WARMTE:
             d = warmte(dan)
         elif soort == BATTERIJ:
