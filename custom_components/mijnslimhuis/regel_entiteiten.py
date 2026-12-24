@@ -5,16 +5,17 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.button import ButtonEntity
+from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.components.select import SelectEntity
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.components.switch import SwitchEntity
-from homeassistant.const import MATCH_ALL
+from homeassistant.const import MATCH_ALL, UnitOfTemperature
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from . import regels
+from . import koppelen, regels
 from .const import DOMAIN
 from .hub import MshHub
 from .prices import BLOCK_HOURS
@@ -143,6 +144,44 @@ class RegelKlaarOm(_VanRegel, SelectEntity):
         self._regelaar.zet_optie(self._r, "klaar_om", option)
 
 
+class _RegelGraden(_VanRegel, NumberEntity):
+    """Warm water: de temperatuur bij groen, gewoon of rood. De bewoner mag dit zelf wijzigen."""
+
+    _attr_native_step = 0.5
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_mode = NumberMode.BOX
+
+    @property
+    def native_min_value(self) -> float:
+        return koppelen.grenzen(self._regelaar.hass, self._r.k)[0]
+
+    @property
+    def native_max_value(self) -> float:
+        return koppelen.grenzen(self._regelaar.hass, self._r.k)[1]
+
+    @property
+    def native_value(self) -> float | None:
+        return (self._r.graden or {}).get(self._wat)
+
+    async def async_set_native_value(self, value: float) -> None:
+        self._regelaar.zet_graden(self._r, self._wat, value)
+
+
+class RegelGradenGroen(_RegelGraden):
+    _wat = koppelen.DOEL_GROEN
+    _attr_icon = "mdi:thermometer-chevron-up"
+
+
+class RegelGradenGewoon(_RegelGraden):
+    _wat = koppelen.DOEL_GEWOON
+    _attr_icon = "mdi:thermometer"
+
+
+class RegelGradenRood(_RegelGraden):
+    _wat = koppelen.DOEL_ROOD
+    _attr_icon = "mdi:thermometer-chevron-down"
+
+
 class RegelStatus(_VanRegel, SensorEntity):
     """Wat het apparaat nu doet; het waarom staat in de attributen (voor het dashboard, niet in de geschiedenis)."""
 
@@ -253,6 +292,7 @@ class Logboek(_Basis, SensorEntity):
 PER_REGEL: dict[str, tuple[type[_VanRegel], ...]] = {
     "switch": (RegelAan, RegelMeekijken, RegelNuAan),
     "select": (RegelUren, RegelKlaarOm),
+    "number": (RegelGradenGroen, RegelGradenGewoon, RegelGradenRood),
     "sensor": (RegelStatus,),
     "button": (RegelTesten, RegelNuStarten),
 }
@@ -260,8 +300,11 @@ SAMEN: dict[str, type[_Basis]] = {"switch": HoofdSchakelaar, "select": AlsofKeuz
 UNIQUE_SAMEN = {"switch": UNIQUE_MASTER, "select": UNIQUE_ALSOF, "sensor": UNIQUE_LOG}
 
 
-def past(klasse: type[_VanRegel], soort: str) -> bool:
+def past(klasse: type[_VanRegel], r: Regel) -> bool:
     """Niet elk apparaat heeft elke knop."""
+    soort = r.soort
+    if issubclass(klasse, _RegelGraden):
+        return r.eigen_graden
     if klasse is RegelNuAan:
         return soort in regels.VERBRUIKERS
     if klasse is RegelNuStarten:
@@ -285,4 +328,4 @@ def voeg_toe(platform: str, regelaar: Regelaar | None, hub: MshHub, add: AddConf
     if (samen := SAMEN.get(platform)) is not None:
         add([samen(regelaar, hub)])
     for r in regelaar.regels.values():
-        add([k(regelaar, r) for k in PER_REGEL[platform] if past(k, r.soort)], config_subentry_id=r.id)
+        add([k(regelaar, r) for k in PER_REGEL[platform] if past(k, r)], config_subentry_id=r.id)

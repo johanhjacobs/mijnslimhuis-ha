@@ -16,9 +16,9 @@ from homeassistant.helpers import selector
 from . import regels
 from .const import CONF_DYNAMIC_PRICE
 from .koppelen import (
-    AAN_UIT, ACTIES_IN, ACTIES_UIT, ALLEEN_ALS, BERICHT_NAAR, ENTITEIT, EXTRA, EXTRA_WAARDE, GETAL, GRADEN_GEWOON,
-    GRADEN_HOGER, GRADEN_LAGER, KEUZE, KNOP, NAAM, PANELEN_MANIER, SOORT, TERUG_KNOP, VERMOGEN, VERMOGEN_SENSOR, WAARDE_IN,
-    WAARDE_UIT, WANNEER, WARM, domein, zelfde,
+    AAN_UIT, ACTIES_IN, ACTIES_UIT, ALLEEN_ALS, BERICHT_NAAR, DOEL, DOEL_GEWOON, ENTITEIT, EXTRA, EXTRA_WAARDE, GETAL, GRADEN_HOGER,
+    GRADEN_LAGER, HOOGSTE, KEUZE, KNOP, LAAGSTE, NAAM, PANELEN_MANIER, SOORT, TERUG_KNOP, VERMOGEN, VERMOGEN_SENSOR, WAARDE_IN,
+    WAARDE_UIT, WANNEER, WARM, domein, grenzen, waarde_nu, zelfde,
 )
 from .vaatwasser import HOME_CONNECT, NODIG, TOESTEL, entiteiten, vaatwassers
 
@@ -30,7 +30,7 @@ NAMEN = {
 }
 SCHAKELBAAR = [*AAN_UIT, *KEUZE, *GETAL, *KNOP]
 SENSOR_ALS = ["binary_sensor", "input_boolean", "switch", "device_tracker"]
-EEN_SCHERM = (regels.WARMTE, regels.SEINTJE, regels.VAATWASSER)
+EEN_SCHERM = (regels.SEINTJE, regels.VAATWASSER)
 BEKENDE_LAADSTAND = ("to_full", "manual")              # HomeWizard, Zendure: alvast invullen
 
 
@@ -104,6 +104,10 @@ class SlimApparaatFlow(ConfigSubentryFlow):
                 self._k = {SOORT: soort, **invoer, NAAM: invoer[NAAM].strip()}
                 if soort in EEN_SCHERM:
                     return self._klaar()
+                if soort == regels.WARMTE:
+                    if domein(self._k[ENTITEIT]) == "climate":
+                        return await self.async_step_warmte_thermostaat()
+                    return await self.async_step_warmte_graden()
                 if eigen:
                     self._k.pop(ENTITEIT, None)
                     return await self.async_step_acties()
@@ -123,9 +127,6 @@ class SlimApparaatFlow(ConfigSubentryFlow):
                 _kies([regels.BEGRENZEN, regels.UITZETTEN], "slim_manier"))
         elif soort == regels.WARMTE:
             velden[vol.Required(ENTITEIT)] = _entiteit([*WARM, *GETAL])
-            velden[vol.Optional(GRADEN_GEWOON)] = _getal(5, 80, 0.5, "°C")
-            velden[vol.Required(GRADEN_HOGER, default=0.5)] = _getal(0, 20, 0.1, "°C")
-            velden[vol.Required(GRADEN_LAGER, default=0.5)] = _getal(0, 20, 0.1, "°C")
             return vol.Schema(velden)
         elif soort == regels.VAATWASSER:
             gevonden = vaatwassers(self.hass)          # is er maar één, dan staat hij al ingevuld
@@ -164,8 +165,6 @@ class SlimApparaatFlow(ConfigSubentryFlow):
             if any(wat not in entiteiten(self.hass, invoer[TOESTEL]) for wat in NODIG):
                 return {TOESTEL: "geen_remote_start"}
             return {TOESTEL: "al_gekoppeld"} if self._al_gekoppeld(invoer[TOESTEL], TOESTEL) else {}
-        if soort == regels.WARMTE and not (invoer[GRADEN_HOGER] or invoer[GRADEN_LAGER]):
-            return {GRADEN_HOGER: "graden_nul"}
         if invoer.get(EIGEN_ACTIES):
             return {}
         entiteit = invoer.get(ENTITEIT)
@@ -179,6 +178,48 @@ class SlimApparaatFlow(ConfigSubentryFlow):
         zelf = self._get_reconfigure_subentry().subentry_id if self.source == SOURCE_RECONFIGURE else None
         return any(sid != zelf and wat in [sub.data.get(v) for v in velden]
                    for sid, sub in self._get_entry().subentries.items())
+
+    # ---- scherm 2 bij verwarming en warm water ----
+    async def async_step_warmte_thermostaat(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        """Aan een thermostaat draait de bewoner zelf, dus daar gaan we iets boven of onder zitten."""
+        fouten: dict[str, str] = {}
+        if user_input is not None:
+            if user_input[GRADEN_HOGER] or user_input[GRADEN_LAGER]:
+                self._k |= user_input
+                return self._klaar()
+            fouten[GRADEN_HOGER] = "graden_nul"
+        return self.async_show_form(
+            step_id="warmte_thermostaat", errors=fouten, last_step=True,
+            data_schema=self.add_suggested_values_to_schema(vol.Schema({
+                vol.Required(GRADEN_HOGER, default=0.5): _getal(0, 5, 0.1, "°C"),
+                vol.Required(GRADEN_LAGER, default=0.5): _getal(0, 5, 0.1, "°C"),
+            }), user_input or self._oud))
+
+    async def async_step_warmte_graden(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        """Drie losse temperaturen. De bewoner kan ze later zelf wijzigen, binnen de grenzen van de beheerder."""
+        entiteit, fouten = self._k[ENTITEIT], {}
+        if user_input is not None:
+            laag, hoog = grenzen(self.hass, {ENTITEIT: entiteit, **user_input})
+            fouten = {v: "buiten_grens" for v in DOEL.values() if not laag <= user_input[v] <= hoog}
+            if not fouten:
+                self._k |= user_input
+                return self._klaar()
+        laag, hoog = grenzen(self.hass, {ENTITEIT: entiteit})
+        veld = _getal(laag, hoog, 0.5, "°C")
+        return self.async_show_form(
+            step_id="warmte_graden", errors=fouten, last_step=True,
+            data_schema=self.add_suggested_values_to_schema(vol.Schema({
+                **{vol.Required(v): veld for v in DOEL.values()}, vol.Optional(LAAGSTE): veld, vol.Optional(HOOGSTE): veld,
+            }), user_input or self._graden_nu(entiteit)),
+            description_placeholders={"laag": f"{laag:g}", "hoog": f"{hoog:g}"})
+
+    def _graden_nu(self, entiteit: str) -> dict[str, Any]:
+        """Wat er nu ingevuld is, ook als de bewoner het op het dashboard veranderde."""
+        if self._oud.get(ENTITEIT) != entiteit:
+            return {DOEL_GEWOON: waarde_nu(self.hass, entiteit)}
+        regelaar = self._get_entry().runtime_data.regelaar
+        r = regelaar.regels.get(self._get_reconfigure_subentry().subentry_id) if regelaar else None
+        return r.nu if r else self._oud
 
     # ---- scherm 2: welke stand hoort bij aan en uit? ----
     async def async_step_stand(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:

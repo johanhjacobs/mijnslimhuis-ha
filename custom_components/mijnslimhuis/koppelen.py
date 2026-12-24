@@ -27,7 +27,10 @@ WAARDE_IN, WAARDE_UIT = "waarde_in", "waarde_uit"      # stand of getal bij in e
 TERUG_KNOP = "terug_knop"                              # bij knoppen: de knop die het weer terugzet
 ACTIES_IN, ACTIES_UIT = "acties_in", "acties_uit"
 GRADEN_HOGER, GRADEN_LAGER = "graden_hoger", "graden_lager"
-GRADEN_GEWOON = "graden_gewoon"                        # vaste gewone temperatuur; weggelaten = zoals het stond
+# geen thermostaat maar een getal of warmwatertoestel: drie losse temperaturen, die de bewoner zelf kan wijzigen
+DOEL_GROEN, DOEL_GEWOON, DOEL_ROOD = "doel_groen", "doel_gewoon", "doel_rood"
+DOEL = {HOGER: DOEL_GROEN, NORMAAL: DOEL_GEWOON, LAGER: DOEL_ROOD}
+LAAGSTE, HOOGSTE = "laagste", "hoogste"                # grenzen van de beheerder, mag leeg blijven
 EXTRA, EXTRA_WAARDE = "extra", "extra_waarde"          # tweede instelling, bv. laadvermogen van de batterij
 VERMOGEN, VERMOGEN_SENSOR, ALLEEN_ALS = "vermogen", "vermogen_sensor", "alleen_als"
 PANELEN_MANIER, BERICHT_NAAR = "manier", "bericht_naar"
@@ -102,6 +105,11 @@ def _nu(st: State) -> Any:
     return st.attributes.get("temperature") if domein(st.entity_id) in WARM else st.state
 
 
+def waarde_nu(hass: HomeAssistant, entiteit: str) -> float | None:
+    st = hass.states.get(entiteit)
+    return _getal(_nu(st)) if st else None
+
+
 async def _in(hass: HomeAssistant, entiteit: str, waarde: Any, vast_uit: bool, geheugen: dict[str, Any],
               context: Context) -> None:
     st = _toestand(hass, entiteit)
@@ -149,16 +157,12 @@ async def _temperatuur(hass: HomeAssistant, k: dict[str, Any], stand: str, geheu
     if nu is None:
         raise KoppelFout(f"{st.name} heeft nu geen waarde")
     ongemoeid = oud is not None and zelfde(nu, oud["gezet"])
-    vast = _getal(k.get(GRADEN_GEWOON))                    # dan kan een andere integratie de basis niet verschuiven
     if stand == NORMAAL:
-        if vast is not None:
-            if not zelfde(vast, nu):
-                await _zet_waarde(hass, entiteit, vast, context)
-        elif ongemoeid and not zelfde(oud["was"], nu):
+        if ongemoeid and not zelfde(oud["was"], nu):
             await _zet_waarde(hass, entiteit, oud["was"], context)
         geheugen.pop(entiteit, None)
         return True
-    basis = vast if vast is not None else float(oud["was"]) if ongemoeid else nu         # zelf veranderd: dat is voortaan de basis
+    basis = float(oud["was"]) if ongemoeid else nu         # zelf veranderd: dat is voortaan de basis
     erbij = float(k[GRADEN_HOGER]) if stand == HOGER else -float(k[GRADEN_LAGER])
     if domein(entiteit) == "climate" and st.state == "cool":
         erbij = -erbij                                     # koelen: "extra" is juist kouder
@@ -175,10 +179,59 @@ async def _temperatuur(hass: HomeAssistant, k: dict[str, Any], stand: str, geheu
     return True
 
 
+def grenzen(hass: HomeAssistant, k: dict[str, Any]) -> tuple[float, float]:
+    """Laagste en hoogste temperatuur: wat het apparaat kan, binnen wat de beheerder toestaat."""
+    st = hass.states.get(k[ENTITEIT])
+    namen = ("min_temp", "max_temp") if domein(k[ENTITEIT]) in WARM else ("min", "max")
+    laag, hoog = (_getal(st.attributes.get(n)) if st else None for n in namen)
+    laag, hoog = 0.0 if laag is None else laag, 100.0 if hoog is None else hoog
+    if (eigen := _getal(k.get(LAAGSTE))) is not None:
+        laag = max(laag, eigen)
+    if (eigen := _getal(k.get(HOOGSTE))) is not None:
+        hoog = min(hoog, eigen)
+    return laag, hoog
+
+
+def doel(hass: HomeAssistant, k: dict[str, Any], stand: str) -> float:
+    laag, hoog = grenzen(hass, k)
+    return round(min(max(float(k[DOEL[stand]]), laag), hoog), 2)
+
+
+async def _doeltemperatuur(hass: HomeAssistant, k: dict[str, Any], stand: str, geheugen: dict[str, Any],
+                           context: Context) -> bool:
+    """Eén van de drie vaste temperaturen. Wat iets anders intussen instelde, maakt niet uit."""
+    entiteit = k[ENTITEIT]
+    st = _toestand(hass, entiteit)
+    nu = _getal(_nu(st))
+    if domein(entiteit) in WARM and (st.state in ("off", *WEG) or nu is None):
+        return False                                       # uit is uit: nooit aanzetten
+    if nu is None:
+        raise KoppelFout(f"{st.name} heeft nu geen waarde")
+    if stand != NORMAAL:
+        geheugen.setdefault(entiteit, {"was": nu})         # alleen nodig om na een test terug te zetten
+    if not zelfde(naar := doel(hass, k, stand), nu):
+        await _zet_waarde(hass, entiteit, naar, context)
+    if stand == NORMAAL:
+        geheugen.pop(entiteit, None)
+    return True
+
+
+async def na_test(hass: HomeAssistant, k: dict[str, Any], stand: str, geheugen: dict[str, Any]) -> None:
+    """Na een test bij meekijken: terug naar hoe het stond, niet naar onze eigen gewone temperatuur."""
+    if DOEL_GEWOON in k:
+        if (oud := geheugen.get(k[ENTITEIT])) is not None:
+            await _zet_waarde(hass, k[ENTITEIT], oud["was"], Context())
+            geheugen.pop(k[ENTITEIT])
+        return
+    await zet(hass, k, stand, geheugen)
+
+
 async def zet(hass: HomeAssistant, k: dict[str, Any], stand: str, geheugen: dict[str, Any]) -> bool:
     """Zet het gekoppelde apparaat in deze stand. True als het klaar is, False om het later nog eens te proberen.
     Gooit KoppelFout als het niet lukt. Past geheugen aan."""
     context = Context()
+    if DOEL_GEWOON in k:
+        return await _doeltemperatuur(hass, k, stand, geheugen, context)
     if stand in (HOGER, LAGER) or (stand == NORMAAL and GRADEN_HOGER in k):
         return await _temperatuur(hass, k, stand, geheugen, context)
     erin = stand in (AAN, BEPERKT, LADEN)
@@ -216,7 +269,10 @@ def staat_uit(hass: HomeAssistant, k: dict[str, Any]) -> bool:
 
 
 def anders_gezet(hass: HomeAssistant, k: dict[str, Any], stand: str) -> bool:
-    """Staat een verbruiker nu anders dan wij hem gezet hebben? (iemand deed het met de hand)"""
+    """Staat het nu anders dan wij het gezet hebben? (iemand deed het met de hand)"""
+    if DOEL_GEWOON in k:
+        st = hass.states.get(k[ENTITEIT])
+        return st is not None and _getal(_nu(st)) is not None and not zelfde(_nu(st), doel(hass, k, stand))
     if stand not in (AAN, UIT) or ENTITEIT not in k or k.get(WAARDE_UIT) is None:
         return False
     st = hass.states.get(k[ENTITEIT])

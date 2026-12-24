@@ -303,6 +303,15 @@
       },
       "price_vat": {
         "name": "Btw stroomprijs"
+      },
+      "regel_doel_groen": {
+        "name": "Temperatuur bij groen"
+      },
+      "regel_doel_gewoon": {
+        "name": "Temperatuur normaal"
+      },
+      "regel_doel_rood": {
+        "name": "Temperatuur bij rood"
       }
     }
   },
@@ -391,7 +400,8 @@
         "extra_leeg": "Vul ook in waar deze instelling op moet staan.",
         "extra_zelfde": "Dit is dezelfde entiteit als hierboven.",
         "acties_leeg": "Kies hier minstens één actie.",
-        "geen_remote_start": "Dit apparaat heeft geen Remote Start of geen programmakeuze in Home Connect. Zet het aan en probeer het opnieuw."
+        "geen_remote_start": "Dit apparaat heeft geen Remote Start of geen programmakeuze in Home Connect. Zet het aan en probeer het opnieuw.",
+        "buiten_grens": "Deze temperatuur is lager of hoger dan toegestaan."
       },
       "step": {
         "user": {
@@ -401,7 +411,7 @@
             "boiler": "Boiler: uit bij rood",
             "auto": "Auto: laden bij groen",
             "vaatwasser": "Vaatwasser (Home Connect): start bij groen",
-            "warmte": "Verwarming of warm water: iets hoger bij groen, iets lager bij rood",
+            "warmte": "Verwarming of warm water: warmer bij groen, minder bij rood",
             "zon": "Zonnepanelen: niet verkopen als dat geld kost",
             "batterij": "Thuisbatterij: laden uit het net als inkoop onder nul is",
             "seintje": "Seintje op de telefoon: goed moment voor de was",
@@ -413,16 +423,10 @@
           "description": "Alleen voor elektrisch verwarmen (warmtepomp, airco). Bij een gasketel heeft dit geen zin. We zetten nooit iets aan dat uit staat.",
           "data": {
             "naam": "Naam",
-            "entiteit": "Thermostaat of gewenste temperatuur",
-            "graden_gewoon": "Gewone temperatuur (mag leeg blijven)",
-            "graden_hoger": "Hoger bij groen",
-            "graden_lager": "Lager bij rood"
+            "entiteit": "Thermostaat of gewenste temperatuur"
           },
           "data_description": {
-            "entiteit": "Een thermostaat, warmwatertoestel of een getal zoals 'warmwatertemperatuur'.",
-            "graden_gewoon": "Aanbevolen bij warm water. Hierna gaan we altijd terug naar deze temperatuur, ook als iets anders hem intussen veranderde. Leeg: terug naar hoe het stond.",
-            "graden_hoger": "Vloerverwarming: 0,5 is genoeg. Warm water: bijvoorbeeld 5. Vul 0 in om dit niet te doen.",
-            "graden_lager": "Vul 0 in om dit niet te doen."
+            "entiteit": "Een thermostaat gaat iets hoger en lager. Voor warm water kies je de doeltemperatuur; dan vul je drie losse temperaturen in."
           }
         },
         "zon": {
@@ -574,6 +578,32 @@
           "data": {
             "naam": "Naam",
             "toestel": "Welke vaatwasser?"
+          }
+        },
+        "warmte_thermostaat": {
+          "title": "Hoeveel hoger en lager?",
+          "description": "De bewoner draait zelf aan de thermostaat. Wij gaan daar iets boven of onder zitten en zetten hem daarna terug.",
+          "data": {
+            "graden_hoger": "Hoger bij groen",
+            "graden_lager": "Lager bij rood"
+          },
+          "data_description": {
+            "graden_hoger": "Vloerverwarming: 0,5 is genoeg. Vul 0 in om dit niet te doen.",
+            "graden_lager": "Vul 0 in om dit niet te doen."
+          }
+        },
+        "warmte_graden": {
+          "title": "Welke temperaturen?",
+          "description": "Dit apparaat kan {laag} tot {hoog} graden. De bewoner kan de eerste drie later zelf wijzigen op het dashboard Slimme regels.",
+          "data": {
+            "doel_groen": "Bij groen",
+            "doel_gewoon": "Normaal",
+            "doel_rood": "Bij rood",
+            "laagste": "Laagst toegestaan (mag leeg blijven)",
+            "hoogste": "Hoogst toegestaan (mag leeg blijven)"
+          },
+          "data_description": {
+            "hoogste": "Zo blijft een elektrisch element uit, als dat pas boven een bepaalde temperatuur aangaat."
           }
         }
       }

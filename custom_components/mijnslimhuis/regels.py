@@ -52,6 +52,7 @@ PANELEN_TERUG = 0.7                                    # pas terug als uit laten
 EXPORT_MIN = 100                                       # W; minder verkoop is ruis
 BATTERIJ_VOL = 95                                      # %
 OPNIEUW_METEN = timedelta(hours=1)
+WARM_VANAF, WARM_UITERLIJK = timedelta(hours=18), timedelta(hours=30)  # warm water: zo lang na de vorige keer
 SEINTJE_VAN, SEINTJE_TOT, SEINTJE_AVOND = time(7), time(22), time(20)
 
 
@@ -85,6 +86,7 @@ class Beeld:
     prijzen: tuple[Prijs, ...] = ()
     groen: tuple[Blokje, ...] = ()                     # vaste blokken, ook die van de afgelopen twee dagen
     rood: tuple[Blokje, ...] = ()
+    tweede: tuple[Blokje, ...] = ()                    # groen van 2e keus, ook als het dashboard dat niet toont
     verwacht: tuple[Blokje, ...] = ()                  # groen dat waarschijnlijk komt maar nog niet vastligt
     net: float | None = None                           # W, positief = inkoop
     batterij: float | None = None                      # W, positief = ontladen
@@ -102,6 +104,11 @@ class Beeld:
         dagen = (lokaal.date() - hier.date()).days
         uur = lokaal.strftime("%H:%M")
         return uur if dagen <= 0 else f"morgen {uur}" if dagen == 1 else f"overmorgen {uur}"
+
+    def om(self, t: datetime) -> str:
+        """'om 20:00' of 'morgen om 03:00'."""
+        dag, _, uur = self.tijd(t).rpartition(" ")
+        return f"{dag} om {uur}".strip()
 
 
 @dataclass(frozen=True)
@@ -198,7 +205,7 @@ def verbruiker(b: Beeld, wanneer: str, uren: int, klaar_om: str = KLAAR_NIET, zo
         return Besluit(AAN, "groen", f"Stroom is nu goedkoop, tot {b.tijd(g.eind)}.", g.eind)
     if wanneer == BEHALVE_ROOD:
         r = next((x for x in sorted(b.rood, key=lambda x: x.begin) if x.begin > b.nu), None)
-        return Besluit(AAN, "gewoon", f"Gewoon aan. Gaat uit om {b.tijd(r.begin)}, dan is stroom duur." if r
+        return Besluit(AAN, "gewoon", f"Gewoon aan. Gaat {b.om(r.begin)} uit, dan is stroom duur." if r
                        else "Gewoon aan.", r.begin if r else None)
     if zon_over:
         return Besluit(AAN, "zon", "Draait op eigen zon.")
@@ -247,27 +254,78 @@ def vaatwasser(b: Beeld, niet_klaar: str | None = None, bezig: bool = False) -> 
     straks = vast or [x.begin for x in b.verwacht if x.begin > b.nu]
     if not straks:
         return Besluit(UIT, "wacht", "Klaargezet. Wacht op het volgende groene blok, dat is nog niet bekend.")
-    dag, _, uur = b.tijd(min(straks)).rpartition(" ")
-    return Besluit(UIT, "wacht", f"Klaargezet. Start {'' if vast else 'waarschijnlijk '}{dag}{' ' if dag else ''}om {uur}, "
+    return Besluit(UIT, "wacht", f"Klaargezet. Start {'' if vast else 'waarschijnlijk '}{b.om(min(straks))}, "
                                  "in het groene blok.", min(straks))
 
 
 # ---- verwarming, airco, warm water ----
 
-def warmte(b: Beeld) -> Besluit:
+def graden(waarde: float) -> str:
+    return f"{waarde:g} °C".replace(".", ",")
+
+
+def warm_blok(b: Beeld, uren: int, laatste: Blokje) -> Blokje | None:
+    """Warm water gaat ongeveer elke dag naar de groene temperatuur: begin uiterlijk 30 uur na de vorige keer.
+
+    Komt er op tijd een vast groen blok, dan is dit niet nodig (None). Anders een groen blok van 2e keus, en als dat
+    er ook niet is de goedkoopste uren zonder rood. Zoeken doen we vanaf 18 uur na de vorige keer."""
+    if laatste.loopt(b.nu):
+        return laatste
+    van, tot = laatste.begin + WARM_VANAF, laatste.begin + WARM_UITERLIJK
+    te_laat = b.nu > tot                                   # stond uit, of er waren geen prijzen
+    if any(b.nu < g.begin <= (b.nu + GROEN_KOMT if te_laat else tot) for g in b.groen):
+        return None
+    straks, duur = [p for p in b.prijzen if p.eind > b.nu], timedelta(hours=uren)
+    if not straks or straks[-1].eind < tot:                # eerst de prijzen van morgen afwachten
+        return None
+    mogelijk: list[tuple[float, Blokje]] = []
+    for i, eerste in enumerate(straks):
+        blok = Blokje(eerste.begin, eerste.begin + duur)
+        deel = [p for p in straks[i:] if p.eind <= blok.eind]
+        if not deel or deel[-1].eind != blok.eind:
+            break
+        if blok.begin >= van and not any(r.begin < blok.eind and r.eind > blok.begin for r in b.rood):
+            mogelijk.append((sum(p.inkoop * (p.eind - p.begin).total_seconds() for p in deel), blok))
+    if op_tijd := [(som, x) for som, x in mogelijk if x.begin <= tot]:
+        tweede = [(som, x) for som, x in op_tijd if any(t.begin == x.begin for t in b.tweede)]
+        return min(tweede or op_tijd, key=lambda x: (round(x[0], 6), x[1].begin))[1]
+    return mogelijk[0][1] if mogelijk and b.nu >= van else None
+
+
+def warmte(b: Beeld, doel: dict[str, float] | None = None, uren: int = 2, laatste: Blokje | None = None) -> Besluit:
+    """doel = de temperatuur per stand als de bewoner die zelf invult (warm water). Zonder doel is het een
+    thermostaat, die een beetje hoger of lager gaat dan de bewoner hem zette. laatste = wanneer het water voor het
+    laatst naar de groene temperatuur ging."""
+    extra, minder = ("Een beetje extra.", "Een beetje minder.") if doel is None else (
+        f"Doel {graden(doel[HOGER])}.", f"Doel {graden(doel[LAGER])}.")
     if b.prijs() is None:
         return Besluit(NORMAAL, "geen_prijs", "Er zijn nu geen prijzen, dus alles staat gewoon.")
-    if besluit := _inkoop_onder_nul(b, HOGER, "Een beetje extra."):
+    if besluit := _inkoop_onder_nul(b, HOGER, extra):
         return besluit
     if r := _loopt(b.rood, b.nu):
-        return Besluit(LAGER, "rood", f"Stroom is nu duur, tot {b.tijd(r.eind)}. Een beetje minder.", r.eind)
+        return Besluit(LAGER, "rood", f"Stroom is nu duur, tot {b.tijd(r.eind)}. {minder}", r.eind)
     if g := _loopt(b.groen, b.nu):
-        return Besluit(HOGER, "groen", f"Stroom is nu goedkoop, tot {b.tijd(g.eind)}. Een beetje extra.", g.eind)
-    straks = sorted([(x.begin, "extra") for x in b.groen if x.begin > b.nu]
-                    + [(x.begin, "minder") for x in b.rood if x.begin > b.nu])
+        return Besluit(HOGER, "groen", f"Stroom is nu goedkoop, tot {b.tijd(g.eind)}. {extra}", g.eind)
+    warm = warm_blok(b, uren, laatste) if laatste else None
+    if warm and warm.loopt(b.nu):
+        return Besluit(HOGER, "dagelijks", f"Even warm, want er is niet elke dag een groen blok. Tot {b.tijd(warm.eind)}. {extra}",
+                       warm.eind)
+    straks = sorted([(x.begin, HOGER) for x in (*b.groen, *((warm,) if warm else ())) if x.begin > b.nu]
+                    + [(x.begin, LAGER) for x in b.rood if x.begin > b.nu])
+    nu = "Staat gewoon." if doel is None else f"Gewoon {graden(doel[NORMAAL])}."
     if not straks:
-        return Besluit(NORMAAL, "gewoon", "Staat gewoon.")
-    return Besluit(NORMAAL, "gewoon", f"Staat gewoon. Om {b.tijd(straks[0][0])} een beetje {straks[0][1]}.", straks[0][0])
+        return Besluit(NORMAAL, "gewoon", nu)
+    begin, stand = straks[0]
+    dan = f"een beetje {'extra' if stand == HOGER else 'minder'}" if doel is None else f"naar {graden(doel[stand])}"
+    om = b.om(begin)
+    return Besluit(NORMAAL, "gewoon", f"{nu} {om[0].upper()}{om[1:]} {dan}.", begin)
+
+
+def warm_geweest(d: Besluit, nu: datetime, laatste: Blokje | None) -> Blokje | None:
+    """Wat na dit besluit de laatste keer warm is."""
+    if d.reden not in ("groen", "dagelijks") or laatste is None or laatste.loopt(nu):
+        return laatste
+    return Blokje(nu, d.tot)
 
 
 # ---- thuisbatterij ----
@@ -388,8 +446,8 @@ def bericht(b: Beeld) -> Bericht | None:
 
 # ---- vooruitkijken ----
 
-def verloop(b: Beeld, soort: str, wanneer: str = BEHALVE_ROOD, uren: int = 3, klaar_om: str = KLAAR_NIET
-            ) -> list[tuple[datetime, datetime, str, str]]:
+def verloop(b: Beeld, soort: str, wanneer: str = BEHALVE_ROOD, uren: int = 3, klaar_om: str = KLAAR_NIET,
+            doel: dict[str, float] | None = None, laatste: Blokje | None = None) -> list[tuple[datetime, datetime, str, str]]:
     """Wat het apparaat gaat doen zolang de prijzen bekend zijn: (begin, eind, stand, reden). Precies dezelfde
     regels als nu, dus de tijdlijn op het dashboard klopt altijd. Eigen zon is niet te voorspellen en telt niet mee."""
     uit: list[tuple[datetime, datetime, str, str]] = []
@@ -403,7 +461,8 @@ def verloop(b: Beeld, soort: str, wanneer: str = BEHALVE_ROOD, uren: int = 3, kl
         elif soort == VAATWASSER:
             d = vaatwasser(dan)
         elif soort == WARMTE:
-            d = warmte(dan)
+            d = warmte(dan, doel, uren, laatste)
+            laatste = warm_geweest(d, van, laatste)
         elif soort == BATTERIJ:
             d = batterij(dan)
         elif soort == SEINTJE:

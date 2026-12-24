@@ -77,12 +77,27 @@ class MshRegelsCard extends LitElement {
         aria-checked=${o === st.state ? "true" : "false"} class=${o === st.state ? "on" : ""} @click=${() => this._pick(id, o)}>${o}</button>`)}</span></div>`;
   }
 
+  _graden(a, kleur) {
+    const rij = [["doel_groen", "Groen", kleur.g2], ["doel_gewoon", "Normaal", kleur.n], ["doel_rood", "Rood", kleur.d2]]
+      .map(([wat, naam, c]) => ({ id: a[wat], naam, c, st: this._st(a[wat]) })).filter((x) => x.st);
+    if (!rij.length) return nothing;
+    return html`<div class="field graden">${rij.map((x) => html`<label><span><i style="background:${x.c}"></i>${x.naam}</span>
+        <span class="gr"><input type="number" inputmode="decimal" aria-label=${`Temperatuur ${x.naam.toLowerCase()}`} step=${x.st.attributes.step}
+          min=${x.st.attributes.min} max=${x.st.attributes.max} .value=${OFF.includes(x.st.state) ? "" : String(Number(x.st.state))}
+          @change=${(e) => this._zetGraden(x.id, e.target)}>°C</span></label>`)}</div>${rij.map((x) => this._note(x.id))}`;
+  }
+  async _zetGraden(id, veld) {
+    const { min, max } = this._st(id).attributes, w = veld.valueAsNumber, oud = String(Number(this._st(id).state));
+    if (!(w >= min && w <= max)) { veld.value = oud; this._flash(id, `Kies een temperatuur van ${min} tot ${max} graden.`); return; }
+    if (!await this._call(id, "number", "set_value", { value: w })) veld.value = oud;
+  }
+
   /** Kleur en patroon van een stuk tijdlijn. Uit is altijd een lijn in plaats van een vlak, dus ook zonder kleur te zien. */
   _vak(stand, reden, kleur, neg) {
     if (reden === "inkoop_negatief") return { bg: neg.buy };
     if (stand === "beperkt") return { bg: neg.sellBar };
     if (stand === "uit" || stand === "lager") return { bg: reden === "rood" ? kleur.d2 : kleur.n, dun: true };
-    if (["groen", "nacht", "zon", "bezig"].includes(reden)) return { bg: kleur.g2 };
+    if (["groen", "dagelijks", "nacht", "zon", "bezig"].includes(reden)) return { bg: kleur.g2 };
     return { bg: kleur.n };
   }
 
@@ -112,14 +127,14 @@ class MshRegelsCard extends LitElement {
     const d = st.attributes, stand = st.state, slim = stand !== "staat_uit", kijkt = this._on(a.meekijken);
     const hand = this._st(a.nu_aan), handAan = hand?.state === "on";
     const vak = this._vak(stand, d.reden, kleur, neg);
-    const actief = ["groen", "nacht", "zon", "rood", "inkoop_negatief", "verkoop_negatief", "bezig"].includes(d.reden);
+    const actief = ["groen", "dagelijks", "nacht", "zon", "rood", "inkoop_negatief", "verkoop_negatief", "bezig"].includes(d.reden);
     const c = !slim || !actief ? "" : stand === "beperkt" ? neg.sell : vak.bg;
     return html`<section class="box app ${slim ? "" : "stil"}">
       <div class="kop">
         <span class="rond" style=${c ? `background:${c};color:${stand === "beperkt" ? neg.sellText : d.reden === "inkoop_negatief" ? neg.buyText : "#fff"}` : ""}>
           <ha-icon icon=${ICONS[a.soort]}></ha-icon></span>
         <span class="naam"><h2>${a.naam}</h2>
-          <span class="stand">${kijkt && slim ? "Zou nu: " : ""}${a.soort === "vaatwasser" && slim ? (VAAT[d.reden] || "Niet klaargezet") : a.soort === "seintje" ? (stand === "aan" ? "Goed moment" : slim ? "Wacht" : STAND[stand]) : STAND[stand] || "Even wachten"}${
+          <span class="stand">${kijkt && slim ? "Zou nu: " : ""}${a.soort === "vaatwasser" && slim ? (VAAT[d.reden] || "Niet klaargezet") : a.soort === "seintje" ? (stand === "aan" ? "Goed moment" : slim ? "Wacht" : STAND[stand]) : (slim && d.doel !== null && d.doel !== undefined) ? `${String(d.doel).replace(".", ",")} °C` : STAND[stand] || "Even wachten"}${
             d.vermogen !== null && d.vermogen !== undefined ? html`<span class="sub"> · ${watt(d.vermogen)} W</span>` : nothing}</span></span>
         ${kijkt && slim ? html`<span class="tag"><ha-icon icon="mdi:eye-outline"></ha-icon>Kijkt mee</span>` : nothing}
       </div>
@@ -129,6 +144,7 @@ class MshRegelsCard extends LitElement {
       ${slim ? this._tijdlijn(d.verloop, kleur, neg) : nothing}
       <div class="bedien">
         ${this._check(a.aan, "Slim regelen")}
+        ${slim ? this._graden(a, kleur) : nothing}
         ${slim ? this._uren(a.uren) : nothing}
         ${slim ? this._keuze(a.klaar_om, "Elke ochtend klaar om", (o) => (o === "niet" ? "Niet nodig" : o)) : nothing}
       </div>
@@ -238,6 +254,13 @@ class MshRegelsCard extends LitElement {
     .seg { display: inline-flex; background: var(--msh-field); border-radius: 8px; padding: 3px; gap: 2px; flex: none; }
     .seg button { font: inherit; font-size: 13px; min-width: 34px; padding: 6px 11px; border-radius: 6px; border: 0; background: transparent; color: var(--secondary-text-color); cursor: pointer; }
     .seg button.on { background: var(--msh-card); color: var(--primary-text-color); box-shadow: 0 1px 2px rgba(0, 0, 0, .25); }
+    .graden { gap: 10px; } .graden label { flex: 1; min-width: 0; display: grid; gap: 6px; }
+    .graden label > span:first-child { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+    .graden i { width: 10px; height: 10px; border-radius: 3px; }
+    .gr { display: flex; align-items: center; gap: 4px; background: var(--msh-field); border-radius: 8px; padding: 0 10px 0 0; color: var(--secondary-text-color); }
+    .gr input { font: inherit; font-size: 15px; width: 100%; min-width: 0; border: 0; background: transparent; color: var(--primary-text-color); padding: 9px 0 9px 10px; border-radius: 8px;
+      appearance: textfield; -moz-appearance: textfield; }
+    .gr input::-webkit-inner-spin-button { display: none; } .gr input:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); }
     .selwrap { position: relative; flex: none; }
     .selwrap::after { content: ""; position: absolute; right: 12px; top: 50%; width: 6px; height: 6px; margin-top: -5px;
       border: solid var(--secondary-text-color); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none; }

@@ -303,6 +303,15 @@
       },
       "price_vat": {
         "name": "Electricity price VAT"
+      },
+      "regel_doel_groen": {
+        "name": "Temperature at green"
+      },
+      "regel_doel_gewoon": {
+        "name": "Normal temperature"
+      },
+      "regel_doel_rood": {
+        "name": "Temperature at red"
       }
     }
   },
@@ -391,7 +400,8 @@
         "extra_leeg": "Also enter the value for this setting.",
         "extra_zelfde": "This is the same entity as above.",
         "acties_leeg": "Choose at least one action here.",
-        "geen_remote_start": "This appliance has no Remote Start or no program choice in Home Connect. Switch it on and try again."
+        "geen_remote_start": "This appliance has no Remote Start or no program choice in Home Connect. Switch it on and try again.",
+        "buiten_grens": "This temperature is lower or higher than allowed."
       },
       "step": {
         "user": {
@@ -401,7 +411,7 @@
             "boiler": "Boiler: off at red",
             "auto": "Car: charge at green",
             "vaatwasser": "Dishwasher (Home Connect): start at green",
-            "warmte": "Heating or hot water: a bit higher at green, a bit lower at red",
+            "warmte": "Heating or hot water: warmer at green, less at red",
             "zon": "Solar panels: do not sell when that costs money",
             "batterij": "Home battery: charge from the grid when the purchase price is below zero",
             "seintje": "Phone message: good moment for the laundry",
@@ -413,16 +423,10 @@
           "description": "Only for electric heating (heat pump, air conditioning). It makes no sense for a gas boiler. We never turn on something that is off.",
           "data": {
             "naam": "Name",
-            "entiteit": "Thermostat or target temperature",
-            "graden_gewoon": "Normal temperature (may stay empty)",
-            "graden_hoger": "Higher at green",
-            "graden_lager": "Lower at red"
+            "entiteit": "Thermostat or target temperature"
           },
           "data_description": {
-            "entiteit": "A thermostat, water heater or a number such as 'hot water temperature'.",
-            "graden_gewoon": "Recommended for hot water. We always go back to this temperature, even if something else changed it meanwhile. Empty: back to how it was.",
-            "graden_hoger": "Underfloor heating: 0.5 is enough. Hot water: for example 5. Enter 0 to skip this.",
-            "graden_lager": "Enter 0 to skip this."
+            "entiteit": "A thermostat goes slightly up and down. For hot water choose the target temperature; you then enter three separate temperatures."
           }
         },
         "zon": {
@@ -574,6 +578,32 @@
           "data": {
             "naam": "Name",
             "toestel": "Which dishwasher?"
+          }
+        },
+        "warmte_thermostaat": {
+          "title": "How much higher and lower?",
+          "description": "Residents set the thermostat themselves. We go slightly above or below it and put it back afterwards.",
+          "data": {
+            "graden_hoger": "Higher at green",
+            "graden_lager": "Lower at red"
+          },
+          "data_description": {
+            "graden_hoger": "Underfloor heating: 0.5 is enough. Enter 0 to skip.",
+            "graden_lager": "Enter 0 to skip this."
+          }
+        },
+        "warmte_graden": {
+          "title": "Which temperatures?",
+          "description": "This device can do {laag} to {hoog} degrees. Residents can change the first three later on the Smart rules dashboard.",
+          "data": {
+            "doel_groen": "At green",
+            "doel_gewoon": "Normal",
+            "doel_rood": "At red",
+            "laagste": "Lowest allowed (may stay empty)",
+            "hoogste": "Highest allowed (may stay empty)"
+          },
+          "data_description": {
+            "hoogste": "This keeps an electric element off if it only starts above a certain temperature."
           }
         }
       }

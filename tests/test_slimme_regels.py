@@ -6,6 +6,7 @@ from homeassistant.components.frontend import DATA_PANELS
 from homeassistant.components.lovelace.const import LOVELACE_DATA
 from homeassistant.config_entries import ConfigEntryDisabler, ConfigSubentryData
 from homeassistant.core import callback
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
@@ -28,7 +29,8 @@ AUTO = {K.SOORT: "auto", K.NAAM: "Laadpaal", K.WANNEER: R.ALLEEN_GROEN, K.ENTITE
         K.WAARDE_IN: "Laden", K.WAARDE_UIT: "Pauze"}
 BATTERIJ = {K.SOORT: "batterij", K.NAAM: "Thuisbatterij", K.ENTITEIT: "input_select.batterij", K.WAARDE_IN: "manual",
             K.EXTRA: "input_number.vermogen", K.EXTRA_WAARDE: -2000}
-WARMTE = {K.SOORT: "warmte", K.NAAM: "Warm water", K.ENTITEIT: "input_number.water", K.GRADEN_HOGER: 5, K.GRADEN_LAGER: 3}
+WARMTE = {K.SOORT: "warmte", K.NAAM: "Warm water", K.ENTITEIT: "input_number.water", K.GRADEN_HOGER: 8, K.GRADEN_LAGER: 10}
+WATER = {K.SOORT: "warmte", K.NAAM: "Warm water", K.ENTITEIT: "input_number.water", K.DOEL_GROEN: 58, K.DOEL_GEWOON: 50, K.DOEL_ROOD: 42}
 ZON = {K.SOORT: "zon", K.NAAM: "Zonnepanelen", K.PANELEN_MANIER: R.BEGRENZEN, K.ENTITEIT: "input_number.limiet", K.WAARDE_IN: 0}
 
 
@@ -46,7 +48,7 @@ class Huis:
         assert await async_setup_component(h, "input_select", {"input_select": {
             "laadpaal": {"options": ["Laden", "Pauze"]}, "batterij": {"options": ["smart", "manual", "off"]}}})
         assert await async_setup_component(h, "input_number", {"input_number": {
-            "vermogen": {"min": -3000, "max": 3000, "initial": 0}, "water": {"min": 40, "max": 60, "initial": 50},
+            "vermogen": {"min": -3000, "max": 3000, "initial": 0}, "water": {"min": 30, "max": 65, "initial": 50},
             "limiet": {"min": 0, "max": 5000, "initial": 5000}}})
         self.entry = MockConfigEntry(domain=DOMAIN, title="Mijn Slim Huis", data={}, options={**OPTIES, **opties}, subentries_data=[
             ConfigSubentryData(data=k, subentry_type=SUBENTRY, title=k[K.NAAM], unique_id=None) for k in koppelingen])
@@ -179,36 +181,97 @@ async def test_battery_charges_from_the_grid_only_below_zero(huis):
     assert (huis.st("input_select.batterij"), float(huis.st("input_number.vermogen"))) == ("smart", 0)
 
 
-async def test_hot_water_up_down_and_back(huis):
-    await huis.start(WARMTE)
+async def test_hot_water_has_three_own_temperatures(huis):
+    await huis.start(WATER)
     w = lambda: float(huis.st("input_number.water"))  # noqa: E731
-    for wat, graden in (("groen", 55), ("rood", 47), ("gewoon", 50), ("groen", 55)):
-        await huis.alsof(wat)
-        assert w() == graden
-    await huis.zet("input_number.water", 52)           # zelf veranderd: dat is de nieuwe gewone stand
-    await huis.alsof("rood")
-    assert w() == 49
-    await huis.alsof("gewoon")
-    assert w() == 52
-
-
-async def test_fixed_normal_temperature_survives_another_integration(huis):
-    """Een badknop van een andere integratie zet het doel op 60 en later op 56: de regel blijft rond 50 werken."""
-    await huis.start({**WARMTE, K.GRADEN_GEWOON: 50, K.GRADEN_HOGER: 8, K.GRADEN_LAGER: 10})
-    w = lambda: float(huis.st("input_number.water"))  # noqa: E731
-    await huis.zet("input_number.water", 60)
+    assert w() == 50 and not huis.regelaar.log
+    await huis.zet("input_number.water", 60)           # een badknop van een andere integratie
     await huis.straks()
-    assert w() == 60                                   # blijft staan tot de volgende wissel
-    for wat, graden in (("groen", 58), ("gewoon", 50), ("rood", 40), ("gewoon", 50)):
+    assert w() == 60 and huis.hass.states.get(huis.eid("sensor", f"msh_regel_{huis.regel().id}_status")).attributes["anders_gezet"]
+    for wat, graden in (("groen", 58), ("gewoon", 50), ("rood", 42), ("gewoon", 50)):
         await huis.alsof(wat)
         assert w() == graden
-    await huis.alsof("groen")
-    await huis.zet("input_number.water", 56)
-    await huis.alsof("rood")
-    assert w() == 40
     huis.regelaar.zet_aan(False)
     await huis.hass.async_block_till_done()
     assert w() == 50
+
+
+async def test_residents_change_the_temperatures_themselves(huis):
+    await huis.start({**WATER, K.HOOGSTE: 58})
+    uid = f"msh_regel_{huis.regel().id}_doel_"
+    await huis.alsof("groen")
+    assert huis.regel().besluit.tekst.endswith("Doel 58 °C.")
+    await huis.dienst("number", "set_value", uid + "groen", value=55)       # geldt nu: meteen
+    assert float(huis.st("input_number.water")) == 55
+    await huis.dienst("number", "set_value", uid + "gewoon", value=48)      # geldt straks
+    assert float(huis.st("input_number.water")) == 55
+    await huis.alsof("gewoon")
+    assert float(huis.st("input_number.water")) == 48
+    with pytest.raises(ServiceValidationError):                              # grens van de beheerder
+        await huis.dienst("number", "set_value", uid + "groen", value=59)
+    await huis.hass.config_entries.async_reload(huis.entry.entry_id)
+    await huis.hass.async_block_till_done()
+    assert float(huis.st(huis.eid("number", uid + "groen"))) == 55
+    assert huis.hass.states.get(huis.eid("number", uid + "groen")).attributes["max"] == 58
+
+
+async def test_hot_water_remembers_when_it_was_last_warm(huis):
+    await huis.start(WATER)
+    r = huis.regel()
+    assert r.warm                                            # begint te tellen bij het koppelen
+    r.warm = ["2020-01-01T00:00:00+00:00", "2020-01-01T02:00:00+00:00"]
+    voor = list(r.warm)
+    await huis.alsof("groen")
+    assert r.warm == voor                                    # doen alsof telt niet mee
+    await huis.hass.config_entries.async_reload(huis.entry.entry_id)
+    await huis.hass.async_block_till_done()
+    assert huis.regel().warm == voor
+
+
+async def test_older_coupling_becomes_three_temperatures(huis):
+    """Gekoppeld met proef2 als 8 hoger en 10 lager, met het water op 50."""
+    await huis.start(WARMTE)
+    assert huis.regel().graden == {K.DOEL_GROEN: 58, K.DOEL_GEWOON: 50, K.DOEL_ROOD: 40}
+    await huis.alsof("rood")
+    assert float(huis.st("input_number.water")) == 40
+
+
+async def test_older_coupling_that_is_busy_keeps_its_own_base(huis):
+    await huis.start(WARMTE, aan=False)
+    r = huis.regel()
+    r.graden, r.geheugen, r.gezet, r.meekijken = None, {"input_number.water": {"was": 50, "gezet": 58}}, "hoger", False
+    await huis.zet("input_number.water", 58)
+    await huis.straks()
+    assert r.graden[K.DOEL_GEWOON] == 50 and float(huis.st("input_number.water")) == 50
+
+
+async def test_watching_never_touches_the_water_and_a_test_puts_it_back(huis):
+    await huis.start(WATER, aan=False)
+    await huis.zet("input_number.water", 53)
+    await huis.alsof("groen")
+    assert float(huis.st("input_number.water")) == 53
+    await huis.dienst("button", "press", f"msh_regel_{huis.regel().id}_testen")
+    assert float(huis.st("input_number.water")) == 58
+    await huis.straks(2)
+    assert float(huis.st("input_number.water")) == 53
+
+
+async def test_thermostat_goes_a_little_up_and_down(huis):
+    """Aan een thermostaat draait de bewoner zelf: dat is steeds de nieuwe basis."""
+    async def zet(call):
+        huis.hass.states.async_set("climate.woon", "heat", {"temperature": call.data["temperature"]})
+
+    huis.hass.services.async_register("climate", "set_temperature", zet)
+    huis.hass.states.async_set("climate.woon", "heat", {"temperature": 20})
+    await huis.start({**WARMTE, K.ENTITEIT: "climate.woon", K.GRADEN_HOGER: 0.5, K.GRADEN_LAGER: 0.5})
+    w = lambda: huis.hass.states.get("climate.woon").attributes["temperature"]  # noqa: E731
+    assert huis.eid("number", f"msh_regel_{huis.regel().id}_doel_groen") is None
+    for wat, graden in (("groen", 20.5), ("rood", 19.5), ("gewoon", 20)):
+        await huis.alsof(wat)
+        assert w() == graden
+    huis.hass.states.async_set("climate.woon", "heat", {"temperature": 21})
+    await huis.alsof("rood")
+    assert w() == 20.5
 
 
 async def test_panels_are_limited_after_five_minutes_and_given_back(huis):
@@ -244,7 +307,7 @@ async def test_own_sun(huis):
 async def test_everything_back_when_switched_off(huis):
     await huis.start(BOILER, WARMTE)
     await huis.alsof("rood")
-    assert huis.st("input_boolean.boiler") == "off" and float(huis.st("input_number.water")) == 47
+    assert huis.st("input_boolean.boiler") == "off" and float(huis.st("input_number.water")) == 40
     await huis.dienst("switch", "turn_off", "msh_switch_rules")
     assert huis.st("input_boolean.boiler") == "on" and float(huis.st("input_number.water")) == 50
     assert huis.st(huis.eid("sensor", f"msh_regel_{huis.regel().id}_status")) == "staat_uit"
@@ -283,7 +346,7 @@ async def test_reload_changes_nothing_and_remembers(huis):
     assert await huis.hass.config_entries.async_reload(huis.entry.entry_id)
     await huis.hass.async_block_till_done()
     assert not [d for d in keer if d.startswith("input_")] and not huis.regel().meekijken
-    assert float(huis.st("input_number.water")) == 47
+    assert float(huis.st("input_number.water")) == 40
     await huis.alsof("gewoon")
     assert float(huis.st("input_number.water")) == 50 and huis.st("input_boolean.boiler") == "on"
 
@@ -391,7 +454,8 @@ async def test_couple_a_boiler_in_three_small_steps(huis):
     ("batterij", [{K.NAAM: "Accu", K.ENTITEIT: "input_select.batterij"},
                   {K.WAARDE_IN: "manual", K.EXTRA: "input_number.vermogen", K.EXTRA_WAARDE: -2000}], {**BATTERIJ, K.NAAM: "Accu"}),
     ("zon", [{K.NAAM: "Zonnepanelen", K.PANELEN_MANIER: R.BEGRENZEN, K.ENTITEIT: "input_number.limiet"}, {K.WAARDE_IN: 0}], ZON),
-    ("warmte", [{K.NAAM: "Warm water", K.ENTITEIT: "input_number.water", K.GRADEN_HOGER: 5, K.GRADEN_LAGER: 3}], WARMTE),
+    ("warmte", [{K.NAAM: "Warm water", K.ENTITEIT: "input_number.water"},
+                {K.DOEL_GROEN: 58, K.DOEL_GEWOON: 50, K.DOEL_ROOD: 42}], WATER),
     ("auto", [{K.NAAM: "Laadpaal", K.WANNEER: R.ALLEEN_GROEN, K.ENTITEIT: "input_select.laadpaal"},
               {K.WAARDE_IN: "Laden", K.WAARDE_UIT: "Pauze"}, {K.ALLEEN_ALS: "input_boolean.auto_aangesloten", K.VERMOGEN: 7000}],
      {**AUTO, K.ALLEEN_ALS: "input_boolean.auto_aangesloten", K.VERMOGEN: 7000}),

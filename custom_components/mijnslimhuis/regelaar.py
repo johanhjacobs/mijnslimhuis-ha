@@ -79,6 +79,8 @@ class Regel:
     bericht: str | None = None                         # laatste seintje
     zon_aan: bool = False
     al_uit: bool = False                               # stond al uit toen rood begon: dan zetten wij hem niet aan
+    graden: dict[str, float] | None = None             # warm water: temperatuur bij groen, gewoon en rood
+    warm: list[str] | None = None                      # begin en eind van de laatste keer warm water bij groen
     nieuwe_vaat: bool = False                          # vaatwasser: Remote Start is uit geweest sinds de vorige beurt
     gemeld: str | None = None                          # bij meekijken: laatste stand in het logboek
     # alleen in het geheugen
@@ -86,14 +88,32 @@ class Regel:
     fout: str | None = None
     klok: datetime | None = None                       # sinds wanneer een wissel op zich laat wachten
     klok_voor: str | None = None
+    opnieuw: bool = False                              # temperatuur gewijzigd: nog eens zetten
     lijn: tuple[Any, list[list[str]]] | None = None    # tijdlijn voor het dashboard, met waar hij bij hoort
 
     BEWAAR = ("aan", "meekijken", "uren", "klaar_om", "gezet", "geheugen", "hand", "voor", "bericht", "zon_aan", "al_uit",
-              "nieuwe_vaat", "gemeld")
+              "graden", "warm", "nieuwe_vaat", "gemeld")
 
     @property
     def soort(self) -> str:
         return self.k[koppelen.SOORT]
+
+    @property
+    def eigen_graden(self) -> bool:
+        """Drie losse temperaturen in plaats van iets hoger en lager. Aan een thermostaat draait de bewoner zelf;
+        een doeltemperatuur voor warm water staat vast."""
+        return self.soort == regels.WARMTE and koppelen.domein(self.k[koppelen.ENTITEIT]) != "climate"
+
+    @property
+    def nu(self) -> dict[str, Any]:
+        """De koppeling met de temperaturen zoals ze nu ingevuld zijn."""
+        return {**self.k, **(self.graden or {})}
+
+    def laatst_warm(self) -> Blokje | None:
+        return Blokje(*(datetime.fromisoformat(t) for t in self.warm)) if self.warm else None
+
+    def doelen(self) -> dict[str, float] | None:
+        return {s: self.graden[v] for s, v in koppelen.DOEL.items()} if self.graden else None
 
     @property
     def wanneer(self) -> str:
@@ -137,12 +157,13 @@ class Regelaar:
             oud = bekend.pop(sid, None)
             r = Regel(sid, sub.title, k, uren=int(regels.UREN_STANDAARD.get(k[koppelen.SOORT], 3)),
                       klaar_om="07:00" if k[koppelen.SOORT] == regels.AUTO else KLAAR_NIET)
+            r.graden = _graden_uit(k)
             if oud:
                 self._lees(r, oud)
                 if oud.get("koppeling") != k:
                     self._oud.append(self._lees(Regel(sid, oud["titel"], oud["koppeling"]), oud))
                     r.gezet, r.geheugen, r.voor, r.hand, r.zon_aan, r.al_uit = None, None, None, None, False, False
-                    r.nieuwe_vaat = False
+                    r.nieuwe_vaat, r.graden = False, _graden_uit(k)
             self.regels[sid] = r
         for sid, oud in bekend.items():
             self._oud.append(self._lees(Regel(sid, oud["titel"], oud["koppeling"]), oud))
@@ -202,7 +223,7 @@ class Regelaar:
         geheugen = r.geheugen or {}
         try:
             if not r.al_uit:
-                await koppelen.zet(self.hass, r.k, gewoon(r.k), geheugen)
+                await koppelen.zet(self.hass, r.nu, gewoon(r.k), geheugen)
         except KoppelFout as err:
             if r.fout != str(err):
                 _LOGGER.warning("%s kon niet worden teruggezet: %s", r.titel, err)
@@ -240,6 +261,14 @@ class Regelaar:
         """Een instelling van de klant of beheerder, vanaf het dashboard."""
         setattr(r, naam, waarde)
         r.klok = None
+        self.nu_kijken()
+
+    @callback
+    def zet_graden(self, r: Regel, welke: str, waarde: float) -> None:
+        """Temperatuur bij groen, gewoon of rood. Geldt die stand nu, dan zetten we hem meteen om."""
+        r.graden = {**(r.graden or {}), welke: waarde}
+        if r.gezet is not None and koppelen.DOEL[r.gezet] == welke:
+            r.opnieuw = True
         self.nu_kijken()
 
     @callback
@@ -343,7 +372,7 @@ class Regelaar:
         """Prijzen, blokken en metingen van dit moment, of zoals de beheerder ze nadoet ("doe alsof")."""
         nu, p = dt_util.utcnow(), self.prices
         prijzen: list[Prijs] = []
-        blok: dict[str, list[Blokje]] = {CHEAP: [], EXPENSIVE: [], "verwacht": []}
+        blok: dict[str, list[Blokje]] = {CHEAP: [], EXPENSIVE: [], "tweede": [], "verwacht": []}
         if p is not None:
             for dag in sorted(p.data or {}):
                 prijzen += [Prijs(s.start, s.end, p.buy(s), p.sell(s)) for s in p.day(dag)]
@@ -353,8 +382,10 @@ class Regelaar:
                         blok["verwacht"].append(Blokje(b.start, b.end))
                     elif b.choice == 1 and not b.expected:
                         blok[soort].append(Blokje(b.start, b.end))
+                    elif soort == CHEAP:
+                        blok["tweede"].append(Blokje(b.start, b.end))
         b = Beeld(nu, dt_util.get_default_time_zone(), tuple(prijzen), tuple(blok[CHEAP]), tuple(blok[EXPENSIVE]),
-                  tuple(blok["verwacht"]), self.hub.net_power(), self.hub.battery_power(), self.hub.solar_power(),
+                  tuple(blok["tweede"]), tuple(blok["verwacht"]), self.hub.net_power(), self.hub.battery_power(), self.hub.solar_power(),
                   self.hub.battery_soc())
         return self._doe_alsof(b) if self.alsof else b
 
@@ -421,7 +452,10 @@ class Regelaar:
         if r.soort in VERBRUIKERS:
             return regels.verbruiker(b, r.wanneer, r.uren, r.klaar_om, self._zon_over(r, b))
         if r.soort == regels.WARMTE:
-            return regels.warmte(b)
+            besluit = regels.warmte(b, r.doelen(), r.uren, self._laatst_warm(r, b))
+            if warm := regels.warm_geweest(besluit, b.nu, None if self.alsof else r.laatst_warm()):
+                r.warm = [warm.begin.isoformat(), warm.eind.isoformat()]
+            return besluit
         if r.soort == regels.VAATWASSER:
             nu = self._volg(r)
             return regels.vaatwasser(b, self._niet_klaar(r, nu), nu.bezig)
@@ -434,6 +468,16 @@ class Regelaar:
             voor = VoorIngreep(datetime.fromisoformat(r.voor["sinds"]), r.voor["zon"], r.voor["laden"])
         return regels.zonnepanelen(b, r.k.get(koppelen.PANELEN_MANIER, regels.UITZETTEN), voor)
 
+    def _laatst_warm(self, r: Regel, b: Beeld) -> Blokje | None:
+        """Wanneer ging het water voor het laatst naar de groene temperatuur? Nieuw gekoppeld: het vorige groene blok,
+        en is dat er niet, dan tellen we vanaf nu."""
+        if not r.eigen_graden or self.alsof:               # doen alsof telt niet mee
+            return None
+        if r.warm is None:
+            vorige = max((g for g in b.groen if g.eind <= b.nu), key=lambda g: g.begin, default=Blokje(b.nu, b.nu))
+            r.warm = [vorige.begin.isoformat(), vorige.eind.isoformat()]
+        return r.laatst_warm()
+
     async def _behandel(self, r: Regel, b: Beeld) -> None:
         vorige = r.besluit
         if not self.aan or not r.aan:
@@ -441,6 +485,8 @@ class Regelaar:
             return
         if b.prijs() is None and self._gestart and b.nu - self._gestart < OPSTARTEN:
             r.besluit = vorige or Besluit(r.gezet or gewoon(r.k), "opstarten", "Net gestart, wacht op de prijzen.")
+            return
+        if r.eigen_graden and not r.graden and not self._neem_over(r):
             return
         test = await self._hand_voorbij(r, b)
         besluit = self._besluit(r, b)
@@ -474,6 +520,20 @@ class Regelaar:
         r.gemeld = None
         await self._schakel(r, b, besluit, vorige)
 
+    def _neem_over(self, r: Regel) -> bool:
+        """Koppeling van voor proef4, met graden erbij en eraf: daar drie losse temperaturen van maken."""
+        entiteit = r.k[koppelen.ENTITEIT]
+        gewoon_ = (r.geheugen or {}).get(entiteit, {}).get("was", koppelen.waarde_nu(self.hass, entiteit))
+        if gewoon_ is None:
+            r.fout = f"{entiteit} heeft nu geen waarde"
+            return False
+        r.graden = {koppelen.DOEL_GROEN: float(gewoon_) + float(r.k[koppelen.GRADEN_HOGER]), koppelen.DOEL_GEWOON: float(gewoon_),
+                    koppelen.DOEL_ROOD: float(gewoon_) - float(r.k[koppelen.GRADEN_LAGER])}
+        laag, hoog = koppelen.grenzen(self.hass, r.k)
+        r.graden = {w: round(min(max(g, laag), hoog), 1) for w, g in r.graden.items()}
+        r.fout = None
+        return True
+
     async def _hand_voorbij(self, r: Regel, b: Beeld) -> bool:
         """Handmatige stand of test afgelopen? Geeft True zolang er een test loopt."""
         if not r.hand:
@@ -485,7 +545,7 @@ class Regelaar:
             stand = hand["voor"] if hand["voor"] in (AAN, UIT) and r.soort in VERBRUIKERS else gewoon(r.k)
             geheugen = r.geheugen or {}
             try:
-                await koppelen.zet(self.hass, r.k, stand, geheugen)
+                await koppelen.na_test(self.hass, r.nu, stand, geheugen)
                 self._noteer(r, "Test klaar, alles staat weer zoals het stond.", "test")
                 r.gezet, r.fout, r.voor = None, None, None
             except KoppelFout as err:                  # volgende minuut nog eens proberen
@@ -498,22 +558,22 @@ class Regelaar:
 
     async def _schakel(self, r: Regel, b: Beeld, besluit: Besluit, vorige: Besluit | None) -> None:
         stand = besluit.stand
-        if r.gezet == stand and not (stand == NORMAAL and r.geheugen):
+        if r.gezet == stand and not r.opnieuw and not (stand == NORMAAL and r.geheugen):
             return
         zelf = besluit.reden in ("hand", "test")
         if stand == gewoon(r.k) and not zelf and (r.al_uit or (
-                r.gezet is None and not r.geheugen and r.wanneer == BEHALVE_ROOD)):
+                r.gezet is None and not r.geheugen and r.wanneer == BEHALVE_ROOD and not r.eigen_graden)):
             r.gezet, r.fout, r.al_uit = stand, None, False   # wij hebben niets veranderd, dus er is niets te doen
             return
         if stand == UIT and r.wanneer == BEHALVE_ROOD and not zelf and r.fout is None:
             # stond hij al uit (vakantie, storing), dan zetten we hem na rood ook niet aan
-            r.al_uit = koppelen.staat_uit(self.hass, r.k)
+            r.al_uit = koppelen.staat_uit(self.hass, r.nu)
         if stand == regels.BEPERKT and not r.voor:
             r.voor = {"sinds": b.nu.isoformat(), "zon": b.zon or 0.0, "laden": max(0.0, -(b.batterij or 0.0))}
         geheugen = r.geheugen if r.geheugen is not None else {}
         eerder = r.gezet
         try:
-            klaar = await koppelen.zet(self.hass, r.k, stand, geheugen)
+            klaar = await koppelen.zet(self.hass, r.nu, stand, geheugen)
         except KoppelFout as err:
             if r.fout != str(err):
                 self._noteer(r, f"{WOORDEN[stand].capitalize()} lukte niet: {err}. We proberen het opnieuw.", "fout")
@@ -523,12 +583,12 @@ class Regelaar:
         if not klaar:                                  # thermostaat staat uit: niets aan de hand, later weer kijken
             r.fout = None
             return
-        r.gezet, r.fout = stand, None
+        r.gezet, r.fout, r.opnieuw = stand, None, False
         if stand == AAN:
             r.al_uit = False
         if stand != regels.BEPERKT:
             r.voor = None
-        if stand != eerder:
+        if stand != eerder and not (eerder is None and stand == NORMAAL):
             self._noteer(r, f"{WOORDEN[stand].capitalize()}. {besluit.tekst}", "test" if besluit.reden == "test" else "")
 
     async def _regel_uit(self, r: Regel) -> None:
@@ -607,18 +667,19 @@ class Regelaar:
         return {
             "soort": r.soort, "tekst": d.tekst if d else "", "reden": d.reden if d else None,
             "tot": d.tot.isoformat() if d and d.tot else None, "fout": r.fout,
-            "anders_gezet": bool(r.aan and self.aan and not r.meekijken and r.gezet and koppelen.anders_gezet(self.hass, r.k, r.gezet)),
+            "anders_gezet": bool(r.aan and self.aan and not r.meekijken and r.gezet and koppelen.anders_gezet(self.hass, r.nu, r.gezet)),
             "vermogen": self._verbruik(r), "koppeling": omschrijf(self.hass, r.k),
             "verloop": self._tijdlijn(r, b),
+            "doel": koppelen.doel(self.hass, r.nu, d.stand) if r.graden and d and d.stand in koppelen.DOEL else None,
         }
 
     @staticmethod
     def _tijdlijn(r: Regel, b: Beeld) -> list[list[str]]:
         """Wat er de komende uren gebeurt. Alleen opnieuw rekenen bij een nieuw kwartier, prijzen, blokken of keuze."""
-        sleutel = (int(b.nu.timestamp()) // 900, b.prijzen, b.groen, b.rood, b.verwacht, r.uren, r.klaar_om)
+        sleutel = (int(b.nu.timestamp()) // 900, b.prijzen, b.groen, b.rood, b.tweede, b.verwacht, r.uren, r.klaar_om, tuple(r.warm or ()))
         if r.lijn is None or r.lijn[0] != sleutel:
             r.lijn = (sleutel, [[v.isoformat(), t.isoformat(), stand, reden] for v, t, stand, reden in
-                                regels.verloop(b, r.soort, r.wanneer, r.uren, r.klaar_om)])
+                                regels.verloop(b, r.soort, r.wanneer, r.uren, r.klaar_om, r.doelen(), r.laatst_warm())])
         return r.lijn[1]
 
     def nu_signaal(self) -> str:
@@ -637,6 +698,10 @@ class Regelaar:
         return {"aan": self.aan, "alsof": self.alsof, "log": self.log[-20:],
                 "regels": [{**r.naar_dict(), "besluit": {k: str(v) for k, v in asdict(r.besluit).items()} if r.besluit else None,
                             "fout": r.fout} for r in self.regels.values()]}
+
+
+def _graden_uit(k: dict[str, Any]) -> dict[str, float] | None:
+    return {v: float(k[v]) for v in koppelen.DOEL.values()} if koppelen.DOEL_GEWOON in k else None
 
 
 def vaatwasser_tekst(nu: vaatwasser.Stand) -> str:
@@ -667,10 +732,12 @@ def omschrijf(hass: HomeAssistant, k: dict[str, Any]) -> str:
         return "Bericht naar " + ", ".join(k[s.BERICHT_NAAR])
     if s.ACTIES_IN in k:
         return "Eigen acties"
+    if k[s.SOORT] == regels.WARMTE and s.domein(k[s.ENTITEIT]) != "climate":
+        grens = [f"{w} {waarde(float(k[g]))}" for w, g in (("laagste", s.LAAGSTE), ("hoogste", s.HOOGSTE)) if k.get(g) is not None]
+        return naam(k[s.ENTITEIT]) + (": " + ", ".join(grens) if grens else "")
     if s.GRADEN_HOGER in k:
         hoger, lager = (f"{float(k[g]):g}".replace(".", ",") for g in (s.GRADEN_HOGER, s.GRADEN_LAGER))
-        vast = f"gewoon {waarde(float(k[s.GRADEN_GEWOON]))}, " if k.get(s.GRADEN_GEWOON) is not None else ""
-        return f"{naam(k[s.ENTITEIT])}: {vast}+{hoger} bij groen, −{lager} bij rood"
+        return f"{naam(k[s.ENTITEIT])}: +{hoger} bij groen, −{lager} bij rood"
     if s.TERUG_KNOP in k:
         return f"{naam(k[s.ENTITEIT])}, terug met {naam(k[s.TERUG_KNOP])}"
     tekst = f"{naam(k[s.ENTITEIT])}: {waarde(k[s.WAARDE_IN])}"
@@ -691,7 +758,7 @@ async def async_alles_terug(hass: HomeAssistant) -> None:
         if r.schoon or r.al_uit:
             continue
         try:
-            await koppelen.zet(hass, r.k, gewoon(r.k), r.geheugen or {})
+            await koppelen.zet(hass, r.nu, gewoon(r.k), r.geheugen or {})
         except KoppelFout as err:
             _LOGGER.warning("%s kon niet worden teruggezet: %s", r.titel, err)
     await bewaard.async_remove()
