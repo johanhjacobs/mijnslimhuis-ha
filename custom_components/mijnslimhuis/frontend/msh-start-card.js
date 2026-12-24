@@ -1239,11 +1239,12 @@ class MshStartCard extends LitElement {
     return v === null ? null : v * (this._st(id).attributes.unit_of_measurement === "kW" ? 1000 : 1);
   }
 
-  /** Per fase een balkje vanaf de middellijn: inkoop omhoog, verkoop omlaag. Vol = 5000 W, net als de andere meters;
-   *  daarboven rood (Johan 24-12), beide kanten op: 25 A per fase is 5750 W en de zekering telt ze allebei. */
+  /** Per fase een balkje vanaf de middellijn: inkoop omhoog, verkoop omlaag. Vol = 200 W per ampère zekering:
+   *  5000 W bij 25 A, 7000 W bij 35 A (87%); daarboven rood (Johan 24-12), beide kanten op, want de zekering telt ze allebei. */
   _phases() {
     const c = this._config;
     if (this._st(c.show_phases)?.state !== "on" || !c.phases?.length) return nothing;
+    const full = (this._num(c.phase_fuse) || 25) * 200;
     const red = levelColours(!!this.hass.themes?.darkMode, this._st(c.colourblind)?.state === "on").d2;
     return html`<section class="box">
       <div class="head"><h2>Fases</h2><div class="legend"><span><i style="background:${BUY}"></i>inkoop</span>
@@ -1251,7 +1252,7 @@ class MshStartCard extends LitElement {
       <div class="phases">${c.phases.map((p) => {
         const plus = this._watts(p.plus), minus = p.minus ? this._watts(p.minus) : 0;
         const v = plus === null || minus === null ? null : Math.round(plus - minus);
-        const h = Math.min(1, Math.abs(v ?? 0) / MAX_W) * 50, high = Math.abs(v ?? 0) > MAX_W;
+        const h = Math.min(1, Math.abs(v ?? 0) / full) * 50, high = Math.abs(v ?? 0) > full;
         const text = v === null ? "geen meting" : v === 0 ? "0 W" : `${v < 0 ? "verkoop" : "inkoop"} ${watt(v)} W`;
         return html`<div class="phase" role="img" aria-label="${p.name}: ${text}">
           <div class="pbar"><i style="height:${h}%;${v < 0 ? "top" : "bottom"}:calc(50% + 1px);background:${high ? red : v < 0 ? SELL : BUY};border-radius:${v < 0 ? "0 0 4px 4px" : "4px 4px 0 0"}"></i></div>

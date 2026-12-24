@@ -217,6 +217,13 @@
           "wit": "White house",
           "blokjes": "Toy bricks"
         }
+      },
+      "phase_fuse": {
+        "name": "Fuse per phase",
+        "state": {
+          "25": "25 A",
+          "35": "35 A"
+        }
       }
     },
     "number": {

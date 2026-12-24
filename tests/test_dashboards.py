@@ -118,3 +118,11 @@ async def test_phases_switch_is_off_by_default(hass, entry, admin):
     assert hass.states.get(eid).state == "off"
     await hass.services.async_call("switch", "turn_on", {"entity_id": eid}, blocking=True)
     assert hass.states.get(eid).state == "on"
+
+
+async def test_phase_fuse_default_and_saved(hass, entry, admin):
+    await setup(hass, entry)
+    eid = er.async_get(hass).async_get_entity_id("select", "mijnslimhuis", "msh_select_phase_fuse")
+    assert hass.states.get(eid).state == "25"
+    await hass.services.async_call("select", "select_option", {"entity_id": eid, "option": "35"}, blocking=True)
+    assert hass.states.get(eid).state == "35" and entry.options["phase_fuse"] == "35"

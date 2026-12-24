@@ -217,6 +217,13 @@
           "wit": "Wit huis",
           "blokjes": "Bouwsteentjes"
         }
+      },
+      "phase_fuse": {
+        "name": "Zekering per fase",
+        "state": {
+          "25": "25 A",
+          "35": "35 A"
+        }
       }
     },
     "number": {

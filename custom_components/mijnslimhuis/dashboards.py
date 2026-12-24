@@ -67,6 +67,7 @@ def build_start(r: Resolver, chart: str = CHART_BOTH, phases: Phases = Phases())
         "prices_url": f"/{URL_PRIJZEN}", "house_style": r("select", "msh_select_house_style"),
         "festive": r("switch", "msh_switch_festive"),
         "show_phases": r("switch", "msh_switch_show_phases"), "phases": list(phases.items),
+        "phase_fuse": r("select", "msh_select_phase_fuse"),
     })
 
 
@@ -96,7 +97,7 @@ def build_systeem(r: Resolver, admin_id: str | None, phases: Phases = Phases()) 
               restart_required="msh_restart_required"),
         **ids("select", supplier="msh_select_price_supplier", resolution="msh_select_price_resolution",
               start_chart="msh_select_price_start_chart", house_style="msh_select_house_style",
-              block_rule="msh_select_block_rule"),
+              block_rule="msh_select_block_rule", phase_fuse="msh_select_phase_fuse"),
         **ids("number", markup="msh_number_price_markup", markup_sell="msh_number_price_markup_sell",
               vat="msh_number_price_vat", solar_threshold="msh_number_solar_threshold"),
     })
