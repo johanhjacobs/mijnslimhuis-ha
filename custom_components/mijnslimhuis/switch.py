@@ -13,6 +13,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from . import MshConfigEntry, MshData
 from .const import CONF_DYNAMIC_PRICE, CONF_PRICE_VAT_SELL, CONF_SECOND_CHOICE, CONF_SHOW_HOUSE_POWER, DOMAIN
 from .prices import PriceCoordinator
+from .regel_entiteiten import voeg_toe
 
 UNIQUE_VAT_SELL = "msh_switch_price_vat_sell"
 UNIQUE_SECOND_CHOICE = "msh_switch_block_second_choice"
@@ -231,6 +232,7 @@ async def async_setup_entry(
          OptionSwitch(entry, entry.runtime_data, CONF_DYNAMIC_PRICE, False, "mdi:cash-clock")]
     )
     data = entry.runtime_data
+    voeg_toe("switch", data.regelaar, data.hub, async_add_entities)
     if data.prices is not None:
         async_add_entities([VatSellSwitch(entry, data, data.prices), SecondChoiceSwitch(entry, data)])
         return

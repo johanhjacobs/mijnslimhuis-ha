@@ -112,6 +112,30 @@
       },
       "dynamic_price_sell": {
         "name": "Electricity sell price"
+      },
+      "rules": {
+        "name": "Smart rules",
+        "state": {
+          "groen": "Power is cheap",
+          "rood": "Power is expensive",
+          "gewoon": "Normal price",
+          "verkoop_onder_nul": "Selling below zero",
+          "inkoop_onder_nul": "Buying below zero",
+          "geen_prijs": "No prices"
+        }
+      },
+      "regel_status": {
+        "name": "Status",
+        "state": {
+          "aan": "On",
+          "uit": "Off",
+          "hoger": "A bit higher",
+          "lager": "A bit lower",
+          "normaal": "Normal",
+          "beperkt": "Not selling",
+          "laden": "Charging from the grid",
+          "staat_uit": "Not controlled"
+        }
       }
     },
     "binary_sensor": {
@@ -143,6 +167,9 @@
       },
       "updates_now": {
         "name": "Update now"
+      },
+      "regel_testen": {
+        "name": "Test"
       }
     },
     "switch": {
@@ -172,6 +199,18 @@
       },
       "festive": {
         "name": "Festive"
+      },
+      "rules": {
+        "name": "Smart rules"
+      },
+      "regel_aan": {
+        "name": "Smart control"
+      },
+      "regel_meekijken": {
+        "name": "Watch only"
+      },
+      "regel_nu_aan": {
+        "name": "On anyway"
       }
     },
     "select": {
@@ -213,6 +252,32 @@
           "tent": "Tent",
           "wit": "White house",
           "blokjes": "Toy bricks"
+        }
+      },
+      "rules_pretend": {
+        "name": "Smart rules pretend",
+        "state": {
+          "niet": "No",
+          "groen": "Power is cheap",
+          "rood": "Power is expensive",
+          "gewoon": "Normal price",
+          "verkoop_onder_nul": "Selling below zero",
+          "inkoop_onder_nul": "Buying below zero"
+        }
+      },
+      "regel_uren": {
+        "name": "Block length",
+        "state": {
+          "1": "1 hour",
+          "2": "2 hours",
+          "3": "3 hours",
+          "4": "4 hours"
+        }
+      },
+      "regel_klaar_om": {
+        "name": "Ready at",
+        "state": {
+          "niet": "Not needed"
         }
       }
     },
@@ -268,6 +333,223 @@
       "options": {
         "uur": "Per hour (hourly average)",
         "kwartier": "Per quarter hour"
+      }
+    },
+    "slim_wanneer": {
+      "options": {
+        "behalve_rood": "Off at red (otherwise just on)",
+        "alleen_groen": "On at green (otherwise wait)"
+      }
+    },
+    "slim_manier": {
+      "options": {
+        "begrenzen": "Limit: do not sell, keep solar power for house and battery",
+        "uitzetten": "Only completely off"
+      }
+    },
+    "slim_aan_uit": {
+      "options": {
+        "on": "On",
+        "off": "Off"
+      }
+    }
+  },
+  "config_subentries": {
+    "slim_apparaat": {
+      "entry_type": "Smart device",
+      "initiate_flow": {
+        "user": "Add smart device",
+        "reconfigure": "Change coupling"
+      },
+      "abort": {
+        "geen_prijzen": "Turn on dynamic electricity prices first (Configure, or on the System dashboard). Without prices there are no green and red blocks.",
+        "reconfigure_successful": "The coupling was changed."
+      },
+      "error": {
+        "naam_leeg": "Enter a name.",
+        "entiteit_leeg": "Choose what to switch, or turn on 'Choose my own actions'.",
+        "entiteit_weg": "This entity does not exist (any more).",
+        "al_gekoppeld": "This is already coupled to another smart device.",
+        "graden_nul": "Fill in at least one of the two.",
+        "telefoon_leeg": "Choose at least one phone.",
+        "zelfde_stand": "On and off must differ.",
+        "zelfde_knop": "Choose the other button here: the one to go back.",
+        "extra_leeg": "Also enter the value for this setting.",
+        "extra_zelfde": "This is the same entity as above.",
+        "acties_leeg": "Choose at least one action here."
+      },
+      "step": {
+        "user": {
+          "title": "What should run smart?",
+          "description": "Never couple a fridge, freezer, medical device, heating pump or network equipment.",
+          "menu_options": {
+            "boiler": "Boiler: off at red",
+            "auto": "Car: charge at green",
+            "warmte": "Heating or hot water: a bit higher at green, a bit lower at red",
+            "zon": "Solar panels: do not sell when that costs money",
+            "batterij": "Home battery: charge from the grid when the purchase price is below zero",
+            "seintje": "Phone message: good moment for the laundry",
+            "apparaat": "Other device on or off"
+          }
+        },
+        "warmte": {
+          "title": "Heating or hot water",
+          "description": "Only for electric heating (heat pump, air conditioning). It makes no sense for a gas boiler. We never turn on something that is off.",
+          "data": {
+            "naam": "Name",
+            "entiteit": "Thermostat or target temperature",
+            "graden_hoger": "Higher at green",
+            "graden_lager": "Lower at red"
+          },
+          "data_description": {
+            "entiteit": "A thermostat, water heater or a number such as 'hot water temperature'.",
+            "graden_hoger": "Underfloor heating: 0.5 is enough. Hot water: for example 5. Enter 0 to skip this.",
+            "graden_lager": "Enter 0 to skip this."
+          }
+        },
+        "zon": {
+          "title": "Solar panels",
+          "description": "We only step in when selling costs money and the solar power does not fit in the house or the battery.",
+          "data": {
+            "naam": "Name",
+            "manier": "What can the inverter do?",
+            "entiteit": "What should we change?",
+            "eigen_acties": "Choose my own actions"
+          },
+          "data_description": {
+            "manier": "Limiting is always better: your own solar power stays available for the house and the battery.",
+            "entiteit": "For example the export limit or the on/off switch of the inverter.",
+            "eigen_acties": "If one entity is not enough."
+          }
+        },
+        "batterij": {
+          "title": "Home battery",
+          "description": "Only when the purchase price is below zero do we let the battery charge from the grid. The rest of the time it controls itself.",
+          "data": {
+            "naam": "Name",
+            "entiteit": "Battery mode",
+            "eigen_acties": "Choose my own actions"
+          },
+          "data_description": {
+            "entiteit": "The list or switch that starts charging.",
+            "eigen_acties": "If one entity is not enough."
+          }
+        },
+        "seintje": {
+          "title": "Phone message",
+          "description": "One message per green block. During the day at the start, for a block at night at 20:00 the evening before.",
+          "data": {
+            "naam": "Name",
+            "bericht_naar": "To which phones?"
+          }
+        },
+        "stand_verbruiker": {
+          "title": "Which setting means on and off?",
+          "description": "{apparaat} is now: {nu}",
+          "data": {
+            "waarde_in": "On (may use power)",
+            "waarde_uit": "Off (waits)"
+          },
+          "data_description": {
+            "waarde_uit": "For a boiler or heat pump this may also be an economy mode."
+          }
+        },
+        "stand_zon": {
+          "title": "Which setting means not selling?",
+          "description": "{apparaat} is now: {nu}. Afterwards we put it back the way it was.",
+          "data": {
+            "waarde_in": "Do not sell"
+          }
+        },
+        "stand_batterij": {
+          "title": "Which setting means charging from the grid?",
+          "description": "{apparaat} is now: {nu}. Afterwards we put everything back the way it was. HomeWizard: choose to_full. Zendure: choose manual and enter the charging power below (negative is charging).",
+          "data": {
+            "waarde_in": "Charge from the grid",
+            "extra": "Charging power (optional)",
+            "extra_waarde": "Set the charging power to"
+          }
+        },
+        "knop": {
+          "title": "And how does it go back?",
+          "description": "{apparaat} turns it on or steps in. Choose the button, script or scene that undoes this.",
+          "data": {
+            "terug_knop": "Go back"
+          }
+        },
+        "acties": {
+          "title": "Own actions",
+          "description": "The same actions as in an automation. Keep them short, without delays.",
+          "data": {
+            "acties_in": "When on or stepping in",
+            "acties_uit": "When off or back to normal"
+          }
+        },
+        "meer": {
+          "title": "Extra sensors",
+          "description": "Everything here is optional.",
+          "data": {
+            "alleen_als": "Only take part when this is on",
+            "vermogen_sensor": "Power of this device"
+          },
+          "data_description": {
+            "alleen_als": "For example 'car connected'.",
+            "vermogen_sensor": "The dashboard then shows what the device uses now."
+          }
+        },
+        "meer_groen": {
+          "title": "Extra sensors",
+          "description": "Everything here is optional.",
+          "data": {
+            "alleen_als": "Only take part when this is on",
+            "vermogen_sensor": "Power of this device",
+            "vermogen": "Also on with own solar power, from"
+          },
+          "data_description": {
+            "alleen_als": "For example 'car connected'.",
+            "vermogen_sensor": "The dashboard then shows what the device uses now.",
+            "vermogen": "Enter how much the device uses. With that much solar power left, it also turns on outside green."
+          }
+        },
+        "boiler": {
+          "title": "Boiler",
+          "data": {
+            "naam": "Name",
+            "wanneer": "When?",
+            "entiteit": "What should we switch?",
+            "eigen_acties": "Choose my own actions"
+          },
+          "data_description": {
+            "entiteit": "A switch, a list or a button. Set the thermostat of the boiler itself to at least 60 degrees.",
+            "eigen_acties": "If one entity is not enough."
+          }
+        },
+        "auto": {
+          "title": "Car",
+          "data": {
+            "naam": "Name",
+            "wanneer": "When?",
+            "entiteit": "What should we switch?",
+            "eigen_acties": "Choose my own actions"
+          },
+          "data_description": {
+            "entiteit": "The switch or list of the charger that starts and pauses charging. No smart plug.",
+            "eigen_acties": "If one entity is not enough."
+          }
+        },
+        "apparaat": {
+          "title": "Other device",
+          "data": {
+            "naam": "Name",
+            "wanneer": "When?",
+            "entiteit": "What should we switch?",
+            "eigen_acties": "Choose my own actions"
+          },
+          "data_description": {
+            "entiteit": "A switch, a list or a button. Mind the power a smart plug can handle.",
+            "eigen_acties": "If one entity is not enough."
+          }
+        }
       }
     }
   }

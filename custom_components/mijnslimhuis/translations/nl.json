@@ -112,6 +112,30 @@
       },
       "dynamic_price_sell": {
         "name": "Stroomprijs verkoop"
+      },
+      "rules": {
+        "name": "Slimme regels",
+        "state": {
+          "groen": "Stroom is goedkoop",
+          "rood": "Stroom is duur",
+          "gewoon": "Gewone prijs",
+          "verkoop_onder_nul": "Verkoop onder nul",
+          "inkoop_onder_nul": "Inkoop onder nul",
+          "geen_prijs": "Geen prijzen"
+        }
+      },
+      "regel_status": {
+        "name": "Status",
+        "state": {
+          "aan": "Aan",
+          "uit": "Uit",
+          "hoger": "Iets hoger",
+          "lager": "Iets lager",
+          "normaal": "Gewoon",
+          "beperkt": "Verkoopt niet",
+          "laden": "Laadt uit het net",
+          "staat_uit": "Niet slim geregeld"
+        }
       }
     },
     "binary_sensor": {
@@ -143,6 +167,9 @@
       },
       "updates_now": {
         "name": "Nu bijwerken"
+      },
+      "regel_testen": {
+        "name": "Testen"
       }
     },
     "switch": {
@@ -172,6 +199,18 @@
       },
       "festive": {
         "name": "Feestelijk"
+      },
+      "rules": {
+        "name": "Slimme regels"
+      },
+      "regel_aan": {
+        "name": "Slim regelen"
+      },
+      "regel_meekijken": {
+        "name": "Meekijken"
+      },
+      "regel_nu_aan": {
+        "name": "Nu toch aan"
       }
     },
     "select": {
@@ -213,6 +252,32 @@
           "tent": "Tent",
           "wit": "Wit huis",
           "blokjes": "Bouwsteentjes"
+        }
+      },
+      "rules_pretend": {
+        "name": "Slimme regels doen alsof",
+        "state": {
+          "niet": "Niet",
+          "groen": "Stroom is goedkoop",
+          "rood": "Stroom is duur",
+          "gewoon": "Gewone prijs",
+          "verkoop_onder_nul": "Verkoop onder nul",
+          "inkoop_onder_nul": "Inkoop onder nul"
+        }
+      },
+      "regel_uren": {
+        "name": "Bloklengte",
+        "state": {
+          "1": "1 uur",
+          "2": "2 uur",
+          "3": "3 uur",
+          "4": "4 uur"
+        }
+      },
+      "regel_klaar_om": {
+        "name": "Klaar om",
+        "state": {
+          "niet": "Niet nodig"
         }
       }
     },
@@ -268,6 +333,223 @@
       "options": {
         "uur": "Per uur (uurgemiddelde)",
         "kwartier": "Per kwartier"
+      }
+    },
+    "slim_wanneer": {
+      "options": {
+        "behalve_rood": "Uit bij rood (verder gewoon aan)",
+        "alleen_groen": "Aan bij groen (verder wachten)"
+      }
+    },
+    "slim_manier": {
+      "options": {
+        "begrenzen": "Begrenzen: niet verkopen, wel zon voor huis en batterij",
+        "uitzetten": "Alleen helemaal uit"
+      }
+    },
+    "slim_aan_uit": {
+      "options": {
+        "on": "Aan",
+        "off": "Uit"
+      }
+    }
+  },
+  "config_subentries": {
+    "slim_apparaat": {
+      "entry_type": "Slim apparaat",
+      "initiate_flow": {
+        "user": "Slim apparaat toevoegen",
+        "reconfigure": "Koppeling wijzigen"
+      },
+      "abort": {
+        "geen_prijzen": "Zet eerst de dynamische stroomprijzen aan (Configureren, of op het dashboard Systeem). Zonder prijzen zijn er geen groene en rode blokken.",
+        "reconfigure_successful": "De koppeling is gewijzigd."
+      },
+      "error": {
+        "naam_leeg": "Vul een naam in.",
+        "entiteit_leeg": "Kies wat er geschakeld moet worden, of zet 'Zelf acties kiezen' aan.",
+        "entiteit_weg": "Deze entiteit bestaat niet (meer).",
+        "al_gekoppeld": "Dit is al gekoppeld aan een ander slim apparaat.",
+        "graden_nul": "Vul minstens één van de twee in.",
+        "telefoon_leeg": "Kies minstens één telefoon.",
+        "zelfde_stand": "Aan en uit moeten verschillen.",
+        "zelfde_knop": "Kies hier de andere knop: die om terug te gaan.",
+        "extra_leeg": "Vul ook in waar deze instelling op moet staan.",
+        "extra_zelfde": "Dit is dezelfde entiteit als hierboven.",
+        "acties_leeg": "Kies hier minstens één actie."
+      },
+      "step": {
+        "user": {
+          "title": "Wat wil je slim laten regelen?",
+          "description": "Koppel nooit een koelkast, vriezer, medisch apparaat, cv-pomp of netwerkapparatuur.",
+          "menu_options": {
+            "boiler": "Boiler: uit bij rood",
+            "auto": "Auto: laden bij groen",
+            "warmte": "Verwarming of warm water: iets hoger bij groen, iets lager bij rood",
+            "zon": "Zonnepanelen: niet verkopen als dat geld kost",
+            "batterij": "Thuisbatterij: laden uit het net als inkoop onder nul is",
+            "seintje": "Seintje op de telefoon: goed moment voor de was",
+            "apparaat": "Ander apparaat aan of uit"
+          }
+        },
+        "warmte": {
+          "title": "Verwarming of warm water",
+          "description": "Alleen voor elektrisch verwarmen (warmtepomp, airco). Bij een gasketel heeft dit geen zin. We zetten nooit iets aan dat uit staat.",
+          "data": {
+            "naam": "Naam",
+            "entiteit": "Thermostaat of gewenste temperatuur",
+            "graden_hoger": "Hoger bij groen",
+            "graden_lager": "Lager bij rood"
+          },
+          "data_description": {
+            "entiteit": "Een thermostaat, warmwatertoestel of een getal zoals 'warmwatertemperatuur'.",
+            "graden_hoger": "Vloerverwarming: 0,5 is genoeg. Warm water: bijvoorbeeld 5. Vul 0 in om dit niet te doen.",
+            "graden_lager": "Vul 0 in om dit niet te doen."
+          }
+        },
+        "zon": {
+          "title": "Zonnepanelen",
+          "description": "We grijpen alleen in als verkopen geld kost en de zon niet in huis of in de batterij past.",
+          "data": {
+            "naam": "Naam",
+            "manier": "Wat kan de omvormer?",
+            "entiteit": "Wat moeten we omzetten?",
+            "eigen_acties": "Zelf acties kiezen"
+          },
+          "data_description": {
+            "manier": "Begrenzen is altijd beter: dan blijft je eigen zon voor je huis en de batterij.",
+            "entiteit": "Bijvoorbeeld de exportlimiet of de aan/uit-schakelaar van de omvormer.",
+            "eigen_acties": "Als het niet met één entiteit kan."
+          }
+        },
+        "batterij": {
+          "title": "Thuisbatterij",
+          "description": "Alleen als inkoop onder nul is laten we de batterij laden uit het net. De rest van de tijd regelt hij zichzelf.",
+          "data": {
+            "naam": "Naam",
+            "entiteit": "Stand van de batterij",
+            "eigen_acties": "Zelf acties kiezen"
+          },
+          "data_description": {
+            "entiteit": "De keuzelijst of schakelaar waarmee je het laden aanzet.",
+            "eigen_acties": "Als het niet met één entiteit kan."
+          }
+        },
+        "seintje": {
+          "title": "Seintje op de telefoon",
+          "description": "Eén bericht per groen blok. Overdag bij het begin, voor een blok in de nacht om 20:00 de avond ervoor.",
+          "data": {
+            "naam": "Naam",
+            "bericht_naar": "Naar welke telefoons?"
+          }
+        },
+        "stand_verbruiker": {
+          "title": "Welke stand hoort bij aan en uit?",
+          "description": "{apparaat} staat nu op: {nu}",
+          "data": {
+            "waarde_in": "Aan (mag stroom gebruiken)",
+            "waarde_uit": "Uit (wacht)"
+          },
+          "data_description": {
+            "waarde_uit": "Bij een boiler of warmtepomp mag dit ook een zuinige stand zijn."
+          }
+        },
+        "stand_zon": {
+          "title": "Welke stand hoort bij niet verkopen?",
+          "description": "{apparaat} staat nu op: {nu}. Na afloop zetten we dit terug zoals het stond.",
+          "data": {
+            "waarde_in": "Niet verkopen"
+          }
+        },
+        "stand_batterij": {
+          "title": "Welke stand hoort bij laden uit het net?",
+          "description": "{apparaat} staat nu op: {nu}. Na afloop zetten we alles terug zoals het stond. HomeWizard: kies to_full. Zendure: kies manual en vul het laadvermogen eronder in (negatief is laden).",
+          "data": {
+            "waarde_in": "Laden uit het net",
+            "extra": "Laadvermogen (mag leeg blijven)",
+            "extra_waarde": "Zet het laadvermogen op"
+          }
+        },
+        "knop": {
+          "title": "En hoe gaat het weer terug?",
+          "description": "{apparaat} zet het aan of grijpt in. Kies de knop, het script of de scène die dat weer ongedaan maakt.",
+          "data": {
+            "terug_knop": "Weer terug"
+          }
+        },
+        "acties": {
+          "title": "Eigen acties",
+          "description": "Dezelfde acties als bij een automatisering. Houd ze kort, zonder wachttijden.",
+          "data": {
+            "acties_in": "Bij aan of ingrijpen",
+            "acties_uit": "Bij uit of weer gewoon"
+          }
+        },
+        "meer": {
+          "title": "Extra sensoren",
+          "description": "Mag allemaal leeg blijven.",
+          "data": {
+            "alleen_als": "Alleen meedoen als dit aan staat",
+            "vermogen_sensor": "Vermogen van dit apparaat"
+          },
+          "data_description": {
+            "alleen_als": "Bijvoorbeeld 'auto aangesloten'.",
+            "vermogen_sensor": "Dan zie je op het dashboard wat het apparaat nu gebruikt."
+          }
+        },
+        "meer_groen": {
+          "title": "Extra sensoren",
+          "description": "Mag allemaal leeg blijven.",
+          "data": {
+            "alleen_als": "Alleen meedoen als dit aan staat",
+            "vermogen_sensor": "Vermogen van dit apparaat",
+            "vermogen": "Ook aan op eigen zon, vanaf"
+          },
+          "data_description": {
+            "alleen_als": "Bijvoorbeeld 'auto aangesloten'.",
+            "vermogen_sensor": "Dan zie je op het dashboard wat het apparaat nu gebruikt.",
+            "vermogen": "Vul in hoeveel het apparaat gebruikt. Is er zoveel zon over, dan gaat het ook buiten groen aan."
+          }
+        },
+        "boiler": {
+          "title": "Boiler",
+          "data": {
+            "naam": "Naam",
+            "wanneer": "Wanneer?",
+            "entiteit": "Wat moeten we schakelen?",
+            "eigen_acties": "Zelf acties kiezen"
+          },
+          "data_description": {
+            "entiteit": "Een schakelaar, een keuzelijst of een knop. Zet de thermostaat van de boiler zelf op minstens 60 graden.",
+            "eigen_acties": "Als het niet met één entiteit kan."
+          }
+        },
+        "auto": {
+          "title": "Auto",
+          "data": {
+            "naam": "Naam",
+            "wanneer": "Wanneer?",
+            "entiteit": "Wat moeten we schakelen?",
+            "eigen_acties": "Zelf acties kiezen"
+          },
+          "data_description": {
+            "entiteit": "De schakelaar of keuzelijst van de laadpaal waarmee je het laden start en pauzeert. Geen slimme stekker.",
+            "eigen_acties": "Als het niet met één entiteit kan."
+          }
+        },
+        "apparaat": {
+          "title": "Ander apparaat",
+          "data": {
+            "naam": "Naam",
+            "wanneer": "Wanneer?",
+            "entiteit": "Wat moeten we schakelen?",
+            "eigen_acties": "Zelf acties kiezen"
+          },
+          "data_description": {
+            "entiteit": "Een schakelaar, een keuzelijst of een knop. Let bij een slimme stekker op het vermogen dat hij aankan.",
+            "eigen_acties": "Als het niet met één entiteit kan."
+          }
+        }
       }
     }
   }

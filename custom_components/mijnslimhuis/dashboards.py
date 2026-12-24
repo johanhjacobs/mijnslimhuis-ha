@@ -26,19 +26,22 @@ from .const import (
     STROOMTARIEVEN_PAGE,
 )
 from .prices import BLOCK_HOURS, CHEAP, EXPENSIVE
+from .regel_entiteiten import PER_REGEL, UNIQUE_ALSOF, UNIQUE_LOG, UNIQUE_MASTER, uid
 
 _LOGGER = logging.getLogger(__name__)
 
 URL_START = "slimhuis-start"
 URL_SYSTEEM = "slimhuis-systeem"
 URL_PRIJZEN = "slimhuis-stroomprijzen"
+URL_REGELS = "slimhuis-regels"
 # Eigen kaarten (frontend/), door de integratie zelf geserveerd en als module in de frontend geladen.
 CARDS_URL = "/mijnslimhuis_static"
 CARDS_DIR = Path(__file__).parent / "frontend"
 PRICES_CARD = "msh-stroomprijzen-card"
 START_CARD = "msh-start-card"
 SYSTEEM_CARD = "msh-systeem-card"
-CARDS = (PRICES_CARD, START_CARD, SYSTEEM_CARD)
+REGELS_CARD = "msh-regels-card"
+CARDS = (PRICES_CARD, START_CARD, SYSTEEM_CARD, REGELS_CARD)
 HELP_MAIL = "mailto:info@mijnslimhuis.nl?subject=Hulp%20nodig%20met%20Home%20Assistant"
 
 # Zoekt een entiteit-id bij (domein, unique_id van deze integratie); None als hij niet bestaat.
@@ -129,6 +132,19 @@ def build_prijzen(r: Resolver, admin_id: str | None = None) -> dict[str, Any]:
             "views": [{"title": "Stroomprijzen", "path": "stroomprijzen", "icon": "mdi:chart-bar", **view}]}
 
 
+def build_regels(r: Resolver, apparaten: list[dict[str, str]], admin_id: str | None = None, versie: str = "") -> dict[str, Any]:
+    """Dashboard Slimme regels: één eigen kaart (custom:msh-regels-card) met per gekoppeld apparaat wat het nu doet
+    en waarom. Koppelen gebeurt op de pagina van de integratie; de beheerder krijgt daar een knop naartoe."""
+    return _panel("Slimme regels", "regels", "mdi:auto-mode", {
+        "type": f"custom:{REGELS_CARD}", "admin_id": admin_id, "versie": versie,
+        "show_admin": r("switch", "msh_switch_show_admin_fields"), "colourblind": r("switch", "msh_switch_colourblind"),
+        "aan": r("switch", UNIQUE_MASTER), "alsof": r("select", UNIQUE_ALSOF), "log": r("sensor", UNIQUE_LOG),
+        "koppelen_url": f"/config/integrations/integration/{DOMAIN}",
+        "apparaten": [{**a, **{k._wat: r(domein, uid(a["id"], k._wat)) for domein, rij in PER_REGEL.items() for k in rij}}
+                      for a in apparaten],
+    })
+
+
 # ---------------------------------------------------------------------------
 # Koppeling met Lovelace. Dit gebruikt interne onderdelen van Home Assistant;
 # mislukt het, dan werkt de rest van de integratie gewoon door.
@@ -208,7 +224,7 @@ def async_remove_dashboards(hass: HomeAssistant) -> None:
         from homeassistant.components.lovelace.const import LOVELACE_DATA  # noqa: PLC0415
 
         if (lovelace := hass.data.get(LOVELACE_DATA)) is not None:
-            for url in (URL_START, URL_SYSTEEM, URL_PRIJZEN):
+            for url in (URL_START, URL_SYSTEEM, URL_PRIJZEN, URL_REGELS):
                 _remove_board(hass, lovelace.dashboards, url)
         for url in hass.data.pop(f"{DOMAIN}_card_urls", []):
             frontend.remove_extra_js_url(hass, url)
@@ -241,18 +257,33 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
         async def build_prijzen_() -> dict[str, Any]:
             return build_prijzen(_resolver(hass), await admin_user_id())
 
+        regelaar = entry.runtime_data.regelaar
+        apparaten = [{"id": x.id, "naam": x.titel, "soort": x.soort, "wanneer": x.wanneer}
+                     for x in (regelaar.regels.values() if regelaar else ())]
+        versie = str(entry.runtime_data.hub.device_info.get("sw_version", ""))
+
+        async def build_regels_() -> dict[str, Any]:
+            return build_regels(_resolver(hass), apparaten, await admin_user_id(), versie)
+
         boards = [
-            (URL_START, "Start", "mdi:home-circle", build_start_),
-            (URL_SYSTEEM, "Systeem", "mdi:cog-outline", build_systeem_),
+            (URL_START, "Start", "mdi:home-circle", build_start_, False),
+            (URL_SYSTEEM, "Systeem", "mdi:cog-outline", build_systeem_, False),
         ]
         if entry.options.get(CONF_DYNAMIC_PRICE):
-            boards.append((URL_PRIJZEN, "Stroomprijzen", "mdi:chart-bar", build_prijzen_))
+            boards.append((URL_PRIJZEN, "Stroomprijzen", "mdi:chart-bar", build_prijzen_, False))
+        if entry.options.get(CONF_DYNAMIC_PRICE) or apparaten:
+            # nog niets gekoppeld: alleen de beheerder ziet het dashboard, met uitleg hoe je begint
+            boards.append((URL_REGELS, "Slimme regels", "mdi:auto-mode", build_regels_, not apparaten))
         await _async_register_cards(hass)
-        for url in {URL_START, URL_SYSTEEM, URL_PRIJZEN} - {b[0] for b in boards}:
+        for url in {URL_START, URL_SYSTEEM, URL_PRIJZEN, URL_REGELS} - {b[0] for b in boards}:
             _remove_board(hass, lovelace.dashboards, url)   # dynamische prijzen uitgezet
-        for url, title, icon, build in boards:
+        for url, title, icon, build, alleen_beheer in boards:
             existing = lovelace.dashboards.get(url)
-            if getattr(existing, "msh", False) and url in hass.data.get(frontend.DATA_PANELS, {}):
+            paneel = hass.data.get(frontend.DATA_PANELS, {}).get(url)
+            if getattr(existing, "msh", False) and paneel is not None and paneel.require_admin != alleen_beheer:
+                _remove_board(hass, lovelace.dashboards, url)   # eerste apparaat erbij of laatste eraf
+                existing = paneel = None
+            if getattr(existing, "msh", False) and paneel is not None:
                 lovelace.dashboards[url] = cls(hass, url, title, icon, build)   # herladen: paneel blijft staan
                 continue
             if existing is not None:
@@ -261,7 +292,7 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
             lovelace.dashboards[url] = cls(hass, url, title, icon, build)
             try:
                 frontend.async_register_built_in_panel(
-                    hass, "lovelace", frontend_url_path=url, require_admin=False,
+                    hass, "lovelace", frontend_url_path=url, require_admin=alleen_beheer,
                     config={"mode": MODE_YAML}, sidebar_title=title, sidebar_icon=icon, update=False,
                 )
             except ValueError:

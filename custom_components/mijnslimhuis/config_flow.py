@@ -5,7 +5,9 @@ from typing import Any
 
 import voluptuous as vol
 
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlowWithReload
+from homeassistant.config_entries import (
+    ConfigEntry, ConfigFlow, ConfigFlowResult, ConfigSubentryFlow, OptionsFlowWithReload,
+)
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
@@ -38,6 +40,8 @@ from .const import (
     SUPPLIER_OWN,
 )
 from .prices import local_today
+from .regel_flow import SlimApparaatFlow
+from .regelaar import SUBENTRY
 from .tarieven import Catalog, CatalogManager, catalog_values, supplier_resolution
 
 
@@ -109,6 +113,11 @@ class MijnSlimHuisConfigFlow(ConfigFlow, domain=DOMAIN):
     @callback
     def async_get_options_flow(config_entry) -> OptionsFlowWithReload:  # noqa: ANN001
         return MijnSlimHuisOptionsFlow()
+
+    @classmethod
+    @callback
+    def async_get_supported_subentry_types(cls, config_entry: ConfigEntry) -> dict[str, type[ConfigSubentryFlow]]:
+        return {SUBENTRY: SlimApparaatFlow}
 
 
 class MijnSlimHuisOptionsFlow(OptionsFlowWithReload):

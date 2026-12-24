@@ -26,6 +26,7 @@ from .const import (
     SUPPLIER_OWN,
 )
 from .prices import PriceCoordinator
+from .regel_entiteiten import voeg_toe
 
 OWN_LABEL = "Eigen opslag"
 UNIQUE_SUPPLIER = "msh_select_price_supplier"
@@ -187,6 +188,7 @@ async def async_setup_entry(
 ) -> None:
     data = entry.runtime_data
     async_add_entities([HouseStyleSelect(entry, data)])
+    voeg_toe("select", data.regelaar, data.hub, async_add_entities)
     if data.prices is not None:
         async_add_entities([
             SupplierSelect(entry, data, data.prices), ResolutionSelect(entry, data, data.prices),
