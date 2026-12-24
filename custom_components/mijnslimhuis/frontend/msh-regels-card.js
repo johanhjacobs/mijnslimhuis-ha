@@ -86,7 +86,7 @@ class MshRegelsCard extends LitElement {
   _tijdlijn(verloop, kleur, neg) {
     const f = timeFmt(this.hass), nu = Date.now();
     const deel = (verloop || []).map(([v, t, stand, reden]) => ({ v: Math.max(ms(v), nu), t: ms(t), stand, reden })).filter((d) => d.t > nu);
-    if (!deel.length) return nothing;
+    if (!deel.some((d) => d.stand !== "normaal")) return nothing;    // panelen en batterij: niets op komst
     const s = nu, e = deel[deel.length - 1].t, pct = (t) => (t - s) / (e - s) * 100;
     const merk = [];
     for (let t = Math.ceil(s / 3600000) * 3600000; t < e; t += 3600000) if (f.hour(t) % 6 === 0) merk.push(t);

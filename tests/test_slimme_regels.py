@@ -417,3 +417,27 @@ async def test_diagnostics_show_the_rules(huis):
     await huis.start(BOILER)
     d = await async_get_config_entry_diagnostics(huis.hass, huis.entry)
     assert json.loads(json.dumps(d, default=str))["slimme_regels"]["regels"][0]["titel"] == "Boiler"
+
+
+async def test_trial_script_goes_on_and_off(tmp_path):
+    """proef/proef.sh: proefversie erop, gewone versie terug, en nooit iets half."""
+    import subprocess  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+
+    hier = Path(__file__).parent.parent
+    doel = tmp_path / "cfg" / "custom_components" / "mijnslimhuis"
+    bron = tmp_path / "bron" / "repo" / "custom_components" / "mijnslimhuis"
+    for map_, versie in ((doel, "0.23.30"), (bron, "0.24.0-proef1")):
+        map_.mkdir(parents=True)
+        (map_ / "manifest.json").write_text(f'{{\n  "domain": "mijnslimhuis",\n  "version": "{versie}"\n}}\n')
+    tar = tmp_path / "p.tgz"
+    subprocess.run(["tar", "-czf", tar, "-C", tmp_path / "bron", "repo"], check=True)
+
+    def draai(wat, van=tar):
+        r = subprocess.run(["sh", hier / "proef" / "proef.sh", wat], capture_output=True, text=True, check=False,
+                           env={"PATH": "/usr/bin:/bin", "PROEF_CONFIG": str(tmp_path / "cfg"), "PROEF_BRON": f"file://{van}"})
+        return r.returncode, json.loads((doel / "manifest.json").read_text())["version"]
+
+    assert draai("aan", tmp_path / "bestaat-niet")[0] != 0 and draai("stand") == (0, "0.23.30")
+    assert draai("aan") == (0, "0.24.0-proef1") and draai("aan") == (0, "0.24.0-proef1")
+    assert draai("uit") == (0, "0.23.30") and draai("uit") == (0, "0.23.30")

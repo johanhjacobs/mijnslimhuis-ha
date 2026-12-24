@@ -42,12 +42,12 @@ ALSOF = (ALSOF_NIET, "groen", "rood", "gewoon", "verkoop_onder_nul", "inkoop_ond
 # wat er in het logboek en bij de status staat
 WOORDEN = {
     regels.AAN: "aan", regels.UIT: "uit", regels.HOGER: "iets hoger", regels.LAGER: "iets lager",
-    regels.NORMAAL: "weer gewoon", regels.BEPERKT: "beperkt", regels.LADEN: "laadt uit het net",
+    regels.NORMAAL: "weer gewoon", regels.BEPERKT: "verkoopt even niet", regels.LADEN: "laadt uit het net",
 }
 ZOU = {
     regels.AAN: "Zou nu aan gaan", regels.UIT: "Zou nu uit gaan", regels.HOGER: "Zou nu iets hoger gaan",
     regels.LAGER: "Zou nu iets lager gaan", regels.NORMAAL: "Zou nu weer gewoon doen",
-    regels.BEPERKT: "Zou nu beperkt worden", regels.LADEN: "Zou nu laden uit het net",
+    regels.BEPERKT: "Zou nu even niet verkopen", regels.LADEN: "Zou nu laden uit het net",
 }
 
 
@@ -78,13 +78,16 @@ class Regel:
     bericht: str | None = None                         # laatste seintje
     zon_aan: bool = False
     al_uit: bool = False                               # stond al uit toen rood begon: dan zetten wij hem niet aan
+    gemeld: str | None = None                          # bij meekijken: laatste stand in het logboek
     # alleen in het geheugen
     besluit: Besluit | None = None
     fout: str | None = None
     klok: datetime | None = None                       # sinds wanneer een wissel op zich laat wachten
     klok_voor: str | None = None
+    lijn: tuple[Any, list[list[str]]] | None = None    # tijdlijn voor het dashboard, met waar hij bij hoort
 
-    BEWAAR = ("aan", "meekijken", "uren", "klaar_om", "gezet", "geheugen", "hand", "voor", "bericht", "zon_aan", "al_uit")
+    BEWAAR = ("aan", "meekijken", "uren", "klaar_om", "gezet", "geheugen", "hand", "voor", "bericht", "zon_aan", "al_uit",
+              "gemeld")
 
     @property
     def soort(self) -> str:
@@ -334,7 +337,9 @@ class Regelaar:
         dit = Blokje(sinds, tot)
 
         def zonder(blokken: tuple[Blokje, ...]) -> tuple[Blokje, ...]:
-            return tuple(x for x in blokken if x.eind <= sinds or x.begin >= tot)
+            """Wat er van echte blokken overblijft voor en na het doen alsof."""
+            voor = (Blokje(x.begin, min(x.eind, sinds)) for x in blokken if x.begin < sinds)
+            return (*voor, *(Blokje(max(x.begin, tot), x.eind) for x in blokken if x.eind > tot))
 
         inkoop = -0.05 if wat == "inkoop_onder_nul" else 0.25
         verkoop = {"inkoop_onder_nul": -0.25, "verkoop_onder_nul": -0.05}.get(wat, 0.10)
@@ -430,9 +435,11 @@ class Regelaar:
             if not await self._terug(r, helemaal=True):    # net op meekijken gezet: laat het apparaat gewoon achter
                 return
             r.gezet, r.fout = None, None
-            if besluit.stand != (vorige.stand if vorige else gewoon(r.k)):
+            if besluit.stand != (r.gemeld or gewoon(r.k)):
                 self._noteer(r, f"{ZOU[besluit.stand]}. {besluit.tekst}")
+            r.gemeld = besluit.stand
             return
+        r.gemeld = None
         await self._schakel(r, b, besluit, vorige)
 
     async def _hand_voorbij(self, r: Regel, b: Beeld) -> bool:
@@ -529,9 +536,17 @@ class Regelaar:
             "tot": d.tot.isoformat() if d and d.tot else None, "fout": r.fout,
             "anders_gezet": bool(r.aan and self.aan and not r.meekijken and r.gezet and koppelen.anders_gezet(self.hass, r.k, r.gezet)),
             "vermogen": self._verbruik(r), "koppeling": omschrijf(self.hass, r.k),
-            "verloop": [[v.isoformat(), t.isoformat(), stand, reden] for v, t, stand, reden in
-                        regels.verloop(b, r.soort, r.wanneer, r.uren, r.klaar_om)],
+            "verloop": self._tijdlijn(r, b),
         }
+
+    @staticmethod
+    def _tijdlijn(r: Regel, b: Beeld) -> list[list[str]]:
+        """Wat er de komende uren gebeurt. Alleen opnieuw rekenen bij een nieuw kwartier, prijzen, blokken of keuze."""
+        sleutel = (int(b.nu.timestamp()) // 900, b.prijzen, b.groen, b.rood, b.verwacht, r.uren, r.klaar_om)
+        if r.lijn is None or r.lijn[0] != sleutel:
+            r.lijn = (sleutel, [[v.isoformat(), t.isoformat(), stand, reden] for v, t, stand, reden in
+                                regels.verloop(b, r.soort, r.wanneer, r.uren, r.klaar_om)])
+        return r.lijn[1]
 
     def nu_signaal(self) -> str:
         """Kort: wat voor moment is het? Met blokken van 3 uur, zoals op Start."""
@@ -558,6 +573,8 @@ def omschrijf(hass: HomeAssistant, k: dict[str, Any]) -> str:
         return f"{st.name} ({eid})" if st else str(eid)
 
     def waarde(w: Any) -> str:
+        if isinstance(w, float):
+            return f"{w:g}".replace(".", ",").replace("-", "−")
         return {"on": "aan", "off": "uit"}.get(str(w), str(w))
 
     s = koppelen
