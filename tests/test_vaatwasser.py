@@ -4,7 +4,9 @@ from datetime import timedelta
 
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry, async_fire_time_changed, async_mock_service,
+)
 import pytest
 
 from custom_components.mijnslimhuis import koppelen as K, vaatwasser as V
@@ -324,9 +326,13 @@ async def test_wakes_up_before_starting(huis):  # noqa: F811
     assert huis.regel().besluit.reden == "wacht" and "gaat dan vanzelf weer aan" in huis.regel().besluit.tekst
     await huis.alsof("groen")
     await v.zet(programma="dishcare_dishwasher_program_eco_50")  # na het aanzetten staat er een ander programma
-    assert gezet and not starts
+    assert gezet == [eid] and not starts
     keuzes.clear()
-    await huis.straks()
+    await huis.straks(5 / 60)
+    assert not starts
+    huis.freezer.tick(6)                                     # na tien seconden
+    async_fire_time_changed(huis.hass)
+    await huis.hass.async_block_till_done(wait_background_tasks=True)
     assert len(starts) == 1
     assert keuzes == [{"entity_id": v.e[V.PROGRAMMA], "option": "dishcare_dishwasher_program_auto_2"}]
 
@@ -382,3 +388,27 @@ async def test_no_lost_message_when_it_runs(huis):  # noqa: F811
     for _ in range(8):
         await huis.straks()
     assert not starts and [m.data["title"] for m in berichten] == ["Vaatwasser staat klaar"]
+
+
+async def test_waits_longer_when_slow_and_tells_when_it_stays_off(huis):  # noqa: F811
+    v, starts = Vaatwasser(huis.hass), async_mock_service(huis.hass, V.HOME_CONNECT, START)
+    berichten = async_mock_service(huis.hass, "notify", "mobile_app_telefoon")
+    eid, _, _ = _met_aanuit(huis, v)
+    await huis.start({**v.k, K.BERICHT_NAAR: ["notify.mobile_app_telefoon"]})
+    pogingen = async_mock_service(huis.hass, "switch", "turn_on")
+    await huis.alsof("gewoon")
+    await v.zet(remote="on")
+    berichten.clear()
+    huis.hass.states.async_set(eid, "off")
+    await huis.alsof("groen")
+    for _ in range(6):
+        await huis.straks()
+    assert not starts and 5 <= len(pogingen) <= 7            # hooguit eens per minuut
+    assert [m.data["title"] for m in berichten] == ["Vaatwasser is niet begonnen"]
+    assert "hij gaat niet aan" in berichten[0].data["message"]
+    await v.zet(toestand="inactive")
+    huis.hass.states.async_set(eid, "on")
+    await huis.straks()
+    assert not starts                                        # aan, maar nog niet klaar
+    await v.zet(toestand="ready")
+    assert len(starts) == 1

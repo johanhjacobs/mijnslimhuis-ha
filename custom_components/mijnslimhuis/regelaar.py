@@ -17,7 +17,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, Event, HassJob, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
+from homeassistant.helpers.event import async_call_later, async_track_state_change_event, async_track_time_change
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -36,7 +36,9 @@ STORE_KEY = f"{DOMAIN}.regels"
 LOG_LENGTE = 60
 OPSTARTEN = timedelta(minutes=15)                      # zolang wachten we na een start op de prijzen
 TEST_DUUR = timedelta(minutes=1)
-WAKKER_NA = timedelta(seconds=20)                      # vaatwasser: zo lang na het aanzetten pas starten
+WAKKER_NA = timedelta(seconds=10)                      # vaatwasser: zo lang na het aanzetten pas starten
+WAKKER_OPNIEUW = timedelta(seconds=55)                 # nog steeds uit: elke minuut nog eens aanzetten, niet vaker
+WAKKER_UITERLIJK = timedelta(minutes=2)                # langer wachten we niet tot hij zegt dat hij klaar is
 KWIJT_NA, WEG_NA = timedelta(minutes=5), timedelta(minutes=15)  # vaatwasser: niet meer klaar, of niet bereikbaar
 KWIJT_GEMELD = "gemeld"
 NIEUWE_TIJD_NA = timedelta(minutes=1)
@@ -669,10 +671,7 @@ class Regelaar:
             r.gemeld, r.fout = AAN, None
             return
         try:
-            if vaatwasser.stand(self.hass, r.k[vaatwasser.TOESTEL]).aan is False:
-                r.gewekt = dt_util.utcnow()
-                await vaatwasser.zet_aan(self.hass, r.k[vaatwasser.TOESTEL])
-            if r.gewekt and dt_util.utcnow() - r.gewekt < WAKKER_NA:
+            if await self._nog_wakker_worden(r):
                 r.besluit = replace(besluit, tekst="Hij was uitgegaan. We zetten hem aan en starten hem daarna.")
                 return
             await vaatwasser.start(self.hass, r.k[vaatwasser.TOESTEL], r.programma)
@@ -687,6 +686,22 @@ class Regelaar:
         r.nieuwe_vaat, r.fout, r.gemeld, r.klaarbericht, r.gewekt, r.direct = False, None, None, None, None, None
         self._noteer(r, f"Gestart. {besluit.tekst}")
         r.besluit = replace(besluit, tekst=f"Gestart. {besluit.tekst}")
+
+    async def _nog_wakker_worden(self, r: Regel) -> bool:
+        """Is hij vanzelf uitgegaan? Zet hem aan, wacht tien seconden, en langer als hij dan nog niet klaar is."""
+        nu, stand = dt_util.utcnow(), vaatwasser.stand(self.hass, r.k[vaatwasser.TOESTEL])
+        if stand.aan is False:
+            if r.gewekt is None or nu - r.gewekt >= WAKKER_OPNIEUW:
+                r.gewekt = nu
+                if r.startbericht is None:             # lukt het niet, dan komt daar vanzelf bericht van
+                    r.startbericht = {"sinds": nu.isoformat(), "gelukt": False, "tekst": "hij gaat niet aan"}
+                await vaatwasser.zet_aan(self.hass, r.k[vaatwasser.TOESTEL])
+                self.entry.async_on_unload(async_call_later(self.hass, WAKKER_NA, self._tik))
+            return True
+        if r.gewekt is None:
+            return False
+        duurt = nu - r.gewekt
+        return duurt < WAKKER_NA or (stand.toestand not in (None, "ready") and duurt < WAKKER_UITERLIJK)
 
     async def _startbericht(self, r: Regel, besluit: Besluit) -> None:
         """Bericht op de telefoon zodra hij echt draait, of als dat na een paar minuten nog niet zo is."""
