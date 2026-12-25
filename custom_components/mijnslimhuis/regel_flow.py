@@ -16,9 +16,10 @@ from homeassistant.helpers import selector
 from . import regels
 from .const import CONF_DYNAMIC_PRICE
 from .koppelen import (
-    AAN_UIT, ACTIES_IN, ACTIES_UIT, ALLEEN_ALS, BERICHT_NAAR, DOEL, DOEL_GEWOON, ENTITEIT, EXTRA, EXTRA_WAARDE, GETAL, GRADEN_HOGER,
-    GRADEN_LAGER, HOOGSTE, KEUZE, KNOP, LAAGSTE, NAAM, PANELEN_MANIER, RESULTAAT, SOORT, TERUG_KNOP, TOESTEL, VERMOGEN,
-    WAARDE_IN, WAARDE_UIT, WANNEER, WARM, domein, grenzen, resultaat, voorstel, waarde_nu, zelfde,
+    AAN_UIT, ACTIES_IN, ACTIES_UIT, ALLEEN_ALS, BERICHT_NAAR, DOEL, DOEL_GEWOON, ENTITEIT, EXTRA, EXTRA_WAARDE,
+    GEMETEN, GETAL, GRADEN_HOGER, GRADEN_LAGER, HOOGSTE, INGESTELD, KEUZE, KNOP, LAAGSTE, NAAM, PANELEN_MANIER,
+    RESULTAAT, RESULTAAT_WAARDE, SOORT, TERUG_KNOP, TOESTEL, VERMOGEN, WAARDE_IN, WAARDE_UIT, WANNEER, WARM, domein,
+    grenzen, resultaat, voorstel, waarde_nu, zelfde,
 )
 from .vaatwasser import HOME_CONNECT, NODIG, entiteiten, vaatwassers
 
@@ -324,7 +325,7 @@ class SlimApparaatFlow(ConfigSubentryFlow):
     async def async_step_meer(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         if user_input is not None:
             self._k |= {v: w for v, w in user_input.items() if w} | {RESULTAAT: user_input.get(RESULTAAT)}
-            return self._klaar()
+            return await self._na_resultaat()
         velden: dict[Any, Any] = {**self._veld_resultaat(), vol.Optional(ALLEEN_ALS): _entiteit(SENSOR_ALS)}
         if self._k[WANNEER] == regels.ALLEEN_GROEN:
             velden[vol.Optional(VERMOGEN)] = _getal(0, 25000, 10, UnitOfPower.WATT)
@@ -337,13 +338,25 @@ class SlimApparaatFlow(ConfigSubentryFlow):
     async def async_step_resultaat(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         if user_input is not None:
             self._k[RESULTAAT] = user_input.get(RESULTAAT)
-            return self._klaar()
+            return await self._na_resultaat()
         return self.async_show_form(step_id="resultaat", last_step=True, data_schema=self.add_suggested_values_to_schema(
             vol.Schema(self._veld_resultaat()), {RESULTAAT: self._resultaat_nu()}))
 
+    async def _na_resultaat(self) -> SubentryFlowResult:
+        return await self.async_step_resultaat_waarde() if domein(self._k[RESULTAAT]) in WARM else self._klaar()
+
+    async def async_step_resultaat_waarde(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        """Een thermostaat heeft twee temperaturen; welke is het resultaat?"""
+        if user_input is not None:
+            self._k |= user_input
+            return self._klaar()
+        return self.async_show_form(step_id="resultaat_waarde", last_step=True, data_schema=vol.Schema({
+            vol.Required(RESULTAAT_WAARDE, default=self._oud.get(RESULTAAT_WAARDE, GEMETEN)): _kies(
+                [GEMETEN, INGESTELD], "slim_temperatuur")}))
+
     @staticmethod
     def _veld_resultaat() -> dict[Any, Any]:
-        return {vol.Optional(RESULTAAT): _entiteit(["sensor", "binary_sensor"])}
+        return {vol.Optional(RESULTAAT): _entiteit(["sensor", "binary_sensor", *WARM])}
 
     def _resultaat_nu(self) -> str | None:
         """Wat er al gekozen was, en bij een nieuw of ander apparaat ons voorstel."""

@@ -35,6 +35,8 @@ EXTRA, EXTRA_WAARDE = "extra", "extra_waarde"          # tweede instelling, bv. 
 VERMOGEN, ALLEEN_ALS = "vermogen", "alleen_als"
 VERMOGEN_SENSOR = "vermogen_sensor"                    # tot en met proef12, nu RESULTAAT
 RESULTAAT = "resultaat"                                # sensor die laat zien wat het oplevert; None = bewust geen
+RESULTAAT_WAARDE = "resultaat_waarde"                  # is dat een thermostaat: welke van de twee temperaturen?
+GEMETEN, INGESTELD = "gemeten", "ingesteld"
 PANELEN_MANIER, BERICHT_NAAR = "manier", "bericht_naar"
 TOESTEL = "toestel"                                    # bij Home Connect: id van het apparaat
 
@@ -116,11 +118,18 @@ def metingen(hass: HomeAssistant, k: dict[str, Any]) -> list[dict[str, Any]]:
     uit: list[dict[str, Any]] = []
     if k[SOORT] == WARMTE:
         uit.append({"id": entiteit, "naam": "Ingesteld", "trap": True, **({"attr": "temperature"} if warm else {})})
-    if uitgang:
-        uit.append({"id": uitgang, "uitgang": True})
-    elif k[SOORT] == WARMTE and warm:                  # een thermostaat meet zelf al
-        uit.append({"id": entiteit, "attr": "current_temperature", "uitgang": True})
-    return uit
+    if not uitgang and k[SOORT] == WARMTE and warm:    # een thermostaat meet zelf al
+        uitgang = entiteit
+    if not uitgang:
+        return uit
+    if domein(uitgang) not in WARM:
+        return [*uit, {"id": uitgang, "uitgang": True}]
+    gemeten = {"id": uitgang, "attr": "current_temperature", "uitgang": True}
+    if k.get(RESULTAAT_WAARDE) != INGESTELD:
+        return [*uit, gemeten]
+    if uit and uitgang == entiteit:                    # dezelfde thermostaat: beide in de grafiek, de ingestelde op de kaart
+        return [{**uit[0], "kaart": True}, gemeten]
+    return [*uit, {"id": uitgang, "attr": "temperature", "naam": "Thermostaat ingesteld", "trap": True, "uitgang": True}]
 
 
 def resultaat(hass: HomeAssistant, k: dict[str, Any]) -> str | None:

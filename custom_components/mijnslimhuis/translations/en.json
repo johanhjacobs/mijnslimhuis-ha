@@ -371,6 +371,12 @@
         "on": "On",
         "off": "Off"
       }
+    },
+    "slim_temperatuur": {
+      "options": {
+        "gemeten": "Measured temperature",
+        "ingesteld": "Target temperature"
+      }
     }
   },
   "config_subentries": {
@@ -615,6 +621,13 @@
           },
           "data_description": {
             "resultaat": "For example the power or energy of a plug, or the measured temperature for hot water. A thermostat already measures this itself."
+          }
+        },
+        "resultaat_waarde": {
+          "title": "Which temperature?",
+          "description": "A thermostat has two. Choose which one you want to see on the smart rules dashboard.",
+          "data": {
+            "resultaat_waarde": "Temperature"
           }
         }
       }

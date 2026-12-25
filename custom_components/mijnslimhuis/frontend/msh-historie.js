@@ -64,13 +64,13 @@ export async function verbruikVandaag(hass, id) {
 
 /** Wat het resultaat nu is, in woorden voor op de kaart; "" als er niets is. vandaag = Map van verbruikVandaag. */
 export function resultaatNu(hass, a, vandaag) {
-  const m = (a.metingen || []).find((x) => x.uitgang), st = m && hass.states[m.id];
+  const m = (a.metingen || []).find((x) => x.kaart) || (a.metingen || []).find((x) => x.uitgang), st = m && hass.states[m.id];
   if (!st || ["unavailable", "unknown"].includes(st.state)) return "";
   const k = soortMeting(hass, m);
   if (k.type === "stand") return hass.formatEntityState ? hass.formatEntityState(st) : st.state;
   if (k.type === "kWh") { const v = vandaag.get(m.id)?.v; return v === null || v === undefined ? "" : `${kwh(v)} kWh vandaag`; }
   const v = parseFloat(m.attr ? st.attributes[m.attr] : st.state) * k.maal;
-  return Number.isFinite(v) ? `${k.type === "°C" ? "gemeten " : ""}${toon(k.type, k.eenheid, v)}` : "";
+  return Number.isFinite(v) ? `${k.type === "°C" ? (m.attr === "temperature" ? "ingesteld " : "gemeten ") : ""}${toon(k.type, k.eenheid, v)}` : "";
 }
 
 /** Eén meting. Lijn: p = [{t, v}], v is null waar het apparaat niet bereikbaar was. Staven: p = [{t, d, v}]. Stand: p = [{t, s}]. */
@@ -80,7 +80,8 @@ async function meting(hass, a, m, uren, van, tot) {
   if (k.type === "kWh") return { ...uit, p: await energie(hass, m.id, van, tot, uren > 24, k.maal) };
   let p = [];
   if (!m.trap && !m.attr) { try { p = await statistiek(hass, m.id, uren, van, tot); } catch (e) { /* dan de geschiedenis */ } }
-  if (!p.length) {
+  if (!p.length) {                       // losse wijzigingen: een waarde geldt tot de volgende
+    uit.trap = true;
     p = (await geschiedenis(hass, m.id, van, tot, !!m.attr)).map((r) => {
       const v = parseFloat(m.attr ? r.a[m.attr] : r.s);
       return { t: r.t, v: Number.isFinite(v) ? v * k.maal : null };

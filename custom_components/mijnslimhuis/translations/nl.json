@@ -371,6 +371,12 @@
         "on": "Aan",
         "off": "Uit"
       }
+    },
+    "slim_temperatuur": {
+      "options": {
+        "gemeten": "Gemeten temperatuur",
+        "ingesteld": "Ingestelde temperatuur"
+      }
     }
   },
   "config_subentries": {
@@ -615,6 +621,13 @@
           },
           "data_description": {
             "resultaat": "Bijvoorbeeld het vermogen of de energie van een stekker, of bij warm water de gemeten temperatuur. Een thermostaat meet zelf al."
+          }
+        },
+        "resultaat_waarde": {
+          "title": "Welke temperatuur?",
+          "description": "Een thermostaat heeft er twee. Kies welke je op het dashboard Slimme regels wilt zien.",
+          "data": {
+            "resultaat_waarde": "Temperatuur"
           }
         }
       }

@@ -527,6 +527,22 @@ async def test_control_and_result_of_a_device(huis):
     kamer = {**WARMTE, K.ENTITEIT: "climate.woonkamer"}
     assert [m["attr"] for m in K.metingen(huis.hass, kamer)] == ["temperature", "current_temperature"]
     assert [m["id"] for m in K.metingen(huis.hass, {**kamer, K.RESULTAAT: "sensor.kamer"})] == ["climate.woonkamer", "sensor.kamer"]
+    # een thermostaat als resultaat: gemeten of ingesteld, ook bij iets anders dan die thermostaat zelf
+    groep = {**water, K.RESULTAAT: "climate.groep", K.RESULTAAT_WAARDE: K.INGESTELD}
+    assert [(m["id"], m.get("attr")) for m in K.metingen(huis.hass, groep)] == [("input_number.water", None), ("climate.groep", "temperature")]
+    assert K.metingen(huis.hass, {**groep, K.RESULTAAT_WAARDE: K.GEMETEN})[1]["attr"] == "current_temperature"
+    zelf = K.metingen(huis.hass, {**kamer, K.RESULTAAT: "climate.woonkamer", K.RESULTAAT_WAARDE: K.INGESTELD})
+    assert [(m["attr"], bool(m.get("kaart"))) for m in zelf] == [("temperature", True), ("current_temperature", False)]
+
+
+async def test_a_thermostat_as_result_asks_which_temperature(huis):
+    await huis.start()
+    stappen = ({K.NAAM: "Warm water", K.ENTITEIT: "input_number.water"}, {K.DOEL_GROEN: 58, K.DOEL_GEWOON: 50, K.DOEL_ROOD: 42},
+               {K.RESULTAAT: "climate.groep"})
+    res = await _loop(huis, "warmte", *stappen)
+    assert res["step_id"] == "resultaat_waarde"
+    res = await huis.hass.config_entries.subentries.async_configure(res["flow_id"], {K.RESULTAAT_WAARDE: K.INGESTELD})
+    assert dict(res["data"]) == {**WATER, K.RESULTAAT: "climate.groep", K.RESULTAAT_WAARDE: K.INGESTELD}
 
 
 async def test_only_an_obvious_result_is_suggested(huis):

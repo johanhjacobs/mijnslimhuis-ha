@@ -741,7 +741,8 @@ class Regelaar:
         if not (s := koppelen.resultaat(self.hass, r.k)):
             return ""
         st = self.hass.states.get(s)
-        return f". Resultaat: {st.name} ({s})" if st else f". Resultaat: {s} bestaat niet (meer)"
+        waarde = ", ingestelde temperatuur" if r.k.get(koppelen.RESULTAAT_WAARDE) == koppelen.INGESTELD else ""
+        return f". Resultaat: {st.name} ({s}){waarde}" if st else f". Resultaat: {s} bestaat niet (meer)"
 
     @staticmethod
     def _tijdlijn(r: Regel, b: Beeld) -> list[list[str]]:
@@ -773,7 +774,7 @@ class Regelaar:
 def _sturing(k: dict[str, Any]) -> dict[str, Any]:
     """De koppeling zonder wat voor het schakelen niet uitmaakt: een andere telefoon of resultaatsensor kiezen mag een
     klaargezette vaatwasser of een lopende stand niet afbreken."""
-    los = (koppelen.BERICHT_NAAR, koppelen.RESULTAAT, koppelen.VERMOGEN_SENSOR)
+    los = (koppelen.BERICHT_NAAR, koppelen.RESULTAAT, koppelen.RESULTAAT_WAARDE, koppelen.VERMOGEN_SENSOR)
     return {s: w for s, w in k.items() if s not in los}
 
 
