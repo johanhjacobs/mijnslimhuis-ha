@@ -19,7 +19,7 @@ from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.script import Script, async_validate_actions_config
 
 from .const import DOMAIN
-from .regels import AAN, BEPERKT, HOGER, LADEN, LAGER, NORMAAL, UIT, WARMTE
+from .regels import AAN, BATTERIJ, BEPERKT, HOGER, LADEN, LAGER, NORMAAL, UIT, WARMTE, ZON
 
 # sleutels in de gegevens van een apparaat (config subentry)
 SOORT, NAAM, ENTITEIT, WANNEER = "soort", "naam", "entiteit", "wanneer"
@@ -32,8 +32,11 @@ DOEL_GROEN, DOEL_GEWOON, DOEL_ROOD = "doel_groen", "doel_gewoon", "doel_rood"
 DOEL = {HOGER: DOEL_GROEN, NORMAAL: DOEL_GEWOON, LAGER: DOEL_ROOD}
 LAAGSTE, HOOGSTE = "laagste", "hoogste"                # grenzen van de beheerder, mag leeg blijven
 EXTRA, EXTRA_WAARDE = "extra", "extra_waarde"          # tweede instelling, bv. laadvermogen van de batterij
-VERMOGEN, VERMOGEN_SENSOR, ALLEEN_ALS = "vermogen", "vermogen_sensor", "alleen_als"
+VERMOGEN, ALLEEN_ALS = "vermogen", "alleen_als"
+VERMOGEN_SENSOR = "vermogen_sensor"                    # tot en met proef12, nu RESULTAAT
+RESULTAAT = "resultaat"                                # sensor die laat zien wat het oplevert; None = bewust geen
 PANELEN_MANIER, BERICHT_NAAR = "manier", "bericht_naar"
+TOESTEL = "toestel"                                    # bij Home Connect: id van het apparaat
 
 AAN_UIT = ("switch", "input_boolean", "light", "fan")
 KEUZE = ("select", "input_select")
@@ -106,25 +109,49 @@ def _nu(st: State) -> Any:
 
 
 def metingen(hass: HomeAssistant, k: dict[str, Any]) -> list[dict[str, Any]]:
-    """Wat er in de geschiedenis van dit apparaat te tekenen is. trap = blijft gelijk tot de volgende wijziging."""
-    entiteit = k.get(ENTITEIT)
-    if k[SOORT] != WARMTE:
-        return [{"id": s, "naam": "Vermogen"}] if (s := k.get(VERMOGEN_SENSOR)) else []
-    if domein(entiteit) in WARM:
-        return [{"id": entiteit, "attr": "temperature", "naam": "Ingesteld", "trap": True},
-                {"id": entiteit, "attr": "current_temperature", "naam": "Gemeten"}]
-    gemeten = _tapwater(hass, entiteit)
-    return [{"id": entiteit, "naam": "Ingesteld", "trap": True}, *([{"id": gemeten, "naam": "Gemeten"}] if gemeten else [])]
+    """Wat er in de geschiedenis te tekenen is: wat we instellen (als dat een getal is) en het resultaat (uitgang).
+    trap = blijft gelijk tot de volgende wijziging."""
+    entiteit, uitgang = k.get(ENTITEIT), resultaat(hass, k)
+    warm = domein(entiteit) in WARM
+    uit: list[dict[str, Any]] = []
+    if k[SOORT] == WARMTE:
+        uit.append({"id": entiteit, "naam": "Ingesteld", "trap": True, **({"attr": "temperature"} if warm else {})})
+    if uitgang:
+        uit.append({"id": uitgang, "uitgang": True})
+    elif k[SOORT] == WARMTE and warm:                  # een thermostaat meet zelf al
+        uit.append({"id": entiteit, "attr": "current_temperature", "uitgang": True})
+    return uit
 
 
-def _tapwater(hass: HomeAssistant, entiteit: str) -> str | None:
-    """De gemeten watertemperatuur bij een doeltemperatuur van een warmtepomp. Luxtronik noemt die dhw_temperature."""
+def resultaat(hass: HomeAssistant, k: dict[str, Any]) -> str | None:
+    """De sensor die laat zien wat het schakelen oplevert. Koppelingen van voor deze keuze krijgen ons voorstel."""
+    if RESULTAAT in k:
+        return k[RESULTAAT]
+    return k.get(VERMOGEN_SENSOR) or voorstel(hass, k)
+
+
+def voorstel(hass: HomeAssistant, k: dict[str, Any]) -> str | None:
+    """Een resultaatsensor die er overduidelijk bij hoort: de enige van die soort op hetzelfde apparaat."""
     reg = er.async_get(hass)
-    e = reg.async_get(entiteit)
-    if e is None or e.config_entry_id is None:
+    if k[SOORT] in (ZON, BATTERIJ):
+        return reg.async_get_entity_id("sensor", DOMAIN, "msh_solar_power" if k[SOORT] == ZON else "msh_battery_power")
+    e = reg.async_get(k.get(ENTITEIT) or "")
+    if k[SOORT] == WARMTE:
+        if e is None or e.domain in WARM:
+            return None
+        if e.config_entry_id:                          # Luxtronik noemt de gemeten watertemperatuur dhw_temperature
+            for x in er.async_entries_for_config_entry(reg, e.config_entry_id):
+                if x.domain == "sensor" and not x.disabled_by and x.unique_id.endswith("dhw_temperature"):
+                    return x.entity_id
+    toestel = k.get(TOESTEL) or (e.device_id if e else None)
+    if not toestel:
         return None
-    return next((x.entity_id for x in er.async_entries_for_config_entry(reg, e.config_entry_id)
-                 if x.domain == "sensor" and not x.disabled_by and x.unique_id.endswith("dhw_temperature")), None)
+    sensoren = [x for x in er.async_entries_for_device(reg, toestel) if x.domain == "sensor"]
+    for klasse in ("temperature",) if k[SOORT] == WARMTE else ("power", "energy"):
+        gevonden = [x.entity_id for x in sensoren if (x.device_class or x.original_device_class) == klasse]
+        if len(gevonden) == 1:
+            return gevonden[0]
+    return None
 
 
 def waarde_nu(hass: HomeAssistant, entiteit: str) -> float | None:

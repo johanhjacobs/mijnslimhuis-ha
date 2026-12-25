@@ -508,25 +508,25 @@
           "title": "Extra sensors",
           "description": "Everything here is optional.",
           "data": {
-            "alleen_als": "Only take part when this is on",
-            "vermogen_sensor": "Power of this device"
+            "resultaat": "Result",
+            "alleen_als": "Only take part when this is on"
           },
           "data_description": {
-            "alleen_als": "For example 'car connected'.",
-            "vermogen_sensor": "The dashboard then shows what the device uses now."
+            "resultaat": "The sensor that shows what it achieves, for example the energy use or the measured temperature.",
+            "alleen_als": "For example 'car connected'."
           }
         },
         "meer_groen": {
           "title": "Extra sensors",
           "description": "Everything here is optional.",
           "data": {
+            "resultaat": "Result",
             "alleen_als": "Only take part when this is on",
-            "vermogen_sensor": "Power of this device",
             "vermogen": "Also on with own solar power, from"
           },
           "data_description": {
+            "resultaat": "The sensor that shows what it achieves, for example the energy use or the measured temperature.",
             "alleen_als": "For example 'car connected'.",
-            "vermogen_sensor": "The dashboard then shows what the device uses now.",
             "vermogen": "Enter how much the device uses. With that much solar power left, it also turns on outside green."
           }
         },
@@ -605,6 +605,16 @@
           },
           "data_description": {
             "hoogste": "This keeps an electric element off if it only starts above a certain temperature."
+          }
+        },
+        "resultaat": {
+          "title": "What does it achieve?",
+          "description": "Choose the sensor that shows it works. It then appears on the smart rules dashboard and in one chart with the control. May be left empty.",
+          "data": {
+            "resultaat": "Result"
+          },
+          "data_description": {
+            "resultaat": "For example the power or energy of a plug, or the measured temperature for hot water. A thermostat already measures this itself."
           }
         }
       }

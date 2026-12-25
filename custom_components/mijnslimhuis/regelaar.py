@@ -163,7 +163,7 @@ class Regelaar:
             r.graden = _graden_uit(k)
             if oud:
                 self._lees(r, oud)
-                if _zonder_telefoon(oud.get("koppeling") or {}) != _zonder_telefoon(k):
+                if _sturing(oud.get("koppeling") or {}) != _sturing(k):
                     self._oud.append(self._lees(Regel(sid, oud["titel"], oud["koppeling"]), oud))
                     r.gezet, r.geheugen, r.voor, r.hand, r.zon_aan, r.al_uit = None, None, None, None, False, False
                     r.nieuwe_vaat, r.graden = False, _graden_uit(k)
@@ -443,8 +443,8 @@ class Regelaar:
         return r.zon_aan
 
     def _verbruik(self, r: Regel) -> float | None:
-        """Gemeten vermogen van het apparaat zelf (W)."""
-        return calc.power_sum([s], self.hub.get) if (s := r.k.get(koppelen.VERMOGEN_SENSOR)) else None
+        """Gemeten vermogen van het apparaat zelf (W), als de resultaatsensor vermogen meet."""
+        return calc.power_sum([s], self.hub.get) if (s := koppelen.resultaat(self.hass, r.k)) else None
 
     def _besluit(self, r: Regel, b: Beeld) -> Besluit:
         als = self.hass.states.get(r.k.get(koppelen.ALLEEN_ALS) or "")
@@ -732,10 +732,16 @@ class Regelaar:
             "soort": r.soort, "tekst": d.tekst if d else "", "reden": d.reden if d else None,
             "tot": d.tot.isoformat() if d and d.tot else None, "fout": r.fout,
             "anders_gezet": bool(r.aan and self.aan and not r.meekijken and r.gezet and koppelen.anders_gezet(self.hass, r.nu, r.gezet)),
-            "vermogen": self._verbruik(r), "koppeling": omschrijf(self.hass, r.k),
+            "koppeling": omschrijf(self.hass, r.k) + self._gemeten_met(r),
             "verloop": self._tijdlijn(r, b),
             "doel": koppelen.doel(self.hass, r.nu, d.stand) if r.graden and d and d.stand in koppelen.DOEL else None,
         }
+
+    def _gemeten_met(self, r: Regel) -> str:
+        if not (s := koppelen.resultaat(self.hass, r.k)):
+            return ""
+        st = self.hass.states.get(s)
+        return f". Resultaat: {st.name} ({s})" if st else f". Resultaat: {s} bestaat niet (meer)"
 
     @staticmethod
     def _tijdlijn(r: Regel, b: Beeld) -> list[list[str]]:
@@ -764,9 +770,11 @@ class Regelaar:
                             "fout": r.fout} for r in self.regels.values()]}
 
 
-def _zonder_telefoon(k: dict[str, Any]) -> dict[str, Any]:
-    """Een andere telefoon kiezen verandert niets aan het apparaat zelf."""
-    return {s: w for s, w in k.items() if s != koppelen.BERICHT_NAAR}
+def _sturing(k: dict[str, Any]) -> dict[str, Any]:
+    """De koppeling zonder wat voor het schakelen niet uitmaakt: een andere telefoon of resultaatsensor kiezen mag een
+    klaargezette vaatwasser of een lopende stand niet afbreken."""
+    los = (koppelen.BERICHT_NAAR, koppelen.RESULTAAT, koppelen.VERMOGEN_SENSOR)
+    return {s: w for s, w in k.items() if s not in los}
 
 
 def _graden_uit(k: dict[str, Any]) -> dict[str, float] | None:

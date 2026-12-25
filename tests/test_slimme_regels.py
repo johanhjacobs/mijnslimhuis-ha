@@ -7,7 +7,7 @@ from homeassistant.components.lovelace.const import LOVELACE_DATA
 from homeassistant.config_entries import ConfigEntryDisabler, ConfigSubentryData
 from homeassistant.core import callback
 from homeassistant.exceptions import ServiceValidationError
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
@@ -428,7 +428,7 @@ async def test_couple_a_boiler_in_three_small_steps(huis):
                       {K.WAARDE_IN: "on", K.WAARDE_UIT: "off"}, {})
     assert res["type"] == "create_entry" and res["title"] == "Boiler zolder"
     sub = next(iter(huis.entry.subentries.values()))
-    assert dict(sub.data) == {**BOILER, K.NAAM: "Boiler zolder"}
+    assert dict(sub.data) == {**BOILER, K.NAAM: "Boiler zolder", K.RESULTAAT: None}
     assert not panelen[URL_REGELS].require_admin and huis.regel().meekijken
     kaart = (await huis.hass.data[LOVELACE_DATA].dashboards[URL_REGELS].async_load(False))["views"][0]["cards"][0]
     assert kaart["apparaten"][0]["status"].startswith("sensor.boiler_zolder") and "klaar_om" in kaart["apparaten"][0]
@@ -440,10 +440,11 @@ async def test_couple_a_boiler_in_three_small_steps(huis):
 
 @pytest.mark.parametrize(("soort", "stappen", "data"), [
     ("batterij", [{K.NAAM: "Accu", K.ENTITEIT: "input_select.batterij"},
-                  {K.WAARDE_IN: "manual", K.EXTRA: "input_number.vermogen", K.EXTRA_WAARDE: -2000}], {**BATTERIJ, K.NAAM: "Accu"}),
-    ("zon", [{K.NAAM: "Zonnepanelen", K.PANELEN_MANIER: R.BEGRENZEN, K.ENTITEIT: "input_number.limiet"}, {K.WAARDE_IN: 0}], ZON),
+                  {K.WAARDE_IN: "manual", K.EXTRA: "input_number.vermogen", K.EXTRA_WAARDE: -2000}, {}], {**BATTERIJ, K.NAAM: "Accu"}),
+    ("zon", [{K.NAAM: "Zonnepanelen", K.PANELEN_MANIER: R.BEGRENZEN, K.ENTITEIT: "input_number.limiet"}, {K.WAARDE_IN: 0}, {}], ZON),
     ("warmte", [{K.NAAM: "Warm water", K.ENTITEIT: "input_number.water"},
-                {K.DOEL_GROEN: 58, K.DOEL_GEWOON: 50, K.DOEL_ROOD: 42}], WATER),
+                {K.DOEL_GROEN: 58, K.DOEL_GEWOON: 50, K.DOEL_ROOD: 42}, {K.RESULTAAT: "sensor.water"}],
+     {**WATER, K.RESULTAAT: "sensor.water"}),
     ("auto", [{K.NAAM: "Laadpaal", K.WANNEER: R.ALLEEN_GROEN, K.ENTITEIT: "input_select.laadpaal"},
               {K.WAARDE_IN: "Laden", K.WAARDE_UIT: "Pauze"}, {K.ALLEEN_ALS: "input_boolean.auto_aangesloten", K.VERMOGEN: 7000}],
      {**AUTO, K.ALLEEN_ALS: "input_boolean.auto_aangesloten", K.VERMOGEN: 7000}),
@@ -451,7 +452,7 @@ async def test_couple_a_boiler_in_three_small_steps(huis):
 async def test_couple_the_others(huis, soort, stappen, data):
     await huis.start()
     res = await _loop(huis, soort, *stappen)
-    assert res["type"] == "create_entry" and dict(res["data"]) == data
+    assert res["type"] == "create_entry" and dict(res["data"]) == {K.RESULTAAT: None, **data}
 
 
 async def test_coupling_mistakes_get_a_clear_answer(huis):
@@ -514,20 +515,53 @@ async def test_trial_script_goes_on_and_off(tmp_path):
     assert draai("uit") == (0, "0.23.30") and draai("uit") == (0, "0.23.30")
 
 
-async def test_history_shows_the_measurements_of_a_device(huis):
-    """Klik op een apparaat: de kaart weet wat er te tekenen valt, ook de gemeten temperatuur van een warmtepomp."""
+async def test_control_and_result_of_a_device(huis):
+    """De kaart weet wat we instellen en wat het oplevert, ook bij koppelingen van voor de resultaatsensor."""
     await huis.start({**BOILER, K.VERMOGEN_SENSOR: "sensor.boiler_vermogen"}, WATER, AUTO)
     boiler, water, auto = (sub.data for sub in huis.entry.subentries.values())
-    assert K.metingen(huis.hass, boiler) == [{"id": "sensor.boiler_vermogen", "naam": "Vermogen"}]
-    assert K.metingen(huis.hass, auto) == []
-    assert K.metingen(huis.hass, water) == [{"id": "input_number.water", "naam": "Ingesteld", "trap": True}]
-    assert [m["naam"] for m in K.metingen(huis.hass, {**water, K.ENTITEIT: "climate.woonkamer"})] == ["Ingesteld", "Gemeten"]
-    pomp = MockConfigEntry(domain="luxtronik2")
-    pomp.add_to_hass(huis.hass)
+    ingesteld = {"id": "input_number.water", "naam": "Ingesteld", "trap": True}
+    assert K.metingen(huis.hass, boiler) == [{"id": "sensor.boiler_vermogen", "uitgang": True}]
+    assert K.metingen(huis.hass, {**boiler, K.RESULTAAT: None}) == [] == K.metingen(huis.hass, auto)
+    assert K.metingen(huis.hass, water) == [ingesteld]
+    assert K.metingen(huis.hass, {**water, K.RESULTAAT: "sensor.vat"}) == [ingesteld, {"id": "sensor.vat", "uitgang": True}]
+    kamer = {**WARMTE, K.ENTITEIT: "climate.woonkamer"}
+    assert [m["attr"] for m in K.metingen(huis.hass, kamer)] == ["temperature", "current_temperature"]
+    assert [m["id"] for m in K.metingen(huis.hass, {**kamer, K.RESULTAAT: "sensor.kamer"})] == ["climate.woonkamer", "sensor.kamer"]
+
+
+async def test_only_an_obvious_result_is_suggested(huis):
+    await huis.start(BOILER)
+    anders = MockConfigEntry(domain="stekker")
+    anders.add_to_hass(huis.hass)
+    toestel = dr.async_get(huis.hass).async_get_or_create(config_entry_id=anders.entry_id, identifiers={("stekker", "1")}).id
     reg = er.async_get(huis.hass)
-    doel = reg.async_get_or_create("number", "luxtronik2", "lux_1_dhw_target_temperature", config_entry=pomp).entity_id
-    gemeten = reg.async_get_or_create("sensor", "luxtronik2", "lux_1_dhw_temperature", config_entry=pomp).entity_id
-    assert [m["id"] for m in K.metingen(huis.hass, {**water, K.ENTITEIT: doel})] == [doel, gemeten]
+
+    def maak(domein, uid, klasse=None, plek=toestel):
+        return reg.async_get_or_create(domein, "stekker", uid, config_entry=anders, device_id=plek, original_device_class=klasse).entity_id
+
+    k = {**BOILER, K.ENTITEIT: maak("switch", "aan")}
+    assert K.voorstel(huis.hass, k) is None
+    energie = [maak("sensor", "kwh", "energy")]
+    assert K.voorstel(huis.hass, k) == energie[0]
+    maak("sensor", "kwh2", "energy")
+    assert K.voorstel(huis.hass, k) is None             # twee tellers: dan kiest de beheerder
+    vermogen = maak("sensor", "watt", "power")
+    assert K.voorstel(huis.hass, k) == vermogen
+    # warmtepomp met Luxtronik: de gemeten watertemperatuur staat op een ander onderdeel van dezelfde koppeling
+    doel, gemeten = maak("number", "lux_1_dhw_target_temperature", plek=None), maak("sensor", "lux_1_dhw_temperature", plek=None)
+    assert K.voorstel(huis.hass, {**WATER, K.ENTITEIT: doel}) == gemeten
+    # het voorstel staat al ingevuld, en leeg gemaakt blijft leeg
+    res = await _loop(huis, "boiler", {K.NAAM: "Pomp", K.WANNEER: R.BEHALVE_ROOD, K.ENTITEIT: "input_boolean.los"}, {
+        K.WAARDE_IN: "on", K.WAARDE_UIT: "off"})
+    veld = next(x for x in res["data_schema"].schema if x == K.RESULTAAT)
+    assert not (veld.description or {}).get("suggested_value")
+    huis.hass.states.async_set(k[K.ENTITEIT], "on")
+    res = await _loop(huis, "boiler", {K.NAAM: "Pomp", K.WANNEER: R.BEHALVE_ROOD, K.ENTITEIT: k[K.ENTITEIT]}, {
+        K.WAARDE_IN: "on", K.WAARDE_UIT: "off"})
+    veld = next(x for x in res["data_schema"].schema if x == K.RESULTAAT)
+    assert veld.description["suggested_value"] == vermogen
+    res = await huis.hass.config_entries.subentries.async_configure(res["flow_id"], {})
+    assert res["data"][K.RESULTAAT] is None and K.resultaat(huis.hass, res["data"]) is None
 
 
 async def test_only_the_reason_is_kept_in_the_history(huis):

@@ -1,8 +1,8 @@
 // Mijn Slim Huis: dashboard Slimme regels als één kaart. Per gekoppeld apparaat: wat het nu doet, waarom, en wat het
 // de komende uren gaat doen. Rekenen gebeurt in de integratie (regels.py); de kaart tekent alleen.
 import { LitElement, html, nothing, css } from "./lit.js";
-import { ms, watt, timeFmt, levelColours, negColours, baseStyles, followConfig, navigate } from "./msh-common.js";
-import { laadHistorie, historieVenster, historieStyles } from "./msh-historie.js";
+import { ms, timeFmt, levelColours, negColours, baseStyles, followConfig, navigate } from "./msh-common.js";
+import { laadHistorie, historieVenster, historieStyles, resultaatNu, soortMeting, verbruikVandaag } from "./msh-historie.js";
 
 const OFF = ["unknown", "unavailable", ""];
 const ICONS = { boiler: "mdi:water-boiler", auto: "mdi:car-electric", vaatwasser: "mdi:dishwasher", warmte: "mdi:heat-wave", zon: "mdi:solar-power-variant",
@@ -33,6 +33,7 @@ class MshRegelsCard extends LitElement {
   getCardSize() { return 12; }
   updated() {
     followConfig(this, "slimhuis-regels");
+    this._haalVandaag();
     const venster = this.renderRoot.querySelector("dialog");
     if (venster && !venster.open) venster.showModal();
   }
@@ -126,7 +127,18 @@ class MshRegelsCard extends LitElement {
     </div>`;
   }
 
-  // ---------- geschiedenis ----------
+  // ---------- resultaat en geschiedenis ----------
+  _vandaag = new Map();                    // verbruik van vandaag per energiemeter: {t, v}
+  /** Een energiemeter telt door; op de kaart staat wat er vandaag bij kwam. Elke vijf minuten opnieuw. */
+  _haalVandaag() {
+    for (const m of (this._config?.apparaten || []).flatMap((a) => a.metingen || [])) {
+      if (!m.uitgang || !this.hass?.states[m.id] || soortMeting(this.hass, m).type !== "kWh") continue;
+      const oud = this._vandaag.get(m.id);
+      if (oud && Date.now() - oud.t < 300000) continue;
+      this._vandaag.set(m.id, { t: Date.now(), v: oud?.v ?? null });
+      verbruikVandaag(this.hass, m.id).then((v) => { this._vandaag.set(m.id, { t: Date.now(), v }); this.requestUpdate(); }).catch(() => { /* straks weer */ });
+    }
+  }
   async _open(a, uren = 24) {
     // bij een andere periode blijft de oude grafiek staan tot de nieuwe binnen is
     const h = { id: a.id, uren, data: this._hist?.id === a.id ? this._hist.data : null, hv: null };
@@ -162,7 +174,7 @@ class MshRegelsCard extends LitElement {
     if (!st) return nothing;
     const d = st.attributes, stand = st.state, slim = stand !== "staat_uit", kijkt = this._on(a.meekijken);
     const hand = this._st(a.nu_aan), handAan = hand?.state === "on";
-    const vak = this._vak(stand, d.reden, kleur, neg);
+    const vak = this._vak(stand, d.reden, kleur, neg), uitkomst = resultaatNu(this.hass, a, this._vandaag);
     const actief = ["groen", "nacht", "zon", "rood", "inkoop_negatief", "verkoop_negatief", "bezig"].includes(d.reden);
     const c = !slim || !actief ? "" : stand === "beperkt" ? neg.sell : vak.bg;
     return html`<section class="box app ${slim ? "" : "stil"}">
@@ -172,7 +184,7 @@ class MshRegelsCard extends LitElement {
           <ha-icon icon=${ICONS[a.soort]}></ha-icon></span>
         <span class="naam"><h2>${a.naam}</h2>
           <span class="stand">${kijkt && slim ? "Zou nu: " : ""}${a.soort === "vaatwasser" && slim ? (VAAT[d.reden] || "Niet klaargezet") : a.soort === "seintje" ? (stand === "aan" ? "Goed moment" : slim ? "Wacht" : STAND[stand]) : (slim && d.doel !== null && d.doel !== undefined) ? `${String(d.doel).replace(".", ",")} °C` : STAND[stand] || "Even wachten"}${
-            d.vermogen !== null && d.vermogen !== undefined ? html`<span class="sub"> · ${watt(d.vermogen)} W</span>` : nothing}</span></span>
+            uitkomst ? html`<span class="sub"> · ${uitkomst}</span>` : nothing}</span></span>
         ${kijkt && slim ? html`<span class="tag"><ha-icon icon="mdi:eye-outline"></ha-icon>Kijkt mee</span>` : nothing}
         <ha-icon class="meer" icon="mdi:chart-line"></ha-icon>
       </div>

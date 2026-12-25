@@ -17,10 +17,9 @@ from typing import Any
 from homeassistant.core import Context, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
-from .koppelen import WEG, KoppelFout, _roep
+from .koppelen import TOESTEL, WEG, KoppelFout, _roep
 
 HOME_CONNECT = "home_connect"
-TOESTEL = "toestel"                                    # sleutel in de koppeling: id van het apparaat
 
 REMOTE_START = "BSH.Common.Status.RemoteControlStartAllowed"
 TOESTAND = "BSH.Common.Status.OperationState"

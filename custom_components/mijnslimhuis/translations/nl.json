@@ -508,25 +508,25 @@
           "title": "Extra sensoren",
           "description": "Mag allemaal leeg blijven.",
           "data": {
-            "alleen_als": "Alleen meedoen als dit aan staat",
-            "vermogen_sensor": "Vermogen van dit apparaat"
+            "resultaat": "Resultaat",
+            "alleen_als": "Alleen meedoen als dit aan staat"
           },
           "data_description": {
-            "alleen_als": "Bijvoorbeeld 'auto aangesloten'.",
-            "vermogen_sensor": "Dan zie je op het dashboard wat het apparaat nu gebruikt."
+            "resultaat": "De sensor die laat zien wat het oplevert, bijvoorbeeld het verbruik of de gemeten temperatuur.",
+            "alleen_als": "Bijvoorbeeld 'auto aangesloten'."
           }
         },
         "meer_groen": {
           "title": "Extra sensoren",
           "description": "Mag allemaal leeg blijven.",
           "data": {
+            "resultaat": "Resultaat",
             "alleen_als": "Alleen meedoen als dit aan staat",
-            "vermogen_sensor": "Vermogen van dit apparaat",
             "vermogen": "Ook aan op eigen zon, vanaf"
           },
           "data_description": {
+            "resultaat": "De sensor die laat zien wat het oplevert, bijvoorbeeld het verbruik of de gemeten temperatuur.",
             "alleen_als": "Bijvoorbeeld 'auto aangesloten'.",
-            "vermogen_sensor": "Dan zie je op het dashboard wat het apparaat nu gebruikt.",
             "vermogen": "Vul in hoeveel het apparaat gebruikt. Is er zoveel zon over, dan gaat het ook buiten groen aan."
           }
         },
@@ -605,6 +605,16 @@
           },
           "data_description": {
             "hoogste": "Zo blijft een elektrisch element uit, als dat pas boven een bepaalde temperatuur aangaat."
+          }
+        },
+        "resultaat": {
+          "title": "Wat levert het op?",
+          "description": "Kies de sensor waaraan je ziet dat het werkt. Die staat dan op het dashboard Slimme regels en samen met de sturing in de grafiek. Mag leeg blijven.",
+          "data": {
+            "resultaat": "Resultaat"
+          },
+          "data_description": {
+            "resultaat": "Bijvoorbeeld het vermogen of de energie van een stekker, of bij warm water de gemeten temperatuur. Een thermostaat meet zelf al."
           }
         }
       }

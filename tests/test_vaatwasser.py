@@ -155,7 +155,7 @@ async def test_ready_survives_a_restart(huis):  # noqa: F811
     assert huis.regel().besluit.reden == "wacht" and not starts
 
 
-async def test_coupling_is_one_screen(huis):  # noqa: F811
+async def test_coupling_is_two_screens(huis):  # noqa: F811
     await huis.start()
     assert (await _loop(huis, "vaatwasser"))["reason"] == "geen_home_connect"
     v, was = Vaatwasser(huis.hass), Vaatwasser(huis.hass, ("laundry_care_washer_program_cotton",), "SIEMENS-2")
@@ -168,7 +168,9 @@ async def test_coupling_is_one_screen(huis):  # noqa: F811
     res = await flows.async_configure(res["flow_id"], {K.NAAM: "Vaatwasser", V.TOESTEL: was.id})
     assert res["errors"] == {V.TOESTEL: "geen_remote_start"}
     res = await flows.async_configure(res["flow_id"], {K.NAAM: "Vaatwasser", V.TOESTEL: v.id})
-    assert res["type"] == "create_entry" and dict(res["data"]) == v.k
+    assert res["step_id"] == "resultaat"
+    res = await flows.async_configure(res["flow_id"], {K.RESULTAAT: "sensor.stekker_energie"})
+    assert res["type"] == "create_entry" and dict(res["data"]) == {**v.k, K.RESULTAAT: "sensor.stekker_energie"}
     await huis.hass.async_block_till_done()
     assert huis.regel().meekijken and huis.eid("button", f"msh_regel_{huis.regel().id}_nu_starten")
     assert (await _loop(huis, "vaatwasser", {K.NAAM: "Nog een", V.TOESTEL: v.id}))["errors"] == {
@@ -236,6 +238,7 @@ async def test_choosing_a_phone_keeps_the_dishwasher_ready(huis):  # noqa: F811
     res = await huis.entry.start_subentry_reconfigure_flow(huis.hass, sub.subentry_id)
     res = await huis.hass.config_entries.subentries.async_configure(res["flow_id"], {
         K.NAAM: "Vaatwasser", V.TOESTEL: v.id, K.BERICHT_NAAR: ["notify.mobile_app_telefoon"]})
+    res = await huis.hass.config_entries.subentries.async_configure(res["flow_id"], {})
     assert res["type"] == "abort" and res["reason"] == "reconfigure_successful"
     await huis.hass.async_block_till_done()
     assert huis.regel().besluit.reden == "wacht" and not huis.regel().meekijken

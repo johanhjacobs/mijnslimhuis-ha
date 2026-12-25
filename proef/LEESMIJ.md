@@ -6,8 +6,8 @@ In de Terminal van Home Assistant:
 
 ```sh
 P=https://raw.githubusercontent.com/johanhjacobs/mijnslimhuis-ha/proef/slimme-regels/proef/proef.sh
-curl -fsSL $P | sh -s aan      # proefversie erop, daarna herstarten
-curl -fsSL $P | sh -s uit      # gewone versie terug, daarna herstarten
+curl -fsSL $P | sh -s aan && ha core check && ha core restart    # proefversie erop
+curl -fsSL $P | sh -s uit && ha core check && ha core restart    # gewone versie terug
 curl -fsSL $P | sh -s stand    # welke versie staat er?
 ```
 

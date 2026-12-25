@@ -189,7 +189,7 @@ class RegelStatus(_VanRegel, SensorEntity):
     _attr_icon = "mdi:auto-mode"
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = [*regels.STANDEN, UIT_STAND]
-    _unrecorded_attributes = frozenset({"soort", "tekst", "tot", "fout", "anders_gezet", "vermogen", "koppeling", "verloop", "doel"})
+    _unrecorded_attributes = frozenset({"soort", "tekst", "tot", "fout", "anders_gezet", "koppeling", "verloop", "doel"})
 
     @property
     def native_value(self) -> str | None:

@@ -1,7 +1,7 @@
 """Slim apparaat koppelen: de knop "Slim apparaat toevoegen" op de pagina van de integratie (alleen voor beheer).
 
 Hooguit drie korte schermen: 1. wat voor apparaat en welke entiteit, 2. welke stand hoort bij aan en uit (hangt af van
-de entiteit), 3. eventueel extra sensoren. Alles is later te wijzigen met "Opnieuw instellen".
+de entiteit), 3. de sensor die het resultaat laat zien en andere extra's. Alles is later te wijzigen met "Opnieuw instellen".
 """
 from __future__ import annotations
 
@@ -17,10 +17,10 @@ from . import regels
 from .const import CONF_DYNAMIC_PRICE
 from .koppelen import (
     AAN_UIT, ACTIES_IN, ACTIES_UIT, ALLEEN_ALS, BERICHT_NAAR, DOEL, DOEL_GEWOON, ENTITEIT, EXTRA, EXTRA_WAARDE, GETAL, GRADEN_HOGER,
-    GRADEN_LAGER, HOOGSTE, KEUZE, KNOP, LAAGSTE, NAAM, PANELEN_MANIER, SOORT, TERUG_KNOP, VERMOGEN, VERMOGEN_SENSOR, WAARDE_IN,
-    WAARDE_UIT, WANNEER, WARM, domein, grenzen, waarde_nu, zelfde,
+    GRADEN_LAGER, HOOGSTE, KEUZE, KNOP, LAAGSTE, NAAM, PANELEN_MANIER, RESULTAAT, SOORT, TERUG_KNOP, TOESTEL, VERMOGEN,
+    WAARDE_IN, WAARDE_UIT, WANNEER, WARM, domein, grenzen, resultaat, voorstel, waarde_nu, zelfde,
 )
-from .vaatwasser import HOME_CONNECT, NODIG, TOESTEL, entiteiten, vaatwassers
+from .vaatwasser import HOME_CONNECT, NODIG, entiteiten, vaatwassers
 
 EIGEN_ACTIES = "eigen_acties"                          # alleen een vinkje in het scherm, wordt niet bewaard
 NAMEN = {
@@ -30,7 +30,6 @@ NAMEN = {
 }
 SCHAKELBAAR = [*AAN_UIT, *KEUZE, *GETAL, *KNOP]
 SENSOR_ALS = ["binary_sensor", "input_boolean", "switch", "device_tracker"]
-EEN_SCHERM = (regels.SEINTJE, regels.VAATWASSER)
 BEKENDE_LAADSTAND = ("to_full", "manual")              # HomeWizard, Zendure: alvast invullen
 
 
@@ -104,8 +103,10 @@ class SlimApparaatFlow(ConfigSubentryFlow):
                 self._k = {SOORT: soort, **invoer, NAAM: invoer[NAAM].strip()}
                 if not self._k.get(BERICHT_NAAR):
                     self._k.pop(BERICHT_NAAR, None)
-                if soort in EEN_SCHERM:
+                if soort == regels.SEINTJE:
                     return self._klaar()
+                if soort == regels.VAATWASSER:
+                    return await self.async_step_resultaat()
                 if soort == regels.WARMTE:
                     if domein(self._k[ENTITEIT]) == "climate":
                         return await self.async_step_warmte_thermostaat()
@@ -116,7 +117,7 @@ class SlimApparaatFlow(ConfigSubentryFlow):
                 return await self.async_step_knop() if domein(self._k[ENTITEIT]) in KNOP else await self.async_step_stand()
         voor = invoer or {**self._oud, EIGEN_ACTIES: ACTIES_IN in self._oud}
         return self.async_show_form(
-            step_id=soort, errors=fouten, last_step=soort in EEN_SCHERM,
+            step_id=soort, errors=fouten, last_step=soort == regels.SEINTJE,
             data_schema=self.add_suggested_values_to_schema(self._schema_wat(soort), voor))
 
     def _schema_wat(self, soort: str) -> vol.Schema:
@@ -192,10 +193,10 @@ class SlimApparaatFlow(ConfigSubentryFlow):
         if user_input is not None:
             if user_input[GRADEN_HOGER] or user_input[GRADEN_LAGER]:
                 self._k |= user_input
-                return self._klaar()
+                return await self.async_step_resultaat()
             fouten[GRADEN_HOGER] = "graden_nul"
         return self.async_show_form(
-            step_id="warmte_thermostaat", errors=fouten, last_step=True,
+            step_id="warmte_thermostaat", errors=fouten, last_step=False,
             data_schema=self.add_suggested_values_to_schema(vol.Schema({
                 vol.Required(GRADEN_HOGER, default=0.5): _getal(0, 5, 0.1, "°C"),
                 vol.Required(GRADEN_LAGER, default=0.5): _getal(0, 5, 0.1, "°C"),
@@ -209,11 +210,11 @@ class SlimApparaatFlow(ConfigSubentryFlow):
             fouten = {v: "buiten_grens" for v in DOEL.values() if not laag <= user_input[v] <= hoog}
             if not fouten:
                 self._k |= user_input
-                return self._klaar()
+                return await self.async_step_resultaat()
         laag, hoog = grenzen(self.hass, {ENTITEIT: entiteit})
         veld = _getal(laag, hoog, 0.5, "°C")
         return self.async_show_form(
-            step_id="warmte_graden", errors=fouten, last_step=True,
+            step_id="warmte_graden", errors=fouten, last_step=False,
             data_schema=self.add_suggested_values_to_schema(vol.Schema({
                 **{vol.Required(v): veld for v in DOEL.values()}, vol.Optional(LAAGSTE): veld, vol.Optional(HOOGSTE): veld,
             }), user_input or self._graden_nu(entiteit)),
@@ -246,7 +247,7 @@ class SlimApparaatFlow(ConfigSubentryFlow):
                 if not user_input.get(EXTRA):
                     user_input.pop(EXTRA_WAARDE, None)
                 self._k |= user_input
-                return await self.async_step_meer() if verbruiker else self._klaar()
+                return await self._verder()
         kiezer, aan, uit = self._waarden(entiteit)
         velden: dict[Any, Any] = {vol.Required(WAARDE_IN, description={"suggested_value": aan}): kiezer}
         if verbruiker:
@@ -258,7 +259,7 @@ class SlimApparaatFlow(ConfigSubentryFlow):
         voor = user_input or (self._oud if zelfde_als_eerst else {})
         st = self.hass.states.get(entiteit)
         return self.async_show_form(
-            step_id=stap, errors=fouten, last_step=not verbruiker,
+            step_id=stap, errors=fouten, last_step=False,
             data_schema=self.add_suggested_values_to_schema(vol.Schema(velden), voor),
             description_placeholders={"apparaat": st.name if st else entiteit, "nu": self._nu(st)})
 
@@ -297,7 +298,7 @@ class SlimApparaatFlow(ConfigSubentryFlow):
                 return await self._verder()
         st = self.hass.states.get(entiteit)
         return self.async_show_form(
-            step_id="knop", errors=fouten, last_step=self._k[SOORT] not in regels.VERBRUIKERS,
+            step_id="knop", errors=fouten, last_step=False,
             data_schema=self.add_suggested_values_to_schema(
                 vol.Schema({vol.Required(TERUG_KNOP): _entiteit(list(KNOP))}), user_input or self._oud),
             description_placeholders={"apparaat": st.name if st else entiteit})
@@ -311,30 +312,43 @@ class SlimApparaatFlow(ConfigSubentryFlow):
                 self._k |= user_input
                 return await self._verder()
         return self.async_show_form(
-            step_id="acties", errors=fouten, last_step=self._k[SOORT] not in regels.VERBRUIKERS,
+            step_id="acties", errors=fouten, last_step=False,
             data_schema=self.add_suggested_values_to_schema(vol.Schema({
                 vol.Required(ACTIES_IN): selector.ActionSelector(), vol.Required(ACTIES_UIT): selector.ActionSelector(),
             }), user_input or self._oud))
 
     async def _verder(self) -> SubentryFlowResult:
-        return await self.async_step_meer() if self._k[SOORT] in regels.VERBRUIKERS else self._klaar()
+        return await (self.async_step_meer() if self._k[SOORT] in regels.VERBRUIKERS else self.async_step_resultaat())
 
-    # ---- scherm 3: extra sensoren, mag leeg blijven ----
+    # ---- laatste scherm: het resultaat, en bij verbruikers wat extra's; mag leeg blijven ----
     async def async_step_meer(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         if user_input is not None:
-            self._k |= {v: w for v, w in user_input.items() if w}
+            self._k |= {v: w for v, w in user_input.items() if w} | {RESULTAAT: user_input.get(RESULTAAT)}
             return self._klaar()
-        velden: dict[Any, Any] = {
-            vol.Optional(ALLEEN_ALS): _entiteit(SENSOR_ALS),
-            vol.Optional(VERMOGEN_SENSOR): _entiteit(["sensor"], device_class="power"),
-        }
+        velden: dict[Any, Any] = {**self._veld_resultaat(), vol.Optional(ALLEEN_ALS): _entiteit(SENSOR_ALS)}
         if self._k[WANNEER] == regels.ALLEEN_GROEN:
             velden[vol.Optional(VERMOGEN)] = _getal(0, 25000, 10, UnitOfPower.WATT)
         stap = "meer_groen" if self._k[WANNEER] == regels.ALLEEN_GROEN else "meer"
         return self.async_show_form(step_id=stap, last_step=True, data_schema=self.add_suggested_values_to_schema(
-            vol.Schema(velden), self._oud))
+            vol.Schema(velden), {**self._oud, RESULTAAT: self._resultaat_nu()}))
 
     async_step_meer_groen = async_step_meer
+
+    async def async_step_resultaat(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        if user_input is not None:
+            self._k[RESULTAAT] = user_input.get(RESULTAAT)
+            return self._klaar()
+        return self.async_show_form(step_id="resultaat", last_step=True, data_schema=self.add_suggested_values_to_schema(
+            vol.Schema(self._veld_resultaat()), {RESULTAAT: self._resultaat_nu()}))
+
+    @staticmethod
+    def _veld_resultaat() -> dict[Any, Any]:
+        return {vol.Optional(RESULTAAT): _entiteit(["sensor", "binary_sensor"])}
+
+    def _resultaat_nu(self) -> str | None:
+        """Wat er al gekozen was, en bij een nieuw of ander apparaat ons voorstel."""
+        zelfde_apparaat = self._oud and all(self._oud.get(v) == self._k.get(v) for v in (ENTITEIT, TOESTEL))
+        return resultaat(self.hass, self._oud) if zelfde_apparaat else voorstel(self.hass, self._k)
 
     # ---- opslaan ----
     def _klaar(self) -> SubentryFlowResult:
