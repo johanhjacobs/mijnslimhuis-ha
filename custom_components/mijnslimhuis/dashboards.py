@@ -36,6 +36,9 @@ URL_START = "slimhuis-start"
 URL_SYSTEEM = "slimhuis-systeem"
 URL_PRIJZEN = "slimhuis-stroomprijzen"
 URL_REGELS = "slimhuis-regels"
+URL_KIOSK = "slimhuis-kiosk"                    # het scherm zelf, niet in de zijbalk
+URL_KIOSK_BEHEER = "slimhuis-kiosk-beheer"     # alle keuzes voor de kiosk, alleen voor beheerders
+ALLE_URLS = (URL_START, URL_SYSTEEM, URL_PRIJZEN, URL_REGELS, URL_KIOSK, URL_KIOSK_BEHEER)
 # Eigen kaarten (frontend/), door de integratie zelf geserveerd en als module in de frontend geladen.
 CARDS_URL = "/mijnslimhuis_static"
 CARDS_DIR = Path(__file__).parent / "frontend"
@@ -43,8 +46,10 @@ PRICES_CARD = "msh-stroomprijzen-card"
 START_CARD = "msh-start-card"
 SYSTEEM_CARD = "msh-systeem-card"
 REGELS_CARD = "msh-regels-card"
+KIOSK_CARD = "msh-kiosk-card"
+KIOSK_BEHEER_CARD = "msh-kiosk-beheer-card"
 KIOSK_MODULE = "msh-kiosk"            # geen kaart: kioskmodus, doet alleen iets voor gebruiker kiosk
-CARDS = (PRICES_CARD, START_CARD, SYSTEEM_CARD, REGELS_CARD)
+CARDS = (PRICES_CARD, START_CARD, SYSTEEM_CARD, REGELS_CARD, KIOSK_CARD, KIOSK_BEHEER_CARD)
 HELP_MAIL = "mailto:info@mijnslimhuis.nl?subject=Hulp%20nodig%20met%20Home%20Assistant"
 
 # Zoekt een entiteit-id bij (domein, unique_id van deze integratie); None als hij niet bestaat.
@@ -137,6 +142,26 @@ def build_prijzen(r: Resolver, admin_id: str | None = None) -> dict[str, Any]:
             "views": [{"title": "Stroomprijzen", "path": "stroomprijzen", "icon": "mdi:chart-bar", **view}]}
 
 
+def build_kiosk(r: Resolver, apparaten: list[dict[str, str]], options: dict[str, Any]) -> dict[str, Any]:
+    """Het scherm aan de muur: één eigen kaart (custom:msh-kiosk-card) met het prijsvlak, Nu en de slimme regels.
+    De keuzes (options) gelden voor wie het dashboard gewoon opent; de kiosk zelf volgt zijn gebruikersdata."""
+    start = build_start(r)["views"][0]["cards"][0]
+    return _panel("Kiosk", "kiosk", "mdi:tablet-dashboard", {
+        **start, "type": f"custom:{KIOSK_CARD}", "options": options,
+        "blocks": {str(h): {"cheap": r("sensor", f"msh_block_{CHEAP}_{h}h"), "dear": r("sensor", f"msh_block_{EXPENSIVE}_{h}h")}
+                   for h in BLOCK_HOURS},
+        "rules_on": r("switch", UNIQUE_MASTER),
+        "apparaten": [{"id": a["id"], "naam": a["naam"], "soort": a["soort"], "status": r("sensor", uid(a["id"], "status")),
+                       "meekijken": r("switch", uid(a["id"], "meekijken"))} for a in apparaten],
+    })
+
+
+def build_kiosk_beheer(kiosk: dict[str, Any]) -> dict[str, Any]:
+    """Beheerpagina: alle keuzes, met ernaast een voorbeeld (de echte kioskkaart, daarom krijgt hij die config mee)."""
+    return _panel("Kiosk", "kiosk", "mdi:tablet-dashboard", {
+        "type": f"custom:{KIOSK_BEHEER_CARD}", "kiosk": kiosk["views"][0]["cards"][0]})
+
+
 def build_regels(r: Resolver, apparaten: list[dict[str, str]], admin_id: str | None = None) -> dict[str, Any]:
     """Dashboard Slimme regels: één eigen kaart (custom:msh-regels-card) met per gekoppeld apparaat wat het nu doet
     en waarom. Koppelen gebeurt op de pagina van de integratie; de beheerder krijgt daar een knop naartoe."""
@@ -161,11 +186,11 @@ def _make_class() -> type:
     class MshDashboard(LovelaceConfig):
         msh = True   # herkenning: dit dashboard is van ons en mag bij herladen vervangen worden
 
-        def __init__(self, hass: HomeAssistant, url_path: str, title: str, icon: str,
+        def __init__(self, hass: HomeAssistant, url_path: str, title: str | None, icon: str | None,
                      build: Callable[[], Any]) -> None:
             super().__init__(hass, url_path, {
-                "url_path": url_path, "title": title, "icon": icon,
-                "show_in_sidebar": True, "require_admin": False,
+                "url_path": url_path, "title": title or "Kiosk", "icon": icon,
+                "show_in_sidebar": title is not None, "require_admin": False,
             })
             self._build = build
 
@@ -229,7 +254,7 @@ def async_remove_dashboards(hass: HomeAssistant) -> None:
         from homeassistant.components.lovelace.const import LOVELACE_DATA  # noqa: PLC0415
 
         if (lovelace := hass.data.get(LOVELACE_DATA)) is not None:
-            for url in (URL_START, URL_SYSTEEM, URL_PRIJZEN, URL_REGELS):
+            for url in ALLE_URLS:
                 _remove_board(hass, lovelace.dashboards, url)
         for url in hass.data.pop(f"{DOMAIN}_card_urls", []):
             frontend.remove_extra_js_url(hass, url)
@@ -272,8 +297,18 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
         async def build_regels_() -> dict[str, Any]:
             return build_regels(_resolver(hass), apparaten, await admin_user_id())
 
+        async def build_kiosk_() -> dict[str, Any]:
+            from .kiosk import async_options  # noqa: PLC0415  (kiosk.py gebruikt de adressen hierboven)
+
+            return build_kiosk(_resolver(hass), apparaten, await async_options(hass))
+
+        async def build_kiosk_beheer_() -> dict[str, Any]:
+            return build_kiosk_beheer(await build_kiosk_())
+
         boards = [
             (URL_START, "Start", "mdi:home-circle", build_start_, False),
+            (URL_KIOSK, None, None, build_kiosk_, False),
+            (URL_KIOSK_BEHEER, "Kiosk", "mdi:tablet-dashboard", build_kiosk_beheer_, True),
             (URL_SYSTEEM, "Systeem", "mdi:cog-outline", build_systeem_, False),
         ]
         if entry.options.get(CONF_DYNAMIC_PRICE):
@@ -282,7 +317,7 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
             # nog niets gekoppeld: alleen de beheerder ziet het dashboard, met uitleg hoe je begint
             boards.append((URL_REGELS, "Slimme regels", "mdi:auto-mode", build_regels_, not apparaten))
         await _async_register_cards(hass)
-        for url in {URL_START, URL_SYSTEEM, URL_PRIJZEN, URL_REGELS} - {b[0] for b in boards}:
+        for url in set(ALLE_URLS) - {b[0] for b in boards}:
             _remove_board(hass, lovelace.dashboards, url)   # dynamische prijzen of slimme regels uitgezet
         for url, title, icon, build, alleen_beheer in boards:
             existing = lovelace.dashboards.get(url)

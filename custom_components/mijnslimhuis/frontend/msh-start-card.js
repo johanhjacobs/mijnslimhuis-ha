@@ -86,6 +86,7 @@ class MshStartCard extends LitElement {
   _num(id) { const s = this._st(id); return s ? num(s.state) : null; }
 
   updated() {
+    if (this._config?.only_now) { this._needles(); if (this._mode === 2) this._subscribeWeather(); return; }
     followConfig(this, "slimhuis-start");
     if (this.hass && Date.now() - this._fetched > STATS_EVERY) { this._fetched = Date.now(); this._loadStats(); }
     this._needles();
@@ -93,11 +94,15 @@ class MshStartCard extends LitElement {
   }
 
   /** Kiosk een tijd niet aangeraakt (msh-kiosk.js): vensters dicht en terug naar de gekozen weergave. */
-  _kioskHome = (e) => { this._hist = null; if (e.detail?.mode >= 0) this._mode = e.detail.mode; };
+  _kioskHome = (e) => { if (this._config?.only_now) return; this._hist = null; if (e.detail?.mode >= 0) this._mode = e.detail.mode; };
 
-  connectedCallback() { super.connectedCallback(); window.addEventListener("msh-kiosk-home", this._kioskHome); }
+  connectedCallback() {
+    super.connectedCallback();
+    window.addEventListener("msh-kiosk-home", this._kioskHome);
+    if (this.hasAttribute("fit")) (this._size ??= new ResizeObserver(() => this.requestUpdate())).observe(this);   // landschap past zich aan
+  }
 
-  disconnectedCallback() { super.disconnectedCallback(); window.removeEventListener("msh-kiosk-home", this._kioskHome); cancelAnimationFrame(this._raf); this._raf = null; this._unsubWeather(); }
+  disconnectedCallback() { super.disconnectedCallback(); this._size?.disconnect(); window.removeEventListener("msh-kiosk-home", this._kioskHome); cancelAnimationFrame(this._raf); this._raf = null; this._unsubWeather(); }
 
   /** Wijzers: de balk staat meteen op de waarde, de wijzer gaat erachteraan met hooguit NEEDLE_V W/s en
    *  optrekken/afremmen met NEEDLE_A W/s² (Johan 19-12). Een %-wijzer telt 100% als 5000 W. */
@@ -153,6 +158,7 @@ class MshStartCard extends LitElement {
   }
 
   _switch() {
+    if (this._config.only_now) return nothing;
     const next = MODES[(this._mode + 1) % 3];
     return html`<button class="mode" @click=${() => this._nextMode()}
       title="${MODES[this._mode]} (tik voor ${next.toLowerCase()})" aria-label="${next} tonen">
@@ -1014,6 +1020,11 @@ class MshStartCard extends LitElement {
       // feestelijk bij hitte: ligbedje met parasol als het vandaag warmer dan 30 °C wordt (of nu is)
       if (c.festive && this._st(c.festive)?.state === "on" && Math.max(P.wx.hi ?? -99, P.wx.temp ?? -99) > HOT) P.festive.push("zomer");
     }
+    if (c.only_now) {      // aan de muur: het landschap vult precies het vlak, zonder weer (dat staat daar in de bovenbalk)
+      const ar = (this.offsetWidth || 16) / (this.offsetHeight || 9), W = Math.round(Math.max(800, 440 * ar)), H = Math.round(W / ar), s = 1.25;
+      return html`<section class="box hero flowbox">${this._flowSvg(W, H, { s, hz: H - 210, ax0: 70, ax1: W - 70, peak: Math.max(45, H - 640), hx: W / 2, hy: H - 80,
+        gx: 100, bx: W - 100, moon: [W * .7, 70], clouds: [[W * .3, H * .22, 1], [W * .8, H * .3, .8], [W * .68, H * .16, .55]] }, { ...P, wx: null })}</section>`;
+    }
     const wide = this._flowSvg(1000, 470, { s: 1, hz: 250, ax0: 150, ax1: 850, peak: 50, hx: 500, hy: 390, gx: 180, bx: 820,
       moon: [700, 80], clouds: [[300, 130, 1], [780, 175, .8], [690, 95, .55]], wx: 24, wy: 20, nh: 3, tx: 930, ty: 20, tpanel: 164 }, P);
     const narrow = this._flowSvg(400, 352, { s: .74, hz: 165, ax0: 40, ax1: 360, peak: 80, hx: 200, hy: 293, gx: 52, bx: 348,
@@ -1422,7 +1433,7 @@ class MshStartCard extends LitElement {
 
   _openHist(key, range = this._hist?.range || this._histDef(key)?.first || 24) {
     const d = this._histDef(key);
-    if (!d?.id) return;
+    if (!d?.id || this._config.only_now) return;
     // bij een andere periode blijft de oude grafiek staan tot de nieuwe binnen is, anders springt het venster
     const keep = this._hist?.key === key ? this._hist : null;
     this._hist = { key, range, data: keep?.data ?? null, drange: keep?.drange ?? range, t1: keep?.t1 ?? Date.now(), off: keep?.off, hv: null };
@@ -1533,6 +1544,7 @@ class MshStartCard extends LitElement {
 
   render() {
     if (!this.hass || !this._config) return nothing;
+    if (this._config.only_now) return this._hero();   // onderdeel van de kiosk: alleen Nu, zonder geschiedenis
     return html`<div class="page">
       ${this._hero()}
       ${this._warnings()}
@@ -1604,6 +1616,13 @@ class MshStartCard extends LitElement {
     .ft { fill: var(--secondary-text-color); }
     .fv { fill: var(--primary-text-color); font-weight: 500; }
     @container (max-width: 700px) { .fl-w { display: none; } .fl-n { display: block; } }
+    /* onderdeel van de kiosk (msh-kiosk-card): vult het vlak waar hij in staat */
+    :host([fit]) { height: 100%; container-type: size; }
+    :host([fit]) .hero { height: 100%; border: 0; padding: 0; background: none; box-shadow: none; gap: 8px 16px; }
+    :host([fit]) .hero > div, :host([fit]) .gauge { min-height: 0; }
+    :host([fit]) .flowbox > div, :host([fit]) .gauge svg, :host([fit]) .flowbox svg { height: 100%; }
+    :host([fit]) .gauge svg { max-width: none; margin: 0; }
+    @container (max-aspect-ratio: 3/2) { :host([fit]) .cockpit { grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(0, 1fr); } :host([fit]) .cockpit > :last-child:nth-child(odd) { grid-column: 1 / -1; } }
     .meter { height: 12px; border-radius: 6px; background: var(--msh-field); position: relative; overflow: hidden; margin-top: 2px; }   /* dikker, zelfde ruimte: extra hoogte gaat van de marge erboven af */
     .meter i { position: absolute; top: 0; bottom: 0; border-radius: 6px; transition: left .6s ease, width .6s ease, background-color .3s; }
     @media (prefers-reduced-motion: reduce) { .meter i { transition: none; } }

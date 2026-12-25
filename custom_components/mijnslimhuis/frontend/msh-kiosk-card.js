@@ -1,0 +1,355 @@
+// Mijn Slim Huis: het scherm aan de muur. Vult precies het scherm (nooit scrollen), van een afstand te lezen.
+// Prijsvlak naar het idee van de Franse Tempo-dagen (één kleur voor nu, met wat er daarna komt), Nu, de slimme
+// regels met tijden en het prijsverloop. Welke vlakken er staan en hoe groot de cijfers zijn, kiest de beheerder op
+// de beheerpagina Kiosk. Cijfers groeien met de schuif tot ze het vlak vullen. Moet werken in Safari van iPadOS 16.
+import { LitElement, html, nothing, css } from "./lit.js";
+import { BUY, SELL, SELL_TEXT, SUN, BATT_CHARGE, BATT_DISCHARGE, num, ms, fx, watt, LABEL, levelColours, level, negColours,
+  timeFmt, baseStyles, followConfig, navigate } from "./msh-common.js";
+import "./msh-start-card.js";
+
+const HOUR = 3600000, ALERT_FOR = 20000;
+const OFF = ["unknown", "unavailable", ""];
+const SUN_TEXT_LIGHT = "#b8860b", HOUSE = "#f57c00";
+const VIEWS = ["getallen", "wijzers", "energiestroom"];
+const RULE_ICONS = { boiler: "mdi:water-boiler", auto: "mdi:car-electric", vaatwasser: "mdi:dishwasher", warmte: "mdi:heat-wave",
+  zon: "mdi:solar-power-variant", batterij: "mdi:home-battery", seintje: "mdi:cellphone-message", apparaat: "mdi:power-plug" };
+const WEATHER = { "clear-night": "night", partlycloudy: "partly-cloudy", exceptional: "cloudy-alert" };
+const NOT_READY = ["remote_uit", "remote_opnieuw", "deur_open"];
+
+/** Aaneengesloten stukken met dezelfde `k` samenvoegen: [{s, e, k}]. */
+const merge = (list) => {
+  const out = [];
+  for (const x of [...list].sort((a, b) => a.s - b.s)) {
+    const p = out[out.length - 1];
+    if (p && p.k === x.k && p.maybe === x.maybe && x.s <= p.e) p.e = Math.max(p.e, x.e); else out.push({ ...x });
+  }
+  return out;
+};
+
+class MshKioskCard extends LitElement {
+  static properties = {
+    hass: { attribute: false }, options: { attribute: false },   // options: alleen in het voorbeeld op de beheerpagina
+    _config: { state: true }, _alert: { state: true },
+  };
+
+  constructor() { super(); this._was = new Map(); }
+  setConfig(config) { this._config = config || {}; }
+  getCardSize() { return 12; }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this._again = () => this.requestUpdate();
+    this._clock = setInterval(this._again, 10000);
+    window.addEventListener("msh-kiosk-options", this._again);
+  }
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    clearInterval(this._clock); clearTimeout(this._alertTimer);
+    window.removeEventListener("msh-kiosk-options", this._again);
+  }
+  updated() {
+    if (!this.options) followConfig(this, "slimhuis-kiosk");
+    this._watch();
+  }
+
+  get _o() { return this.options || window.mshKioskOptions || this._config.options; }
+  _st(id) { return id ? this.hass?.states[id] : undefined; }
+  _num(id) { const s = this._st(id); return s ? num(s.state) : null; }
+  get _dark() {
+    const t = this._o.theme;
+    return t === "donker" || (t === "auto" && (this._st("sun.sun")?.state === "below_horizon" || !!this.hass.themes?.darkMode));
+  }
+
+  /** "16:00", "morgen 04:00" of "zo 04:00"; een blok tot middernacht eindigt om 24:00. */
+  _when(t, end = false) {
+    const f = timeFmt(this.hass), now = Date.now(), day = f.day(end ? t - 1 : t);
+    const hm = end && f.hm(t) === "00:00" ? "24:00" : f.hm(t);
+    return day === f.day(now) ? hm : `${day === f.day(now + 24 * HOUR) ? "morgen" : f.wd(end ? t - 1 : t)} ${hm}`;
+  }
+  /** "over 20 min" of "over 2 u 10". */
+  _in(t) {
+    const m = Math.max(1, Math.round((t - Date.now()) / 60000));
+    return m < 60 ? `over ${m} min` : `over ${Math.floor(m / 60)} u${m % 60 ? ` ${String(m % 60).padStart(2, "0")}` : ""}`;
+  }
+
+  // ---------- prijs ----------
+
+  /** Alle bekende prijzen in ct: [{s, e, v}]. */
+  _slots(id) {
+    const a = this._st(id)?.attributes || {};
+    return [...(a.vandaag || []), ...(a.morgen || [])].map((p) => ({ s: ms(p.start), e: ms(p.eind), v: num(p.prijs) }))
+      .filter((p) => p.s !== null && p.e !== null && p.v !== null).map((p) => ({ ...p, v: p.v * 100 }));
+  }
+
+  /** De tijd in kleuren: prijsniveaus, of alleen de groene (cheap) en rode (dear) blokken: [{s, e, k, maybe}]. */
+  _parts(buy) {
+    if (this._o.price_by === "prijs") {
+      const avg = buy.reduce((a, p) => a + p.v, 0) / buy.length;
+      return merge(buy.map((p) => ({ s: p.s, e: p.e, k: level(p.v, avg) })));
+    }
+    const ids = this._config.blocks?.[String(this._o.hours)] || {};
+    return merge(["cheap", "dear"].flatMap((k) => (this._st(ids[k])?.attributes.blokken || [])
+      .map((b) => ({ s: ms(b.begin), e: ms(b.eind), k, maybe: !!b.verwacht }))));
+  }
+
+  /** Wat het prijsvlak laat zien: {word, bg, fg, until, tip, next: [{word, bg, fg, s, e, maybe}]}. */
+  _moment() {
+    const c = this._config, o = this._o, now = Date.now(), dark = this._dark, cb = this._st(c.colourblind)?.state === "on";
+    const col = levelColours(dark, cb), neg = negColours(dark, cb), buy = this._slots(c.buy);
+    if (!buy.length) return null;
+    const text = dark ? "#e6e8ea" : "#212121";
+    const look = (k) => ({ cheap: { word: "Goedkoop", bg: col.g2, fg: "#fff" }, dear: { word: "Duur", bg: col.d2, fg: "#fff" } }[k]
+      || { word: k === "plain" ? "Gewoon" : LABEL[k], bg: col[k] || col.n, fg: k === "plain" || k === "n" ? text : ["g1", "d1"].includes(k) && !dark ? "#212121" : "#fff" });
+    const parts = this._parts(buy);
+    const cur = parts.find((p) => p.s <= now && now < p.e && !p.maybe);
+    const next = parts.filter((p) => p.s > now).slice(0, 2).map((p) => ({ ...look(p.k), ...p }));
+    const m = { ...look(cur?.k || (o.price_by === "prijs" ? "n" : "plain")), until: cur?.e ?? null, next,
+      tip: ["cheap", "g2"].includes(cur?.k) ? "Goed moment om te wassen, te koken of te laden"
+        : ["dear", "d2"].includes(cur?.k) ? "Wacht nog even met grote apparaten" : "" };
+    // onder nul gaat voor: dat is belangrijker dan het blok
+    const at = (id) => this._slots(id).find((p) => p.s <= now && now < p.e);
+    const under = (p) => p && Math.round(p.v * 10) < 0;
+    if (under(at(c.buy))) Object.assign(m, { word: "Stroom levert geld op", bg: neg.buy, fg: neg.buyText, until: null, tip: "Zet alles aan wat je wilt" });
+    else if (under(at(c.sell))) Object.assign(m, { word: "Verkopen kost geld", bg: neg.sell, fg: neg.sellText, until: null, tip: "Gebruik je zonnestroom zelf" });
+    return m;
+  }
+
+  _price(m) {
+    if (!m) return nothing;
+    const c = this._config, buy = this._num(c.buy), sell = this._num(c.sell);
+    const long = Math.max(...m.word.split(" ").map((w) => w.length), 6), lines = m.word.includes(" ") ? 3 : 1;
+    const open = () => { if (!this.options && this.hass.panels?.["slimhuis-stroomprijzen"]) navigate("/slimhuis-stroomprijzen"); };
+    const big = this._o.size >= 180, next = m.next.slice(0, big ? 1 : 2);   // grote cijfers: alleen wat er echt toe doet
+    return html`<section class="t price ${big ? "big" : ""}" style="background:${m.bg};color:${m.fg}" @click=${open}><div class="in">
+      ${big ? nothing : html`<span class="s">Stroom is nu</span>`}
+      <b class="word" style="--c:${long};--l:${lines}">${m.word}</b>
+      <span class="m">${m.until ? html`<span class="tot">tot ${this._when(m.until, true)}</span>` : nothing}${this._o.ct && buy !== null
+        ? html`<span class="ct">${fx(buy * 100)} ct${sell !== null ? html`<span class="s"> · verkoop ${fx(sell * 100)}</span>` : nothing}</span>` : nothing}</span>
+      ${this._o.tips && m.tip && !big ? html`<span class="s tip">${m.tip}</span>` : nothing}
+      <span class="rek"></span>
+      ${next.length ? html`<div class="next">${next.map((n) => html`<span class="s ${n.maybe ? "maybe" : ""}" style="background:${n.bg};color:${n.fg}">
+        <b>${n.word}</b> ${this._when(n.s)}–${timeFmt(this.hass).hm(n.e) === "00:00" ? "24:00" : timeFmt(this.hass).hm(n.e)}${n.maybe ? " verwacht" : ""}</span>`)}</div>` : nothing}
+    </div></section>`;
+  }
+
+  // ---------- nu ----------
+
+  _now(hass) {
+    const c = this._config, o = this._o;
+    if (o.view !== "getallen") {
+      this._startCfg = this._startCfg?.src === c ? this._startCfg : { ...c, only_now: true, src: c };
+      return html`<section class="t now ${o.view}"><msh-start-card fit .hass=${hass} ._config=${this._startCfg} ._mode=${VIEWS.indexOf(o.view)}></msh-start-card></section>`;
+    }
+    const cells = [], add = (label, v, col, unit = "W") => cells.push({ label, v, col, unit });
+    const house = this._num(c.house), net = this._num(c.net), sun = this._num(c.solar), bat = this._num(c.battery), soc = this._num(c.soc);
+    if (house !== null) add("Huis", watt(house), HOUSE);
+    if (net !== null) add(net >= 0 ? "Inkoop" : "Verkoop", watt(net), Math.round(net) === 0 ? "" : net >= 0 ? BUY : this._dark ? SELL_TEXT : SELL);
+    if (sun !== null) add("Zon", watt(sun), this._dark ? SUN : SUN_TEXT_LIGHT);
+    if (bat !== null) add(`${Math.abs(bat) < 10 ? "Batterij" : bat < 0 ? "Laadt" : "Ontlaadt"}${soc !== null ? ` · ${Math.round(soc)}%` : ""}`, watt(bat), Math.abs(bat) < 1 ? "" : bat < 0 ? BATT_CHARGE : BATT_DISCHARGE);
+    else if (soc !== null) add("Batterij", String(Math.round(soc)), BATT_DISCHARGE, "%");
+    return this._cells("now", cells);
+  }
+
+  _cells(cls, cells) {
+    if (!cells.length) return nothing;
+    return html`<section class="t cells ${cls} n${cells.length}">${cells.map((x) => html`<div class="cell"><div class="in">
+      <span class="s">${x.label}</span>
+      <span class="val" style="--c:${String(x.v).length + (x.unit ? x.unit.length * 0.6 + 0.4 : 0)};${x.col ? `color:${x.col}` : ""}">${x.v}<small>${x.unit}</small></span></div></div>`)}</section>`;
+  }
+
+  _solar() {
+    const c = this._config, kwh = (id) => { const v = this._num(id); return v === null ? null : fx(v, 1); };
+    const col = this._dark ? SUN : SUN_TEXT_LIGHT;
+    return this._cells("solar", [["Zon vandaag", c.solar_today], ["Nog verwacht", c.forecast_today_remaining], ["Zon morgen", c.forecast_tomorrow]]
+      .map(([label, id]) => ({ label, v: kwh(id), unit: "kWh", col })).filter((x) => x.v !== null));
+  }
+
+  _sensors() {
+    return this._cells("own", this._o.sensors.map((id) => this._st(id)).filter(Boolean).map((st) => {
+      const v = num(st.state), whole = v !== null && String(st.state).trim() === String(Number(st.state)) || /^-?\d+(\.\d+)?$/.test(st.state);
+      return { label: st.attributes.friendly_name || st.entity_id, unit: whole ? st.attributes.unit_of_measurement || "" : "",
+        v: OFF.includes(st.state) ? "–" : whole ? fx(v, Number.isInteger(v) || Math.abs(v) >= 100 ? 0 : 1) : this.hass.formatEntityState?.(st) ?? st.state };
+    }));
+  }
+
+  // ---------- slimme regels ----------
+
+  /** Is het apparaat nu aan het werk door een slimme regel? null = weten we niet. */
+  _busy(st) {
+    if (!st || OFF.includes(st.state)) return null;
+    return st.attributes.soort === "vaatwasser" ? st.attributes.reden === "bezig" : ["aan", "hoger", "laden"].includes(st.state);
+  }
+
+  /** Per apparaat: wat het nu doet en wanneer dat verandert. */
+  _rules() {
+    const c = this._config;
+    if (this._st(c.rules_on)?.state === "off") return [];
+    const dark = this._dark, col = levelColours(dark, this._st(c.colourblind)?.state === "on");
+    return (c.apparaten || []).map((a) => {
+      const st = this._st(a.status), d = st?.attributes || {}, stand = st?.state;
+      if (!st || stand === "staat_uit") return null;                       // niet slim: niets te melden
+      const x = { ...a, icon: RULE_ICONS[a.soort] || RULE_ICONS.apparaat, watching: this._st(a.meekijken)?.state === "on",
+        col: "", when: "", in: "", start: null };
+      if (OFF.includes(stand)) return { ...x, what: "Niet bekend" };
+      const t = ms(d.tot), later = t !== null && t > Date.now(), at = later ? this._when(t) : "";
+      const maybe = /waarschijnlijk/.test(d.tekst || "") ? "waarschijnlijk " : "";
+      const set = (what, when = "", colour = "", starts = false) => Object.assign(x, { what, when, col: colour,
+        in: starts && later ? this._in(t) : "", start: starts && later ? t : null });
+      const good = col.g2, bad = col.d2;
+      if (a.soort === "vaatwasser") {
+        if (d.reden === "bezig") set("Bezig", "", good);
+        else if (stand === "aan") set("Start nu", "", good);
+        else if (NOT_READY.includes(d.reden)) set("Niet klaargezet");
+        else if (d.reden === "wacht") set("Klaargezet", later ? `start ${maybe}${at}` : "wacht op goedkope stroom", "", true);
+        else if (d.reden === "onbekend") set("Niet bereikbaar");
+        else set("Wacht op prijzen");
+      } else if (a.soort === "warmte") {
+        const deg = d.doel !== null && d.doel !== undefined ? ` ${String(d.doel).replace(".", ",")} °C` : "";
+        const up = (d.verloop || []).find((v) => ms(v[0]) === t)?.[2];
+        if (stand === "hoger") set(`Extra warm${deg}`, later ? `tot ${this._when(t, true)}` : "", good);
+        else if (stand === "lager") set(`Zuinig${deg}`, later ? `tot ${this._when(t, true)}` : "", bad);
+        else set(`Gewoon${deg}`, later && up ? `${up === "hoger" ? "extra warm" : "zuinig"} ${at}` : "", "", up === "hoger");
+      } else if (a.soort === "seintje") set(stand === "aan" ? "Goed moment" : "Wacht", later ? (stand === "aan" ? `tot ${this._when(t, true)}` : at) : "", stand === "aan" ? good : "");
+      else if (stand === "beperkt") set("Verkoopt niet", later ? `tot ${this._when(t, true)}` : "");
+      else if (stand === "laden") set("Laadt", later ? `tot ${this._when(t, true)}` : "", good);
+      else if (stand === "aan") set("Aan", later ? (d.reden === "gewoon" ? `uit ${at}` : `tot ${this._when(t, true)}`) : "", d.reden === "gewoon" ? "" : good);
+      else if (stand === "uit") set(d.reden === "rood" ? "Uit" : "Wacht", later ? `aan ${maybe}${at}` : "", d.reden === "rood" ? bad : "", true);
+      else set("Gewoon");
+      return x;
+    }).filter(Boolean);
+  }
+
+  _rulesTile(list) {
+    if (!list.length) return nothing;
+    return html`<section class="t rules" style="--n:${list.length}">${list.map((x) => html`<div class="rule"><div class="in">
+      <span class="rond" style=${x.col ? `background:${x.col};color:#fff` : ""}><ha-icon icon=${x.icon}></ha-icon></span>
+      <span class="nm"><span class="n1">${x.naam}</span><span class="n2">${x.watching ? "kijkt alleen mee" : x.in}</span></span>
+      <span class="wt"><b>${x.what}</b><span class="n2">${x.when}</span></span></div></div>`)}</section>`;
+  }
+
+  /** Een apparaat begint: groot bericht, en het scherm wordt wakker (msh-kiosk.js). */
+  _watch() {
+    if (!this.hass || !this._config || this.options) return;
+    for (const a of this._config.apparaten || []) {
+      const busy = this._busy(this._st(a.status)), was = this._was.get(a.id);
+      if (busy === null) continue;
+      this._was.set(a.id, busy);
+      if (!this._o.alert || was !== false || !busy || this._st(a.meekijken)?.state === "on") continue;
+      this._alert = { icon: RULE_ICONS[a.soort] || RULE_ICONS.apparaat, name: a.naam };
+      clearTimeout(this._alertTimer);
+      this._alertTimer = setTimeout(() => { this._alert = null; }, ALERT_FOR);
+      window.dispatchEvent(new CustomEvent("msh-kiosk-wake"));
+    }
+  }
+
+  // ---------- verloop ----------
+
+  /** Prijs per uur van nu tot het einde van wat bekend is, met de apparaten bij het uur waarop ze beginnen. */
+  _course(rules) {
+    const c = this._config, f = timeFmt(this.hass), now = Date.now(), all = this._slots(c.buy), by = new Map();
+    for (const p of all) {
+      const h = Math.floor(p.s / HOUR) * HOUR, x = by.get(h) || { s: h, sum: 0, n: 0 };
+      x.sum += p.v; x.n += 1; by.set(h, x);
+    }
+    const H = [...by.values()].map((x) => ({ s: x.s, v: x.sum / x.n })).filter((x) => x.s + HOUR > now);
+    if (H.length < 2) return nothing;
+    const parts = this._parts(all), lo = Math.min(0, ...H.map((x) => x.v)), hi = Math.max(1, ...H.map((x) => x.v));
+    const col = levelColours(this._dark, this._st(c.colourblind)?.state === "on"), y = (v) => (v - lo) / (hi - lo) * 100;
+    // zelfde kleuren als het prijsvlak: buiten de blokken gewoon grijs
+    const paint = (s) => { const k = parts.find((p) => p.s <= s + HOUR / 2 && s + HOUR / 2 < p.e)?.k; return { cheap: col.g2, dear: col.d2 }[k] || col[k] || "rgba(127, 127, 127, .45)"; };
+    return html`<section class="t course"><div class="in"><div class="bars">${H.map((x) => html`<div>
+        ${rules.filter((r) => r.start !== null && r.start >= x.s && r.start < x.s + HOUR).map((r) => html`<ha-icon icon=${r.icon} style="bottom:${y(Math.max(x.v, 0))}%"></ha-icon>`)}
+        <i style="bottom:${y(Math.min(x.v, 0))}%;height:${Math.max(2, Math.abs(x.v) / (hi - lo) * 100)}%;background:${paint(x.s)}"></i></div>`)}</div>
+      <div class="hours">${H.map((x, i) => html`<span>${i === 0 ? "nu" : f.hour(x.s) % 3 === 0 && i > 1 ? (f.hour(x.s) === 0 ? f.wd(x.s) : f.hour(x.s)) : ""}</span>`)}</div></div></section>`;
+  }
+
+  // ---------- bovenbalk ----------
+
+  _top() {
+    const o = this._o, now = Date.now(), f = timeFmt(this.hass);
+    const wid = Object.keys(this.hass.states).find((id) => id.startsWith("weather.")), w = o.weather && this._st(wid);
+    if (!o.clock && !w && !o.text) return nothing;
+    const tz = this.hass.config?.time_zone, date = new Date(now).toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long", ...(tz ? { timeZone: tz } : {}) });
+    const temp = w ? num(w.attributes.temperature) : null;
+    return html`<header>${o.clock ? html`<b>${f.hm(now)}</b><span>${date}</span>` : nothing}<span class="txt">${o.text}</span>
+      ${w && !OFF.includes(w.state) ? html`<span class="wx"><ha-icon icon="mdi:weather-${WEATHER[w.state] || w.state}"></ha-icon>${temp === null ? "" : `${fx(temp, 0)}°`}</span>` : nothing}</header>`;
+  }
+
+  render() {
+    if (!this.hass || !this._config || !this._o) return nothing;
+    const o = this._o, dark = this._dark, on = (t) => o.tiles.includes(t), moment = this._moment(), rules = this._rules();
+    const hass = { ...this.hass, themes: { ...this.hass.themes, darkMode: dark } };
+    const rows = [
+      [5 * Math.max(1, o.size / 150), [on("prijs") ? this._price(moment) : nothing, on("nu") ? this._now(hass) : nothing]],
+      [1.6 + 0.8 * Math.min(4, on("regels") ? rules.length : 1), [on("regels") ? this._rulesTile(rules) : nothing, on("zon") ? this._solar() : nothing, on("sensoren") ? this._sensors() : nothing]],
+      [2, [on("verloop") ? this._course(rules) : nothing]],
+    ].map(([w, tiles]) => [w, tiles.filter((t) => t !== nothing)]).filter(([, tiles]) => tiles.length);
+    return html`<div class="k ${dark ? "dark" : ""}" style="--z:${o.size / 100};${o.tint && moment ? `--bg:color-mix(in srgb, ${moment.bg} 45%, ${dark ? "#101214" : "#fff"})` : ""}">
+      ${this._top()}
+      ${rows.map(([w, tiles]) => html`<div class="r x${tiles.length}" style="flex-grow:${w}">${tiles}</div>`)}
+      ${rows.length ? nothing : html`<p class="empty">Kies op de pagina Kiosk wat hier moet staan.</p>`}
+      ${this._alert ? html`<div class="alarm" @click=${() => { this._alert = null; }}><ha-icon icon=${this._alert.icon}></ha-icon><b>${this._alert.name}</b><span>gaat nu aan</span></div>` : nothing}
+    </div>`;
+  }
+
+  static styles = [baseStyles, css`
+    :host { height: var(--msh-kiosk-h, calc(100vh - var(--header-height, 0px))); container-type: size; overflow: hidden; }
+    .k { --bg: #eef0f2; --card: #fff; --primary-text-color: #212121; --secondary-text-color: #5f6368; --msh-card: var(--card); --msh-house: #f57c00;
+      --msh-line: rgba(127, 127, 127, .25); height: 100%; padding: 14px; display: flex; flex-direction: column; gap: 12px; position: relative;
+      background: var(--bg); color: var(--primary-text-color); user-select: none; -webkit-user-select: none; line-height: 1.12; }
+    .k.dark { --bg: #101214; --card: #1d2023; --primary-text-color: #e6e8ea; --secondary-text-color: #a3a9af; }
+    header { flex: none; display: flex; align-items: center; gap: 4px 16px; font-size: calc(14px + 8px * var(--z)); padding: 0 6px; white-space: nowrap; }
+    header b { font-size: 1.5em; font-weight: 500; font-variant-numeric: tabular-nums; }
+    header .txt { flex: 1; overflow: hidden; text-overflow: ellipsis; text-align: center; font-weight: 500; }
+    .wx { display: inline-flex; align-items: center; gap: 6px; font-size: 1.25em; } .wx ha-icon { --mdc-icon-size: 1.3em; }
+    .r { flex: 1 1 0; min-height: 0; display: flex; gap: 12px; }
+    .t { flex: 1 1 0; background: var(--card); border-radius: 16px; container-type: size; overflow: hidden; }
+    .in { height: 100%; display: flex; flex-direction: column; }
+    /* elk cijfer: zo groot als de schuif zegt, maar nooit groter dan het vlak (--c = aantal tekens) */
+    .price .in { padding: 4cqh 5cqw; gap: 1.5cqh; }
+    .price .word { font-weight: 700; letter-spacing: -.01em; font-size: min(calc(64px * var(--z)), calc(34cqh / var(--l)), calc(88cqw / var(--c) / .6)); line-height: 1.02; }
+    .price .s { font-size: min(calc(17px * var(--z)), 7.5cqh, 4.6cqw); } .price .m { font-size: min(calc(30px * var(--z)), 12cqh, 7cqw); font-weight: 500; }
+    /* grote cijfers: de prijs zelf bijna zo groot als het woord, op een eigen regel */
+    .price.big .in { padding: 3cqh 5cqw; } .price.big .m { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .5em; font-size: min(calc(20px * var(--z)), 9cqh, 6cqw); }
+    .price.big .ct { order: -1; flex-basis: 100%; margin: 0 !important; font-size: min(calc(48px * var(--z)), 30cqh, 17cqw); font-weight: 600; line-height: 1.05; white-space: nowrap; }
+    .price.big .ct .s { font-size: min(calc(20px * var(--z)), 9cqh, 5cqw); }
+    .price .ct { font-variant-numeric: tabular-nums; } .price .m .ct:not(:first-child) { margin-left: .5em; } .price .m .s { font-weight: 400; }
+    .rek { flex: 1; }
+    .next { display: flex; flex-wrap: wrap; gap: 6px 8px; } .next > span { border-radius: 8px; padding: .4em .7em; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .75); white-space: nowrap; }
+    .next b { font-weight: 700; } .next .maybe { opacity: .8; }
+    .cells { display: grid; gap: 1px; background: var(--msh-line); grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
+    .cells.n1 { grid-template-columns: 1fr; } .cells.n3 > :first-child:last-child, .now.n3 > :first-child { grid-column: 1 / -1; }
+    .solar, .own { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
+    .solar.n2, .own.n2 { grid-template-columns: 1fr 1fr; } .solar.n3, .own.n3, .own.n5, .own.n6 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .own.n4 { grid-template-columns: 1fr 1fr; }
+    .cell { background: var(--card); container-type: size; } .cell .in { justify-content: center; align-items: center; text-align: center; gap: 2cqh; padding: 0 4cqw; }
+    .cell .s { font-size: min(calc(16px * var(--z)), 20cqh, 11cqw); color: var(--secondary-text-color); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .val { font-size: min(calc(50px * var(--z)), 62cqh, calc(92cqw / var(--c) / .58)); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1; }
+    .val small { font-size: .5em; font-weight: 400; margin-left: .25em; color: var(--secondary-text-color); }
+    .now.wijzers { padding: 8px; } msh-start-card { display: block; height: 100%; }
+    .now.energiestroom { background: none; }
+    .rules { display: grid; grid-auto-rows: minmax(0, 1fr); gap: 1px; background: var(--msh-line); }
+    .rule { background: var(--card); container-type: size; }
+    .rule .in { flex-direction: row; align-items: center; gap: min(16px, 3cqw); padding: 0 min(18px, 3cqw); }
+    .rond { flex: none; width: min(calc(44px * var(--z)), 74cqh, 14cqw); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; background: rgba(127, 127, 127, .16); }
+    .rond ha-icon { --mdc-icon-size: min(calc(26px * var(--z)), 44cqh, 8cqw); }
+    .nm { flex: 1 1 0; } .wt { flex: 0 1 auto; text-align: right; } .nm, .wt { display: flex; flex-direction: column; overflow: hidden; }
+    .n1, .wt b, .n2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .n1, .wt b { font-size: min(calc(23px * var(--z)), 36cqh, 5cqw); font-weight: 500; line-height: 1.2; } .wt b { font-weight: 700; }
+    .n2 { font-size: min(calc(18px * var(--z)), 28cqh, 4.2cqw); color: var(--secondary-text-color); } .wt .n2 { color: inherit; }
+    .course .in { padding: 10px 14px 6px; gap: 4px; }
+    .bars { flex: 1; min-height: 0; display: flex; gap: 2px; padding-top: 26px; } .bars > div { position: relative; flex: 1; }
+    .bars i { position: absolute; left: 0; right: 0; border-radius: 2px; }
+    .bars ha-icon { position: absolute; left: 50%; transform: translateX(-50%); --mdc-icon-size: 24px; margin-bottom: 2px; }
+    .hours { display: flex; gap: 2px; font-size: calc(9px + 3px * min(var(--z), 2)); color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
+    .hours span { flex: 1; text-align: center; white-space: nowrap; overflow: visible; }
+    .empty { margin: auto; font-size: 20px; }
+    .alarm { position: absolute; inset: 0; z-index: 5; background: #16a34a; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2cqh; font-size: 7cqmin; text-align: center; }
+    .alarm b { font-size: 12cqmin; font-weight: 700; } .alarm ha-icon { --mdc-icon-size: 24cqmin; }
+    @container (max-aspect-ratio: 1/1) {   /* staand: vlakken onder elkaar */
+      .r { flex-direction: column; } .r.x2, .r.x3 { flex-basis: 12%; }
+      header { flex-wrap: wrap; } header .txt { order: 9; flex-basis: 100%; }
+    }
+  `];
+}
+
+if (!customElements.get("msh-kiosk-card")) customElements.define("msh-kiosk-card", MshKioskCard);

@@ -1,22 +1,21 @@
 // Mijn Slim Huis: kioskmodus voor een vast scherm (bv. een iPad aan de muur) dat inlogt als gebruiker kiosk.
 // Laadt bij iedereen, maar doet alleen iets als in de gebruikersdata van de ingelogde gebruiker de kiosk aan
-// staat (gezet op Systeem, zie kiosk.py). Moet werken in Safari van iPadOS 16.
+// staat (gezet op de beheerpagina Kiosk, zie kiosk.py). Moet werken in Safari van iPadOS 16.
 import { navigate } from "./msh-common.js";
 
 const KEY = "mijnslimhuis_kiosk";                    // gebruikersdata, ook in kiosk.py
 const MODE_KEY = "mijnslimhuis_cockpit";             // weergave van Start, zie msh-start-card.js
 const VIEWS = ["getallen", "wijzers", "energiestroom"];
-const START = "/slimhuis-start", PRICES = "/slimhuis-stroomprijzen";
+const SCREENS = { kiosk: "/slimhuis-kiosk", start: "/slimhuis-start", prijzen: "/slimhuis-stroomprijzen" };
 const MIN = 60000;
-const BACK_AFTER = 2 * MIN;       // zo lang niet aangeraakt: terug naar het gekozen scherm
-const SWAP_EVERY = MIN / 2;       // afwisselen
-const DARK_AFTER = 5 * MIN;
-const NIGHT = [23, 7];            // van 23:00 tot 07:00
+const BACK_AFTER = 2 * MIN;       // zo lang niet aangeraakt: terug naar het eerste scherm
 const HOLD = 5000, CORNER = 80;   // linksboven zo lang vasthouden: kioskmodus even uit
 const PAUSE_IDLE = 5 * MIN;       // daarna weer aan zodra het scherm zo lang niet is aangeraakt
 const RELOAD_HOUR = 4;            // elke nacht herladen, zodat een update van de kaarten aankomt
 
-let opts = null, timer = null, paused = false, touched = 0, home = true, swapped = 0, swap = 0, hold = null, fresh = false;
+let opts = null, timer = null, paused = false, home = true, swapped = 0, swap = 0, hold = null, fresh = false;
+let touched = 0;                  // laatst aangeraakt
+let seen = 0;                     // laatst beweging gezien, of een bericht op het scherm
 const loaded = Date.now();
 
 const ha = () => document.querySelector("home-assistant");
@@ -39,15 +38,16 @@ function setBars(hide) {
   } else if (!hide) own?.remove();
 }
 
-function wanted() {
-  const prices = !!hass()?.panels?.[PRICES.slice(1)];   // alleen met dynamische prijzen
-  if (!prices || opts.dashboard === "start") return START;
-  return opts.dashboard === "prijzen" ? PRICES : [START, PRICES][swap];
+/** De gekozen schermen die er nu zijn: Stroomprijzen bestaat alleen met dynamische prijzen. */
+function screens() {
+  const list = opts.screens.map((s) => SCREENS[s]).filter((p) => p && hass()?.panels?.[p.slice(1)]);
+  return list.length ? list : [SCREENS.start];
 }
 
-function goHome() {
+function goTo(i) {
+  const list = screens(), path = list[i % list.length];
   window.dispatchEvent(new CustomEvent("msh-kiosk-home", { detail: { mode: VIEWS.indexOf(opts.view) } }));   // Start: venster dicht, gekozen weergave
-  if (!location.pathname.startsWith(wanted())) navigate(wanted());
+  if (location.pathname !== path && !location.pathname.startsWith(`${path}/`)) navigate(path);
 }
 
 function setView() {
@@ -56,7 +56,11 @@ function setView() {
 
 // ---------- donker scherm ----------
 
-const night = (d) => d.getHours() >= NIGHT[0] || d.getHours() < NIGHT[1];
+const minutes = (hm) => { const [h, m] = hm.split(":"); return h * 60 + +m; };
+function night(d) {
+  const t = d.getHours() * 60 + d.getMinutes(), a = minutes(opts.night_from), b = minutes(opts.night_to);
+  return a <= b ? t >= a && t < b : t >= a || t < b;
+}
 
 function setDark(dark) {
   let el = document.getElementById("msh-kiosk-dark");
@@ -78,19 +82,19 @@ function setDark(dark) {
 // ---------- lus ----------
 
 function tick() {
-  const now = Date.now(), idle = now - touched, d = new Date(now);
-  if (paused && idle > PAUSE_IDLE) { paused = false; home = false; }
+  const now = Date.now(), d = new Date(now);
+  if (paused && now - touched > PAUSE_IDLE) { paused = false; home = false; }
   if (!isOn() || !hass()) return;
   setBars(true);
-  if (fresh && hass().panels) { fresh = false; goHome(); }   // net geladen of net iets gewijzigd op Systeem
-  if (!home && idle > BACK_AFTER) { home = true; swap = 0; swapped = now; setView(); goHome(); }
-  const dark = idle > DARK_AFTER && (opts.dark === "altijd" || (opts.dark === "nacht" && night(d)));
+  if (opts.motion && hass().states[opts.motion]?.state === "on") seen = now;
+  if (fresh && hass().panels) { fresh = false; goTo(0); }   // net geladen of net iets gewijzigd
+  if (!home && now - touched > BACK_AFTER) { home = true; swap = 0; swapped = now; setView(); goTo(0); }
+  const quiet = now - Math.max(touched, seen);
+  const dark = quiet > opts.dark_after * MIN && (opts.dark === "altijd" || (opts.dark === "nacht" && night(d)));
   setDark(dark);
-  if (home && !dark && opts.dashboard === "afwisselen" && now - swapped > SWAP_EVERY) {
-    swapped = now; swap = 1 - swap; goHome();
-  }
+  if (home && !dark && opts.screens.length > 1 && now - swapped > opts.swap * 1000) { swapped = now; goTo(++swap); }
   // alleen met verbinding: anders blijft het scherm op een foutpagina staan
-  if (d.getHours() === RELOAD_HOUR && now - loaded > 2 * 60 * MIN && idle > DARK_AFTER && hass().connected) location.reload();
+  if (d.getHours() === RELOAD_HOUR && now - loaded > 2 * 60 * MIN && quiet > 5 * MIN && hass().connected) location.reload();
 }
 
 function onTouch(e) {
@@ -106,6 +110,8 @@ const release = () => clearTimeout(hold);
 function apply(value) {
   const was = !!opts?.enabled, before = JSON.stringify(opts);
   opts = value || null;
+  window.mshKioskOptions = opts;                                       // voor msh-kiosk-card.js
+  window.dispatchEvent(new CustomEvent("msh-kiosk-options"));
   if (!opts?.enabled) {
     if (was) { clearInterval(timer); timer = null; paused = false; setDark(false); setBars(false); }
     return;
@@ -124,6 +130,7 @@ async function init() {
   await conn.subscribeMessage((m) => apply(m.value), { type: "frontend/subscribe_user_data", key: KEY });
   window.addEventListener("pointerdown", onTouch, true);
   for (const ev of ["pointerup", "pointercancel"]) window.addEventListener(ev, release, true);
+  window.addEventListener("msh-kiosk-wake", () => { seen = Date.now(); if (isOn()) setDark(false); });
 }
 
 if (!window.mshKiosk) {   // één keer per pagina

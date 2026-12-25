@@ -300,16 +300,28 @@ De integratie praat met de Supervisor via `aiohasupervisor`, de client die Home 
 
 ### Kiosk (tablet aan de muur)
 
-Een beheerder maakt op Systeem in het blok **Kiosk** de gebruiker `kiosk` met een simpel wachtwoord. Die gebruiker kan alleen vanaf het thuisnetwerk inloggen en kan niets bedienen. Log op de tablet in op het lokale adres dat in het blok staat, niet op het adres voor buitenshuis.
+Een tablet aan de muur krijgt een eigen gebruiker `kiosk` met een simpel wachtwoord. Die gebruiker kan alleen vanaf het thuisnetwerk inloggen en kan niets bedienen. Een beheerder maakt hem aan op de pagina **Kiosk** in de zijbalk (alleen voor beheerders) en stelt daar alles in, met een voorbeeld ernaast. Log op de tablet in op het lokale adres dat op die pagina staat, niet op het adres voor buitenshuis.
 
-| Keuze | Wat het doet |
+Het kioskdashboard vult precies het scherm. Wat erop staat kies je zelf:
+
+| Vlak | Wat het laat zien |
 |---|---|
-| Kioskmodus | verbergt de zijbalk en de titelbalk |
-| Scherm | Start, Stroomprijzen of elke 30 seconden afwisselen |
-| Weergave (van Start) | getallen, wijzers of energiestroom |
-| Donker (alleen een klok) | nooit, tussen 23:00 en 07:00 of altijd, na 5 minuten niet aanraken |
+| Stroomprijs in één kleur | goedkoop (groen), duur (rood) of gewoon (grijs), tot wanneer, en wat er daarna komt; volgt de groene en rode blokken of de prijs zelf |
+| Nu | huis, inkoop of verkoop, zon en batterij, als getallen, wijzers of energiestroom |
+| Slimme regels | per apparaat wat het doet en wanneer het aangaat, bijvoorbeeld de vaatwasser |
+| Prijsverloop | de prijs per uur, met de apparaten bij het uur waarop ze beginnen |
+| Zon, eigen sensoren | opwek en verwachting, en hooguit 6 sensoren naar keuze |
 
-Wijzigingen werken meteen op het scherm. Na 2 minuten niet aanraken gaat de tablet terug naar het gekozen scherm, en elke nacht om 4 uur laadt hij de pagina opnieuw. Houd linksboven 5 seconden vast om de kioskmodus even uit te zetten.
+| Andere keuze | Wat het doet |
+|---|---|
+| Cijfers | schuif van 60 tot 300%; cijfers groeien tot ze hun vlak vullen |
+| Schermen | kioskdashboard, Start en Stroomprijzen, bij meer dan één om de beurt |
+| Zwart met klok | nooit, alleen 's nachts of dag en nacht, na een aantal minuten niet aanraken |
+| Wakker bij beweging | een bewegingssensor in huis houdt het scherm aan |
+| Groot bericht | 20 seconden over het hele scherm als een slimme regel een apparaat aanzet |
+| Kleuren, klok, weer, eigen tekst | licht, donker of vanzelf, en wat er bovenaan staat |
+
+Wijzigingen werken meteen op het scherm. Na 2 minuten niet aanraken gaat de tablet terug naar het eerste scherm, en elke nacht om 4 uur laadt hij de pagina opnieuw. Houd linksboven 5 seconden vast om de kioskmodus even uit te zetten.
 
 ### Zijbalk
 

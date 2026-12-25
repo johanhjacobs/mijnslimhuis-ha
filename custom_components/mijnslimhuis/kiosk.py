@@ -3,8 +3,9 @@
 De gebruiker heeft een simpel wachtwoord en mag daarom alleen vanaf het thuisnetwerk inloggen
 (local_only) en alleen kijken (groep system-read-only: apparaten bedienen weigert Home Assistant).
 
-De instellingen staan in de gebruikersdata van de kiosk zelf, net als de zijbalk. De module
-frontend/msh-kiosk.js abonneert zich daarop, dus een wijziging op Systeem werkt meteen op het scherm.
+De kiosk heeft een eigen dashboard (URL_KIOSK, niet in de zijbalk) en een beheerpagina (URL_KIOSK_BEHEER, alleen voor
+beheerders) met alle keuzes en een voorbeeld. De instellingen staan in de gebruikersdata van de kiosk zelf, net als de zijbalk. De module
+frontend/msh-kiosk.js abonneert zich daarop, dus een wijziging op die pagina werkt meteen op het scherm.
 """
 from __future__ import annotations
 
@@ -22,20 +23,46 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 
 from .const import DOMAIN
-from .dashboards import URL_PRIJZEN, URL_START, URL_SYSTEEM
+from .dashboards import URL_KIOSK, URL_PRIJZEN, URL_START, URL_SYSTEEM
+from .prices import BLOCK_HOURS
 
 _LOGGER = logging.getLogger(__name__)
 
 USERNAME = "kiosk"
 USER_DATA_KEY = f"{DOMAIN}_kiosk"      # ook in frontend/msh-kiosk.js
 MIN_PASSWORD = 4
-DEFAULTS: dict[str, Any] = {"enabled": True, "dashboard": "start", "view": "energiestroom", "dark": "nacht"}
-OPTIONS = {
-    vol.Optional("enabled"): bool,
-    vol.Optional("dashboard"): vol.In(["start", "prijzen", "afwisselen"]),
-    vol.Optional("view"): vol.In(["getallen", "wijzers", "energiestroom"]),
-    vol.Optional("dark"): vol.In(["nooit", "nacht", "altijd"]),
+SCREENS = {"kiosk": URL_KIOSK, "start": URL_START, "prijzen": URL_PRIJZEN}
+TILES = ("prijs", "nu", "regels", "verloop", "zon", "sensoren")
+_TIJD = vol.Match(r"^([01]\d|2[0-3]):[0-5]\d$")
+# per keuze: (standaard, wat mag)
+OPTIONS: dict[str, tuple[Any, Any]] = {
+    "enabled": (True, bool),
+    # welke schermen, en om de hoeveel seconden hij wisselt als het er meer zijn
+    "screens": (["kiosk"], vol.All([vol.In(list(SCREENS))], vol.Length(min=1), vol.Unique())),
+    "swap": (30, vol.All(int, vol.Range(10, 600))),
+    # wat er op het kioskdashboard staat
+    "tiles": (["prijs", "nu", "regels", "verloop"], vol.All([vol.In(TILES)], vol.Unique())),
+    "size": (120, vol.All(int, vol.Range(60, 300))),           # cijfers, procent
+    "view": ("getallen", vol.In(["getallen", "wijzers", "energiestroom"])),
+    "price_by": ("blokken", vol.In(["blokken", "prijs"])),     # waar het prijsvlak naar kleurt
+    "hours": (3, vol.All(int, vol.In(BLOCK_HOURS))),           # lengte van het blok in het prijsvlak
+    "ct": (True, bool),
+    "tint": (False, bool),                                     # hele scherm in de kleur van de prijs
+    "tips": (True, bool),
+    "alert": (True, bool),                                     # groot bericht als een apparaat begint
+    "clock": (True, bool),
+    "weather": (True, bool),
+    "text": ("", vol.All(str, vol.Length(max=60))),
+    "sensors": ([], vol.All([vol.Match(r"^[a-z_]+\.[a-z0-9_]+$")], vol.Length(max=6))),
+    "theme": ("auto", vol.In(["auto", "licht", "donker"])),
+    # donker met klok, en wat het scherm weer wakker maakt
+    "dark": ("nacht", vol.In(["nooit", "nacht", "altijd"])),
+    "dark_after": (5, vol.All(int, vol.Range(1, 120))),
+    "night_from": ("23:00", _TIJD),
+    "night_to": ("07:00", _TIJD),
+    "motion": ("", vol.Any("", vol.Match(r"^binary_sensor\.[a-z0-9_]+$"))),
 }
+DEFAULTS: dict[str, Any] = {k: v[0] for k, v in OPTIONS.items()}
 PASSWORD = vol.All(str, vol.Length(min=MIN_PASSWORD))
 
 
@@ -45,6 +72,26 @@ async def _async_find(hass: HomeAssistant) -> User | None:
             if cred.auth_provider_type == "homeassistant" and str(cred.data.get("username", "")).lower() == USERNAME:
                 return user
     return None
+
+
+def _options(saved: Any) -> dict[str, Any]:
+    """Opgeslagen keuzes, aangevuld met de standaard. Oude of onbekende sleutels vallen weg. Heeft de gebruiker nog
+    nooit een kiosk gehad, dan staat die uit."""
+    saved = saved if isinstance(saved, dict) else {"enabled": False}
+    return {k: saved.get(k, d) for k, d in DEFAULTS.items()}
+
+
+async def async_options(hass: HomeAssistant) -> dict[str, Any]:
+    return (await _async_info(hass))["options"]
+
+
+async def async_complete_options(hass: HomeAssistant) -> None:
+    """Na een update kunnen er keuzes bij zijn. Het scherm leest de opgeslagen keuzes, dus die vullen we aan."""
+    if (user := await _async_find(hass)) is None:
+        return
+    saved = (await async_user_store(hass, user.id)).data.get(USER_DATA_KEY)
+    if isinstance(saved, dict) and saved != (options := _options(saved)):
+        await _async_save(hass, user, options)
 
 
 async def _async_info(hass: HomeAssistant) -> dict[str, Any]:
@@ -58,7 +105,7 @@ async def _async_info(hass: HomeAssistant) -> dict[str, Any]:
     return {
         "user": {"id": user.id, "name": user.name, "username": USERNAME, "is_admin": user.is_admin,
                  "is_active": user.is_active, "local_only": user.local_only},
-        "options": {**DEFAULTS, "enabled": False, **(store.data.get(USER_DATA_KEY) or {})},
+        "options": _options(store.data.get(USER_DATA_KEY)),
         "url": url,
     }
 
@@ -67,7 +114,7 @@ async def _async_save(hass: HomeAssistant, user: User, options: dict[str, Any]) 
     store = await async_user_store(hass, user.id)
     await store.async_set_item(USER_DATA_KEY, options)
     # het adres zonder pad opent dan meteen het goede dashboard
-    panel = URL_PRIJZEN if options["dashboard"] == "prijzen" else URL_START
+    panel = SCREENS[options["screens"][0]]
     core = store.data.get("core")
     core = dict(core) if isinstance(core, dict) else {}
     if core.get("default_panel") != panel:
@@ -131,7 +178,10 @@ async def ws_password(hass: HomeAssistant, connection: websocket_api.ActiveConne
     connection.send_result(msg["id"], await _async_info(hass))
 
 
-@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/kiosk/set", **OPTIONS})
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/kiosk/set",
+    **{vol.Optional(k): wat for k, (_, wat) in OPTIONS.items()},
+})
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_set(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:

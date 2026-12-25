@@ -2,12 +2,16 @@
 import pytest
 from homeassistant.auth.const import GROUP_ID_READ_ONLY
 from homeassistant.auth.providers.homeassistant import InvalidAuth
+from homeassistant.components.frontend import DATA_PANELS
 from homeassistant.components.frontend.storage import async_user_store
+from homeassistant.components.lovelace.const import LOVELACE_DATA
 from homeassistant.core import Context
 from homeassistant.exceptions import Unauthorized
 from homeassistant.helpers import entity_registry as er
+from homeassistant.setup import async_setup_component
 
-from custom_components.mijnslimhuis.kiosk import USER_DATA_KEY
+from custom_components.mijnslimhuis.dashboards import URL_KIOSK, URL_KIOSK_BEHEER
+from custom_components.mijnslimhuis.kiosk import DEFAULTS, USER_DATA_KEY
 
 from .conftest import setup
 
@@ -38,7 +42,7 @@ async def test_create_is_local_and_read_only(hass, call, local_auth):
     await local_auth.async_validate_login("kiosk", "1234")
     data = (await async_user_store(hass, user.id)).data
     assert data[USER_DATA_KEY]["enabled"] is True
-    assert data["core"]["default_panel"] == "slimhuis-start"
+    assert data["core"]["default_panel"] == "slimhuis-kiosk"
     await hass.async_block_till_done(wait_background_tasks=True)
     assert "slimhuis-systeem" in data["sidebar"]["hiddenPanels"]
 
@@ -60,12 +64,43 @@ async def test_set_options_reaches_open_screen(hass, call):
     store = await async_user_store(hass, user.id)
     seen = []
     store.async_subscribe(USER_DATA_KEY, lambda: seen.append(dict(store.data[USER_DATA_KEY])))
-    res = await call("set", dashboard="prijzen")
-    assert res["result"]["options"] == {"enabled": True, "dashboard": "prijzen", "view": "energiestroom", "dark": "nacht"}
-    assert seen[-1]["dashboard"] == "prijzen"
-    assert store.data["core"]["default_panel"] == "slimhuis-stroomprijzen"
-    assert (await call("set", enabled=False))["result"]["options"]["dashboard"] == "prijzen"
-    assert not (await call("set", dark="soms"))["success"]
+    res = await call("set", screens=["prijzen", "kiosk"], size=200)
+    assert res["result"]["options"] == {**DEFAULTS, "screens": ["prijzen", "kiosk"], "size": 200}
+    assert seen[-1]["size"] == 200
+    assert store.data["core"]["default_panel"] == "slimhuis-stroomprijzen"      # het eerste scherm
+    assert (await call("set", enabled=False))["result"]["options"]["size"] == 200
+
+
+@pytest.mark.parametrize("fout", [{"dark": "soms"}, {"size": 1000}, {"screens": []}, {"tiles": ["prijs", "prijs"]}, {"hours": 5},
+                                  {"night_from": "25:00"}, {"motion": "light.gang"}, {"sensors": ["geen id"]}, {"text": "x" * 61}])
+async def test_wrong_options_are_refused(hass, call, fout):
+    user = await _user(hass, await call("create", password="1234"))
+    assert not (await call("set", **fout))["success"]
+    assert (await async_user_store(hass, user.id)).data[USER_DATA_KEY] == DEFAULTS
+
+
+async def test_options_of_an_older_version_are_completed(hass, entry, call):
+    """Beta 4 kende alleen dashboard, view en dark: wat er nog is blijft, de rest krijgt de standaard."""
+    store = await async_user_store(hass, (await _user(hass, await call("create", password="1234"))).id)
+    store.data[USER_DATA_KEY] = {"enabled": True, "dashboard": "start", "view": "wijzers", "dark": "altijd"}
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert store.data[USER_DATA_KEY] == {**DEFAULTS, "view": "wijzers", "dark": "altijd"}
+
+
+async def test_kiosk_dashboards(hass, entry, admin):
+    """Het scherm zelf staat bij niemand in de zijbalk, de beheerpagina alleen bij beheerders."""
+    assert await async_setup_component(hass, "lovelace", {})
+    assert await async_setup_component(hass, "frontend", {})
+    await setup(hass, entry)
+    scherm, beheer = (hass.data[DATA_PANELS][u] for u in (URL_KIOSK, URL_KIOSK_BEHEER))
+    assert scherm.sidebar_title is None and not scherm.require_admin
+    assert beheer.sidebar_title == "Kiosk" and beheer.require_admin
+    boards = hass.data[LOVELACE_DATA].dashboards
+    kaart = (await boards[URL_KIOSK].async_load(False))["views"][0]["cards"][0]
+    assert kaart["type"] == "custom:msh-kiosk-card" and kaart["options"] == DEFAULTS
+    voorbeeld = (await boards[URL_KIOSK_BEHEER].async_load(False))["views"][0]["cards"][0]
+    assert voorbeeld["type"] == "custom:msh-kiosk-beheer-card" and voorbeeld["kiosk"] == kaart
 
 
 async def test_new_password_closes_outside_access_again(hass, call, local_auth):

@@ -1,7 +1,7 @@
 // Mijn Slim Huis: dashboard Systeem als één kaart (Mijn Slim Huis en toegang, instellingen, computer, updates).
 // Aan/uit is een vierkantje met vinkje; getallen hebben − en + knoppen; knoppen met gevolgen vragen eerst "Zeker?".
 import { LitElement, html, nothing, css } from "./lit.js";
-import { num, ms, fx, timeFmt, baseStyles, followConfig } from "./msh-common.js";
+import { num, ms, fx, timeFmt, baseStyles, followConfig, navigate } from "./msh-common.js";
 
 const GOOD = "#4fae7f", BAD = "#d9604a", WAIT = "#e3b341";
 const OFF = ["unknown", "unavailable", ""];
@@ -20,7 +20,6 @@ class MshSysteemCard extends LitElement {
     _ask: { state: true },        // knop die op bevestiging wacht
     _busy: { state: true },       // {entity: tekst} tijdens of na een actie
     _draft: { state: true },      // getallen die nog worden verstuurd
-    _kiosk: { state: true },      // gebruiker kiosk: {user, options, url, msg, pw}
     _sb: { state: true },         // zijbalk van een andere gebruiker: {users, userId, shown, hidden, keep, msg}
   };
 
@@ -254,64 +253,12 @@ class MshSysteemCard extends LitElement {
     </section>`;
   }
 
-  // ---------- kiosk: vast scherm aan de muur (alleen HA-admins) ----------
-
-  async _kioskCall(type, data = {}, done = "") {
-    try {
-      this._kiosk = { ...(await this.hass.callWS({ type: `mijnslimhuis/kiosk/${type}`, ...data })), msg: done };
-      return true;
-    } catch (e) {
-      this._kiosk = { ...(this._kiosk || {}), msg: `Lukt niet: ${e?.message || e}` };
-      return false;
-    }
-  }
-
-  _kioskPassword(type, label, done) {
-    const save = async () => {
-      const el = this.renderRoot.querySelector("#kioskpw"), password = el.value;
-      if (password.length < 4) { this._kiosk = { ...this._kiosk, msg: "Kies minstens 4 tekens." }; return; }
-      if (await this._kioskCall(type, { password }, done)) el.value = "";
-    };
-    return html`<div class="field"><span class="grow"><ha-icon icon="mdi:form-textbox-password"></ha-icon>Wachtwoord</span>
-        <input id="kioskpw" class="pw" type="password" autocomplete="new-password" aria-label="Wachtwoord voor de kiosk"
-          @keydown=${(e) => e.key === "Enter" && save()}></div>
-      <div class="btns"><button class="btn" @click=${save}><ha-icon icon="mdi:account-lock-outline"></ha-icon>${label}</button></div>`;
-  }
-
+  /** Verwijzing naar de eigen beheerpagina van de kiosk (alleen HA-admins). */
   _kioskBox() {
-    if (!this.hass.user?.is_admin) return nothing;
-    if (this._kiosk === undefined) { this._kiosk = null; this._kioskCall("get"); }
-    const k = this._kiosk;
-    if (!k) return nothing;
-    const o = k.options, set = (key, v) => this._kioskCall("set", { [key]: v });
-    const pick = (key, name, icon, labels) => html`<div class="field"><span class="grow"><ha-icon icon=${icon}></ha-icon>${name}</span>
-      <span class="selwrap"><select aria-label=${name} @change=${(e) => set(key, e.target.value)}>
-        ${Object.entries(labels).map(([v, l]) => html`<option value=${v} ?selected=${v === o[key]}>${l}</option>`)}</select></span></div>`;
-    let body = nothing;
-    if (o && !k.user) {
-      body = html`<p class="txt">Een tablet aan de muur die alleen Start en Stroomprijzen laat zien. Kies een simpel wachtwoord:
-          de gebruiker <b>kiosk</b> kan alleen thuis inloggen en kan niets bedienen.</p>
-        ${this._kioskPassword("create", "Kiosk maken", "Gemaakt.")}`;
-    } else if (o && k.user.is_admin) {
-      body = html`<p class="txt">De gebruiker kiosk is beheerder. Haal dat eerst weg bij Personen in Home Assistant.</p>`;
-    } else if (o) {
-      body = html`
-        <label class="ck"><input type="checkbox" .checked=${o.enabled} @change=${(e) => set("enabled", e.target.checked)}>
-          <span class="grow"><span>Kioskmodus</span><div class="hint">Zonder zijbalk en titelbalk.</div></span></label>
-        ${o.enabled ? html`
-          ${pick("dashboard", "Scherm", "mdi:tablet-dashboard", { start: "Start", prijzen: "Stroomprijzen", afwisselen: "Afwisselen" })}
-          ${pick("view", "Weergave", "mdi:view-dashboard-outline", { getallen: "Getallen", wijzers: "Wijzers", energiestroom: "Energiestroom" })}
-          ${pick("dark", "Donker", "mdi:weather-night", { nooit: "Nooit", nacht: "23:00–07:00", altijd: "Altijd" })}
-          <p class="hint block">Weergave geldt voor Start. Donker toont alleen een klok, na 5 minuten niet aanraken. Na 2 minuten gaat het scherm terug naar je keuze.
-            Kioskmodus even uit: houd linksboven 5 seconden vast.</p>` : nothing}
-        <div class="ghd">Inloggen op de tablet</div>
-        ${k.url ? html`<div class="item"><span class="grow">Adres</span><span class="val sel">${k.url}</span></div>` : nothing}
-        <div class="item"><span class="grow">Gebruiker</span><span class="val sel">kiosk</span></div>
-        <div class="item"><span class="grow">Van buitenshuis</span><span class="val">${k.user.local_only ? "geblokkeerd" : "mogelijk"}</span></div>
-        ${k.user.local_only ? nothing : html`<div class="hint flash">Stel een nieuw wachtwoord in, dan kan de kiosk alleen nog thuis inloggen.</div>`}
-        ${this._kioskPassword("password", "Wachtwoord wijzigen", "Gewijzigd.")}`;
-    }
-    return html`<section class="box hid"><h2>Kiosk</h2>${body}${k.msg ? html`<div class="hint flash">${k.msg}</div>` : nothing}</section>`;
+    if (!this.hass.user?.is_admin || !this.hass.panels?.["slimhuis-kiosk-beheer"]) return nothing;
+    return html`<section class="box hid"><h2>Kiosk</h2>
+      <p class="txt">Een tablet aan de muur met de stroomprijs, het verbruik van nu en de slimme regels.</p>
+      <div class="btns"><button class="btn" @click=${() => navigate("/slimhuis-kiosk-beheer")}><ha-icon icon="mdi:tablet-dashboard"></ha-icon>Kiosk instellen</button></div></section>`;
   }
 
   // ---------- kolommen ----------
@@ -502,9 +449,6 @@ class MshSysteemCard extends LitElement {
       background: var(--msh-field); border: 0; border-radius: 8px; padding: 9px 32px 9px 12px; min-width: 150px; max-width: 210px; }
     select option { color: #000; }
     .item .val { color: var(--secondary-text-color); font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .item .val.sel { user-select: text; -webkit-user-select: text; white-space: normal; overflow-wrap: anywhere; }
-    .pw { width: 150px; height: 36px; border: 0; border-radius: 8px; padding: 0 12px; font: inherit; font-size: 16px;
-      color: var(--primary-text-color); background: var(--msh-field); }
     .sbrow { padding: 4px 0; gap: 8px; }
     .std { font-size: 12px; padding: 2px 9px; border-radius: 10px; white-space: nowrap; margin-right: 6px;
       color: var(--primary-color, #03a9f4); border: 1px solid currentColor; }

@@ -20,7 +20,7 @@ from .coordinator import SystemCoordinator
 from .energy_link import async_link_energy_dashboard, async_repair_energy_dashboard
 from .dashboards import async_remove_dashboards, async_setup_dashboards
 from .hub import MshHub
-from .kiosk import async_setup_kiosk_ws
+from .kiosk import async_complete_options, async_setup_kiosk_ws
 from .nordpool import async_setup_nordpool
 from .prices import PriceCoordinator
 from .regelaar import Regelaar, async_alles_terug, store
@@ -97,6 +97,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
     entry.async_on_unload(await async_setup_dashboards(hass, entry, access.async_admin_user_id))
     async_setup_sidebar_ws(hass)
     async_setup_kiosk_ws(hass)
+    await async_complete_options(hass)
     await async_apply_default_sidebar(hass)
     await async_link_energy_dashboard(hass)
     entry.async_on_unload(async_setup_hourly_weather(hass, entry))
