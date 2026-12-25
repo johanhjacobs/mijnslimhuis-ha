@@ -47,7 +47,16 @@ def _herstart(p: Planner, uren: int, per_uur: bool) -> Planner:
     return nieuw
 
 
-@pytest.mark.parametrize("uren", [1, 2, 3, 4])
+def _zichtbaar(p: Planner) -> dict:
+    """Wat meetelt, ook van de afgelopen week."""
+    return {(soort, b.begin): b for soort, rij in p.blokken.items() for b in rij if b.telt}
+
+
+def _paren(blokken: dict, soort: str) -> list:
+    return [x for x in blokken.items() if x[0][0] == soort]
+
+
+@pytest.mark.parametrize("uren", [1, 2, 3, 4, 6])
 @pytest.mark.parametrize("afrekening", ["uur", "kwartier"])
 @pytest.mark.parametrize("regel", list(REGELS))
 def test_same_blocks_as_the_simulation_and_never_changed(regel, afrekening, uren):
@@ -56,32 +65,63 @@ def test_same_blocks_as_the_simulation_and_never_changed(regel, afrekening, uren
     for vandaag, morgen in zip(dagen, dagen[1:]):
         p.stap(vandaag, {vandaag: DAGEN[vandaag], morgen: DAGEN[morgen]})
         p = _herstart(p, uren, afrekening == "uur")
-        nu = {(soort, b.begin): b for soort, rij in p.blokken.items() for b in rij}
+        nu = _zichtbaar(p)
         assert all(nu.get(k, b) == b for k, b in alles.items())                    # gekozen = vast
         assert not [k for k, b in alles.items() if k not in nu and _tekst(b.eind)[:10] >= vandaag.isoformat()]
-        assert not any(g.begin < r.eind and r.begin < g.eind for g in p.blokken[GROEN] for r in p.blokken[ROOD])
+        assert not any(g.begin < r.eind and r.begin < g.eind for (_, g) in _paren(nu, GROEN) for (_, r) in _paren(nu, ROOD))
         alles.update(nu)
     for soort, kleur in ((GROEN, "groen"), (ROOD, "rood")):
-        zelf = sorted([_tekst(b.begin), b.keus, _tekst(b.gekozen)] for (s, _), b in alles.items() if s == soort)
-        assert zelf == sorted(x[:3] for x in ECHT["blokken"][regel][afrekening][str(uren)][kleur])
+        zelf = sorted([_tekst(b.begin), _tekst(b.vangnet or b.gekozen)] for _, b in _paren(alles, soort))
+        assert zelf == sorted(ECHT["blokken"][regel][afrekening][str(uren)][kleur])
+        begin = [datetime.fromisoformat(b[0]) for b in zelf]
+        # het vangnet: hooguit 30 uur van begin tot begin; bij 6 uur past dat een enkele keer niet
+        assert max(b - a for a, b in zip(begin, begin[1:])) <= timedelta(hours=30 if uren < 6 else 34.25)
 
 
 @pytest.mark.parametrize("regel", ["golf", "kalenderdag"])
 def test_a_first_start_needs_only_a_few_days(regel):
     """Een nieuwe installatie kiest hetzelfde als een die al maanden loopt."""
     dagen = sorted(DAGEN)
-    for uren in (1, 3):
+    for uren in (1, 3, 6):
         lang = REGELS[regel](uren, False, ZONE)
         for i in range(len(dagen) - 1):
             lang.stap(dagen[i], {d: DAGEN[d] for d in dagen[i:i + 2]})
-            if i < 5 or i % 7:
+            if i < 12 or i % 7:
                 continue
             vers = REGELS[regel](uren, False, ZONE)
             for j in range(i - vers.AANLOOP, i + 1):
-                vers.stap(dagen[j], {d: DAGEN[d] for d in dagen[i - 2:i + 2]})
+                vers.stap(dagen[j], {d: DAGEN[d] for d in dagen[i - vers.AANLOOP - 1:i + 2]})
             nu = lang.laatste and next(q for q in DAGEN[dagen[i]] if datetime.fromtimestamp(q * KWARTIER, ZONE).hour == 13)
-            zie = lambda p: [(b.soort, b.begin, b.keus, b.verwacht) for s in (GROEN, ROOD) for b in p.komend(s, nu)]  # noqa: E731
+            zie = lambda p: [(b.soort, b.begin, b.verwacht) for s in (GROEN, ROOD) for b in p.komend(s, nu)]  # noqa: E731
             assert zie(vers) == zie(lang), dagen[i]
+
+
+def _oud_formaat(p: Planner) -> dict:
+    """Zoals 0.23.31b6 het bewaarde: zonder vangnet en zonder de velden die erbij kwamen."""
+    d = json.loads(json.dumps(p.naar_dict()))
+    del d["net"]
+    d["blokken"] = [{k: v for k, v in b.items() if k not in ("reserve", "hoog", "vangnet")} for b in d["blokken"] if b["keus"] != 3]
+    return d
+
+
+def test_an_update_keeps_the_chosen_blocks_and_adds_the_safety_net():
+    """Laatste twee maanden, elke dag alsof er dan wordt bijgewerkt: er komt hooguit iets bij."""
+    dagen, erbij = sorted(DAGEN), 0
+    for regel in ("golf", "kalenderdag"):
+        p = REGELS[regel](3, False, ZONE)
+        for vandaag, morgen in zip(dagen[-60:], dagen[-59:]):
+            prijzen = {vandaag: DAGEN[vandaag], morgen: DAGEN[morgen]}
+            p.stap(vandaag, prijzen)
+            oud = REGELS[regel](3, False, ZONE)
+            oud.lees(_oud_formaat(p))
+            assert oud.zonder_net and oud.laatste == vandaag
+            voor = _zichtbaar(oud)
+            oud.haal_net_in(prijzen)
+            assert not oud.zonder_net and not _herstart(oud, 3, False).zonder_net
+            na = _zichtbaar(oud)
+            assert set(voor) <= set(na)                                   # wat gekozen was blijft
+            erbij += len(na) - len(voor)
+    assert erbij > 0
 
 
 def test_spacing_after_a_long_gap():
@@ -100,11 +140,11 @@ def _echte_rijen(dag: date) -> list[dict]:
     return [{"start": iso(q), "end": iso(q + 1), "price": ECHT["prijzen"][q - VANAF]} for q in DAGEN[dag]]
 
 
-def _verwacht(kleur: str, uren: int, na: str, keus: int = 1, regel: str = "golf") -> str:
-    """Eerste blok uit de simulatie dat na dit moment nog loopt of komt."""
-    eind = datetime.fromisoformat(na) - timedelta(hours=uren)
-    return next(x[0] for x in ECHT["blokken"][regel]["kwartier"][str(uren)][kleur]
-                if x[1] == keus and datetime.fromisoformat(x[0]) > eind)[:16]
+def _verwacht(kleur: str, uren: int, na: str, regel: str = "golf") -> str | None:
+    """Eerste blok uit de simulatie dat na dit moment nog loopt of komt, en dan al gekozen was."""
+    nu = datetime.fromisoformat(na)
+    return next((x[0][:16] for x in sorted(ECHT["blokken"][regel]["kwartier"][str(uren)][kleur])
+                if datetime.fromisoformat(x[0]) > nu - timedelta(hours=uren) and datetime.fromisoformat(x[1]) <= nu), None)
 
 
 OPTIES = dict(dynamic_price=True, price_supplier="groen", price_vat=21, price_resolution="kwartier")
@@ -127,16 +167,14 @@ async def test_block_sensors_follow_the_simulation(hass, admin, aioclient_mock, 
     dagen = [date(2026, 11, 29) + timedelta(days=d) for d in range(10)]
     prijzen = await _start(hass, aioclient_mock, freezer, "2026-12-07T12:20:00+01:00", dagen)
     morgen = prijzen.pop("2026-12-08")
-    # een oude 6-uursensor van een vorige versie verdwijnt
-    entry, reg = _entry(hass, **OPTIES), er.async_get(hass)
-    for domain, uid in (("sensor", "msh_block_duur_6h"), ("binary_sensor", "msh_block_goedkoop_6h_active")):
-        reg.async_get_or_create(domain, DOMAIN, uid, config_entry=entry)
+    # de schakelaar "2e keus tonen" van een vorige versie verdwijnt
+    entry, reg = _entry(hass, **OPTIES, block_second_choice=True), er.async_get(hass)
+    reg.async_get_or_create("switch", DOMAIN, "msh_switch_block_second_choice", config_entry=entry)
     await setup(hass, entry)
-    for domain, uid in (("sensor", "msh_block_duur_6h"), ("binary_sensor", "msh_block_goedkoop_6h_active")):
-        assert reg.async_get_entity_id(domain, DOMAIN, uid) is None
+    assert reg.async_get_entity_id("switch", DOMAIN, "msh_switch_block_second_choice") is None
 
     vroeg = {(k, h): _get(hass, "sensor", f"msh_block_{k}_{h}h").attributes["blokken"]
-             for k in ("goedkoop", "duur") for h in (1, 2, 3, 4)}
+             for k in ("goedkoop", "duur") for h in (1, 2, 3, 4, 6)}
     prijzen["2026-12-08"] = morgen                                        # 13:00: de prijzen van morgen
     freezer.move_to("2026-12-07T13:01:00+01:00")
     await entry.runtime_data.prices.async_refresh()
@@ -216,6 +254,41 @@ async def test_blocks_survive_a_restart_and_missed_days(hass, admin, aioclient_m
     assert prices.block(GROEN, 3).start.isoformat()[:16] == _verwacht("groen", 3, "2026-12-11T14:00:00+01:00")
 
 
+async def test_update_from_a_version_without_the_safety_net(hass, admin, aioclient_mock, freezer):
+    """Bijwerken om 09:00 op 1 december 2026: meteen de blokken van de simulatie, en niets van gisteren verschuift."""
+    nu = "2026-12-01T09:00:00+01:00"
+    await _start(hass, aioclient_mock, freezer, nu, [date(2026, 11, 20) + timedelta(days=d) for d in range(12)])
+    oud, verwacht = {}, {}
+    for regel, cls in REGELS.items():
+        for uren in (1, 2, 3, 4):                                         # 6 uur bestond toen niet
+            p = cls(uren, False, ZONE)
+            for d in (date(2026, 11, 21) + timedelta(days=i) for i in range(10)):
+                p.stap(d, {x: DAGEN[x] for x in (d - timedelta(days=1), d, d + timedelta(days=1))})
+            oud[f"{regel}_kwartier_{uren}"] = _oud_formaat(p) if p.MET_NET else json.loads(json.dumps(p.naar_dict()))
+    entry = _entry(hass, **OPTIES)
+    await setup(hass, entry)
+    prices = entry.runtime_data.prices
+
+    class _Store:
+        async def async_load(self):
+            return {"planners": oud}
+
+        def async_delay_save(self, data, *_):
+            verwacht.update(data())
+
+    prices._store, prices._planners = _Store(), prices._new_planners()
+    await prices._load_blocks()
+    voor = {(k, h): {b.start for b in prices.blocks(k, h) if not b.expected} for k in (GROEN, ROOD) for h in (1, 2, 3, 4, 6)}
+    await prices.async_refresh()
+    for (k, h), begin in voor.items():
+        na = {b.start for b in prices.blocks(k, h) if not b.expected}
+        assert begin <= na
+        blok = prices.block(k, h)
+        assert (blok and blok.start.isoformat()[:16]) == _verwacht("groen" if k == GROEN else "rood", h, nu), (k, h)
+    assert prices.block(ROOD, 6)                                          # ook 6 uur is er meteen
+    assert all(p["net"] for key, p in verwacht["planners"].items() if key.startswith(("golf", "kalenderdag")))
+
+
 async def test_customer_chooses_the_rule_and_nothing_moves(hass, admin, aioclient_mock, freezer):
     nu = "2026-12-07T13:20:00+01:00"
     await _start(hass, aioclient_mock, freezer, nu, [date(2026, 11, 29) + timedelta(days=d) for d in range(10)])
@@ -225,7 +298,7 @@ async def test_customer_chooses_the_rule_and_nothing_moves(hass, admin, aioclien
     assert hass.states.get(eid).state == "golf" and hass.states.get(eid).attributes["options"] == list(REGELS)
 
     def zie():
-        return {(k, h): (s.state, s.attributes["blokken"]) for k in ("goedkoop", "duur") for h in (1, 2, 3, 4)
+        return {(k, h): (s.state, s.attributes["blokken"]) for k in ("goedkoop", "duur") for h in (1, 2, 3, 4, 6)
                 for s in [_get(hass, "sensor", f"msh_block_{k}_{h}h")]}
 
     async def kies(regel):
@@ -244,22 +317,6 @@ async def test_customer_chooses_the_rule_and_nothing_moves(hass, admin, aioclien
     assert entry.options["block_rule"] == "golf"
     hass.config_entries.async_update_entry(entry, options={**entry.options, "block_rule": "bestaat niet"})
     assert entry.runtime_data.prices.block_rule == "golf"
-
-
-async def test_second_choice_switch_only_changes_what_the_card_shows(hass, admin, aioclient_mock, freezer):
-    await _start(hass, aioclient_mock, freezer, "2026-12-07T13:20:00+01:00", [date(2026, 11, 29) + timedelta(days=d) for d in range(10)])
-    entry = _entry(hass, **OPTIES)
-    await setup(hass, entry)
-    eid = er.async_get(hass).async_get_entity_id("switch", DOMAIN, "msh_switch_block_second_choice")
-    assert hass.states.get(eid).state == "off"                            # standaard niet tonen
-    voor = _get(hass, "sensor", "msh_block_duur_3h").attributes["blokken"]
-    await hass.services.async_call("switch", "turn_on", {"entity_id": eid}, blocking=True)
-    await hass.async_block_till_done()
-    assert hass.states.get(eid).state == "on" and entry.options["block_second_choice"] is True
-    assert _get(hass, "sensor", "msh_block_duur_3h").attributes["blokken"] == voor
-    await hass.config_entries.async_reload(entry.entry_id)
-    await hass.async_block_till_done()
-    assert hass.states.get(eid).state == "on"                             # blijft na herladen
 
 
 def test_solar_periods_above_threshold():
