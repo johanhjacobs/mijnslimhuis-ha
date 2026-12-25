@@ -4,33 +4,33 @@ Een webpagina of app kan het scherm van een iPad niet uit- of aanzetten. Wel gaa
 slot), en een melding maakt hem weer wakker. Begeleide toegang verbergt de melding; je ziet dan meteen het dashboard.
 
 De pagina op de tablet laat elke paar seconden weten dat hij in beeld is (async_teken). Slaapt de tablet, dan stopt dat
-vanzelf. Een melding naar een tablet die al aan is, stelt het automatisch slot niet uit, dus die sturen we niet. We
-wekken pas als er iets aanstaat en we niets meer horen. Zo blijft het ver onder de 500 meldingen per dag die mogen.
+vanzelf. Een melding naar een tablet die al aan is, stelt het automatisch slot niet uit, dus die sturen we niet. Zo mag
+een automatisering de actie kiosk_wekken gerust elke halve minuut doen, en blijft het toch ver onder de 500 meldingen
+per dag die mogen.
+
+Wanneer het scherm aan moet, en wanneer juist niet (alarm, nacht), verschilt per huis. Dat staat dus niet hier: daar zijn
+de acties kiosk_wekken en kiosk_bericht voor, en de gebeurtenis mijnslimhuis_bericht (Johan 25-12).
 """
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 import logging
 from typing import Any
 
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
-from homeassistant.helpers.dispatcher import async_dispatcher_connect
-from homeassistant.helpers.event import async_call_later, async_track_state_change_event, async_track_time_interval
+from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, SIGNAL_BERICHT
+from .const import DOMAIN, EVENT_BERICHT
 
 _LOGGER = logging.getLogger(__name__)
 
-KIJKEN = timedelta(seconds=15)
 IN_BEELD = timedelta(seconds=25)                       # zo lang na het laatste teken is het scherm nog aan (teken elke 10 s)
 OPNIEUW = [timedelta(minutes=m) for m in (1, 2, 5, 15)]  # wordt hij niet wakker, dan steeds minder vaak proberen
+NIEUW_NA = timedelta(seconds=150)                    # zo lang niet gevraagd: er stond niets meer aan
 GELUID_NA = 8                                          # seconden na het wekken, als er dan nog geen teken is
 BERICHT_GELDIG = timedelta(minutes=10)
-UIT = {"off", "standby", "idle", "closed", "not_home", "unavailable", "unknown", "", "0"}
-ALARM_UIT = {"disarmed", "off", "uit", "uitgeschakeld", "unavailable", "unknown", "", "0"}   # elke andere stand is aan
 TAG = f"{DOMAIN}_kiosk"
 
 
@@ -43,18 +43,6 @@ class Bericht:
     sinds: datetime
 
 
-def staat_aan(hass: HomeAssistant, entiteit: str, boven: float | None) -> bool:
-    """Staat dit apparaat aan? Met `boven` telt het getal van de sensor, bv. meer dan 50 W."""
-    if (st := hass.states.get(entiteit)) is None:
-        return False
-    if boven is None:
-        return st.state.lower() not in UIT
-    try:
-        return float(st.state) > boven
-    except ValueError:
-        return False
-
-
 class Wekker:
     """Houdt bij of het scherm aan is en wekt het als dat nodig is."""
 
@@ -65,23 +53,17 @@ class Wekker:
         self.gewekt: datetime | None = None
         self.pogingen = 0
         self.bericht: Bericht | None = None
-        self._was_aan = False
+        self.gevraagd: datetime | None = None          # laatste keer dat een automatisering het scherm aan wilde
         self._geluid: CALLBACK_TYPE | None = None      # het geluid van een bericht moet nog
-        self._volg: CALLBACK_TYPE | None = None
-        self._los: list[Callable[[], None]] = []
+        self._los: CALLBACK_TYPE | None = None
 
     @callback
     def async_start(self) -> None:
-        self._los = [async_track_time_interval(self.hass, self._kijk, KIJKEN),
-                     async_dispatcher_connect(self.hass, SIGNAL_BERICHT, self.async_bericht)]
-        self.async_options(self.o)
+        self._los = self.hass.bus.async_listen(EVENT_BERICHT, self._van_regel)
 
     @callback
     def async_stop(self) -> None:
-        for los in self._los:
-            los()
-        self._los = []
-        for wat in ("_volg", "_geluid"):
+        for wat in ("_los", "_geluid"):
             if (los := getattr(self, wat)) is not None:
                 los()
                 setattr(self, wat, None)
@@ -90,46 +72,26 @@ class Wekker:
     def async_options(self, options: dict[str, Any]) -> None:
         """Nieuwe keuzes van de beheerpagina."""
         self.o = options
-        if self._volg is not None:
-            self._volg()
-            self._volg = None
-        if wie := [w["entity"] for w in options["wake_by"]]:
-            self._volg = async_track_state_change_event(self.hass, wie, self._veranderd)
-        self._was_aan = self.iets_aan
 
     @property
     def aan_het_werk(self) -> bool:
         return bool(self.o["enabled"] and self.o["wake_tablet"])
 
     @property
-    def stil(self) -> bool:
-        """Het alarm staat aan: er is niemand, dus helemaal niets doen (Johan 25-12)."""
-        st = self.hass.states.get(self.o["alarm"]) if self.o["alarm"] else None
-        return st is not None and st.state.lower() not in ALARM_UIT
-
-    @property
-    def iets_aan(self) -> bool:
-        return any(staat_aan(self.hass, w["entity"], w["above"]) for w in self.o["wake_by"])
-
-    @property
     def in_beeld(self) -> bool:
         return self.teken is not None and dt_util.utcnow() - self.teken < IN_BEELD
 
     @callback
-    def _veranderd(self, _event: Event) -> None:
-        """Gaat er net iets aan, dan meteen kijken en niet wachten op een eerdere poging."""
-        aan, was = self.iets_aan, self._was_aan
-        self._was_aan = aan
-        if aan and not was:
+    def async_wek(self) -> None:
+        """Het scherm moet aan zijn (actie kiosk_wekken). Is het al aan, dan gebeurt er niets."""
+        nu, vorige = dt_util.utcnow(), self.gevraagd
+        self.gevraagd = nu
+        if vorige is None or nu - vorige > NIEUW_NA:   # er gaat net iets aan: niet wachten op eerdere pogingen
             self.pogingen = 0
-            self._kijk()
-
-    @callback
-    def _kijk(self, _nu: datetime | None = None) -> None:
-        if not self.aan_het_werk or self.stil or self.in_beeld or not self.iets_aan:
+        if not self.aan_het_werk or self.in_beeld:
             return
         wacht = OPNIEUW[min(self.pogingen, len(OPNIEUW)) - 1] if self.pogingen else timedelta(0)
-        if self.gewekt is None or dt_util.utcnow() - self.gewekt >= wacht:
+        if self.gewekt is None or nu - self.gewekt >= wacht:
             self._wek()
 
     @callback
@@ -158,17 +120,24 @@ class Wekker:
     # ---------- berichten ----------
 
     @callback
-    def async_bericht(self, soort: str, titel: str, tekst: str, proef: bool = False) -> None:
-        """Bericht van een slimme regel: groot op het scherm, en zo nodig eerst het scherm wekken, ook 's nachts (Johan 25-12)."""
-        if not self.o["enabled"] or self.stil or not (self.o["notes"] or proef):
+    def _van_regel(self, event: Event) -> None:
+        """Slimme regel heeft iets te melden. Alleen als de beheerder dat zo wil; anders regelt een automatisering het."""
+        if self.o["notes"]:
+            d = event.data
+            self.async_bericht(d["titel"], d["tekst"], d["soort"], geluid=self.o["sound"])
+
+    @callback
+    def async_bericht(self, titel: str, tekst: str = "", soort: str = "", geluid: bool = True, wekken: bool = True) -> None:
+        """Groot op het scherm, en zo nodig eerst het scherm wekken."""
+        if not self.o["enabled"]:
             return
         nu = dt_util.utcnow()
         self.bericht = Bericht(nu.isoformat(), soort, titel, tekst, nu)
         if not self.aan_het_werk:
             return
-        if not self.in_beeld:
+        if not self.in_beeld and wekken:
             self._wek()
-        if self.o["sound"] and self._geluid is None:
+        if geluid and self._geluid is None and (wekken or self.in_beeld):
             # een geluid tijdens het wekken breekt af, dus dat komt pas als het scherm aan is
             self._geluid = async_call_later(self.hass, 0 if self.in_beeld else GELUID_NA, self._speel)
 
@@ -177,21 +146,21 @@ class Wekker:
         if self._geluid is not None:
             self._geluid()
             self._geluid = None
-        if self.bericht is not None and not self.stil:
+        if self.bericht is not None:
             self._stuur(self.bericht.tekst or self.bericht.titel, self.bericht.titel, geluid=True)
 
     # ---------- de tablet ----------
 
     @callback
     def async_teken(self, app: bool) -> dict[str, Any]:
-        """De pagina is in beeld. Antwoord: staat er iets aan, en welk bericht hoort op het scherm."""
+        """De pagina is in beeld. Antwoord: moet het scherm aan blijven, en welk bericht hoort op het scherm."""
         nu = dt_util.utcnow()
         if app:                                        # een browser elders als kiosk zegt niets over de tablet
             self.teken, self.pogingen = nu, 0
             if self._geluid is not None:
                 self._speel()
-        b, stil = self.bericht, self.stil
-        if b is not None and (stil or nu - b.sinds > BERICHT_GELDIG):
+        b = self.bericht
+        if b is not None and nu - b.sinds > BERICHT_GELDIG:
             b = self.bericht = None
-        return {"active": self.iets_aan and not stil, "quiet": stil,
+        return {"active": self.gevraagd is not None and nu - self.gevraagd < NIEUW_NA,
                 "note": None if b is None else {"id": b.id, "kind": b.soort, "title": b.titel, "text": b.tekst}}

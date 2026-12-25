@@ -636,5 +636,37 @@
         }
       }
     }
+  },
+  "services": {
+    "kiosk_wekken": {
+      "name": "Kiosk: wake screen",
+      "description": "Turns on the screen of the tablet. Does nothing if it is already on. Repeat this every half minute for as long as the screen has to stay on."
+    },
+    "kiosk_bericht": {
+      "name": "Kiosk: show message",
+      "description": "Shows a large message on the kiosk screen for one minute.",
+      "fields": {
+        "titel": {
+          "name": "Title",
+          "description": "The large line."
+        },
+        "tekst": {
+          "name": "Text",
+          "description": "The line below it."
+        },
+        "geluid": {
+          "name": "With sound",
+          "description": "Plays a sound once the screen is on."
+        },
+        "wekken": {
+          "name": "Wake screen",
+          "description": "Off: the message only shows if the screen turns on within 10 minutes."
+        },
+        "soort": {
+          "name": "Kind",
+          "description": "Sets the picture, for example vaatwasser (dishwasher). May be left empty."
+        }
+      }
+    }
   }
 }

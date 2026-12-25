@@ -9,9 +9,10 @@ from homeassistant.auth import EVENT_USER_ADDED
 from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntry, ConfigEntryChange
 from homeassistant.const import Platform
 from homeassistant.core import Event, HomeAssistant, callback
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
 from .const import CONF_DYNAMIC_PRICE, CONF_SMART_RULES, DOMAIN
@@ -20,7 +21,7 @@ from .coordinator import SystemCoordinator
 from .energy_link import async_link_energy_dashboard, async_repair_energy_dashboard
 from .dashboards import async_remove_dashboards, async_setup_dashboards
 from .hub import MshHub
-from .kiosk import async_complete_options, async_setup_kiosk_ws, async_start_wekker
+from .kiosk import async_complete_options, async_setup_kiosk_acties, async_setup_kiosk_ws, async_start_wekker
 from .nordpool import async_setup_nordpool
 from .prices import PriceCoordinator
 from .regelaar import Regelaar, async_alles_terug, store
@@ -30,6 +31,7 @@ from .weer import async_setup_hourly_weather
 
 _LOGGER = logging.getLogger(__name__)
 
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.NUMBER, Platform.SELECT, Platform.SENSOR, Platform.SWITCH]
 
 
@@ -45,6 +47,11 @@ class MshData:
 
 
 type MshConfigEntry = ConfigEntry[MshData]
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    async_setup_kiosk_acties(hass)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:

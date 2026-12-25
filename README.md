@@ -318,12 +318,20 @@ Het kioskdashboard vult precies het scherm. Wat erop staat kies je zelf:
 | Schermen | kioskdashboard, Start en Stroomprijzen, bij meer dan één om de beurt |
 | Zwart met klok | nooit, alleen 's nachts of dag en nacht, na een aantal minuten niet aanraken |
 | Wakker bij beweging | een bewegingssensor in huis houdt het scherm aan |
-| Scherm echt uit | de tablet gaat zelf in slaap en gaat weer aan met een melding, zolang bijvoorbeeld de tv aanstaat of de kookplaat stroom gebruikt; nodig: de Home Assistant-app op de tablet, met Begeleide toegang en automatisch slot |
-| Berichten | berichten van slimme regels, zoals "Vaatwasser is begonnen", groot in beeld; ze wekken het scherm altijd, ook 's nachts, en met geluid als je wilt; staat het gekozen alarm aan, dan blijft de tablet uit en stil |
+| Scherm echt uit | de tablet gaat zelf in slaap (automatisch slot met Begeleide toegang) en gaat aan met een melding; nodig: de Home Assistant-app op de tablet |
+| Berichten | berichten van slimme regels, zoals "Vaatwasser is begonnen", groot in beeld en met geluid; ze wekken het scherm, ook 's nachts |
 | Groot bericht | 20 seconden over het hele scherm als een slimme regel een apparaat aanzet |
 | Kleuren, klok, weer, eigen tekst | licht, donker of vanzelf, en wat er bovenaan staat |
 
 Wijzigingen werken meteen op het scherm. Na 2 minuten niet aanraken gaat de tablet terug naar het eerste scherm, en elke nacht om 4 uur laadt hij de pagina opnieuw. Tik linksboven 5 keer snel, of houd 3 seconden vast, om de kioskmodus even uit te zetten.
+
+Wanneer het scherm aan moet zijn, verschilt per huis. Dat regel je met een eigen automatisering:
+
+| Voor automatiseringen | Wat het doet |
+|---|---|
+| actie `mijnslimhuis.kiosk_wekken` | zet het scherm aan; is het al aan, dan gebeurt er niets, dus herhaal hem gerust elke halve minuut |
+| actie `mijnslimhuis.kiosk_bericht` | zet een `titel` en `tekst` groot op het scherm, naar keuze met `geluid` en `wekken` |
+| gebeurtenis `mijnslimhuis_bericht` | een slimme regel heeft iets te melden, met `soort`, `apparaat`, `titel` en `tekst` |
 
 ### Zijbalk
 

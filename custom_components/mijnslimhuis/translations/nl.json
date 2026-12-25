@@ -636,5 +636,37 @@
         }
       }
     }
+  },
+  "services": {
+    "kiosk_wekken": {
+      "name": "Kiosk: scherm wekken",
+      "description": "Zet het scherm van de tablet aan. Is het al aan, dan gebeurt er niets. Herhaal dit elke halve minuut zolang het scherm aan moet blijven."
+    },
+    "kiosk_bericht": {
+      "name": "Kiosk: bericht tonen",
+      "description": "Zet een bericht een minuut groot op het scherm van de kiosk.",
+      "fields": {
+        "titel": {
+          "name": "Titel",
+          "description": "De grote regel."
+        },
+        "tekst": {
+          "name": "Tekst",
+          "description": "De regel eronder."
+        },
+        "geluid": {
+          "name": "Met geluid",
+          "description": "Speelt een geluid af zodra het scherm aan is."
+        },
+        "wekken": {
+          "name": "Scherm wekken",
+          "description": "Uit: het bericht komt alleen als het scherm binnen 10 minuten aangaat."
+        },
+        "soort": {
+          "name": "Soort",
+          "description": "Bepaalt het plaatje, bijvoorbeeld vaatwasser. Mag leeg blijven."
+        }
+      }
+    }
   }
 }

@@ -1,16 +1,14 @@
-"""Het scherm van de kiosk wekken als er iets aanstaat of een bericht komt, zonder onnodige meldingen."""
-from datetime import timedelta
-
+"""Het scherm van de kiosk wekken met een actie, en berichten tonen, zonder onnodige meldingen."""
 import pytest
-from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.exceptions import ServiceValidationError
 from pytest_homeassistant_custom_component.common import async_fire_time_changed, async_mock_service
 
-from custom_components.mijnslimhuis.const import SIGNAL_BERICHT
+from custom_components.mijnslimhuis.const import EVENT_BERICHT
 from custom_components.mijnslimhuis.kiosk import WEKKER, _options
 
 from .conftest import setup
 
-AVOND, NACHT = "2026-12-25 20:00:00+01:00", "2026-12-26 03:00:00+01:00"
+AVOND = "2026-12-25 20:00:00+01:00"
 
 
 @pytest.fixture
@@ -26,10 +24,12 @@ async def kiosk(hass, entry, admin, local_auth, hass_ws_client, freezer):
             await client.send_json_auto_id({"type": f"mijnslimhuis/kiosk/{what}", **data})
             return await client.receive_json()
 
-        async def verder(self, seconden, scherm=False):
-            """Tijd vooruit; met `scherm` is de pagina al die tijd in beeld."""
-            for _ in range(0, seconden, 10):
+        async def verder(self, seconden, scherm=False, tv=False):
+            """Tijd vooruit; met `scherm` is de pagina in beeld, met `tv` vraagt een automatisering steeds om het scherm."""
+            for i in range(0, seconden, 10):
                 freezer.tick(10)
+                if tv and i % 30 == 0:
+                    await self.actie("wekken")
                 if scherm:
                     self.wekker.async_teken(True)
                 async_fire_time_changed(hass)
@@ -43,107 +43,94 @@ async def kiosk(hass, entry, admin, local_auth, hass_ws_client, freezer):
         def geluid(self):
             return [p.data["data"]["push"]["sound"] for p in self.pushes]
 
-        async def bericht(self):
-            async_dispatcher_send(hass, SIGNAL_BERICHT, "vaatwasser", "Vaatwasser is begonnen", "Klaar om 05:00.")
+        async def actie(self, wat, **data):
+            await hass.services.async_call("mijnslimhuis", f"kiosk_{wat}", data, blocking=True)
+            await hass.async_block_till_done()
+
+        async def regel(self):
+            hass.bus.async_fire(EVENT_BERICHT, {"soort": "vaatwasser", "apparaat": "Vaatwasser",
+                                                "titel": "Vaatwasser is begonnen", "tekst": "Klaar om 05:00."})
             await hass.async_block_till_done()
 
     k = Kiosk()
     k.pushes = pushes
-    hass.states.async_set("media_player.tv", "off")
-    hass.states.async_set("sensor.bora", "3")
     await k.call("create", password="1234")
-    res = await k.call("set", wake_tablet="notify.mobile_app_ipad",
-                       wake_by=[{"entity": "media_player.tv"}, {"entity": "sensor.bora", "above": 50}])
+    res = await k.call("set", wake_tablet="notify.mobile_app_ipad")
     assert res["success"], res
     return k
 
 
-async def test_wakes_only_when_asleep(hass, kiosk):
+async def test_wakes_only_when_asleep(kiosk):
     await kiosk.verder(120)
     assert not kiosk.pushes
-    hass.states.async_set("sensor.bora", "400")
-    await hass.async_block_till_done()
+    await kiosk.actie("wekken")
     assert kiosk.geluid == ["none"]
-    await kiosk.verder(900, scherm=True)                # zolang het scherm aan is niets sturen
+    await kiosk.verder(900, scherm=True, tv=True)       # zolang het scherm aan is niets sturen
     assert len(kiosk.pushes) == 1
-    await kiosk.verder(50)                              # automatisch slot: binnen een minuut weer aan
+    assert kiosk.wekker.async_teken(True)["active"] is True
+    await kiosk.verder(70, tv=True)                     # automatisch slot: binnen een minuut weer aan
     assert len(kiosk.pushes) == 2
-    await kiosk.verder(10, scherm=True)
-    hass.states.async_set("sensor.bora", "3")
-    await kiosk.verder(1800)                            # alles uit: laten slapen
+    await kiosk.verder(1800)                            # niemand vraagt er nog om: laten slapen
     assert len(kiosk.pushes) == 2
+    assert kiosk.wekker.async_teken(True)["active"] is False
 
 
-async def test_no_answer_means_fewer_tries(hass, kiosk):
-    hass.states.async_set("media_player.tv", "on")
-    await hass.async_block_till_done()
-    await kiosk.verder(3 * 3600)
+async def test_no_answer_means_fewer_tries(kiosk):
+    await kiosk.verder(3 * 3600, tv=True)
     assert 10 <= len(kiosk.pushes) <= 18
+    await kiosk.verder(200)                             # tv uit en weer aan: meteen opnieuw
+    was = len(kiosk.pushes)
+    await kiosk.actie("wekken")
+    assert len(kiosk.pushes) == was + 1
 
 
-async def test_message_wakes_then_sounds(hass, kiosk):
-    await kiosk.bericht()
+async def test_message_wakes_then_sounds(kiosk):
+    await kiosk.regel()
     assert kiosk.geluid == ["none"]
     note = kiosk.wekker.async_teken(True)["note"]       # het scherm is aan: nu pas het geluid
-    await hass.async_block_till_done()
+    await kiosk.verder(10, scherm=True)
     assert kiosk.geluid == ["none", "default"]
-    assert (note["title"], note["text"]) == ("Vaatwasser is begonnen", "Klaar om 05:00.")
+    assert (note["title"], note["text"], note["kind"]) == ("Vaatwasser is begonnen", "Klaar om 05:00.", "vaatwasser")
     await kiosk.verder(700)
     assert kiosk.wekker.async_teken(True)["note"] is None
-    kiosk.wekker.async_options({**kiosk.wekker.o, "sound": False})
-    await kiosk.bericht()
-    assert len(kiosk.pushes) == 2
 
 
-async def test_message_sounds_without_answer(hass, kiosk):
-    await kiosk.bericht()
+async def test_message_sounds_without_answer(kiosk):
+    await kiosk.regel()
     await kiosk.verder(20)
     assert kiosk.geluid == ["none", "default"]
 
 
-async def test_message_wakes_at_night_too(hass, kiosk, freezer):
-    freezer.move_to(NACHT)
-    await kiosk.bericht()
+async def test_automation_decides(kiosk):
+    """Berichten uit: dan doet de slimme regel zelf niets op de kiosk, maar de actie wel."""
+    await kiosk.call("set", notes=False)
+    await kiosk.regel()
     await kiosk.verder(20)
-    assert kiosk.geluid == ["none", "default"]
+    assert not kiosk.pushes and kiosk.wekker.async_teken(False)["note"] is None
+    await kiosk.actie("bericht", titel="Was klaar", geluid=False)
+    await kiosk.verder(20)
+    assert kiosk.geluid == ["none"]
+    await kiosk.actie("bericht", titel="Stil", wekken=False)
+    await kiosk.verder(20)
+    assert len(kiosk.pushes) == 1
+    assert kiosk.wekker.async_teken(False)["note"]["title"] == "Stil"
 
 
-async def test_only_the_kiosk_reports(hass, kiosk):
+async def test_actions_say_what_is_missing(kiosk):
+    await kiosk.call("set", wake_tablet="")
+    with pytest.raises(ServiceValidationError, match="welke tablet"):
+        await kiosk.actie("wekken")
+    await kiosk.call("set", enabled=False)
+    with pytest.raises(ServiceValidationError, match="staat uit"):
+        await kiosk.actie("bericht", titel="Hallo")
+
+
+async def test_only_the_kiosk_reports(kiosk):
     assert (await kiosk.call("alive", app=True))["error"]["code"] == "not_allowed"     # beheerder
     kiosk.wekker.async_teken(False)                     # browser elders
     assert not kiosk.wekker.in_beeld
-    assert (await kiosk.call("set", enabled=False))["success"]
-    hass.states.async_set("media_player.tv", "on")
-    await kiosk.bericht()
-    assert not kiosk.pushes
 
 
-async def test_old_night_choice_is_dropped(hass, kiosk):
-    """beta.8 kende een keuze om 's nachts niet te wekken; die mag niets meer doen."""
-    assert "wake_night" not in _options({"wake_night": False})
-
-
-@pytest.mark.parametrize(("entiteit", "aan", "uit"), [
-    ("alarm_control_panel.huis", "armed_away", "disarmed"), ("alarm_control_panel.huis", "armed_night", "disarmed"),
-    ("binary_sensor.alarm", "on", "off"), ("sensor.alarm", "Aan", "Uit")])
-async def test_alarm_means_nothing_at_all(hass, kiosk, entiteit, aan, uit):
-    assert (await kiosk.call("set", alarm=entiteit))["success"]
-    hass.states.async_set(entiteit, aan)
-    hass.states.async_set("media_player.tv", "on")
-    await kiosk.bericht()
-    await kiosk.verder(600)
-    assert not kiosk.pushes
-    assert kiosk.wekker.async_teken(True) == {"active": False, "quiet": True, "note": None}
-    await kiosk.verder(60)
-    hass.states.async_set(entiteit, uit)                # thuis: de tv staat aan, dus het scherm ook
-    await kiosk.verder(20)
-    assert kiosk.geluid == ["none"]
-    assert kiosk.wekker.async_teken(True)["note"] is None
-
-
-async def test_alarm_stops_the_pending_sound(hass, kiosk):
-    await kiosk.call("set", alarm="binary_sensor.alarm")
-    await kiosk.bericht()
-    hass.states.async_set("binary_sensor.alarm", "on")
-    await kiosk.verder(30)
-    assert kiosk.geluid == ["none"]
+async def test_choices_of_older_betas_are_dropped():
+    """beta.8 en beta.9 hadden apparaten, nacht en alarm op de pagina Kiosk; dat zijn nu eigen automatiseringen."""
+    assert not {"wake_by", "wake_night", "alarm"} & set(_options({"wake_by": [], "wake_night": False, "alarm": "x.y"}))

@@ -26,7 +26,7 @@ class MshKioskBeheerCard extends LitElement {
   /** Is het scherm van de tablet nu aan? */
   async _look() {
     if (!this._o?.wake_tablet || document.hidden) return;
-    try { const { awake, quiet } = await this.hass.callWS({ type: "mijnslimhuis/kiosk/get" }); this._k = { ...this._k, awake, quiet }; } catch (e) { /* volgende keer */ }
+    try { const { awake } = await this.hass.callWS({ type: "mijnslimhuis/kiosk/get" }); this._k = { ...this._k, awake }; } catch (e) { /* volgende keer */ }
   }
   disconnectedCallback() { super.disconnectedCallback(); this._ro.disconnect(); clearInterval(this._poll); }
   updated() {
@@ -159,40 +159,26 @@ class MshKioskBeheerCard extends LitElement {
 
   /** Scherm echt uit (automatisch slot van de iPad) en wekken met een melding, zie kiosk_wekken.py. */
   _wake() {
-    const o = this._o, S = this.hass.states, name = (id) => S[id]?.attributes.friendly_name || id, tabs = this._k.tablets || [];
+    const o = this._o, tabs = this._k.tablets || [];
     if (!this._k.user) return nothing;
     const list = tabs.map((t) => [t.id, `${t.name}${t.kiosk ? " (kiosk)" : ""}`]);
     if (o.wake_tablet && !tabs.some((t) => t.id === o.wake_tablet)) list.push([o.wake_tablet, o.wake_tablet.replace("notify.mobile_app_", "")]);
-    const power = (id) => S[id]?.attributes.device_class === "power", used = o.wake_by.map((w) => w.entity);
-    const rest = Object.keys(S).filter((id) => !used.includes(id) && (/^(media_player|binary_sensor|switch|light|fan|remote|input_boolean)\./.test(id)
-      || (id.startsWith("sensor.") && power(id)))).sort((a, b) => name(a).localeCompare(name(b)));
-    // een alarm is een alarmpaneel, of iets dat aan of uit kan zijn; wat alarm heet staat vooraan
-    const isAlarm = (id) => /alarm/i.test(id + name(id));
-    const alarms = Object.keys(S).filter((id) => /^(alarm_control_panel|binary_sensor|switch|input_boolean)\./.test(id) || id === o.alarm
-      || (/^(sensor|input_select|select)\./.test(id) && isAlarm(id))).sort((a, b) => isAlarm(b) - isAlarm(a) || name(a).localeCompare(name(b)));
-    const change = (i, w) => this._set("wake_by", o.wake_by.map((x, j) => (j === i ? { ...x, ...w } : x)));
     return html`<section class="box"><h2>Scherm echt uit en weer aan</h2>
       ${this._select("Tablet", o.wake_tablet, [["", list.length ? "Niet gebruiken" : "Geen tablet gevonden"], ...list], (v) => this._set("wake_tablet", v))}
       ${o.wake_tablet ? html`<div class="field"><span class="grow">Scherm nu</span><span class="sel">${this._k.awake ? "aan" : "uit"}</span></div>
-        ${o.wake_by.map((w, i) => html`<div class="field"><span class="grow">${name(w.entity)}</span>
-          ${w.above === null ? html`<span class="sel">aan</span>` : html`<span class="sel">boven</span><input class="inp num" type="number" min="0" step="10" aria-label="Vanaf hoeveel watt: ${name(w.entity)}"
-            .value=${String(w.above)} @change=${(e) => { const v = parseFloat(e.target.value); if (v >= 0) change(i, { above: v }); else e.target.value = w.above; }}><span class="sel">${S[w.entity]?.attributes.unit_of_measurement || "W"}</span>`}
-          <button class="ib" aria-label="Weghalen: ${name(w.entity)}" @click=${() => this._set("wake_by", o.wake_by.filter((_, j) => j !== i))}><ha-icon icon="mdi:close"></ha-icon></button></div>`)}
-        ${o.wake_by.length < 10 ? this._select("Aan zolang", "", [["", "Kies…"], ...rest.map((id) => [id, `${name(id)} (${id})`])], (v, el) => {
-          if (v) { this._set("wake_by", [...o.wake_by, { entity: v, above: v.startsWith("sensor.") ? (S[v].attributes.unit_of_measurement === "kW" ? 0.05 : 50) : null }]); el.value = ""; } }) : nothing}
-        ${this._select("Stil bij alarm", o.alarm, [["", "Geen alarm"], ...alarms.map((id) => [id, `${name(id)} (${id})`])], (v) => { this._set("alarm", v); this._queue.then(() => this._look()); })}
-        ${o.alarm ? html`<div class="field"><span class="grow">Alarm nu</span><span class="sel">${this._k.quiet ? "aan, de tablet blijft uit" : "uit"} (${S[o.alarm]?.state ?? "onbekend"})</span></div>` : nothing}
         <div class="btns"><button class="btn" @click=${() => this._try()}><ha-icon icon="mdi:bell-ring-outline"></ha-icon>Proefbericht</button></div>${this._note("try")}
         <p class="hint">De tablet gaat vanzelf uit en gaat aan met een melding. Zet daarvoor op de iPad: Instellingen, Toegankelijkheid, Begeleide toegang,
-          Automatisch slot op 15 minuten. Laat in de Home Assistant-app Keep screen on uit.</p>` : nothing}</section>
+          Automatisch slot op 15 minuten. Laat in de Home Assistant-app Keep screen on uit.</p>
+        <p class="hint">Wanneer het scherm aan moet zijn, bepaal je zelf met een automatisering en de actie <b>Kiosk: scherm wekken</b>. Voor een eigen
+          bericht is er <b>Kiosk: bericht tonen</b>.</p>` : nothing}</section>
       <section class="box"><h2>Berichten</h2>
-        ${this._flag("notes", "Berichten van slimme regels", "Zoals: vaatwasser staat klaar of is begonnen. Een minuut groot in beeld.")}
-        ${o.notes && o.wake_tablet ? this._flag("sound", "Met geluid", "Ze wekken het scherm ook ’s nachts, maar niet als het alarm aanstaat.") : nothing}</section>`;
+        ${this._flag("notes", "Berichten van slimme regels", "Zoals: vaatwasser staat klaar of is begonnen. Een minuut groot in beeld, ook ’s nachts. Zet dit uit als je dat met een automatisering regelt.")}
+        ${o.notes && o.wake_tablet ? this._flag("sound", "Met geluid") : nothing}</section>`;
   }
   async _try() {
     try {
-      const { quiet } = await this.hass.callWS({ type: "mijnslimhuis/kiosk/try" });
-      this._msg = { try: quiet ? "Niet verstuurd: het alarm staat aan." : "Verstuurd." }; 
+      await this.hass.callWS({ type: "mijnslimhuis/kiosk/try" });
+      this._msg = { try: "Verstuurd." };
     } catch (e) { this._msg = { try: `Lukt niet: ${e?.message || e}` }; }
   }
 
@@ -228,7 +214,6 @@ class MshKioskBeheerCard extends LitElement {
     .hint { font-size: 12.5px; color: var(--secondary-text-color); line-height: 1.4; margin: 8px 0 0; } .ck .hint { margin: 2px 0 0; } .flash { color: var(--primary-color, #03a9f4); }
     .sel { user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; text-align: right; color: var(--secondary-text-color); }
     .inp { width: 150px; height: 36px; border: 0; border-radius: 8px; padding: 0 12px; font: inherit; font-size: 14px; color: var(--primary-text-color); background: var(--msh-field); }
-    .num { width: 76px; }
     .selwrap { position: relative; flex: 0 1 auto; }
     .selwrap::after { content: ""; position: absolute; right: 12px; top: 50%; width: 6px; height: 6px; margin-top: -5px;
       border: solid var(--secondary-text-color); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none; }

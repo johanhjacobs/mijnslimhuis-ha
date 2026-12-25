@@ -94,7 +94,6 @@ async function sendBeat() {
   const app = !!(window.webkit?.messageHandlers?.externalBus || window.externalApp || window.externalAppV2);
   try {
     const r = await hass().callWS({ type: "mijnslimhuis/kiosk/alive", app });
-    window.mshKioskQuiet = !!r.quiet;                                  // alarm aan: ook geen groot bericht in msh-kiosk-card.js
     if (r.active) { seen = Date.now(); if (isOn()) setDark(false); }
     if (r.note && r.note.id !== shown) showNote(r.note);
   } catch (e) { /* geen verbinding of nog niet gestart: volgende keer weer */ }

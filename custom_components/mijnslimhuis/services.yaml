@@ -1,0 +1,26 @@
+kiosk_wekken:
+
+kiosk_bericht:
+  fields:
+    titel:
+      required: true
+      example: De was is klaar
+      selector:
+        text:
+    tekst:
+      example: Haal hem uit de machine.
+      selector:
+        text:
+          multiline: true
+    geluid:
+      default: true
+      selector:
+        boolean:
+    wekken:
+      default: true
+      selector:
+        boolean:
+    soort:
+      example: vaatwasser
+      selector:
+        text:

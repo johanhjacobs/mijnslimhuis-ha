@@ -63,5 +63,5 @@ TEMP_ACCESS_DURATION = timedelta(hours=24)
 NOTIFY_BACKUP = "msh_backup"
 NOTIFY_UPDATES = "msh_updates"
 
-# Bericht van een slimme regel, ook voor het scherm van de kiosk: (soort, titel, tekst)
-SIGNAL_BERICHT = f"{DOMAIN}_bericht"
+# Gebeurtenis als een slimme regel iets te melden heeft: soort, apparaat, titel en tekst. Voor eigen automatiseringen.
+EVENT_BERICHT = f"{DOMAIN}_bericht"

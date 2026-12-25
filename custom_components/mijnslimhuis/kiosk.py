@@ -19,7 +19,9 @@ from homeassistant.auth.models import User
 from homeassistant.auth.providers import homeassistant as auth_ha
 from homeassistant.components import websocket_api
 from homeassistant.components.frontend.storage import async_user_store
-from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, ServiceCall, callback
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 from homeassistant.util import slugify
 
@@ -66,12 +68,6 @@ OPTIONS: dict[str, tuple[Any, Any]] = {
     "motion": ("", vol.Any("", vol.Match(r"^binary_sensor\.[a-z0-9_]+$"))),
     # scherm echt uit, en wekken met een melding (kiosk_wekken.py)
     "wake_tablet": ("", vol.Any("", vol.Match(r"^notify\.mobile_app_[a-z0-9_]+$"))),
-    "wake_by": ([], vol.All([vol.Schema({
-        vol.Required("entity"): vol.Match(r"^[a-z_]+\.[a-z0-9_]+$"),
-        vol.Optional("above", default=None): vol.Any(None, vol.All(vol.Any(int, float), vol.Range(0, 100000))),
-    })], vol.Length(max=10))),
-    # staat dit alarm aan, dan niet wekken, geen berichten en geen geluid
-    "alarm": ("", vol.Any("", vol.Match(r"^(alarm_control_panel|binary_sensor|sensor|switch|input_boolean|input_select|select)\.[a-z0-9_]+$"))),
     "notes": (True, bool),                                     # berichten van slimme regels op het scherm
     "sound": (True, bool),
 }
@@ -121,7 +117,6 @@ async def _async_info(hass: HomeAssistant) -> dict[str, Any]:
         "options": _options(store.data.get(USER_DATA_KEY)),
         "url": url,
         "tablets": _tablets(hass, user),
-        "quiet": (w := hass.data.get(WEKKER)) is not None and w.stil,
         "awake": (w := hass.data.get(WEKKER)) is not None and w.in_beeld,
     }
 
@@ -159,6 +154,37 @@ async def async_start_wekker(hass: HomeAssistant) -> CALLBACK_TYPE:
         hass.data.pop(WEKKER, None)
 
     return stop
+
+
+@callback
+def async_setup_kiosk_acties(hass: HomeAssistant) -> None:
+    """Acties voor eigen automatiseringen: wanneer het scherm aan moet, verschilt per huis."""
+
+    def _wekker() -> Wekker:
+        wekker = hass.data.get(WEKKER)
+        if wekker is None or not wekker.o["enabled"]:
+            raise ServiceValidationError("De kiosk staat uit. Zet hem aan op de pagina Kiosk.")
+        return wekker
+
+    @callback
+    def wekken(_call: ServiceCall) -> None:
+        wekker = _wekker()
+        if not wekker.o["wake_tablet"]:
+            raise ServiceValidationError("Kies eerst op de pagina Kiosk welke tablet het is.")
+        wekker.async_wek()
+
+    @callback
+    def bericht(call: ServiceCall) -> None:
+        _wekker().async_bericht(call.data["titel"], call.data["tekst"], call.data["soort"], call.data["geluid"], call.data["wekken"])
+
+    hass.services.async_register(DOMAIN, "kiosk_wekken", wekken, schema=vol.Schema({}))
+    hass.services.async_register(DOMAIN, "kiosk_bericht", bericht, schema=vol.Schema({
+        vol.Required("titel"): cv.string,
+        vol.Optional("tekst", default=""): cv.string,
+        vol.Optional("soort", default=""): cv.string,
+        vol.Optional("geluid", default=True): cv.boolean,
+        vol.Optional("wekken", default=True): cv.boolean,
+    }))
 
 
 @callback
@@ -247,10 +273,10 @@ async def ws_alive(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
 @websocket_api.require_admin
 @callback
 def ws_try(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """Proefbericht: wekt de tablet en staat groot in beeld. Niet als het alarm aanstaat."""
+    """Proefbericht: wekt de tablet en staat groot in beeld."""
     if (wekker := hass.data.get(WEKKER)) is not None:
-        wekker.async_bericht("proef", "Proefbericht", "Zo zie je straks een bericht van de vaatwasser.", proef=True)
-    connection.send_result(msg["id"], {"quiet": wekker is not None and wekker.stil})
+        wekker.async_bericht("Proefbericht", "Zo zie je straks een bericht van de vaatwasser.", geluid=wekker.o["sound"])
+    connection.send_result(msg["id"])
 
 
 async def _usable(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> User | None:
