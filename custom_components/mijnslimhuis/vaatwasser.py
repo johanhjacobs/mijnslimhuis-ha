@@ -3,8 +3,8 @@
 De klant ruimt hem in, kiest een programma, drukt op Remote Start en doet de deur dicht. Zonder Remote Start mag niemand
 hem op afstand starten; dat bewaakt het apparaat zelf. Gaat de deur open, dan vervalt Remote Start vanzelf.
 
-Bedien je hem een minuut of tien niet, dan gaat hij uit. Remote Start blijft dan aan, maar starten kan pas als hij weer
-aanstaat. Dat doen we zelf, vlak voor de start.
+Na een minuut of tien gaat hij vanzelf uit. Dat geeft niet: Remote Start blijft aan en het startcommando zet hem weer
+aan (geprobeerd op een echte Siemens, 25-12-2026).
 
 De beheerder kiest alleen het apparaat. De entiteiten zoeken we op hun vaste Home Connect-naam, want de namen in Home
 Assistant verschillen per taal en zijn te wijzigen.
@@ -26,7 +26,6 @@ REMOTE_START = "BSH.Common.Status.RemoteControlStartAllowed"
 TOESTAND = "BSH.Common.Status.OperationState"
 DEUR = "BSH.Common.Status.DoorState"
 PROGRAMMA = "BSH.Common.Root.SelectedProgram"
-AANUIT = "BSH.Common.Setting.PowerState"
 NODIG = (REMOTE_START, TOESTAND, PROGRAMMA)
 
 BEZIG = ("delayedstart", "run", "pause", "actionrequired", "aborting")
@@ -40,7 +39,6 @@ class Stand:
     toestand: str | None = None
     deur_open: bool = False
     programma: str | None = None
-    aan: bool | None = None                            # None = dit apparaat zegt het niet
 
     @property
     def bezig(self) -> bool:
@@ -54,7 +52,7 @@ def entiteiten(hass: HomeAssistant, toestel: str) -> dict[str, str]:
     for e in er.async_entries_for_device(er.async_get(hass), toestel):
         if e.platform != HOME_CONNECT:
             continue
-        for wat in (*NODIG, DEUR, AANUIT):
+        for wat in (*NODIG, DEUR):
             if e.unique_id.endswith(f"-{wat}"):
                 uit[wat] = e.entity_id
     return uit
@@ -82,20 +80,11 @@ def stand(hass: HomeAssistant, toestel: str) -> Stand:
         return None if st is None or st.state in WEG else st.state
 
     start = lees(REMOTE_START)
-    aan = lees(AANUIT)
-    return Stand(None if start is None else start == "on", lees(TOESTAND), lees(DEUR) == "open", lees(PROGRAMMA),
-                 None if aan is None else aan == "on")
+    return Stand(None if start is None else start == "on", lees(TOESTAND), lees(DEUR) == "open", lees(PROGRAMMA))
 
 
-async def zet_aan(hass: HomeAssistant, toestel: str) -> None:
-    """Weer aanzetten nadat hij vanzelf uitging. Daarna heeft hij even nodig voor hij te starten is."""
-    await _roep(hass, "switch", "turn_on", {"entity_id": entiteiten(hass, toestel)[AANUIT]}, Context())
-
-
-async def start(hass: HomeAssistant, toestel: str, programma: str | None = None) -> None:
-    """Het gekozen programma nu starten. Gooit KoppelFout met een duidelijke reden als dat niet kan.
-
-    programma = wat er gekozen was toen hij klaargezet werd; na uit en weer aan kan dat een ander zijn."""
+async def start(hass: HomeAssistant, toestel: str) -> None:
+    """Het gekozen programma nu starten. Gooit KoppelFout met een duidelijke reden als dat niet kan."""
     nu = stand(hass, toestel)
     if nu.remote_start is None:
         raise KoppelFout("De vaatwasser is niet bereikbaar")
@@ -105,15 +94,12 @@ async def start(hass: HomeAssistant, toestel: str, programma: str | None = None)
         raise KoppelFout("De deur staat open")
     if not nu.remote_start:
         raise KoppelFout("Remote Start staat uit")
-    if programma and nu.programma != programma:
-        await _roep(hass, "select", "select_option",
-                    {"entity_id": entiteiten(hass, toestel)[PROGRAMMA], "option": programma}, Context())
     data: dict[str, Any] = {"device_id": toestel}
     if hass.services.has_service(HOME_CONNECT, "start_selected_program"):
         dienst = "start_selected_program"              # neemt ook de extra's mee die op het apparaat gekozen zijn
     else:                                              # oudere Home Assistant
-        if (programma := programma or nu.programma) is None:
+        if nu.programma is None:
             raise KoppelFout("Er is geen programma gekozen")
         dienst = "set_program_and_options"
-        data |= {"affects_to": "active_program", "program": programma}
+        data |= {"affects_to": "active_program", "program": nu.programma}
     await _roep(hass, HOME_CONNECT, dienst, data, Context())
