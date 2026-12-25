@@ -3,7 +3,7 @@
 # de tag v<versie> en maakt de volledige GitHub-release (een tag alleen is niet
 # genoeg voor de Marketplace). Bestaat de release al, dan gebeurt er niets.
 # Handmatig een tag pushen (git tag v0.x.y && git push origin v0.x.y) werkt ook nog.
-# Beta (versie met b, bijv. 0.21.4b1): direct bij de push naar main een pre-release, zonder op
+# Beta (bijv. 0.23.32-beta.1, niet 0.23.32b1: dan ziet de Marketplace de volgende beta niet): direct bij de push naar main een pre-release, zonder op
 # Validate te wachten. HACS toont die alleen met de schakelaar Pre-release aan; klanten zien hem niet.
 name: Release
 on:

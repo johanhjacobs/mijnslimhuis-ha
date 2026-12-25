@@ -387,8 +387,8 @@ De tests laden de integratie in een echte Home Assistant, met een echt gebruiker
 
 ### Releases
 
-- **Beta**: zet `version` in `manifest.json` op bijvoorbeeld `0.23.17b6` en push naar `main`. De release-workflow maakt meteen een pre-release. De Marketplace toont die alleen met *Pre-release* aan, dus bewoners zien hem niet. Ga niet boven `b9`: GitHub sorteert `b10` onder `b9`; hoog daarna de patch op.
-- **Officiële release**: een versie zonder `b`, via een pull request. Zodra Validate op `main` groen is, zet de workflow de tag `v<versie>` en maakt hij de release. Bij elke installatie verschijnt dan een update; na het bijwerken is een herstart nodig.
+- **Beta**: zet `version` in `manifest.json` op bijvoorbeeld `0.23.32-beta.1` en push naar `main`. De release-workflow maakt meteen een pre-release. De Marketplace toont die alleen met *Pre-release* aan, dus bewoners zien hem niet. Gebruik niet de korte vorm `0.23.32b1`: Home Assistant ziet `b2` niet als nieuwer dan `b1`, en de officiële versie niet als nieuwer dan de beta, dus dan verschijnt er geen update. Ga niet boven `beta.9`; hoog daarna de patch op.
+- **Officiële release**: een versie zonder `-beta`, via een pull request. Zodra Validate op `main` groen is, zet de workflow de tag `v<versie>` en maakt hij de release. Bij elke installatie verschijnt dan een update; na het bijwerken is een herstart nodig.
 
 ## Licentie
 
