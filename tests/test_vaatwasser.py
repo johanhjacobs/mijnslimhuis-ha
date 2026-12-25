@@ -1,4 +1,5 @@
 """Slimme regels: de vaatwasser via Home Connect start één keer, in een groen blok, en alleen als hij klaargezet is."""
+from dataclasses import replace
 from datetime import timedelta
 
 from homeassistant.exceptions import HomeAssistantError
@@ -180,7 +181,8 @@ async def test_message_when_it_really_runs(huis):  # noqa: F811
     await huis.start({**v.k, K.BERICHT_NAAR: ["notify.mobile_app_telefoon"]})
     await v.zet(remote="on")
     await huis.alsof("groen")
-    assert len(starts) == 1 and not berichten                # het startsein is gegeven, maar hij draait nog niet
+    berichten.clear()                                        # dat hij klaarstaat
+    assert len(starts) == 1                                  # het startsein is gegeven, maar hij draait nog niet
     await v.zet(remote="off")
     await v.zet(toestand="run")
     await huis.straks()
@@ -196,6 +198,7 @@ async def test_message_when_it_does_not_start(huis):  # noqa: F811
     berichten = async_mock_service(huis.hass, "notify", "mobile_app_telefoon")
     await huis.start({**v.k, K.BERICHT_NAAR: ["notify.mobile_app_telefoon"]})
     await v.zet(remote="on")
+    berichten.clear()
     await huis.alsof("groen")
     for _ in range(8):
         await huis.straks()
@@ -213,6 +216,7 @@ async def test_message_after_errors_comes_once(huis):  # noqa: F811
     berichten = async_mock_service(huis.hass, "notify", "mobile_app_telefoon")
     await huis.start({**v.k, K.BERICHT_NAAR: ["notify.mobile_app_telefoon"]})
     await v.zet(remote="on")
+    berichten.clear()
     await huis.alsof("groen")
     for _ in range(3):
         await huis.straks()
@@ -235,5 +239,54 @@ async def test_choosing_a_phone_keeps_the_dishwasher_ready(huis):  # noqa: F811
     assert res["type"] == "abort" and res["reason"] == "reconfigure_successful"
     await huis.hass.async_block_till_done()
     assert huis.regel().besluit.reden == "wacht" and not huis.regel().meekijken
+    berichten.clear()
     await huis.dienst("button", "press", f"msh_regel_{huis.regel().id}_testen")
     assert berichten[0].data["title"].startswith("Proefbericht")
+
+
+async def test_message_with_the_start_time_when_ready(huis):  # noqa: F811
+    v = Vaatwasser(huis.hass)
+    berichten = async_mock_service(huis.hass, "notify", "mobile_app_telefoon")
+    await huis.start({**v.k, K.BERICHT_NAAR: ["notify.mobile_app_telefoon"]})
+    await v.zet(deur="open", remote="on")
+    assert not berichten                                     # pas als de deur dicht is
+    await v.zet(deur="closed")
+    b = huis.regelaar.beeld(3)
+    start = min(g.begin for g in b.groen if g.begin > b.nu)
+    assert [m.data["title"] for m in berichten] == ["Vaatwasser staat klaar"]
+    assert berichten[0].data["message"] == f"Start {b.om(start)}, in het groene blok."
+    await v.zet(remote="unavailable")                        # even weg, herladen: niet nog een keer
+    await v.zet(remote="on")
+    await huis.hass.config_entries.async_reload(huis.entry.entry_id)
+    await huis.hass.async_block_till_done()
+    await huis.straks()
+    assert len(berichten) == 1 and huis.regel().besluit.reden == "wacht"
+    await v.zet(remote="off")
+    await v.zet(remote="on")                                 # opnieuw gedrukt: opnieuw een bevestiging
+    assert len(berichten) == 2
+
+
+async def test_message_when_the_start_time_becomes_known_or_changes(huis):  # noqa: F811
+    v = Vaatwasser(huis.hass)
+    berichten = async_mock_service(huis.hass, "notify", "mobile_app_telefoon")
+    await huis.start({**v.k, K.BERICHT_NAAR: ["notify.mobile_app_telefoon"]})
+    echt = huis.regelaar.beeld
+    huis.regelaar.beeld = lambda uren: replace(echt(uren), groen=(), verwacht=())
+    await v.zet(remote="on")
+    assert "nog niet bekend" in berichten[0].data["message"]
+    huis.regelaar.beeld = echt
+    await huis.straks()
+    assert len(berichten) == 1                               # eerst even aankijken
+    await huis.straks()
+    await huis.straks()
+    assert [m.data["title"] for m in berichten] == ["Vaatwasser staat klaar", "Vaatwasser: nieuwe starttijd"]
+    assert berichten[1].data["message"].startswith("Start ")
+
+
+async def test_no_message_when_only_watching(huis):  # noqa: F811
+    v = Vaatwasser(huis.hass)
+    berichten = async_mock_service(huis.hass, "notify", "mobile_app_telefoon")
+    await huis.start({**v.k, K.BERICHT_NAAR: ["notify.mobile_app_telefoon"]}, aan=False)
+    await v.zet(remote="on")
+    await huis.straks()
+    assert not berichten

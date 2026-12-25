@@ -36,6 +36,7 @@ STORE_KEY = f"{DOMAIN}.regels"
 LOG_LENGTE = 60
 OPSTARTEN = timedelta(minutes=15)                      # zolang wachten we na een start op de prijzen
 TEST_DUUR = timedelta(minutes=1)
+NIEUWE_TIJD_NA = timedelta(minutes=1)
 START_MIS, START_VERGEET = timedelta(minutes=5), timedelta(hours=2)  # vaatwasser: draait hij na het startsein nog niet?
 ALSOF_DUUR = timedelta(minutes=15)
 ALSOF_NIET = "niet"
@@ -84,6 +85,7 @@ class Regel:
     warm: list[str] | None = None                      # begin en eind van de laatste keer warm water bij groen
     nieuwe_vaat: bool = False                          # vaatwasser: Remote Start is uit geweest sinds de vorige beurt
     startbericht: dict[str, Any] | None = None         # vaatwasser: {sinds, gelukt, tekst, mis}, tot het bericht weg is
+    klaarbericht: str | None = None                    # vaatwasser: starttijd die we gemeld hebben ("" = nog onbekend)
     gemeld: str | None = None                          # bij meekijken: laatste stand in het logboek
     # alleen in het geheugen
     besluit: Besluit | None = None
@@ -94,7 +96,7 @@ class Regel:
     lijn: tuple[Any, list[list[str]]] | None = None    # tijdlijn voor het dashboard, met waar hij bij hoort
 
     BEWAAR = ("aan", "meekijken", "uren", "klaar_om", "gezet", "geheugen", "hand", "voor", "bericht", "zon_aan", "al_uit",
-              "graden", "warm", "nieuwe_vaat", "startbericht", "gemeld")
+              "graden", "warm", "nieuwe_vaat", "startbericht", "klaarbericht", "gemeld")
 
     @property
     def soort(self) -> str:
@@ -317,7 +319,7 @@ class Regelaar:
             self._meld()
             if naar := r.k.get(koppelen.BERICHT_NAAR):
                 await koppelen.stuur(self.hass, naar, "Proefbericht van Mijn Slim Huis",
-                                     f"Zo hoor je straks dat de {r.titel.lower()} begonnen is.")
+                                     f"Zo hoor je straks wanneer de {r.titel.lower()} start.")
             return
         if r.soort == regels.SEINTJE:
             await koppelen.stuur(self.hass, r.k[koppelen.BERICHT_NAAR], "Proefbericht van Mijn Slim Huis",
@@ -512,7 +514,7 @@ class Regelaar:
             await self._seintje(r, b)
             return
         if r.soort == regels.VAATWASSER:
-            await self._vaatwasser(r, besluit)
+            await self._vaatwasser(r, besluit, b)
             return
         if r.meekijken and not test:
             if not await self._terug(r, helemaal=True):    # net op meekijken gezet: laat het apparaat gewoon achter
@@ -612,9 +614,9 @@ class Regelaar:
         beurt niet uit geweest, dan zit daar waarschijnlijk nog de schone vaat in, of Remote Start staat op altijd aan."""
         nu = vaatwasser.stand(self.hass, r.k[vaatwasser.TOESTEL])
         if nu.bezig:
-            r.nieuwe_vaat = False
+            r.nieuwe_vaat, r.klaarbericht = False, None
         elif nu.remote_start is False:
-            r.nieuwe_vaat = True
+            r.nieuwe_vaat, r.klaarbericht = True, None
         return nu
 
     @staticmethod
@@ -627,9 +629,10 @@ class Regelaar:
             return "deur_open"
         return None if r.nieuwe_vaat else "remote_opnieuw"
 
-    async def _vaatwasser(self, r: Regel, besluit: Besluit) -> None:
+    async def _vaatwasser(self, r: Regel, besluit: Besluit, b: Beeld) -> None:
         """Eén keer starten. Uitzetten of terugzetten bestaat hier niet: een programma loopt altijd gewoon af."""
         await self._startbericht(r, besluit)
+        await self._klaarbericht(r, besluit, b)
         if besluit.stand != AAN or besluit.reden == "bezig":
             r.gemeld, r.fout = None, None
             return
@@ -667,6 +670,26 @@ class Regelaar:
             r.startbericht = {**s, "mis": True}
             await self._stuur(r, f"{r.titel} is niet begonnen", "Hij kreeg het startsein, maar draait nog niet." if s["gelukt"]
                               else f"Starten lukt niet: {s['tekst']}. We blijven het proberen zolang het groene blok duurt.")
+
+    async def _klaarbericht(self, r: Regel, besluit: Besluit, b: Beeld) -> None:
+        """Eén bericht zodra hij klaarstaat, met de starttijd. Daarna alleen nog als er een andere vaste starttijd komt."""
+        if besluit.reden not in ("wacht", "geen_prijs") or r.meekijken:
+            r.klok = None
+            return
+        start = besluit.tot.isoformat() if besluit.tot else ""
+        if start == r.klaarbericht:
+            r.klok = None
+            return
+        if nieuw := r.klaarbericht is not None:
+            if self.alsof or not any(g.begin == besluit.tot for g in b.groen):
+                return
+            if r.klok is None:                         # niet bij elke tik op het aantal uren een bericht
+                r.klok = b.nu
+            if b.nu - r.klok < NIEUWE_TIJD_NA:
+                return
+        r.klok, r.klaarbericht = None, start
+        await self._stuur(r, f"{r.titel}: nieuwe starttijd" if nieuw else f"{r.titel} staat klaar",
+                          besluit.tekst.removeprefix("Klaargezet. "))
 
     async def _stuur(self, r: Regel, titel: str, tekst: str) -> None:
         if not (naar := r.k.get(koppelen.BERICHT_NAAR)):

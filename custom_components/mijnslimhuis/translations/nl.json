@@ -578,10 +578,10 @@
           "data": {
             "naam": "Naam",
             "toestel": "Welke vaatwasser?",
-            "bericht_naar": "Bericht als hij begint (mag leeg blijven)"
+            "bericht_naar": "Berichten op de telefoon (mag leeg blijven)"
           },
           "data_description": {
-            "bericht_naar": "Op deze telefoons. Lukt het starten niet, dan hoor je dat ook."
+            "bericht_naar": "Als hij klaarstaat, met de starttijd, en als hij echt begint. Lukt het starten niet, dan hoor je dat ook."
           }
         },
         "warmte_thermostaat": {

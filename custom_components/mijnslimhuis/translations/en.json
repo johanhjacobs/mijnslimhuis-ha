@@ -578,10 +578,10 @@
           "data": {
             "naam": "Name",
             "toestel": "Which dishwasher?",
-            "bericht_naar": "Message when it starts (may stay empty)"
+            "bericht_naar": "Messages on the phone (may stay empty)"
           },
           "data_description": {
-            "bericht_naar": "On these phones. You also hear it if starting fails."
+            "bericht_naar": "When it is ready, with the start time, and when it really starts. You also hear it if starting fails."
           }
         },
         "warmte_thermostaat": {
