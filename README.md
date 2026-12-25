@@ -318,10 +318,12 @@ Het kioskdashboard vult precies het scherm. Wat erop staat kies je zelf:
 | Schermen | kioskdashboard, Start en Stroomprijzen, bij meer dan één om de beurt |
 | Zwart met klok | nooit, alleen 's nachts of dag en nacht, na een aantal minuten niet aanraken |
 | Wakker bij beweging | een bewegingssensor in huis houdt het scherm aan |
+| Scherm echt uit | de tablet gaat zelf in slaap en gaat weer aan met een melding, zolang bijvoorbeeld de tv aanstaat of de kookplaat stroom gebruikt; nodig: de Home Assistant-app op de tablet, met Begeleide toegang en automatisch slot |
+| Berichten | berichten van slimme regels, zoals "Vaatwasser is begonnen", groot in beeld; met geluid als je wilt, en 's nachts wekken ze het scherm alleen als je dat aanzet |
 | Groot bericht | 20 seconden over het hele scherm als een slimme regel een apparaat aanzet |
 | Kleuren, klok, weer, eigen tekst | licht, donker of vanzelf, en wat er bovenaan staat |
 
-Wijzigingen werken meteen op het scherm. Na 2 minuten niet aanraken gaat de tablet terug naar het eerste scherm, en elke nacht om 4 uur laadt hij de pagina opnieuw. Houd linksboven 5 seconden vast om de kioskmodus even uit te zetten.
+Wijzigingen werken meteen op het scherm. Na 2 minuten niet aanraken gaat de tablet terug naar het eerste scherm, en elke nacht om 4 uur laadt hij de pagina opnieuw. Tik linksboven 5 keer snel, of houd 3 seconden vast, om de kioskmodus even uit te zetten.
 
 ### Zijbalk
 

@@ -62,3 +62,6 @@ TEMP_ACCESS_DURATION = timedelta(hours=24)
 # Het notificatie-id van de backupknop
 NOTIFY_BACKUP = "msh_backup"
 NOTIFY_UPDATES = "msh_updates"
+
+# Bericht van een slimme regel, ook voor het scherm van de kiosk: (soort, titel, tekst)
+SIGNAL_BERICHT = f"{DOMAIN}_bericht"

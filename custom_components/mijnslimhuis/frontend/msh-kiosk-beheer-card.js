@@ -21,8 +21,14 @@ class MshKioskBeheerCard extends LitElement {
     super.connectedCallback();
     this._ro = new ResizeObserver(() => { const w = this.renderRoot.querySelector(".kader")?.parentElement.clientWidth || 0; if (w !== this._w) this._w = w; });
     this._ro.observe(this);
+    this._poll = setInterval(() => this._look(), 10000);
   }
-  disconnectedCallback() { super.disconnectedCallback(); this._ro.disconnect(); }
+  /** Is het scherm van de tablet nu aan? */
+  async _look() {
+    if (!this._o?.wake_tablet || document.hidden) return;
+    try { const { awake } = await this.hass.callWS({ type: "mijnslimhuis/kiosk/get" }); this._k = { ...this._k, awake }; } catch (e) { /* volgende keer */ }
+  }
+  disconnectedCallback() { super.disconnectedCallback(); this._ro.disconnect(); clearInterval(this._poll); }
   updated() {
     followConfig(this, "slimhuis-kiosk-beheer");
     if (this.hass && this._k === undefined) { this._k = null; this._call("get"); }
@@ -94,7 +100,7 @@ class MshKioskBeheerCard extends LitElement {
     }
     if (u.is_admin) return html`<section class="box"><h2>Kiosk</h2><p class="txt">De gebruiker kiosk is beheerder. Haal dat eerst weg bij Personen in Home Assistant.</p></section>`;
     return html`<section class="box"><h2>Tablet</h2>
-      ${this._flag("enabled", "Kioskmodus", "Zonder zijbalk en titelbalk. Even uit: houd op de tablet linksboven 5 seconden vast.")}
+      ${this._flag("enabled", "Kioskmodus", "Zonder zijbalk en titelbalk. Even uit: tik op de tablet linksboven 5 keer snel, of houd 3 seconden vast.")}
       ${k.url ? row("Adres", k.url) : nothing}${row("Gebruiker", "kiosk")}${row("Van buitenshuis", u.local_only ? "geblokkeerd" : "mogelijk")}
       ${u.local_only ? nothing : html`<div class="hint flash">Stel een nieuw wachtwoord in, dan kan de kiosk alleen nog thuis inloggen.</div>`}
       ${this._password("password", "Wachtwoord wijzigen", "Gewijzigd.")}</section>`;
@@ -151,6 +157,38 @@ class MshKioskBeheerCard extends LitElement {
           Wake on camera motion. Zet Zwart met klok hier dan op Nooit.</p></section>`;
   }
 
+  /** Scherm echt uit (automatisch slot van de iPad) en wekken met een melding, zie kiosk_wekken.py. */
+  _wake() {
+    const o = this._o, S = this.hass.states, name = (id) => S[id]?.attributes.friendly_name || id, tabs = this._k.tablets || [];
+    if (!this._k.user) return nothing;
+    const list = tabs.map((t) => [t.id, `${t.name}${t.kiosk ? " (kiosk)" : ""}`]);
+    if (o.wake_tablet && !tabs.some((t) => t.id === o.wake_tablet)) list.push([o.wake_tablet, o.wake_tablet.replace("notify.mobile_app_", "")]);
+    const power = (id) => S[id]?.attributes.device_class === "power", used = o.wake_by.map((w) => w.entity);
+    const rest = Object.keys(S).filter((id) => !used.includes(id) && (/^(media_player|binary_sensor|switch|light|fan|remote|input_boolean)\./.test(id)
+      || (id.startsWith("sensor.") && power(id)))).sort((a, b) => name(a).localeCompare(name(b)));
+    const change = (i, w) => this._set("wake_by", o.wake_by.map((x, j) => (j === i ? { ...x, ...w } : x)));
+    return html`<section class="box"><h2>Scherm echt uit en weer aan</h2>
+      ${this._select("Tablet", o.wake_tablet, [["", list.length ? "Niet gebruiken" : "Geen tablet gevonden"], ...list], (v) => this._set("wake_tablet", v))}
+      ${o.wake_tablet ? html`<div class="field"><span class="grow">Scherm nu</span><span class="sel">${this._k.awake ? "aan" : "uit"}</span></div>
+        ${o.wake_by.map((w, i) => html`<div class="field"><span class="grow">${name(w.entity)}</span>
+          ${w.above === null ? html`<span class="sel">aan</span>` : html`<span class="sel">boven</span><input class="inp num" type="number" min="0" step="10" aria-label="Vanaf hoeveel watt: ${name(w.entity)}"
+            .value=${String(w.above)} @change=${(e) => { const v = parseFloat(e.target.value); if (v >= 0) change(i, { above: v }); else e.target.value = w.above; }}><span class="sel">${S[w.entity]?.attributes.unit_of_measurement || "W"}</span>`}
+          <button class="ib" aria-label="Weghalen: ${name(w.entity)}" @click=${() => this._set("wake_by", o.wake_by.filter((_, j) => j !== i))}><ha-icon icon="mdi:close"></ha-icon></button></div>`)}
+        ${o.wake_by.length < 10 ? this._select("Aan zolang", "", [["", "Kies…"], ...rest.map((id) => [id, `${name(id)} (${id})`])], (v, el) => {
+          if (v) { this._set("wake_by", [...o.wake_by, { entity: v, above: v.startsWith("sensor.") ? (S[v].attributes.unit_of_measurement === "kW" ? 0.05 : 50) : null }]); el.value = ""; } }) : nothing}
+        <div class="btns"><button class="btn" @click=${() => this._try()}><ha-icon icon="mdi:bell-ring-outline"></ha-icon>Proefbericht</button></div>${this._note("try")}
+        <p class="hint">De tablet gaat vanzelf uit en gaat aan met een melding. Zet daarvoor op de iPad: Instellingen, Toegankelijkheid, Begeleide toegang,
+          Automatisch slot op 15 minuten. Laat in de Home Assistant-app Keep screen on uit.</p>` : nothing}</section>
+      <section class="box"><h2>Berichten</h2>
+        ${this._flag("notes", "Berichten van slimme regels", "Zoals: vaatwasser staat klaar of is begonnen. Een minuut groot in beeld.")}
+        ${o.notes && o.wake_tablet ? html`${this._flag("sound", "Met geluid")}
+          ${this._flag("wake_night", "Ook ’s nachts wekken", o.wake_night ? "" : `Niet tussen ${o.night_from} en ${o.night_to}.`)}
+          ${o.wake_night || o.dark === "nacht" ? nothing : html`${this._time("night_from", "Nacht begint")}${this._time("night_to", "Nacht eindigt")}`}` : nothing}</section>`;
+  }
+  async _try() {
+    try { await this.hass.callWS({ type: "mijnslimhuis/kiosk/try" }); this._msg = { try: "Verstuurd." }; } catch (e) { this._msg = { try: `Lukt niet: ${e?.message || e}` }; }
+  }
+
   _preview() {
     const [w, h] = this._tall ? [768, 1024] : [1024, 768], s = Math.min(1, (this._w || 400) / w, 640 / h);
     return html`<section class="box prev"><div class="head"><h2>Voorbeeld</h2><span class="seg">${[["Liggend", false], ["Staand", true]].map(([l, t]) => html`<button
@@ -163,7 +201,7 @@ class MshKioskBeheerCard extends LitElement {
   render() {
     if (!this.hass || !this._config) return nothing;
     if (!this._k || !this._o) return html`<div class="page">${this._note("top")}</div>`;
-    return html`<div class="page"><div class="cols"><div class="col">${this._account()}${this._screen()}</div><div class="col">${this._content()}</div>
+    return html`<div class="page"><div class="cols"><div class="col">${this._account()}${this._screen()}${this._wake()}</div><div class="col">${this._content()}</div>
       <div class="col side">${this._preview()}${this._note("top")}</div></div></div>`;
   }
 
@@ -183,6 +221,7 @@ class MshKioskBeheerCard extends LitElement {
     .hint { font-size: 12.5px; color: var(--secondary-text-color); line-height: 1.4; margin: 8px 0 0; } .ck .hint { margin: 2px 0 0; } .flash { color: var(--primary-color, #03a9f4); }
     .sel { user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; text-align: right; color: var(--secondary-text-color); }
     .inp { width: 150px; height: 36px; border: 0; border-radius: 8px; padding: 0 12px; font: inherit; font-size: 14px; color: var(--primary-text-color); background: var(--msh-field); }
+    .num { width: 76px; }
     .selwrap { position: relative; flex: 0 1 auto; }
     .selwrap::after { content: ""; position: absolute; right: 12px; top: 50%; width: 6px; height: 6px; margin-top: -5px;
       border: solid var(--secondary-text-color); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none; }

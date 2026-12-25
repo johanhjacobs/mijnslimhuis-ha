@@ -3,19 +3,25 @@
 // staat (gezet op de beheerpagina Kiosk, zie kiosk.py). Moet werken in Safari van iPadOS 16.
 import { navigate } from "./msh-common.js";
 
+const NOTE_KEY = "mijnslimhuis_kiosk_note";          // laatst getoonde bericht, ook na herladen niet nog eens
 const KEY = "mijnslimhuis_kiosk";                    // gebruikersdata, ook in kiosk.py
 const MODE_KEY = "mijnslimhuis_cockpit";             // weergave van Start, zie msh-start-card.js
 const VIEWS = ["getallen", "wijzers", "energiestroom"];
 const SCREENS = { kiosk: "/slimhuis-kiosk", start: "/slimhuis-start", prijzen: "/slimhuis-stroomprijzen" };
 const MIN = 60000;
 const BACK_AFTER = 2 * MIN;       // zo lang niet aangeraakt: terug naar het eerste scherm
-const HOLD = 5000, CORNER = 80;   // linksboven zo lang vasthouden: kioskmodus even uit
+const HOLD = 3000, CORNER = 120;  // linksboven zo lang vasthouden: kioskmodus even uit
+const TAPS = 5, TAPS_IN = 3000;   // of zo vaak snel tikken
 const PAUSE_IDLE = 5 * MIN;       // daarna weer aan zodra het scherm zo lang niet is aangeraakt
+const BEAT = 10000;               // zo vaak laten weten dat het scherm aan is (kiosk_wekken.py)
+const NOTE_FOR = 60000;           // zo lang staat een bericht groot in beeld
+const NOTE_ICONS = { vaatwasser: "mdi:dishwasher", seintje: "mdi:cellphone-message" };
 const RELOAD_HOUR = 4;            // elke nacht herladen, zodat een update van de kaarten aankomt
 
-let opts = null, timer = null, paused = false, home = true, swapped = 0, swap = 0, hold = null, fresh = false;
+let opts = null, timer = null, paused = false, home = true, swapped = 0, swap = 0, hold = null, fresh = false, taps = [];
 let touched = 0;                  // laatst aangeraakt
 let seen = 0;                     // laatst beweging gezien, of een bericht op het scherm
+let beat = 0, shown = null, note = null;   // laatste teken aan Home Assistant, laatst getoonde bericht
 const loaded = Date.now();
 
 const ha = () => document.querySelector("home-assistant");
@@ -79,10 +85,47 @@ function setDark(dark) {
   if (el.textContent !== text) el.textContent = text;
 }
 
+// ---------- teken van leven en berichten ----------
+
+/** Laat Home Assistant weten dat het scherm aan is. Slaapt de tablet, dan loopt dit niet en kan hij gewekt worden. */
+async function sendBeat() {
+  if (!opts?.enabled || document.hidden || !hass()?.connected) return;
+  beat = Date.now();
+  const app = !!(window.webkit?.messageHandlers?.externalBus || window.externalApp || window.externalAppV2);
+  try {
+    const r = await hass().callWS({ type: "mijnslimhuis/kiosk/alive", app });
+    if (r.active) { seen = Date.now(); if (isOn()) setDark(false); }
+    if (r.note && r.note.id !== shown) showNote(r.note);
+  } catch (e) { /* geen verbinding of nog niet gestart: volgende keer weer */ }
+}
+
+function showNote(n) {
+  shown = n.id;
+  try { localStorage.setItem(NOTE_KEY, n.id); } catch (e) { /* privévenster */ }
+  note?.remove();
+  note = document.createElement("div");
+  note.id = "msh-kiosk-note";
+  note.style.cssText = "position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483647;background:#15803d;color:#fff;display:flex;"
+    + "flex-direction:column;align-items:center;justify-content:center;gap:3vmin;padding:5vmin;text-align:center;"
+    + "font:400 5vmin/1.25 Roboto,system-ui,sans-serif;user-select:none;-webkit-user-select:none";
+  const icon = document.createElement("ha-icon"), title = document.createElement("div"), text = document.createElement("div");
+  icon.icon = NOTE_ICONS[n.kind] || "mdi:bell-ring"; icon.style.cssText = "--mdc-icon-size:24vmin";
+  title.textContent = n.title; title.style.cssText = "font-size:9vmin;font-weight:700;line-height:1.1";
+  text.textContent = n.text;
+  note.append(icon, title, text);
+  const el = note, close = () => el.remove();
+  el.addEventListener("click", (e) => { e.stopPropagation(); close(); });
+  setTimeout(close, NOTE_FOR);
+  document.body.appendChild(el);
+  seen = Date.now();
+  if (isOn()) setDark(false);
+}
+
 // ---------- lus ----------
 
 function tick() {
   const now = Date.now(), d = new Date(now);
+  if (now - beat > BEAT) sendBeat();
   if (paused && now - touched > PAUSE_IDLE) { paused = false; home = false; }
   if (!isOn() || !hass()) return;
   setBars(true);
@@ -101,9 +144,10 @@ function onTouch(e) {
   if (!opts?.enabled) return;
   touched = Date.now(); home = false;
   clearTimeout(hold);
-  if (!paused && e.clientX < CORNER && e.clientY < CORNER) {
-    hold = setTimeout(() => { paused = true; touched = Date.now(); setDark(false); setBars(false); }, HOLD);
-  }
+  if (paused || e.clientX >= CORNER || e.clientY >= CORNER) { taps = []; return; }
+  const pause = () => { paused = true; taps = []; touched = Date.now(); setDark(false); setBars(false); };
+  taps = [...taps.filter((t) => touched - t < TAPS_IN), touched];
+  if (taps.length >= TAPS) pause(); else hold = setTimeout(pause, HOLD);
 }
 const release = () => clearTimeout(hold);
 
@@ -113,7 +157,7 @@ function apply(value) {
   window.mshKioskOptions = opts;                                       // voor msh-kiosk-card.js
   window.dispatchEvent(new CustomEvent("msh-kiosk-options"));
   if (!opts?.enabled) {
-    if (was) { clearInterval(timer); timer = null; paused = false; setDark(false); setBars(false); }
+    if (was) { note?.remove(); clearInterval(timer); timer = null; paused = false; setDark(false); setBars(false); }
     return;
   }
   if (JSON.stringify(opts) === before) return;   // opnieuw verbonden, niets veranderd
@@ -129,7 +173,13 @@ async function init() {
   const { conn } = await window.hassConnection;
   await conn.subscribeMessage((m) => apply(m.value), { type: "frontend/subscribe_user_data", key: KEY });
   window.addEventListener("pointerdown", onTouch, true);
-  for (const ev of ["pointerup", "pointercancel"]) window.addEventListener(ev, release, true);
+  // Niet bij pointercancel: die komt op een iPad al bij de kleinste beweging, terwijl de vinger er nog op staat.
+  // Pas touchend zegt dat hij echt los is.
+  window.addEventListener("pointerup", release, true);
+  for (const ev of ["touchend", "touchcancel"]) window.addEventListener(ev, release, { capture: true, passive: true });
+  try { shown = localStorage.getItem(NOTE_KEY); } catch (e) { /* privévenster */ }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) sendBeat(); });
+  conn.addEventListener("ready", () => setTimeout(sendBeat, 300));      // net gewekt: meteen het bericht ophalen
   window.addEventListener("msh-kiosk-wake", () => { seen = Date.now(); if (isOn()) setDark(false); });
 }
 

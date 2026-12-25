@@ -17,13 +17,14 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, Event, HassJob, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import calc, koppelen, regels, vaatwasser
-from .const import DOMAIN
+from .const import DOMAIN, SIGNAL_BERICHT
 from .hub import MshHub
 from .koppelen import KoppelFout
 from .prices import CHEAP, EXPENSIVE, PriceCoordinator
@@ -699,6 +700,7 @@ class Regelaar:
                               "Zo kan hij straks niet vanzelf starten." if weg else f"Hij start nu niet vanzelf. {besluit.tekst}")
 
     async def _stuur(self, r: Regel, titel: str, tekst: str) -> None:
+        async_dispatcher_send(self.hass, SIGNAL_BERICHT, r.soort, titel, tekst)      # ook groot op de kiosk
         if not (naar := r.k.get(koppelen.BERICHT_NAAR)):
             return
         try:
@@ -722,6 +724,7 @@ class Regelaar:
                 self._noteer(r, f"Bericht sturen lukte niet: {err}", "fout")
             r.fout = str(err)
             return
+        async_dispatcher_send(self.hass, SIGNAL_BERICHT, r.soort, m.titel, m.tekst)
         r.bericht, r.fout = m.sleutel, None
         self._noteer(r, f"Bericht gestuurd: {m.titel}. {m.tekst}")
 
