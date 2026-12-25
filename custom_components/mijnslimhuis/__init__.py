@@ -20,6 +20,7 @@ from .coordinator import SystemCoordinator
 from .energy_link import async_link_energy_dashboard, async_repair_energy_dashboard
 from .dashboards import async_remove_dashboards, async_setup_dashboards
 from .hub import MshHub
+from .kiosk import async_setup_kiosk_ws
 from .nordpool import async_setup_nordpool
 from .prices import PriceCoordinator
 from .regelaar import Regelaar, async_alles_terug, store
@@ -95,16 +96,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(await async_setup_dashboards(hass, entry, access.async_admin_user_id))
     async_setup_sidebar_ws(hass)
+    async_setup_kiosk_ws(hass)
     await async_apply_default_sidebar(hass)
     await async_link_energy_dashboard(hass)
     entry.async_on_unload(async_setup_hourly_weather(hass, entry))
     entry.async_on_unload(async_setup_nordpool(hass, entry))
-    entry.async_on_unload(
-        hass.bus.async_listen(
-            EVENT_USER_ADDED, lambda _e: entry.async_create_background_task(
-                hass, async_apply_default_sidebar(hass), "mijnslimhuis_sidebar")
-        )
-    )
+
+    @callback   # zonder dit draait HA de luisteraar in een andere thread en mislukt de taak
+    def _user_added(_event: Event) -> None:
+        entry.async_create_background_task(hass, async_apply_default_sidebar(hass), "mijnslimhuis_sidebar")
+
+    entry.async_on_unload(hass.bus.async_listen(EVENT_USER_ADDED, _user_added))
     return True
 
 

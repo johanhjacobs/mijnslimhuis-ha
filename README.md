@@ -298,6 +298,19 @@ De entiteit-id's hierboven zijn die van een Nederlandstalige installatie; zoek z
 
 De integratie praat met de Supervisor via `aiohasupervisor`, de client die Home Assistant zelf levert.
 
+### Kiosk (tablet aan de muur)
+
+Een beheerder maakt op Systeem in het blok **Kiosk** de gebruiker `kiosk` met een simpel wachtwoord. Die gebruiker kan alleen vanaf het thuisnetwerk inloggen en kan niets bedienen. Log op de tablet in op het lokale adres dat in het blok staat, niet op het adres voor buitenshuis.
+
+| Keuze | Wat het doet |
+|---|---|
+| Kioskmodus | verbergt de zijbalk en de titelbalk |
+| Scherm | Start, Stroomprijzen of elke 30 seconden afwisselen |
+| Weergave (van Start) | getallen, wijzers of energiestroom |
+| Donker (alleen een klok) | nooit, tussen 23:00 en 07:00 of altijd, na 5 minuten niet aanraken |
+
+Wijzigingen werken meteen op het scherm. Na 2 minuten niet aanraken gaat de tablet terug naar het gekozen scherm, en elke nacht om 4 uur laadt hij de pagina opnieuw. Houd linksboven 5 seconden vast om de kioskmodus even uit te zetten.
+
 ### Zijbalk
 
 Voor een gebruiker die nog geen zijbalk heeft ingesteld, zet de integratie eenmalig **Start, Energie, Systeem** bovenaan en verbergt ze Mediabrowser en Takenlijst (voor niet-beheerders ook Logboek en Geschiedenis). Wat een gebruiker zelf instelt blijft ongemoeid. Een beheerder past de zijbalk van een ander aan in het blok Zijbalk op Systeem.

@@ -92,7 +92,12 @@ class MshStartCard extends LitElement {
     if (this._mode === 2) this._subscribeWeather();
   }
 
-  disconnectedCallback() { super.disconnectedCallback(); cancelAnimationFrame(this._raf); this._raf = null; this._unsubWeather(); }
+  /** Kiosk een tijd niet aangeraakt (msh-kiosk.js): vensters dicht en terug naar de gekozen weergave. */
+  _kioskHome = (e) => { this._hist = null; if (e.detail?.mode >= 0) this._mode = e.detail.mode; };
+
+  connectedCallback() { super.connectedCallback(); window.addEventListener("msh-kiosk-home", this._kioskHome); }
+
+  disconnectedCallback() { super.disconnectedCallback(); window.removeEventListener("msh-kiosk-home", this._kioskHome); cancelAnimationFrame(this._raf); this._raf = null; this._unsubWeather(); }
 
   /** Wijzers: de balk staat meteen op de waarde, de wijzer gaat erachteraan met hooguit NEEDLE_V W/s en
    *  optrekken/afremmen met NEEDLE_A W/s² (Johan 19-12). Een %-wijzer telt 100% als 5000 W. */

@@ -43,6 +43,7 @@ PRICES_CARD = "msh-stroomprijzen-card"
 START_CARD = "msh-start-card"
 SYSTEEM_CARD = "msh-systeem-card"
 REGELS_CARD = "msh-regels-card"
+KIOSK_MODULE = "msh-kiosk"            # geen kaart: kioskmodus, doet alleen iets voor gebruiker kiosk
 CARDS = (PRICES_CARD, START_CARD, SYSTEEM_CARD, REGELS_CARD)
 HELP_MAIL = "mailto:info@mijnslimhuis.nl?subject=Hulp%20nodig%20met%20Home%20Assistant"
 
@@ -208,7 +209,7 @@ async def _async_register_cards(hass: HomeAssistant) -> None:
                 await hass.http.async_register_static_paths(
                     [StaticPathConfig(p, str(CARDS_DIR), cache_headers=False) for p in paths])
                 done.update(paths)
-        urls = [f"{CARDS_URL}_{version}/{card}.js" for card in CARDS]
+        urls = [f"{CARDS_URL}_{version}/{card}.js" for card in (*CARDS, KIOSK_MODULE)]
         for url in urls:
             frontend.add_extra_js_url(hass, url)
         hass.data[f"{DOMAIN}_card_urls"] = urls
