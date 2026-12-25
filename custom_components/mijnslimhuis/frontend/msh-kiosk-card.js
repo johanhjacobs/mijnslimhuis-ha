@@ -5,7 +5,7 @@
 import { LitElement, html, nothing, css } from "./lit.js";
 import { BUY, SELL, SELL_TEXT, SUN, BATT_CHARGE, BATT_DISCHARGE, num, ms, fx, watt, LABEL, level, negColours,
   timeFmt, baseStyles, followConfig, navigate } from "./msh-common.js";
-import "./msh-start-card.js";
+import { MAX_W } from "./msh-start-card.js";
 
 const HOUR = 3600000, ALERT_FOR = 20000;
 const OFF = ["unknown", "unavailable", ""];
@@ -71,6 +71,12 @@ class MshKioskCard extends LitElement {
     const hm = end && f.hm(t) === "00:00" ? "24:00" : f.hm(t);
     return day === f.day(now) ? hm : `${day === f.day(now + 24 * HOUR) ? "morgen" : f.wd(end ? t - 1 : t)} ${hm}`;
   }
+  /** Begintijd van een stap: "23:45", "00:15 (morgen)" of "21:00 (morgen, verwacht)". */
+  _from({ s, maybe }) {
+    const f = timeFmt(this.hass), now = Date.now(), day = f.day(s);
+    const extra = [day === f.day(now) ? "" : day === f.day(now + 24 * HOUR) ? "morgen" : f.wd(s), maybe ? "verwacht" : ""].filter(Boolean).join(", ");
+    return `${f.hm(s)}${extra ? ` (${extra})` : ""}`;
+  }
   /** "over 20 min" of "over 2 u 10". */
   _in(t) {
     const m = Math.max(1, Math.round((t - Date.now()) / 60000));
@@ -109,7 +115,9 @@ class MshKioskCard extends LitElement {
     };
     const parts = this._parts(buy);
     const cur = parts.find((p) => p.s <= now && now < p.e && !p.maybe);
-    const next = parts.filter((p) => p.s > now).slice(0, 2).map((p) => ({ ...look(p.k), ...p }));
+    // stappen vooruit: na een blok is het weer gewoon, tot het volgende blok
+    const steps = parts.flatMap((p, i) => (parts[i + 1]?.s <= p.e ? [p] : [p, { s: p.e, e: parts[i + 1]?.s ?? null, k: "plain", maybe: p.maybe }]));
+    const next = (o.price_by === "prijs" ? parts : steps).filter((p) => p.s > now).slice(0, 2).map((p) => ({ ...look(p.k), ...p }));
     const m = { ...look(cur?.k || (o.price_by === "prijs" ? "n" : "plain")), until: cur?.e ?? null, next,
       tip: ["cheap", "g2"].includes(cur?.k) ? "Goed moment om te wassen, te koken of te laden"
         : ["dear", "d2"].includes(cur?.k) ? "Wacht nog even met grote apparaten" : "" };
@@ -126,16 +134,16 @@ class MshKioskCard extends LitElement {
     const c = this._config, buy = this._num(c.buy), sell = this._num(c.sell);
     const long = Math.max(...m.word.split(" ").map((w) => w.length), 6), lines = m.word.includes(" ") ? 3 : 1;
     const open = () => { if (!this.options && this.hass.panels?.["slimhuis-stroomprijzen"]) navigate("/slimhuis-stroomprijzen"); };
-    const big = this._o.size >= 180, next = m.next.slice(0, big ? 1 : 2);   // grote cijfers: alleen wat er echt toe doet
+    const big = this._o.size >= 180, next = m.next;   // grote cijfers: alleen wat er echt toe doet
     return html`<section class="t price ${big ? "big" : ""}" style="background:${m.bg};color:${m.fg}" @click=${open}><div class="in">
       ${big ? nothing : html`<span class="s">Stroom is nu</span>`}
       <b class="word" style="--c:${long};--l:${lines}">${m.word}</b>
-      <span class="m">${m.until ? html`<span class="tot">tot ${this._when(m.until, true)}</span>` : nothing}${this._o.ct && buy !== null
+      <span class="m">${m.until && !(big && next.length) ? html`<span class="tot">tot ${this._when(m.until, true)}</span>` : nothing}${this._o.ct && buy !== null
         ? html`<span class="ct">${fx(buy * 100)} ct${sell !== null ? html`<span class="s"> · verkoop ${fx(sell * 100)}</span>` : nothing}</span>` : nothing}</span>
       ${this._o.tips && m.tip && !big ? html`<span class="s tip">${m.tip}</span>` : nothing}
       <span class="rek"></span>
-      ${next.length ? html`<div class="next">${next.map((n) => html`<span class="s ${n.maybe ? "maybe" : ""}" style="background:${n.bg};color:${n.fg}">
-        <b>${n.word}</b> ${this._when(n.s)}–${timeFmt(this.hass).hm(n.e) === "00:00" ? "24:00" : timeFmt(this.hass).hm(n.e)}${n.maybe ? " verwacht" : ""}</span>`)}</div>` : nothing}
+      ${next.length ? html`<div class="next" style="--w:${Math.max(...next.map((n) => n.word.length))}">${next.map((n) => html`<span class="s ${n.maybe ? "maybe" : ""}" style="background:${n.bg};color:${n.fg}">
+        <b>${n.word}</b>vanaf ${this._from(n)}</span>`)}</div>` : nothing}
     </div></section>`;
   }
 
@@ -147,21 +155,31 @@ class MshKioskCard extends LitElement {
       this._startCfg = this._startCfg?.src === c ? this._startCfg : { ...c, only_now: true, src: c };
       return html`<section class="t now ${o.view}"><msh-start-card fit .hass=${hass} ._config=${this._startCfg} ._mode=${VIEWS.indexOf(o.view)}></msh-start-card></section>`;
     }
-    const cells = [], add = (label, v, col, unit = "W") => cells.push({ label, v, col, unit });
+    const cells = [], add = (label, w, text, bar, mid = false) => cells.push({ label, v: watt(w), col: text, unit: "Watt", bar: this._bar(w, bar, mid) });
     const house = this._num(c.house), net = this._num(c.net), sun = this._num(c.solar), bat = this._num(c.battery), soc = this._num(c.soc);
-    if (house !== null) add("Huis", watt(house), HOUSE);
-    if (net !== null) add(net >= 0 ? "Inkoop" : "Verkoop", watt(net), Math.round(net) === 0 ? "" : net >= 0 ? BUY : this._dark ? SELL_TEXT : SELL);
-    if (sun !== null) add("Zon", watt(sun), this._dark ? SUN : SUN_TEXT_LIGHT);
-    if (bat !== null) add(`${Math.abs(bat) < 10 ? "Batterij" : bat < 0 ? "Laadt" : "Ontlaadt"}${soc !== null ? ` · ${Math.round(soc)}%` : ""}`, watt(bat), Math.abs(bat) < 1 ? "" : bat < 0 ? BATT_CHARGE : BATT_DISCHARGE);
-    else if (soc !== null) add("Batterij", String(Math.round(soc)), BATT_DISCHARGE, "%");
+    if (house !== null) add("Huis", house, HOUSE, HOUSE);
+    if (net !== null) add(net >= 0 ? "Inkoop" : "Verkoop", net, Math.round(net) === 0 ? "" : net >= 0 ? BUY : this._dark ? SELL_TEXT : SELL, net >= 0 ? BUY : SELL, true);
+    if (sun !== null) add("Zon", sun, this._dark ? SUN : SUN_TEXT_LIGHT, SUN);
+    if (bat !== null) {      // laden naar rechts, net als op Start
+      const col = bat < 0 ? BATT_CHARGE : BATT_DISCHARGE;
+      add(`${Math.abs(bat) < 10 ? "Batterij" : bat < 0 ? "Laadt" : "Ontlaadt"}${soc !== null ? ` · ${Math.round(soc)}%` : ""}`, -bat, Math.abs(bat) < 1 ? "" : col, col, true);
+    } else if (soc !== null) cells.push({ label: "Batterij", v: String(Math.round(soc)), col: BATT_DISCHARGE, unit: "%", bar: this._bar(soc / 100 * MAX_W, BATT_DISCHARGE) });
     return this._cells("now", cells);
   }
 
+  /** Balkje zoals op Start: 5000 W is vol; met `mid` vanuit het midden naar links of rechts. */
+  _bar(v, colour, mid = false) {
+    const p = Math.min(1, Math.abs(v) / MAX_W) * (mid ? 50 : 100);
+    return html`<div class="bar"><i style="left:${!mid ? 0 : v < 0 ? 50 - p : 50}%;width:${p}%;background:${colour}"></i>${mid ? html`<b></b>` : nothing}</div>`;
+  }
+
+  /** Vakjes met een getal. Alle getallen in één vlak even groot: het langste bepaalt hoe groot dat kan. */
   _cells(cls, cells) {
     if (!cells.length) return nothing;
+    const long = Math.max(3, ...cells.map((x) => String(x.v).length)), unit = Math.max(...cells.map((x) => x.unit.length));
     return html`<section class="t cells ${cls} n${cells.length}">${cells.map((x) => html`<div class="cell"><div class="in">
       <span class="s">${x.label}</span>
-      <span class="val" style="--c:${String(x.v).length + (x.unit ? x.unit.length * 0.6 + 0.4 : 0)};${x.col ? `color:${x.col}` : ""}">${x.v}<small>${x.unit}</small></span></div></div>`)}</section>`;
+      <span class="val" style="--c:${long};--u:${unit * 0.6 + 0.4};${x.col ? `color:${x.col}` : ""}">${x.v}<small>${x.unit}</small></span>${x.bar || nothing}</div></div>`)}</section>`;
   }
 
   _solar() {
@@ -290,7 +308,7 @@ class MshKioskCard extends LitElement {
     const some = (list) => list.filter(([, x]) => x !== nothing);
     const nu = [6, on("nu") ? this._now(hass) : nothing], price = [5, on("prijs") ? this._price(moment) : nothing];
     const rule = [1 + 0.9 * Math.min(4, rules.length), on("regels") ? this._rulesTile(rules) : nothing];
-    const low = [[1.3, on("zon") ? this._solar() : nothing], [o.sensors.length > 3 ? 2.4 : 1.3, on("sensoren") ? this._sensors() : nothing]];
+    const low = [[1.7, on("zon") ? this._solar() : nothing], [o.sensors.length > 3 ? 2.8 : 1.7, on("sensoren") ? this._sensors() : nothing]];
     const row = (g, list) => (list.length ? html`<div class="r x${list.length}" style="flex-grow:${g}">${list.map(([, x]) => x)}</div>` : nothing);
     const col = (list) => html`<div class="c">${list.map(([g, x]) => html`<div class="h" style="flex-grow:${g}">${x}</div>`)}</div>`;
     const left = some([price, rule]), right = some([nu, ...low]), course = on("verloop") ? this._course(rules) : nothing;
@@ -328,20 +346,28 @@ class MshKioskCard extends LitElement {
     .price .s { font-size: min(calc(17px * var(--z)), 7.5cqh, 4.6cqw); } .price .m { font-size: min(calc(30px * var(--z)), 12cqh, 7cqw); font-weight: 500; }
     /* grote cijfers: de prijs zelf groter dan het woord, op een eigen regel */
     .price.big .in { padding: 3cqh 5cqw; } .price.big .word { font-size: min(calc(28px * var(--z)), calc(20cqh / var(--l)), calc(70cqw / var(--c) / .6)); } .price.big .m { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .5em; font-size: min(calc(20px * var(--z)), 9cqh, 6cqw); }
-    .price.big .ct { order: -1; flex-basis: 100%; margin: 0 !important; font-size: min(calc(56px * var(--z)), 36cqh, 19cqw); font-weight: 600; line-height: 1.05; white-space: nowrap; }
+    .price.big .ct { order: -1; flex-basis: 100%; margin: 0 !important; font-size: min(calc(56px * var(--z)), 32cqh, 19cqw); font-weight: 600; line-height: 1.05; white-space: nowrap; }
     .price.big .ct .s { font-size: min(calc(20px * var(--z)), 9cqh, 5cqw); }
     .price .ct { font-variant-numeric: tabular-nums; } .price .m .ct:not(:first-child) { margin-left: .5em; } .price .m .s { font-weight: 400; }
     .rek { flex: 1; }
-    .next { display: flex; flex-wrap: wrap; gap: 6px 8px; } .next > span { border-radius: 8px; padding: .4em .7em; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .75); white-space: nowrap; }
-    .next b { font-weight: 700; } .next .maybe { opacity: .8; }
+    /* woord in een vaste kolom, dan staan de tijden recht onder elkaar */
+    .next { display: grid; gap: min(6px, 1.5cqh); justify-content: start; font-variant-numeric: tabular-nums; }
+    .next > span { border-radius: 8px; padding: .3em .7em; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .75); white-space: nowrap; }
+    .next b { display: inline-block; min-width: calc(var(--w) * .58em + .8em); font-weight: 700; } .next .maybe { opacity: .8; }
     .cells { display: grid; gap: 1px; background: var(--msh-line); grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
     .cells.n1 { grid-template-columns: 1fr; } .cells.n3 > :first-child:last-child, .now.n3 > :first-child { grid-column: 1 / -1; }
     .solar, .own { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
     .solar.n2, .own.n2 { grid-template-columns: 1fr 1fr; } .solar.n3, .own.n3, .own.n5, .own.n6 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .own.n4 { grid-template-columns: 1fr 1fr; }
     .cell { background: var(--card); container-type: size; } .cell .in { justify-content: center; align-items: center; text-align: center; gap: 2cqh; padding: 0 4cqw; }
-    .cell .s { font-size: min(calc(16px * var(--z)), 20cqh, 11cqw); color: var(--secondary-text-color); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .val { font-size: min(calc(50px * var(--z)), 62cqh, calc(92cqw / var(--c) / .58)); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1; }
-    .val small { font-size: .5em; font-weight: 400; margin-left: .25em; color: var(--secondary-text-color); }
+    .cell .s { font-size: min(calc(17px * var(--z)), 17cqh, 11cqw); color: var(--secondary-text-color); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* eenheid op een eigen regel, dan kan het getal de hele breedte krijgen; in een breed, laag vak staat hij erachter */
+    .val { font-size: min(calc(84px * var(--z)), 47cqh, calc(92cqw / var(--c) / .58)); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; line-height: .95; display: flex; flex-direction: column; align-items: center; }
+    .val small { font-size: min(calc(17px * var(--z)), 15cqh, 11cqw); font-weight: 400; line-height: 1.1; margin-top: 3cqh; color: var(--secondary-text-color); }
+    .now .val { font-size: min(calc(84px * var(--z)), 46cqh, calc(92cqw / var(--c) / .58)); } .now .cell .s, .now .val small { font-size: min(calc(17px * var(--z)), 12cqh, 11cqw); }
+    .bar { flex: none; width: 88%; height: clamp(5px, 6cqh, 16px); margin-top: 2cqh; border-radius: 9px; background: rgba(127, 127, 127, .22); position: relative; overflow: hidden; }
+    .bar i { position: absolute; top: 0; bottom: 0; border-radius: 9px; transition: left .6s ease, width .6s ease; }
+    .bar b { position: absolute; left: calc(50% - 1.5px); top: 0; bottom: 0; width: 3px; background: var(--primary-text-color); }
+    @container (min-aspect-ratio: 5/2) { .val { flex-direction: row; align-items: baseline; gap: .2em; font-size: min(calc(84px * var(--z)), 58cqh, calc(92cqw / (var(--c) + var(--u)) / .58)) !important; } .val small { font-size: .5em !important; margin: 0; } }
     .now.wijzers { padding: 8px; } msh-start-card { display: block; height: 100%; }
     .now.energiestroom { background: none; }
     .rules { display: grid; grid-auto-rows: minmax(0, 1fr); gap: 1px; background: var(--msh-line); }
