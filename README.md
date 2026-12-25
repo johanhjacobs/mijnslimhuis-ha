@@ -341,7 +341,7 @@ Voor een gebruiker die nog geen zijbalk heeft ingesteld, zet de integratie eenma
 | P1-meter online, Herstart nodig, Cloudflare-tunnel | binary_sensor |
 | Backup maken, Herstarten, Uitzetten, Nu bijwerken | button |
 | Beheer op afstand toestaan, Beheervelden ook voor familie tonen, 's Nachts automatisch bijwerken | switch |
-| Slimme regels gebruiken | switch | standaard uit; in ontwikkeling, alleen gebruiken in overleg met Mijn Slim Huis |
+| Slimme regels gebruiken (in ontwikkeling, standaard uit, alleen in overleg met Mijn Slim Huis) | switch |
 | 24 uur toegang geven, Tijdelijke toegang nu stoppen; Tijdelijke toegang tot | button; sensor |
 | Dynamische stroomprijzen tonen, Huisverbruik tonen, Feestelijk, Fases op Start tonen | switch |
 | Huis in energiestroom, Zekering per fase | select |
