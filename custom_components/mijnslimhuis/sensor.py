@@ -32,6 +32,7 @@ from .const import DOMAIN, RES_HOUR
 from .coordinator import SystemCoordinator
 from .hub import MshHub
 from .prices import BLOCK_HOURS, CHEAP, EXPENSIVE, PriceCoordinator, Slot, hourly, local_today
+from .regel_entiteiten import voeg_toe
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -659,3 +660,4 @@ async def async_setup_entry(
         + [SystemSensor(data.coordinator, data.hub, d) for d in SYSTEM_SENSORS]
         + [SolarTotalSensor(data.hub), DailySolarSensor(data.hub), UpdatesSensor(data.hub, data.updater), AccessUntilSensor(data)]
     )
+    voeg_toe("sensor", data.regelaar, data.hub, async_add_entities)

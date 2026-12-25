@@ -8,6 +8,7 @@
     "forecast_solar",
     "frontend",
     "hassio",
+    "home_connect",
     "homewizard",
     "http",
     "lovelace",
@@ -28,5 +29,5 @@
   "issue_tracker": "https://github.com/johanhjacobs/mijnslimhuis-ha/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.23.32-beta.2"
+  "version": "0.23.32-beta.3"
 }

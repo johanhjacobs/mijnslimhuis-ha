@@ -17,5 +17,6 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: MshConf
         "solar_energy": list(hub.solar_energy_ids),
         "solar_power": list(hub.solar_power_ids),
         "solar_power_signs": dict(hub.solar_signs),
+        "slimme_regels": r.diagnose() if (r := entry.runtime_data.regelaar) else None,
         "system": {k: str(v) for k, v in entry.runtime_data.coordinator.data.items()},
     }

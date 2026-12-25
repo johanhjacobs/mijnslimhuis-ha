@@ -17,6 +17,7 @@ from homeassistant.util import dt as dt_util
 from . import MshConfigEntry, MshData
 from .const import CONF_PRICE_SUPPLIER, DOMAIN, NOTIFY_BACKUP, SUPPLIER_OWN
 from .prices import PriceCoordinator, local_today
+from .regel_entiteiten import voeg_toe
 from .updates import is_busy
 
 _LOGGER = logging.getLogger(__name__)
@@ -195,6 +196,7 @@ async def async_setup_entry(
 ) -> None:
     data = entry.runtime_data
     async_add_entities(MshButton(data, d) for d in BUTTONS)
+    voeg_toe("button", data.regelaar, data.hub, async_add_entities)
     if data.prices is not None:
         async_add_entities([TariffsButton(data, data.prices), TariffsFillButton(data, data.prices),
                             BlocksResetButton(data, data.prices)])

@@ -6,14 +6,15 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from homeassistant.auth import EVENT_USER_ADDED
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntry, ConfigEntryChange
 from homeassistant.const import Platform
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.loader import async_get_integration
 
-from .const import CONF_DYNAMIC_PRICE, DOMAIN
+from .const import CONF_DYNAMIC_PRICE, CONF_SMART_RULES, DOMAIN
 from .access import AccessManager
 from .coordinator import SystemCoordinator
 from .energy_link import async_link_energy_dashboard, async_repair_energy_dashboard
@@ -21,6 +22,7 @@ from .dashboards import async_remove_dashboards, async_setup_dashboards
 from .hub import MshHub
 from .nordpool import async_setup_nordpool
 from .prices import PriceCoordinator
+from .regelaar import Regelaar, async_alles_terug, store
 from .sidebar import async_apply_default_sidebar, async_setup_sidebar_ws
 from .updater import UpdateManager
 from .weer import async_setup_hourly_weather
@@ -37,12 +39,17 @@ class MshData:
     access: AccessManager
     updater: UpdateManager
     prices: PriceCoordinator | None = None
+    regelaar: Regelaar | None = None                   # slimme regels, None als de optie uit staat
+    nazorg: Regelaar | None = None                     # optie net uitgezet: alles terug naar gewoon
 
 
 type MshConfigEntry = ConfigEntry[MshData]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
+    if CONF_SMART_RULES not in entry.options and entry.subentries:
+        # al apparaten gekoppeld met een proefversie van voor deze optie: dan staat hij aan
+        hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_SMART_RULES: True})
     integration = await async_get_integration(hass, DOMAIN)
     hub = MshHub(hass, entry, str(integration.version))
     await hub.async_load_solar_signs()
@@ -62,7 +69,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
         await prices.async_setup()
         # Geen first_refresh: ontbreekt Nord Pool even, dan moet de rest gewoon starten.
         await prices.async_refresh()
-    entry.runtime_data = MshData(hub, coordinator, access, updater, prices)
+    regelaar, slim = None, bool(entry.options.get(CONF_SMART_RULES))
+    if slim or (await store(hass).async_load() or {}).get("regels"):
+        regelaar = Regelaar(hass, entry, hub, prices, mag=slim)
+        await regelaar.async_start()
+    entry.runtime_data = MshData(hub, coordinator, access, updater, prices, regelaar if slim else None, None if slim else regelaar)
 
     @callback
     def _registry_changed(_event: Event) -> None:
@@ -79,6 +90,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
             hass.config_entries.async_schedule_reload(entry.entry_id)
 
     entry.async_on_unload(async_track_time_interval(hass, _check_batteries, timedelta(minutes=10)))
+    _herlaad_bij_koppelen(hass, entry)
     await _listen_energy(hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(await async_setup_dashboards(hass, entry, access.async_admin_user_id))
@@ -94,6 +106,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
         )
     )
     return True
+
+
+@callback
+def _herlaad_bij_koppelen(hass: HomeAssistant, entry: MshConfigEntry) -> None:
+    """Slim apparaat toegevoegd, gewijzigd of weg: opnieuw laden, zodat de entiteiten en het dashboard kloppen.
+    (Een gewone update-luisteraar kan niet: die zou bij elke andere optie ook herladen.)"""
+    def stand() -> dict[str, tuple[str, dict]]:
+        return {i: (s.title, dict(s.data)) for i, s in entry.subentries.items()}
+
+    was = stand()
+
+    @callback
+    def veranderd(wat: ConfigEntryChange, welke: ConfigEntry) -> None:
+        nonlocal was
+        if welke.entry_id == entry.entry_id and wat is ConfigEntryChange.UPDATED and (nu := stand()) != was:
+            was = nu
+            hass.config_entries.async_schedule_reload(entry.entry_id)
+
+    entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, veranderd))
 
 
 async def _listen_energy(hass: HomeAssistant) -> None:
@@ -118,11 +149,16 @@ async def _listen_energy(hass: HomeAssistant) -> None:
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
+    if (regelaar := entry.runtime_data.regelaar or entry.runtime_data.nazorg) is not None:
+        await regelaar.async_stop()
+    return True
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: MshConfigEntry) -> None:
     """Integratie verwijderd: dashboards weg, en zorg dat het beheer-account niet geblokkeerd blijft."""
     async_remove_dashboards(hass)
+    await async_alles_terug(hass)
     access = AccessManager(hass, entry)
     await access.async_unlock_on_remove()

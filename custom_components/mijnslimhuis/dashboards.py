@@ -18,6 +18,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.json import json_bytes, json_fragment
 
+from . import koppelen
 from .const import (
     CHART_BOTH,
     CONF_DYNAMIC_PRICE,
@@ -27,19 +28,22 @@ from .const import (
 )
 from .p1 import Phases, discover_p1, discover_phases
 from .prices import BLOCK_HOURS, CHEAP, EXPENSIVE
+from .regel_entiteiten import PER_REGEL, UNIQUE_ALSOF, UNIQUE_LOG, UNIQUE_MASTER, uid
 
 _LOGGER = logging.getLogger(__name__)
 
 URL_START = "slimhuis-start"
 URL_SYSTEEM = "slimhuis-systeem"
 URL_PRIJZEN = "slimhuis-stroomprijzen"
+URL_REGELS = "slimhuis-regels"
 # Eigen kaarten (frontend/), door de integratie zelf geserveerd en als module in de frontend geladen.
 CARDS_URL = "/mijnslimhuis_static"
 CARDS_DIR = Path(__file__).parent / "frontend"
 PRICES_CARD = "msh-stroomprijzen-card"
 START_CARD = "msh-start-card"
 SYSTEEM_CARD = "msh-systeem-card"
-CARDS = (PRICES_CARD, START_CARD, SYSTEEM_CARD)
+REGELS_CARD = "msh-regels-card"
+CARDS = (PRICES_CARD, START_CARD, SYSTEEM_CARD, REGELS_CARD)
 HELP_MAIL = "mailto:info@mijnslimhuis.nl?subject=Hulp%20nodig%20met%20Home%20Assistant"
 
 # Zoekt een entiteit-id bij (domein, unique_id van deze integratie); None als hij niet bestaat.
@@ -85,7 +89,7 @@ def build_systeem(r: Resolver, admin_id: str | None, phases: Phases = Phases()) 
               auto_updates="msh_switch_auto_updates", show_house="msh_switch_show_house_power",
               dynamic_price="msh_switch_dynamic_price", vat_sell="msh_switch_price_vat_sell",
               colourblind="msh_switch_colourblind", festive="msh_switch_festive",
-              show_phases="msh_switch_show_phases"),
+              show_phases="msh_switch_show_phases", smart_rules="msh_switch_smart_rules"),
         **ids("button", access_start="msh_button_temp_access_start", access_stop="msh_button_temp_access_stop",
               updates_now="msh_button_updates_now", backup="msh_button_backup", reboot="msh_button_reboot",
               shutdown="msh_button_shutdown", tariffs_fill="msh_button_tariffs_fill",
@@ -130,6 +134,19 @@ def build_prijzen(r: Resolver, admin_id: str | None = None) -> dict[str, Any]:
         view = {"type": "panel", "cards": [card]}
     return {"title": "Stroomprijzen",
             "views": [{"title": "Stroomprijzen", "path": "stroomprijzen", "icon": "mdi:chart-bar", **view}]}
+
+
+def build_regels(r: Resolver, apparaten: list[dict[str, str]], admin_id: str | None = None) -> dict[str, Any]:
+    """Dashboard Slimme regels: één eigen kaart (custom:msh-regels-card) met per gekoppeld apparaat wat het nu doet
+    en waarom. Koppelen gebeurt op de pagina van de integratie; de beheerder krijgt daar een knop naartoe."""
+    return _panel("Slimme regels", "regels", "mdi:auto-mode", {
+        "type": f"custom:{REGELS_CARD}", "admin_id": admin_id,
+        "show_admin": r("switch", "msh_switch_show_admin_fields"), "colourblind": r("switch", "msh_switch_colourblind"),
+        "aan": r("switch", UNIQUE_MASTER), "alsof": r("select", UNIQUE_ALSOF), "log": r("sensor", UNIQUE_LOG),
+        "koppelen_url": f"/config/integrations/integration/{DOMAIN}",
+        "apparaten": [{**a, **{k._wat: r(domein, uid(a["id"], k._wat)) for domein, rij in PER_REGEL.items() for k in rij}}
+                      for a in apparaten],
+    })
 
 
 # ---------------------------------------------------------------------------
@@ -211,7 +228,7 @@ def async_remove_dashboards(hass: HomeAssistant) -> None:
         from homeassistant.components.lovelace.const import LOVELACE_DATA  # noqa: PLC0415
 
         if (lovelace := hass.data.get(LOVELACE_DATA)) is not None:
-            for url in (URL_START, URL_SYSTEEM, URL_PRIJZEN):
+            for url in (URL_START, URL_SYSTEEM, URL_PRIJZEN, URL_REGELS):
                 _remove_board(hass, lovelace.dashboards, url)
         for url in hass.data.pop(f"{DOMAIN}_card_urls", []):
             frontend.remove_extra_js_url(hass, url)
@@ -247,18 +264,32 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
         async def build_prijzen_() -> dict[str, Any]:
             return build_prijzen(_resolver(hass), await admin_user_id())
 
+        regelaar = entry.runtime_data.regelaar
+        apparaten = [{"id": x.id, "naam": x.titel, "soort": x.soort, "wanneer": x.wanneer, "metingen": koppelen.metingen(hass, x.k)}
+                     for x in (regelaar.regels.values() if regelaar else ())]
+
+        async def build_regels_() -> dict[str, Any]:
+            return build_regels(_resolver(hass), apparaten, await admin_user_id())
+
         boards = [
-            (URL_START, "Start", "mdi:home-circle", build_start_),
-            (URL_SYSTEEM, "Systeem", "mdi:cog-outline", build_systeem_),
+            (URL_START, "Start", "mdi:home-circle", build_start_, False),
+            (URL_SYSTEEM, "Systeem", "mdi:cog-outline", build_systeem_, False),
         ]
         if entry.options.get(CONF_DYNAMIC_PRICE):
-            boards.append((URL_PRIJZEN, "Stroomprijzen", "mdi:chart-bar", build_prijzen_))
+            boards.append((URL_PRIJZEN, "Stroomprijzen", "mdi:chart-bar", build_prijzen_, False))
+        if regelaar and (entry.options.get(CONF_DYNAMIC_PRICE) or apparaten):
+            # nog niets gekoppeld: alleen de beheerder ziet het dashboard, met uitleg hoe je begint
+            boards.append((URL_REGELS, "Slimme regels", "mdi:auto-mode", build_regels_, not apparaten))
         await _async_register_cards(hass)
-        for url in {URL_START, URL_SYSTEEM, URL_PRIJZEN} - {b[0] for b in boards}:
-            _remove_board(hass, lovelace.dashboards, url)   # dynamische prijzen uitgezet
-        for url, title, icon, build in boards:
+        for url in {URL_START, URL_SYSTEEM, URL_PRIJZEN, URL_REGELS} - {b[0] for b in boards}:
+            _remove_board(hass, lovelace.dashboards, url)   # dynamische prijzen of slimme regels uitgezet
+        for url, title, icon, build, alleen_beheer in boards:
             existing = lovelace.dashboards.get(url)
-            if getattr(existing, "msh", False) and url in hass.data.get(frontend.DATA_PANELS, {}):
+            paneel = hass.data.get(frontend.DATA_PANELS, {}).get(url)
+            if getattr(existing, "msh", False) and paneel is not None and paneel.require_admin != alleen_beheer:
+                _remove_board(hass, lovelace.dashboards, url)   # eerste apparaat erbij of laatste eraf
+                existing = paneel = None
+            if getattr(existing, "msh", False) and paneel is not None:
                 lovelace.dashboards[url] = cls(hass, url, title, icon, build)   # herladen: paneel blijft staan
                 continue
             if existing is not None:
@@ -267,7 +298,7 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
             lovelace.dashboards[url] = cls(hass, url, title, icon, build)
             try:
                 frontend.async_register_built_in_panel(
-                    hass, "lovelace", frontend_url_path=url, require_admin=False,
+                    hass, "lovelace", frontend_url_path=url, require_admin=alleen_beheer,
                     config={"mode": MODE_YAML}, sidebar_title=title, sidebar_icon=icon, update=False,
                 )
             except ValueError:

@@ -28,6 +28,7 @@ from .const import (
     DOMAIN,
 )
 from .prices import PriceCoordinator
+from .regel_entiteiten import voeg_toe
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -126,6 +127,7 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: MshConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     data = entry.runtime_data
+    voeg_toe("number", data.regelaar, data.hub, async_add_entities)
     if data.prices is not None:
         async_add_entities(PriceNumber(entry, data, data.prices, d) for d in NUMBERS)
         async_add_entities([SolarThresholdNumber(entry, data, data.prices)])
