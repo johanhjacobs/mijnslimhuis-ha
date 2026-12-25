@@ -71,7 +71,7 @@ Wat er nu gebeurt, de afgelopen 24 uur, de stroomprijs en de zon.
 | <img src="docs/images/start-getallen.webp" alt="Nu als getallen met balkjes" width="260"> | <img src="docs/images/start-wijzers.webp" alt="Nu als wijzers" width="260"> | <img src="docs/images/start-energiestroom-nacht.webp" alt="Energiestroom bij nacht met maan en sterren" width="260"> |
 
 - **Nu** in drie weergaven (knopje rechtsboven, keuze per apparaat): getallen met een balkje, wijzers zoals in een auto, of de energiestroom als landschap met zonneboog, weer, maanfase en een huisje naar keuze (modern, Hollands baksteen, schuurwoning, kap met aanbouw, bungalow, kasteel, tent, wit huis of bouwsteentjes). Met *Feestelijk* aan staan er op bijzondere dagen Sinterklaas, een kerstboom, vuurwerk, de paashaas, de vlag op Koningsdag, een pompoen of een ligbedje bij het huis.
-- **Geschiedenis**: tik op een vermogen (in de energiestroom ook op de mast of de batterij) voor een venster met 6 uur, 24 uur of 7 dagen.
+- **Geschiedenis**: tik op een vermogen (in de energiestroom ook op de mast, de batterij, de zon, de maan of de zonnepanelen; in het vak Zon op de getallen) voor een venster met 6 uur, 24 uur of 7 dagen.
 - **Afgelopen 24 uur** per uur: opgewekt, ingekocht en verkocht, uit dezelfde statistieken als het Energiedashboard.
 - **Gas afgelopen 24 uur** per uur, als er een gasmeter in het Energiedashboard staat.
 - **Stroomprijs** van nu met prijsniveau en de goedkoopste 3 uur (alleen met dynamische prijzen).

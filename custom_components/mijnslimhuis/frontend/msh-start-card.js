@@ -385,7 +385,9 @@ class MshStartCard extends LitElement {
           at((k + 1) / cols - g / cols, (r + 1) / rows - g / rows), at(k / cols + g / cols, (r + 1) / rows - g / rows)];
         cells.push(svg`<polygon points=${p.map((q) => q.join(",")).join(" ")} fill="#1b2d4f" stroke="#6f93c4" stroke-width=".7"></polygon>`);
       }
-      return svg`<g>${cells}</g>`;
+      // panelen aan te tikken voor de geschiedenis van de zon, ook 's nachts of zonder opwek (Johan 25-12)
+      return svg`<g class="clk" data-k="panels" @click=${() => this._openHist("sun")}><title>Zon: verloop bekijken</title>
+        <polygon points=${c.map((q) => q.join(",")).join(" ")} fill="transparent"></polygon>${cells}</g>`;
     };
     // gedeelde details: schaduw onder de dakrand, spiegeling in het glas, vensterbank, voegen en struikjes
     const eave = (x, y, w, h = 5) => svg`<rect x=${x} y=${y} width=${w} height=${h} fill="#000" opacity=".16"></rect>`;
@@ -886,6 +888,11 @@ class MshStartCard extends LitElement {
       if (sub) out.push(svg`<text x=${mid} y=${ly + 47 * s} text-anchor="middle" font-size=${12 * s} fill="#fff" fill-opacity=".8"
         style="paint-order:stroke" stroke="#000" stroke-opacity=".25" stroke-width=${3 * s}>${sub}</text>`);
     };
+    // zon (of 's nachts de maan) zelf aan te tikken, ook zonder opwek; komt helemaal bovenop, want wolken en
+    // het weervlak kunnen ervoor staan
+    const sky2 = night ? m.moon : sunAt;
+    const skyTap = P.solar && sky2 ? svg`<circle class="clk" data-k="sky" cx=${sky2[0]} cy=${sky2[1]} r=${30 * s} fill="transparent"
+      @click=${() => this._openHist("sun")}><title>Zon: verloop bekijken</title></circle>` : nothing;
     // zon met lijn naar de panelen
     if (sunAt) {
       const [sx, sy] = sunAt;
@@ -961,6 +968,7 @@ class MshStartCard extends LitElement {
         }
       }
     }
+    out.push(skyTap);
     return html`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Energiestroom nu">
       <defs>
         <linearGradient id="${id}sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color=${sky[0]}></stop><stop offset=".6" stop-color=${sky[1]}></stop><stop offset="1" stop-color=${sky[2]}></stop></linearGradient>
@@ -1209,9 +1217,11 @@ class MshStartCard extends LitElement {
       return id ? html`<div><div class="lab">${label}</div><div class="row"><span class="mid">${v === null ? "–" : fx(v)}</span><span class="unit">kWh</span></div></div>` : nothing;
     };
     const W = shown.length * 10;
+    // kop en getallen openen de geschiedenis; de grafiek zelf blijft voor het aanwijzen van een uur
+    const tap = c.solar ? "clk" : "", open = () => this._openHist("sun");
     return html`<section class="box">
-      <h2>Zon</h2>
-      <div class="three">${big("Vandaag", c.solar_today)}${big("Nog verwacht", c.forecast_today_remaining)}${big("Morgen", c.forecast_tomorrow)}</div>
+      <h2 class=${tap} @click=${open}>Zon</h2>
+      <div class="three ${tap}" @click=${open}>${big("Vandaag", c.solar_today)}${big("Nog verwacht", c.forecast_today_remaining)}${big("Morgen", c.forecast_tomorrow)}</div>
       ${lit.length ? html`<div class="plot sp">
         <div class="yax sy">${yt.map((v) => html`<span style="top:${(79 - v / max * 76) / 80 * 100}%">${fx(v, tick < 1 ? 1 : 0)}</span>`)}</div>
         <div class="area">
