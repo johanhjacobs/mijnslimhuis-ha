@@ -923,17 +923,22 @@ class MshStartCard extends LitElement {
     if (P.house !== null) {
       out.push(pill(cx, cy + 34 * s, `${watt(P.house)} W`, "var(--msh-house)", "house"));   // zelfde label als zon en net
     }
+    // mast en batterij zijn zelf ook aan te tikken: onder 10 W is er geen lijn en dus geen label (Johan 25-12)
+    const tap = (x, w, top, bottom, key, title, art) => svg`<g class="clk" @click=${() => this._openHist(key)}><title>${title}</title>
+      <rect x=${x - w / 2 * s} y=${cy + top * s} width=${w * s} height=${(bottom - top) * s} fill="transparent"></rect>${art}</g>`;
     // batterij
     if (P.soc !== null || P.bat !== null) {
+      const art = [];
       const soc = P.soc === null ? 0 : Math.max(0, Math.min(100, P.soc)) / 100, laden = (P.bat ?? 0) < -10;
-      out.push(this._homeBattery(bx, cy, s, soc, laden, night));
+      art.push(this._homeBattery(bx, cy, s, soc, laden, night));
       if (P.soc !== null) {
-        out.push(svg`<text x=${bx} y=${cy + 28 * s} text-anchor="middle" font-size=${17 * s} font-weight="500" fill="#fff"
+        art.push(svg`<text x=${bx} y=${cy + 28 * s} text-anchor="middle" font-size=${17 * s} font-weight="500" fill="#fff"
           style="paint-order:stroke" stroke="#000" stroke-opacity=".25" stroke-width=${3 * s}>${Math.round(P.soc)}%</text>`);
       }
+      out.push(tap(bx, 84, -102, 36, this._config.battery ? "bat" : "soc", "Batterij: verloop bekijken", art));
     }
     // hoogspanningsmast met draden naar de rand
-    if (P.net !== null) out.push(this._pylon(gx, cy, s, night));
+    if (P.net !== null) out.push(tap(gx, 88, -118, 10, "net", "Inkoop en verkoop: verloop bekijken", this._pylon(gx, cy, s, night)));
     // weer: links nu en de komende uren, rechts de temperatuur met hoogste en laagste
     if (P.wx) {
       const { wx, wy } = m;
