@@ -3,10 +3,16 @@
 golf          De golf volgen (standaard). Een dal in de prijs wordt groen, een piek rood, als de prijs daarna echt
               draait. Ligt het beste blok tegen het einde van de bekende prijzen, dan wacht het nog ("verwacht").
 speling       Elke 24 uur, met 6 uur speling. Het volgende blok begint 18 tot 30 uur na het vorige.
-kalenderdag   Vast, per kalenderdag. Voor morgen een groen en een rood blok, nooit over middernacht.
+kalenderdag   Vast, per kalenderdag. Voor morgen een groen en een rood blok.
+
+Bij golf en kalenderdag zit een vangnet: er begint altijd binnen 30 uur een nieuw groen en een nieuw rood blok.
+Bij speling volgt dat al uit de regel zelf.
+
+Naar buiten is een blok gewoon groen of rood. De rangorde (keus) is alleen voor de berekening: een tweede dal of piek
+op dezelfde dag blijft verborgen tot hij meetelt (Blok.telt), omdat hij hoog genoeg is of het vangnet hem nodig heeft.
 
 Bij alle drie wordt gekozen zodra de prijzen van morgen er zijn (rond 13:00), en een gekozen blok verandert nooit meer.
-Het zijn strategie 15, 12 en 3 (golfRustig, speling, perDag) in public/js/blokken-rekenen.js van de site, op dezelfde
+Het zijn strategie 17, 12 en 18 (golfNet, speling, perDagNet) in public/js/blokken-rekenen.js van de site, op dezelfde
 prijzen met dezelfde uitkomst (tests/test_blocks.py rekent dat na op echte prijzen). Wijzig ze dus alleen samen.
 
 Alles rekent in kwartieren sinds 1970 (UTC) en in de beursprijs zonder btw, zonder Home Assistant erbij.
@@ -25,6 +31,8 @@ KWARTIER = 900                         # seconden
 UUR = 4                                # kwartieren per uur
 SCHAAL = 4e5                           # optellen in hele getallen, zodat afronding nooit een gelijke stand beslist
 GOLF = 0.02 / 1.21                     # 2 cent inclusief btw: zoveel moet de prijs draaien
+HOOG = 0.10 / 1.21                     # 10 cent inclusief btw: een tweede piek die zo ver van het daggemiddelde ligt telt mee
+NET = 30 * UUR                         # vangnet: binnen zoveel tijd begint er een nieuw blok
 BLIK = 3 * UUR                         # een hikje korter dan 3 uur is geen golf
 BEWAAR = 7 * 24 * UUR                  # zo lang blijven afgelopen blokken onthouden
 
@@ -50,10 +58,18 @@ class Blok:
     begin: int
     eind: int
     prijs: float                       # gemiddelde beursprijs zonder btw, EUR/kWh
-    keus: int = 1                      # 1 = beste van de dag, 2 = tweede keus
+    keus: int = 1                      # 1 = beste van de dag, 2 = tweede keus, 3 = gezocht door het vangnet
     golf: int = -1                     # bij welke golf dit hoort; -1 = geen
     gekozen: int = 0
     verwacht: bool = False             # ligt nog niet vast
+    reserve: bool = False              # 2e keus omdat het beste moment tegen de grens ligt en nog wacht
+    hoog: bool = False                 # 2e keus die ver genoeg van het daggemiddelde ligt om mee te tellen
+    vangnet: int = 0                   # wanneer het vangnet dit blok liet meetellen; 0 = niet
+
+    @property
+    def telt(self) -> bool:
+        """Een groen of rood blok voor de klant; anders alleen bewaard voor de berekening."""
+        return self.keus != 2 or self.hoog or self.vangnet > 0
 
 
 class _Prijzen:
@@ -95,13 +111,15 @@ def _beter(soort: str, a: float, b: float, marge: float = 0) -> bool:
 class Planner:
     """Kiest de blokken voor één blokduur. Elke dag één keer stap(); wat gekozen is blijft staan."""
 
-    AANLOOP = 1                        # bij een eerste start zoveel dagen terug beginnen met kiezen
+    AANLOOP = 7                        # bij een eerste start zoveel dagen terug beginnen met kiezen
+    MET_NET = False                    # met het vangnet van 30 uur
 
     def __init__(self, uren: int, per_uur: bool, zone: ZoneInfo) -> None:
         self.duur, self.per_uur, self.zone = uren * UUR, per_uur, zone
         self.blokken: dict[str, list[Blok]] = {GROEN: [], ROOD: []}
         self.verwacht: list[Blok] = []
         self.laatste: date | None = None                 # laatste dag waarop gekozen is
+        self.zonder_net = False                          # teruggelezen van een versie zonder vangnet: zie haal_net_in
 
     def stap(self, vandaag: date, prijzen: dict[date, dict[int, int]]) -> None:
         """Kies om 13:00 van vandaag. prijzen: per dag {kwartier: eenheden}, minstens vandaag en morgen, en bij een
@@ -110,6 +128,7 @@ class Planner:
             return
         een, morgen = timedelta(days=1), vandaag + timedelta(days=1)
         opnieuw = self.laatste is None or vandaag > self.laatste + een    # eerste keer, of dagen gemist
+        self.zonder_net = False
         dagen, dag = {morgen: prijzen[morgen], vandaag: prijzen[vandaag]}, vandaag - een
         while opnieuw and dag in prijzen:                # aaneengesloten dagen ervoor
             dagen[dag] = prijzen[dag]
@@ -122,6 +141,49 @@ class Planner:
         for rij in self.blokken.values():
             rij[:] = [b for b in rij if b.eind > nu - BEWAAR]
 
+    def haal_net_in(self, prijzen: dict[date, dict[int, int]]) -> None:
+        """Na het bijwerken van een versie zonder vangnet: laat de regels van nu los op de laatste keuze. Wat gekozen
+        was blijft staan, er komt alleen bij. prijzen: van de laatste dag waarop gekozen is en de dag erna."""
+        morgen = self.laatste + timedelta(days=1)
+        r = _Prijzen({d: prijzen[d] for d in (self.laatste, morgen)}, self.per_uur, self.zone)
+        self._net(r, _kwartier(self.laatste, 13, self.zone))
+        self.zonder_net = False
+
+    def _net(self, r: _Prijzen, nu: int) -> None:
+        """Vangnet: zit er van begin tot begin meer dan 30 uur tussen twee blokken die meetellen, dan telt de 2e keus
+        mee die het gat dicht. Is die er niet, dan het beste moment 18 tot 30 uur na het vorige blok. Zijn de prijzen
+        tot die 30 uur nog niet bekend, dan wachten we: om 13:00 morgen is er altijd nog tijd genoeg."""
+        for soort in (GROEN, ROOD):
+            while True:
+                rij = self.blokken[soort]
+                mee = [b for b in rij if b.telt]
+                i = next((i for i, b in enumerate(mee) if b.begin + NET >= nu
+                          and not (i + 1 < len(mee) and mee[i + 1].begin - b.begin <= NET)), None)
+                if i is None or (laatst := mee[i].begin + NET) + self.duur > r.eind:
+                    break
+                vorige = mee[i].begin
+                vroegst = max(nu, mee[i + 1].begin - NET if i + 1 < len(mee) else vorige + 18 * UUR)
+                tweede = [b for b in rij if not b.telt and b.begin > vorige and vroegst <= b.begin <= laatst]
+                if tweede:
+                    b = min(tweede, key=lambda b: (b.prijs if soort == GROEN else -b.prijs, b.begin))
+                    rij[rij.index(b)] = replace(b, vangnet=nu)
+                    continue
+                # Bij lange blokken past het niet altijd: dan telt een verborgen 2e keus niet als bezet, dan mag het
+                # eerder dan 18 uur, en anders wordt het het eerste vrije moment na die 30 uur.
+                alles = self.blokken[GROEN][-8:] + self.blokken[ROOD][-8:]
+                bezet = [b for b in alles if b.telt]
+                van, tot = max(nu, vorige + 18 * UUR), laatst + self.duur
+                b = (r.beste(van, tot, self.duur, soort, alles) or r.beste(van, tot, self.duur, soort, bezet)
+                     or r.beste(max(nu, vorige + self.duur), tot, self.duur, soort, bezet))
+                while b is None and tot < (mee[i + 1].begin if i + 1 < len(mee) else r.eind):
+                    tot += r.stap
+                    b = r.beste(van, tot, self.duur, soort, bezet)
+                if b is None:
+                    break
+                for lijst in self.blokken.values():         # een verborgen 2e keus die nu in de weg ligt vervalt
+                    lijst[:] = [c for c in lijst if c.telt or c.begin >= b.eind or c.eind <= b.begin]
+                self._bewaar(replace(b, keus=3, gekozen=nu, vangnet=nu))
+
     def _kies(self, r: _Prijzen, nu: int, straks: int, opnieuw: bool) -> None:
         """nu en straks: 13:00 vandaag en morgen. De prijzen zijn bekend tot r.eind."""
         raise NotImplementedError
@@ -131,13 +193,13 @@ class Planner:
         self.blokken[blok.soort].sort(key=lambda b: b.begin)
 
     def komend(self, soort: str, nu: float) -> list[Blok]:
-        """Lopende en komende blokken op volgorde, ook wat pas verwacht wordt. nu: kwartieren sinds 1970."""
+        """Lopende en komende blokken die meetellen op volgorde, ook wat pas verwacht wordt. nu: kwartieren sinds 1970."""
         rij = self.blokken[soort] + [b for b in self.verwacht if b.soort == soort]
-        return sorted((b for b in rij if b.eind > nu), key=lambda b: b.begin)
+        return sorted((b for b in rij if b.eind > nu and b.telt), key=lambda b: b.begin)
 
     # ---- bewaren ----
     def naar_dict(self) -> dict[str, Any]:
-        return {"laatste": self.laatste.isoformat() if self.laatste else None,
+        return {"laatste": self.laatste.isoformat() if self.laatste else None, "net": self.MET_NET and not self.zonder_net,
                 "blokken": [asdict(b) for rij in self.blokken.values() for b in rij],
                 "verwacht": [asdict(b) for b in self.verwacht]}
 
@@ -149,22 +211,24 @@ class Planner:
         verwacht = [Blok(**x) for x in d["verwacht"]]
         self.laatste = date.fromisoformat(d["laatste"]) if d["laatste"] else None
         self.blokken, self.verwacht = blokken, verwacht
+        self.zonder_net = self.MET_NET and self.laatste is not None and not d.get("net")
 
 
 class KalenderdagPlanner(Planner):
     """Voor de kalenderdag van morgen het goedkoopste blok, en het duurste daarbuiten."""
+
+    MET_NET = True
 
     def _kies(self, r: _Prijzen, nu: int, straks: int, opnieuw: bool) -> None:
         groen = r.beste(*r.dag(straks), self.duur, GROEN)
         rood = r.beste(*r.dag(straks), self.duur, ROOD, [groen])
         for b in (groen, rood):
             self._bewaar(replace(b, gekozen=nu))
+        self._net(r, nu)
 
 
 class SpelingPlanner(Planner):
     """Het beste moment 18 tot 30 uur na het begin van het vorige blok, zodra al die prijzen bekend zijn."""
-
-    AANLOOP = 7                        # elk blok hangt aan het vorige: na een week loopt het meestal gelijk
 
     def _kies(self, r: _Prijzen, nu: int, straks: int, opnieuw: bool) -> None:
         for soort, ander in ((GROEN, ROOD), (ROOD, GROEN)):
@@ -181,6 +245,8 @@ class SpelingPlanner(Planner):
 
 class GolfPlanner(Planner):
     """Toppen en dalen in de prijs volgen."""
+
+    MET_NET = True
 
     def __init__(self, uren: int, per_uur: bool, zone: ZoneInfo) -> None:
         super().__init__(uren, per_uur, zone)
@@ -207,8 +273,19 @@ class GolfPlanner(Planner):
             self._bewaar(replace(b, gekozen=nu))
         if open_ and op_grens:
             self._reserve(r, open_[0].soort, nu, bekend)
+        self._net(r, nu)
+        if open_ and op_grens:
             self.verwacht = [replace(b, gekozen=straks, verwacht=True)
                              for b in self._plan(r, [replace(open_[1], golf=self._nr)], nu, bekend, rand=True)]
+
+    def _net(self, r: _Prijzen, nu: int) -> None:
+        """Eerst telt een hoge tweede piek (of een diep tweede dal) mee, daarna het vangnet."""
+        for soort, rij in self.blokken.items():
+            for i, b in enumerate(rij):
+                if (b.keus == 2 and not b.reserve and b.begin >= r.begin
+                        and _beter(soort, b.prijs, r.gemiddeld(*r.dag(b.begin)), HOOG)):
+                    rij[i] = replace(b, hoog=True)
+        super()._net(r, nu)
 
     def _vergeet_golf(self) -> None:
         self._punten, self._kant, self._verder, self._laag, self._hoog = [], 0, None, None, None
@@ -252,6 +329,8 @@ class GolfPlanner(Planner):
                 continue                                 # nauwelijks beter dan de rest van de dag
             if any(b.golf == p.golf and not _beter(p.soort, p.prijs, b.prijs, GOLF) for b in rij[-6:]):
                 continue                                 # deze golf heeft al een blok
+            if any(b.keus == 3 and b.begin < p.eind and b.eind > p.begin for b in rij):
+                continue                                 # hier ligt al een blok van het vangnet
             tweede = any(b.keus == 1 and begin <= b.begin < eind for b in rij) or any(
                 q.soort == p.soort and q is not p and nu <= q.begin and begin <= q.begin < eind
                 and (_beter(p.soort, q.prijs, p.prijs) or (q.prijs == p.prijs and q.begin < p.begin)) for q in punten)
@@ -259,7 +338,7 @@ class GolfPlanner(Planner):
         nieuw: list[Blok] = []
         for p in sorted(kandidaten, key=lambda p: (p.keus, p.begin)):
             # raken een top en een dal elkaar, dan het beste vrije moment er vlak naast
-            mijd = self.blokken[GROEN][-4:] + self.blokken[ROOD][-4:] + nieuw
+            mijd = self.blokken[GROEN][-8:] + self.blokken[ROOD][-8:] + nieuw
             b = r.beste(max(nu, p.begin - self.duur + 1), min(p.eind + self.duur - 1, bekend), self.duur, p.soort, mijd)
             if b is None or not _beter(p.soort, b.prijs, r.gemiddeld(*r.dag(p.begin)), GOLF / 2):
                 continue
@@ -278,9 +357,9 @@ class GolfPlanner(Planner):
         while h - r.stap >= nu and teken * (r.gemiddeld(h - r.stap, h - r.stap + self.blik)
                                             - r.gemiddeld(h, h + self.blik)) >= 0:
             h -= r.stap
-        b = r.beste(nu, h, self.duur, soort, self.blokken[GROEN][-6:] + self.blokken[ROOD][-6:])
+        b = r.beste(nu, h, self.duur, soort, self.blokken[GROEN][-8:] + self.blokken[ROOD][-8:])
         if b and _beter(soort, b.prijs, r.gemiddeld(*r.dag(b.begin))):
-            self._bewaar(replace(b, keus=2, gekozen=nu))
+            self._bewaar(replace(b, keus=2, gekozen=nu, reserve=True))
 
     # ---- bewaren ----
     def naar_dict(self) -> dict[str, Any]:

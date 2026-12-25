@@ -165,10 +165,10 @@ def test_timeline_matches_the_rules_and_has_no_holes():
 
 
 # ---- 15 maanden echte prijzen ----
-def _jaar(uren: int):
+def _jaar(uren: int, regel: str = "golf"):
     """Elk uur het beeld zoals het toen was: blokken die toen gekozen waren, prijzen die toen bekend waren."""
-    lijst = {k: [(datetime.fromisoformat(b), keus, datetime.fromisoformat(g)) for b, keus, g in
-                 ECHT["blokken"]["golf"]["uur"][str(uren)][k]] for k in ("groen", "rood")}
+    lijst = {k: [(datetime.fromisoformat(b), datetime.fromisoformat(g)) for b, g in
+                 ECHT["blokken"][regel]["uur"][str(uren)][k]] for k in ("groen", "rood")}
     dagen = sorted(DAGEN)
     prijs = {}
     for d, q in DAGEN.items():
@@ -181,10 +181,9 @@ def _jaar(uren: int):
         for p in prijs[dagen[i]]:
             na13 = p.begin.hour >= 13
             zicht = tuple(x for d in dagen[i - 1:i + (2 if na13 else 1)] for x in prijs[d])
-            blokken = {k: tuple(Blokje(b, b + uren * UUR) for b, keus, g in rij
-                                if keus == 1 and g <= p.begin and -48 * UUR < b - p.begin < 48 * UUR) for k, rij in dichtbij.items()}
-            tweede = tuple(Blokje(b, b + uren * UUR) for b, keus, g in dichtbij["groen"] if keus == 2 and g <= p.begin)
-            yield Beeld(p.begin, ZONE, zicht, blokken["groen"], blokken["rood"], tweede)
+            blokken = {k: tuple(Blokje(b, b + uren * UUR) for b, g in rij
+                                if g <= p.begin and -48 * UUR < b - p.begin < 48 * UUR) for k, rij in dichtbij.items()}
+            yield Beeld(p.begin, ZONE, zicht, blokken["groen"], blokken["rood"])
 
 
 def _langste(standen: list[str], stand: str) -> int:
@@ -195,17 +194,26 @@ def _langste(standen: list[str], stand: str) -> int:
     return beste
 
 
-def test_real_prices_boiler_never_off_longer_than_its_block():
-    """Rood is nooit langer dan de bloklengte, en een boiler krijgt dus altijd het grootste deel van de dag stroom."""
+def test_real_prices_boiler_off_for_one_red_block_at_a_time():
+    """Een boiler is hoogstens één rood blok uit, of twee als ze precies op elkaar aansluiten (vier keer in 15 maanden).
+    Hij krijgt dus altijd het grootste deel van de dag stroom."""
     standen = [R.verbruiker(b, BEHALVE_ROOD, 3).stand for b in _jaar(3)]
-    assert len(standen) > 10000 and _langste(standen, "uit") == 3
-    assert max(standen[i:i + 24].count("uit") for i in range(len(standen) - 24)) <= 8
+    assert len(standen) > 10000 and _langste(standen, "uit") == 6
+    assert sum(g == ["uit"] * 4 for g in (standen[i:i + 4] for i in range(len(standen)))) <= 4 * 3
+    assert max(standen[i:i + 24].count("uit") for i in range(len(standen) - 24)) <= 9
 
 
-def test_real_prices_waiting_device_never_waits_longer_than_a_day_and_a_half():
+def test_two_blocks_in_a_row_are_one():
+    b = beeld(17, rood=(blok(16, 19), blok(19, 22)))
+    assert R.verbruiker(b, BEHALVE_ROOD, 3).tot == h(22)
+    assert R._loopt((blok(1, 3), blok(16, 19), blok(20, 23)), h(17)) == blok(16, 19)
+    assert R._loopt((blok(16, 19), blok(20, 23)), h(19.5)) is None
+
+
+def test_real_prices_waiting_device_never_waits_longer_than_27_hours():
     d = [R.verbruiker(b, ALLEEN_GROEN, 3) for b in _jaar(3)]
-    assert _langste([x.stand for x in d], "uit") <= 36
-    assert 0 < sum(x.reden == "vlak" for x in d) < len(d) * 0.05                       # vangnet, geen gewoonte
+    assert _langste([x.stand for x in d], "uit") <= 27                                 # 30 uur min het blok zelf
+    assert not any(x.reden == "vlak" for x in d)                                       # alleen voor storingen
 
 
 def test_real_prices_car_gets_its_hours_every_night():
@@ -222,49 +230,23 @@ def test_real_prices_car_gets_its_hours_every_night():
     assert all(len(k) == 1 for k in keuzes.values())                                  # verspringt 's nachts nooit
 
 
-@pytest.mark.parametrize("uren", [1, 2, 3, 4])
-def test_real_prices_hot_water_is_never_more_than_30_hours_apart(uren):
-    """Zonder vangnet zat er soms 48 uur tussen twee groene blokken (30 november tot 2 december 2026)."""
-    laatste, keren = Blokje(datetime(2020, 1, 1, tzinfo=ZONE), datetime(2020, 1, 1, tzinfo=ZONE)), []
-    for b in _jaar(uren):
-        d = R.warmte(b, DOEL, uren, laatste)
+@pytest.mark.parametrize("uren", [1, 2, 3, 4, 6])
+@pytest.mark.parametrize("regel", ["golf", "speling", "kalenderdag"])
+def test_real_prices_hot_water_is_warm_about_every_day(regel, uren):
+    """Bij elke regel begint er binnen 30 uur weer een groen blok (30 november 2026 was dat nog 48 uur); bij blokken
+    van 6 uur een enkele keer iets later. Het is nooit warm water maken in een rood blok."""
+    keren, vorige = [], None
+    for b in _jaar(uren, regel):
+        d = R.warmte(b, DOEL)
         assert not (d.stand == R.HOGER and any(r.loopt(b.nu) for r in b.rood)) or b.prijs().inkoop < 0
-        nieuw = R.warm_geweest(d, b.nu, laatste)
-        if nieuw != laatste:
-            keren.append((nieuw.begin, d.reden))
-            laatste = nieuw
-    assert max(y[0] - x[0] for x, y in zip(keren, keren[1:])) <= 30 * UUR
-    extra = [t for t, reden in keren if reden == "dagelijks"]
-    assert len(extra) < len(keren) / 9                       # ongeveer eens in de twaalf dagen
-    if uren == 3:
-        assert datetime(2026, 11, 30, 22, tzinfo=ZONE) in extra
+        g = next((x for x in b.groen if x.loopt(b.nu)), None)
+        assert g is None or d.stand == R.HOGER               # groen, of inkoop onder nul
+        if g and g != vorige:
+            keren.append(b.nu)
+            vorige = g
+    gaten = [y - x for x, y in zip(keren, keren[1:])]
+    assert max(gaten) <= (30 if uren < 6 else 34) * UUR and sum(g > 30 * UUR for g in gaten) <= 3
+    assert len(keren) > 400
 
 
-# ---- warm water: ongeveer elke dag naar de groene temperatuur ----
 DOEL = {R.HOGER: 58, R.NORMAAL: 50, R.LAGER: 40}
-
-
-def test_hot_water_takes_second_choice_then_cheapest_and_never_red():
-    prijs = lambda u: 0.10 if u in (24, 25) else 0.15 if u in (28, 29) else 0.25  # noqa: E731
-    laatste = blok(2, 4)                                     # dus opnieuw tussen 20:00 en 08:00
-    kies = lambda **k: R.warm_blok(beeld(10, prijs, **k), 2, laatste)  # noqa: E731
-    assert kies(groen=(blok(31, 33),)) is None               # vast groen op tijd: niets extra
-    assert kies(tweede=(blok(22, 24),)) == blok(22, 24)
-    assert kies() == blok(24, 26)
-    assert kies(rood=(blok(24, 26),)) == blok(28, 30)
-    assert kies(groen=(blok(33, 35),)) == blok(24, 26)       # te laat
-    assert R.warm_blok(beeld(10, prijs, uren=24), 2, laatste) is None    # prijzen van morgen nog niet bekend
-    b = beeld(24, prijs)
-    d = R.warmte(b, DOEL, 2, laatste)
-    assert (d.stand, d.reden, d.tot) == ("hoger", "dagelijks", h(26))
-    assert R.warmte(beeld(23, prijs), DOEL, 2, laatste).tekst == "Gewoon 50 °C. Om 24:00 naar 58 °C."
-    assert R.warmte(b).reden == "gewoon"                     # een thermostaat doet hier niet aan mee
-    v = R.verloop(beeld(10, prijs), R.WARMTE, uren=2, doel=DOEL, laatste=laatste)
-    assert [(a, z) for a, z, s, _ in v if s == "hoger"][0] == (h(24), h(26))
-
-
-def test_hot_water_that_is_too_late_starts_soon_but_waits_for_green_and_red():
-    laatste = blok(-90, -88)
-    assert R.warm_blok(beeld(10), 2, laatste) == blok(10, 12)
-    assert R.warm_blok(beeld(10, groen=(blok(18, 20),)), 2, laatste) is None
-    assert R.warm_blok(beeld(10, rood=(blok(11, 14),)), 2, laatste) == blok(14, 16)

@@ -8,9 +8,9 @@ const OFF = ["unknown", "unavailable", ""];
 // dezelfde namen als op mijnslimhuis.nl/blokken-simulatie
 const BLOCK_RULES = { golf: "De golf volgen", speling: "Elke 24 uur, met 6 uur speling", kalenderdag: "Vast, per kalenderdag" };
 const BLOCK_HINTS = {
-  golf: "Groen in een dal van de prijs, rood op een piek. Op een vlakke dag komt er soms geen blok. Dit raden wij aan.",
+  golf: "Groen in een dal van de prijs, rood op een piek. Er begint altijd binnen 30 uur een nieuw groen en een nieuw rood blok. Dit raden wij aan.",
   speling: "Het volgende blok begint 18 tot 30 uur na het vorige, op het beste moment daarbinnen.",
-  kalenderdag: "Elke dag een groen en een rood blok, nooit over middernacht heen.",
+  kalenderdag: "Elke dag een groen en een rood blok. Zit er meer dan 30 uur tussen, dan komt er een extra blok bij.",
 };
 
 class MshSysteemCard extends LitElement {
@@ -315,7 +315,6 @@ class MshSysteemCard extends LitElement {
           ${s({ entity: c.start_chart, name: "Prijs op Start", style: "seg", labels: { inkoop: "inkoop", verkoop: "verkoop", beide: "beide" }, icon: "mdi:chart-bar" })}
           ${s({ entity: c.block_rule, name: "Blokken kiezen", icon: "mdi:chart-bell-curve", labels: BLOCK_RULES, wide: true })}
           ${BLOCK_HINTS[this._st(c.block_rule)?.state] ? html`<p class="hint block">${BLOCK_HINTS[this._st(c.block_rule).state]}</p>` : nothing}
-          ${this._st(c.block_rule)?.state === "golf" ? this._check(c.second_choice, "2e keus tonen", "Een extra, minder goed blok op dezelfde dag, lichter gekleurd.", "mdi:numeric-2-box-outline") : nothing}
           ${n({ entity: c.solar_threshold, name: "Zon-drempel", unit: "W", step: 100, decimals: 0, icon: "mdi:solar-power-variant" })}
           ${this._check(c.colourblind, "Kleurenblind-vriendelijke kleuren", "", "mdi:eye-outline")}
           <div class="btns">

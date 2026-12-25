@@ -100,7 +100,7 @@ class Huis:
 async def huis(hass, admin, aioclient_mock, freezer):
     freezer.move_to("2026-12-07T13:30:10+01:00")
     await hass.config.async_set_time_zone("Europe/Amsterdam")
-    _nordpool(hass, {d.isoformat(): _echte_rijen(d) for d in (date(2026, 12, n) for n in range(4, 9))})
+    _nordpool(hass, {d.isoformat(): _echte_rijen(d) for d in (date(2026, 11, 29) + timedelta(days=n) for n in range(10))})
     aioclient_mock.get(STROOMTARIEVEN_URL, json=CATALOG)
     return Huis(hass, freezer)
 
@@ -213,19 +213,6 @@ async def test_residents_change_the_temperatures_themselves(huis):
     await huis.hass.async_block_till_done()
     assert float(huis.st(huis.eid("number", uid + "groen"))) == 55
     assert huis.hass.states.get(huis.eid("number", uid + "groen")).attributes["max"] == 58
-
-
-async def test_hot_water_remembers_when_it_was_last_warm(huis):
-    await huis.start(WATER)
-    r = huis.regel()
-    assert r.warm                                            # begint te tellen bij het koppelen
-    r.warm = ["2020-01-01T00:00:00+00:00", "2020-01-01T02:00:00+00:00"]
-    voor = list(r.warm)
-    await huis.alsof("groen")
-    assert r.warm == voor                                    # doen alsof telt niet mee
-    await huis.hass.config_entries.async_reload(huis.entry.entry_id)
-    await huis.hass.async_block_till_done()
-    assert huis.regel().warm == voor
 
 
 async def test_older_coupling_becomes_three_temperatures(huis):
@@ -394,7 +381,7 @@ async def test_message_once_per_block(huis):
     berichten = []
     huis.hass.services.async_register("notify", "mobile_app_telefoon", lambda c: berichten.append(dict(c.data)))
     await huis.start({K.SOORT: "seintje", K.NAAM: "Seintje", K.BERICHT_NAAR: ["notify.mobile_app_telefoon"]})
-    begin = next(b.start for b in huis.entry.runtime_data.prices.blocks("goedkoop", 3, dt_util.utcnow()) if b.choice == 1)
+    begin = next(b.start for b in huis.entry.runtime_data.prices.blocks("goedkoop", 3, dt_util.utcnow()) if not b.expected)
     if not 7 <= dt_util.as_local(begin).hour < 21:
         huis.freezer.move_to(dt_util.as_local(begin).replace(hour=20) - timedelta(days=1))
     else:

@@ -84,7 +84,6 @@ class Regel:
     zon_aan: bool = False
     al_uit: bool = False                               # stond al uit toen rood begon: dan zetten wij hem niet aan
     graden: dict[str, float] | None = None             # warm water: temperatuur bij groen, gewoon en rood
-    warm: list[str] | None = None                      # begin en eind van de laatste keer warm water bij groen
     nieuwe_vaat: bool = False                          # vaatwasser: Remote Start is uit geweest sinds de vorige beurt
     startbericht: dict[str, Any] | None = None         # vaatwasser: {sinds, gelukt, tekst, mis}, tot het bericht weg is
     kwijt: str | None = None                           # vaatwasser: sinds wanneer hij niet meer klaarstaat
@@ -99,7 +98,7 @@ class Regel:
     lijn: tuple[Any, list[list[str]]] | None = None    # tijdlijn voor het dashboard, met waar hij bij hoort
 
     BEWAAR = ("aan", "meekijken", "uren", "klaar_om", "gezet", "geheugen", "hand", "voor", "bericht", "zon_aan", "al_uit",
-              "graden", "warm", "nieuwe_vaat", "startbericht", "klaarbericht", "kwijt", "gemeld")
+              "graden", "nieuwe_vaat", "startbericht", "klaarbericht", "kwijt", "gemeld")
 
     @property
     def soort(self) -> str:
@@ -115,9 +114,6 @@ class Regel:
     def nu(self) -> dict[str, Any]:
         """De koppeling met de temperaturen zoals ze nu ingevuld zijn."""
         return {**self.k, **(self.graden or {})}
-
-    def laatst_warm(self) -> Blokje | None:
-        return Blokje(*(datetime.fromisoformat(t) for t in self.warm)) if self.warm else None
 
     def doelen(self) -> dict[str, float] | None:
         return {s: self.graden[v] for s, v in koppelen.DOEL.items()} if self.graden else None
@@ -382,7 +378,7 @@ class Regelaar:
         """Prijzen, blokken en metingen van dit moment, of zoals de beheerder ze nadoet ("doe alsof")."""
         nu, p = dt_util.utcnow(), self.prices
         prijzen: list[Prijs] = []
-        blok: dict[str, list[Blokje]] = {CHEAP: [], EXPENSIVE: [], "tweede": [], "verwacht": []}
+        blok: dict[str, list[Blokje]] = {CHEAP: [], EXPENSIVE: [], "verwacht": []}
         if p is not None:
             for dag in sorted(p.data or {}):
                 prijzen += [Prijs(s.start, s.end, p.buy(s), p.sell(s)) for s in p.day(dag)]
@@ -390,12 +386,10 @@ class Regelaar:
                 for b in p.blocks(soort, uren, nu - timedelta(hours=48)):
                     if b.expected and soort == CHEAP:
                         blok["verwacht"].append(Blokje(b.start, b.end))
-                    elif b.choice == 1 and not b.expected:
+                    elif not b.expected:
                         blok[soort].append(Blokje(b.start, b.end))
-                    elif soort == CHEAP:
-                        blok["tweede"].append(Blokje(b.start, b.end))
         b = Beeld(nu, dt_util.get_default_time_zone(), tuple(prijzen), tuple(blok[CHEAP]), tuple(blok[EXPENSIVE]),
-                  tuple(blok["tweede"]), tuple(blok["verwacht"]), self.hub.net_power(), self.hub.battery_power(), self.hub.solar_power(),
+                  tuple(blok["verwacht"]), self.hub.net_power(), self.hub.battery_power(), self.hub.solar_power(),
                   self.hub.battery_soc())
         return self._doe_alsof(b) if self.alsof else b
 
@@ -462,10 +456,7 @@ class Regelaar:
         if r.soort in VERBRUIKERS:
             return regels.verbruiker(b, r.wanneer, r.uren, r.klaar_om, self._zon_over(r, b))
         if r.soort == regels.WARMTE:
-            besluit = regels.warmte(b, r.doelen(), r.uren, self._laatst_warm(r, b))
-            if warm := regels.warm_geweest(besluit, b.nu, None if self.alsof else r.laatst_warm()):
-                r.warm = [warm.begin.isoformat(), warm.eind.isoformat()]
-            return besluit
+            return regels.warmte(b, r.doelen())
         if r.soort == regels.VAATWASSER:
             nu = self._volg(r)
             return regels.vaatwasser(b, self._niet_klaar(r, nu), nu.bezig)
@@ -477,16 +468,6 @@ class Regelaar:
         if r.voor and not r.meekijken:
             voor = VoorIngreep(datetime.fromisoformat(r.voor["sinds"]), r.voor["zon"], r.voor["laden"])
         return regels.zonnepanelen(b, r.k.get(koppelen.PANELEN_MANIER, regels.UITZETTEN), voor)
-
-    def _laatst_warm(self, r: Regel, b: Beeld) -> Blokje | None:
-        """Wanneer ging het water voor het laatst naar de groene temperatuur? Nieuw gekoppeld: het vorige groene blok,
-        en is dat er niet, dan tellen we vanaf nu."""
-        if not r.eigen_graden or self.alsof:               # doen alsof telt niet mee
-            return None
-        if r.warm is None:
-            vorige = max((g for g in b.groen if g.eind <= b.nu), key=lambda g: g.begin, default=Blokje(b.nu, b.nu))
-            r.warm = [vorige.begin.isoformat(), vorige.eind.isoformat()]
-        return r.laatst_warm()
 
     async def _behandel(self, r: Regel, b: Beeld) -> None:
         vorige = r.besluit
@@ -759,10 +740,10 @@ class Regelaar:
     @staticmethod
     def _tijdlijn(r: Regel, b: Beeld) -> list[list[str]]:
         """Wat er de komende uren gebeurt. Alleen opnieuw rekenen bij een nieuw kwartier, prijzen, blokken of keuze."""
-        sleutel = (int(b.nu.timestamp()) // 900, b.prijzen, b.groen, b.rood, b.tweede, b.verwacht, r.uren, r.klaar_om, tuple(r.warm or ()))
+        sleutel = (int(b.nu.timestamp()) // 900, b.prijzen, b.groen, b.rood, b.verwacht, r.uren, r.klaar_om)
         if r.lijn is None or r.lijn[0] != sleutel:
             r.lijn = (sleutel, [[v.isoformat(), t.isoformat(), stand, reden] for v, t, stand, reden in
-                                regels.verloop(b, r.soort, r.wanneer, r.uren, r.klaar_om, r.doelen(), r.laatst_warm())])
+                                regels.verloop(b, r.soort, r.wanneer, r.uren, r.klaar_om, r.doelen())])
         return r.lijn[1]
 
     def nu_signaal(self) -> str:

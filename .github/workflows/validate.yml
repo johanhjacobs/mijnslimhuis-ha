@@ -14,7 +14,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: hacs/action@main
+      # Haalt hacs.json bij GitHub op en probeert dat maar één keer: een hapering daar gaf op
+      # 25-12-2026 een foutmail terwijl er niets mis was. Daarom pas fout na twee keer.
+      - id: eerste
+        continue-on-error: true
+        uses: hacs/action@main
+        with:
+          category: integration
+      - if: steps.eerste.outcome == 'failure'
+        run: sleep 60
+      - if: steps.eerste.outcome == 'failure'
+        uses: hacs/action@main
         with:
           category: integration
   tests:

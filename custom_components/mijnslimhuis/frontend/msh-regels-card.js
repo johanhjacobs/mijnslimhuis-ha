@@ -97,7 +97,7 @@ class MshRegelsCard extends LitElement {
     if (reden === "inkoop_negatief") return { bg: neg.buy };
     if (stand === "beperkt") return { bg: neg.sellBar };
     if (stand === "uit" || stand === "lager") return { bg: reden === "rood" ? kleur.d2 : kleur.n, dun: true };
-    if (["groen", "dagelijks", "nacht", "zon", "bezig"].includes(reden)) return { bg: kleur.g2 };
+    if (["groen", "nacht", "zon", "bezig"].includes(reden)) return { bg: kleur.g2 };
     return { bg: kleur.n };
   }
 
@@ -127,7 +127,7 @@ class MshRegelsCard extends LitElement {
     const d = st.attributes, stand = st.state, slim = stand !== "staat_uit", kijkt = this._on(a.meekijken);
     const hand = this._st(a.nu_aan), handAan = hand?.state === "on";
     const vak = this._vak(stand, d.reden, kleur, neg);
-    const actief = ["groen", "dagelijks", "nacht", "zon", "rood", "inkoop_negatief", "verkoop_negatief", "bezig"].includes(d.reden);
+    const actief = ["groen", "nacht", "zon", "rood", "inkoop_negatief", "verkoop_negatief", "bezig"].includes(d.reden);
     const c = !slim || !actief ? "" : stand === "beperkt" ? neg.sell : vak.bg;
     return html`<section class="box app ${slim ? "" : "stil"}">
       <div class="kop">

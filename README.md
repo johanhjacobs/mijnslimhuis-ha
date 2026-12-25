@@ -84,7 +84,7 @@ Wat er nu gebeurt, de afgelopen 24 uur, de stroomprijs en de zon.
 
 ### Stroomprijzen
 
-Voor wie een dynamisch contract heeft. Bovenaan de prijs van nu, dan de goedkoopste (groen) en duurste (rood) blokken van 1 tot 4 uur op één tijdlijn met het verloop van de inkoopprijs erboven en het rendement ernaast (hoeveel procent goedkoper groen is dan rood), grafieken voor vandaag en morgen met de zon erboven, de cijfers van de dag en de prijsopbouw als watervaltrap. Onder 600 px breed schakelt de kaart naar een eenvoudiger telefoonindeling.
+Voor wie een dynamisch contract heeft. Bovenaan de prijs van nu, dan de goedkoopste (groen) en duurste (rood) blokken van 1 tot 6 uur op één tijdlijn met het verloop van de inkoopprijs erboven en het rendement ernaast (hoeveel procent goedkoper groen is dan rood), grafieken voor vandaag en morgen met de zon erboven, de cijfers van de dag en de prijsopbouw als watervaltrap. Onder 600 px breed schakelt de kaart naar een eenvoudiger telefoonindeling.
 
 Komt een prijs onder nul, dan staat dat op Start en Stroomprijzen bovenaan, ook al vooraf zodra de prijzen bekend zijn, en is het gemarkeerd onder de grafiek: magenta gestreept als verkopen geld kost, turquoise als stroom gebruiken geld oplevert. Met kleurenblind-vriendelijke kleuren is verkoop zwart-wit gestreept. De integratie stuurt batterijen niet aan.
 
@@ -231,7 +231,7 @@ De integratie haalt het bestand één keer per dag op en bewaart de laatste vers
 
 <img src="docs/images/prijzen-blokken.webp" alt="Blokkenkaart met goedkoopste en duurste blokken" width="340" align="right">
 
-Voor 1, 2, 3 en 4 uur kiest de integratie het **goedkoopste** (groen) en **duurste** (rood) aaneengesloten blok. Daar kun je de vaatwasser, de boiler of de thuisbatterij aan hangen.
+Voor 1, 2, 3, 4 en 6 uur kiest de integratie het **goedkoopste** (groen) en **duurste** (rood) aaneengesloten blok. Daar kun je de vaatwasser, de boiler of de thuisbatterij aan hangen.
 
 Elke dag om 13:00, als de prijzen van morgen er zijn, wordt gekozen. **Een gekozen blok verandert nooit meer**, ook niet na een herstart of update. Heeft Home Assistant een dag stilgestaan, dan wordt de keuze ingehaald met de prijzen van toen.
 
@@ -241,14 +241,16 @@ De bewoner kiest op Systeem hoe dat gaat (*Blokken kiezen*):
 |---|---|
 | **De golf volgen** (standaard) | groen in een dal van de prijs, rood op een piek |
 | **Elke 24 uur, met 6 uur speling** | het volgende blok begint 18 tot 30 uur na het vorige, op het beste moment daarbinnen |
-| **Vast, per kalenderdag** | elke dag een groen en een rood blok, nooit over middernacht heen |
+| **Vast, per kalenderdag** | elke dag een groen en een rood blok |
+
+**Er begint altijd binnen 30 uur een nieuw groen en een nieuw rood blok.** Zou er bij *De golf volgen* of *Vast, per kalenderdag* een langer gat vallen, dan komt er een blok bij op het beste moment daarbinnen. Bij blokken van 6 uur past dat een enkele keer niet; dan wordt het hooguit ruim 34 uur.
 
 Elke keuze houdt zijn eigen vaste blokken bij. Wisselen toont dus de blokken die daar al vastlagen, en terugwisselen weer precies dezelfde als eerst.
 
 Bij *De golf volgen* geldt verder:
 
-- Een dal of piek telt als de prijs daarna minstens 2 ct draait. Een hikje korter dan 3 uur telt niet, en op een vlakke dag komt er geen blok.
-- Het beste blok van een dag is de **1e keus**. Volgt de prijs die dag nog een golf, dan is dat de **2e keus** (lichter op de kaart). De kaart toont die pas als *2e keus tonen* op Systeem aan staat; de blokken zelf veranderen daar niet door.
+- Een dal of piek telt als de prijs daarna minstens 2 ct draait. Een hikje korter dan 3 uur telt niet.
+- Per dag wordt het beste dal groen en de beste piek rood. Een tweede piek op dezelfde dag telt ook mee als die minstens 10 ct boven het gemiddelde van die dag ligt; voor een tweede dal geldt hetzelfde, maar dan eronder.
 - Ligt het beste blok tegen het einde van de bekende prijzen, dan ligt het nog niet vast: na middernacht kan het nog beter worden. De kaart toont het als **verwacht** (stippelrand).
 
 De regels staan in [`blokken.py`](custom_components/mijnslimhuis/blokken.py) en geven dezelfde blokken als de [simulatie op mijnslimhuis.nl](https://mijnslimhuis.nl/blokken-simulatie). De tests rekenen dat na op 15 maanden echte prijzen.
@@ -257,10 +259,10 @@ Per duur `N` bestaan:
 
 | Entiteit | Inhoud |
 |---|---|
-| `sensor.mijn_slim_huis_goedkoopste_N_uur` | begin van het lopende of eerstvolgende blok dat 1e keus is (timestamp), attributen `eind`, `uren`, `gemiddelde_prijs`; `blokken` heeft ook de 2e keus en wat verwacht wordt |
+| `sensor.mijn_slim_huis_goedkoopste_N_uur` | begin van het lopende of eerstvolgende blok (timestamp), attributen `eind`, `uren`, `gemiddelde_prijs`; `blokken` heeft alle komende blokken, ook wat verwacht wordt |
 | `sensor.mijn_slim_huis_duurste_N_uur` | idem voor het duurste blok |
-| `binary_sensor.mijn_slim_huis_nu_in_goedkoopste_N_uur` | aan zolang het goedkoopste blok (1e keus) loopt |
-| `binary_sensor.mijn_slim_huis_nu_in_duurste_N_uur` | aan zolang het duurste blok (1e keus) loopt |
+| `binary_sensor.mijn_slim_huis_nu_in_goedkoopste_N_uur` | aan zolang een goedkoopste blok loopt |
+| `binary_sensor.mijn_slim_huis_nu_in_duurste_N_uur` | aan zolang een duurste blok loopt |
 
 <br clear="right">
 
@@ -387,8 +389,8 @@ De tests laden de integratie in een echte Home Assistant, met een echt gebruiker
 
 ### Releases
 
-- **Beta**: zet `version` in `manifest.json` op bijvoorbeeld `0.23.17b6` en push naar `main`. De release-workflow maakt meteen een pre-release. De Marketplace toont die alleen met *Pre-release* aan, dus bewoners zien hem niet. Ga niet boven `b9`: GitHub sorteert `b10` onder `b9`; hoog daarna de patch op.
-- **Officiële release**: een versie zonder `b`, via een pull request. Zodra Validate op `main` groen is, zet de workflow de tag `v<versie>` en maakt hij de release. Bij elke installatie verschijnt dan een update; na het bijwerken is een herstart nodig.
+- **Beta**: zet `version` in `manifest.json` op bijvoorbeeld `0.23.32-beta.1` en push naar `main`. De release-workflow maakt meteen een pre-release. De Marketplace toont die alleen met *Pre-release* aan, dus bewoners zien hem niet. Gebruik niet de korte vorm `0.23.32b1`: Home Assistant ziet `b2` niet als nieuwer dan `b1`, en de officiële versie niet als nieuwer dan de beta, dus dan verschijnt er geen update. Ga niet boven `beta.9`; hoog daarna de patch op.
+- **Officiële release**: een versie zonder `-beta`, via een pull request. Zodra Validate op `main` groen is, zet de workflow de tag `v<versie>` en maakt hij de release. Bij elke installatie verschijnt dan een update; na het bijwerken is een herstart nodig.
 
 ## Licentie
 

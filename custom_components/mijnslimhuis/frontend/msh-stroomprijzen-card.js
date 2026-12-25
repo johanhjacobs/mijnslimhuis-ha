@@ -154,7 +154,7 @@ class MshStroomprijzenCard extends LitElement {
   _data() {
     const c = this._config;
     const ids = [c.buy, c.sell, c.solar, c.solar_today, c.forecast_today_remaining, c.forecast_tomorrow,
-      c.colourblind, c.second_choice, ...(c.blocks || []).flatMap((b) => [b.cheap, b.dear])];
+      c.colourblind, ...(c.blocks || []).flatMap((b) => [b.cheap, b.dear])];
     const now = Date.now();
     const key = ids.map((i) => this._st(i)?.last_updated ?? "").join("|") + "|" + Math.floor(now / 60000)
       + "|" + (this.hass.themes?.darkMode ? 1 : 0);
@@ -217,16 +217,14 @@ class MshStroomprijzenCard extends LitElement {
     const kwh = (id) => num(this._st(id)?.state);
 
     // blokken: van het vroegste lopende blok (of een uur terug) tot de laatst bekende prijs
-    // per duur en kleur: alle lopende en komende blokken op volgorde (1e keus, 2e keus en wat nog niet vastligt);
-    // cheap en dear zijn het eerste blok waar het om gaat: vast en 1e keus, anders verwacht, anders 2e keus
-    const main = (l) => l.find((x) => x.keus === 1 && !x.exp) ?? l.find((x) => x.exp) ?? l[0] ?? null;
-    // 2e keus alleen als dat op Systeem aan staat
-    const second = this._st(c.second_choice)?.state === "on";
+    // per duur en kleur: alle lopende en komende blokken op volgorde, ook wat nog niet vastligt;
+    // cheap en dear zijn het eerste blok waar het om gaat: vast, anders verwacht
+    const main = (l) => l.find((x) => !x.exp) ?? l[0] ?? null;
     const blocks = (c.blocks || []).map((b) => {
       const list = (id) => (this._st(id)?.attributes?.blokken || []).map((x) => {
         const avg = num(x.gemiddelde_prijs);
-        return { s: ms(x.begin), e: ms(x.eind), avg: avg === null ? null : avg * 100, keus: x.keus, exp: !!x.verwacht };
-      }).filter((x) => x.s !== null && x.e !== null && x.e > now && (second || x.keus !== 2));
+        return { s: ms(x.begin), e: ms(x.eind), avg: avg === null ? null : avg * 100, exp: !!x.verwacht };
+      }).filter((x) => x.s !== null && x.e !== null && x.e > now);
       const all = { cheap: list(b.cheap), dear: list(b.dear) };
       return { hours: b.hours, all, cheap: main(all.cheap), dear: main(all.dear) };
     });
@@ -311,7 +309,7 @@ class MshStroomprijzenCard extends LitElement {
 
   _cheap3(D) {
     const b = D.blocks.find((x) => x.hours === 3)?.cheap;
-    if (!b || b.keus !== 1 || b.exp) return null;             // alleen als het vastligt
+    if (!b || b.exp) return null;             // alleen als het vastligt
     const f = this._fmt();
     const day = f.day(b.s) === f.day(D.now) ? "Vandaag" : "Morgen";
     const time = f.day(b.s) === f.day(b.e) || f.hm(b.e) === "00:00" ? `${f.hm(b.s)}–${f.hm(b.e) === "00:00" ? "24:00" : f.hm(b.e)}`
@@ -521,7 +519,7 @@ class MshStroomprijzenCard extends LitElement {
 
   // ---------- blokken ----------
 
-  /** De gekozen blokken, met hun soort: één blok, of met `all` alle blokken van een duur (ook 2e keus en verwacht). */
+  /** De gekozen blokken, met hun soort: één blok, of met `all` alle blokken van een duur (ook verwacht). */
   _selBlocks(D) {
     const b = this._sel && D.blocks.find((x) => x.hours === this._sel.hours);
     if (!b) return [];
@@ -565,7 +563,7 @@ class MshStroomprijzenCard extends LitElement {
     // (komt rood eerst, dan is het de besparing als je wacht). Een batterij met x% verlies is rendabel als dit getal boven x% ligt
     // (duur x (1 - verlies) > goedkoop) (Johan 19-12; het woord rendement 24-12).
     const yieldOf = (b, order) => {
-      if (order.length !== 2 || order.some((x) => x.keus !== 1 || x.exp || x.avg === null) || !(b.dear.avg > 0)) return "";
+      if (order.length !== 2 || order.some((x) => x.exp || x.avg === null) || !(b.dear.avg > 0)) return "";
       return pct(1 - b.cheap.avg / b.dear.avg).replace(/[+±]/, "");
     };
     return D.blocks.map((b) => {
@@ -574,12 +572,12 @@ class MshStroomprijzenCard extends LitElement {
         const sel = this._isSel(b, kind, x);
         return { ...x, ...pos(x), kind, sel, text: this._span(x.s, x.e), now: x.s <= D.now && D.now < x.e,
           colour: kind === "cheap" ? D.col.g2 : D.col.d2, name: kind === "cheap" ? "Goedkoopste" : "Duurste",
-          ct: x.avg === null ? null : `${f1(x.avg)} ct`, p: x.exp ? "verwacht" : x.keus === 2 ? "2e keus" : "", pick: () => { this._pick(b, kind, x); if (this._sel) this._follow(D, x.s, x.e); } };
+          ct: x.avg === null ? null : `${f1(x.avg)} ct`, p: x.exp ? "verwacht" : "", pick: () => { this._pick(b, kind, x); if (this._sel) this._follow(D, x.s, x.e); } };
       };
       const cheap = one("cheap", b.cheap), dear = one("dear", b.dear);
       const track = ["cheap", "dear"].flatMap((k) => b.all[k].map((x) => one(k, x))).sort((a, z) => a.s - z.s);
       const order = [cheap, dear].filter(Boolean).sort((a, z) => a.s - z.s);
-      // telefoon: onder de 1e keus ook de andere blokken die nog komen
+      // telefoon: na de eerste twee ook de andere blokken die nog komen
       const list = [...order, ...track.filter((x) => x.e > D.now && !order.some((o) => o.kind === x.kind && o.s === x.s))].sort((a, z) => a.s - z.s);
       return { hours: b.hours, cheap, dear, order, track, list, y: yieldOf(b, order) };
     });
@@ -619,13 +617,12 @@ class MshStroomprijzenCard extends LitElement {
 
   _track(D, r, ax, small) {
     const anySel = !!this._sel || this._sunSel;
-    // 1e keus vol, 2e keus lichter, verwacht (ligt nog niet vast) alleen een stippelrand
+    // verwacht (ligt nog niet vast): alleen een stippelrand
     const blk = (x) => {
       const c = anySel && !x.sel ? D.col.grey : x.colour;
-      const look = x.exp ? `background:transparent;border:2px dashed ${c}` : x.keus !== 2 || c === D.col.grey ? `background:${c}`
-        : x.sel ? `background:color-mix(in srgb, ${c} 45%, var(--msh-card))` : `background:${c};opacity:.45`;   // gekozen: rand wel vol
+      const look = x.exp ? `background:transparent;border:2px dashed ${c}` : `background:${c}`;
       return html`<button class="tb" style="left:${x.l}%;width:${x.w}%;${look};z-index:${x.sel ? 2 : 1};${x.sel ? "box-shadow:0 0 0 2px var(--msh-card),0 0 0 4px var(--primary-text-color)" : ""}"
-        aria-label="${x.name} blok van ${r.hours} uur, ${x.text}${x.exp ? ", verwacht" : ""}${x.keus === 2 ? ", 2e keus" : ""}" aria-pressed=${x.sel ? "true" : "false"} @click=${x.pick}></button>`;
+        aria-label="${x.name} blok van ${r.hours} uur, ${x.text}${x.exp ? ", verwacht" : ""}" aria-pressed=${x.sel ? "true" : "false"} @click=${x.pick}></button>`;
     };
     const clear = (e) => { if (e.target === e.currentTarget) { this._sel = null; this._sunSel = false; } };
     return html`<div class="track ${small ? "small" : ""}" @click=${clear}>
@@ -640,8 +637,10 @@ class MshStroomprijzenCard extends LitElement {
     const ct = (x) => (x.avg === null ? "–" : f1(x.avg));
     if (sel.length === 1) {
       const [x] = sel;
-      // de tijd van een 2e keus staat niet in de lijst rechts, dus hier
-      return `${name[x.kind]}${x.exp ? ", verwacht" : ""}${x.keus === 2 ? `, 2e keus, ${this._span(x.s, x.e)}` : ""}${x.exp || x.keus === 2 ? "," : ""} gemiddeld ${ct(x)} ct`;
+      // alleen het eerste blok van elke kleur staat met zijn tijd in de lijst rechts; van een ander blok staat die hier
+      const first = D.blocks.find((b) => b.hours === this._sel.hours)[x.kind];
+      const extra = [x.exp ? "verwacht" : "", x.s !== first.s ? this._span(x.s, x.e) : ""].filter(Boolean);
+      return `${[name[x.kind], ...extra].join(", ")}${extra.length ? "," : ""} gemiddeld ${ct(x)} ct`;
     }
     return [...new Set(sel.map((x) => x.kind))].map((k) => `${name[k]} gemiddeld ${sel.filter((x) => x.kind === k).map(ct).join(" en ")} ct`).join(" · ");
   }
@@ -744,12 +743,12 @@ class MshStroomprijzenCard extends LitElement {
     const big = (x, colour, name) => x ? html`<button class="bigb" style="${x.sel ? "background:rgba(127,127,127,.16)" : ""}" aria-pressed=${x.sel ? "true" : "false"} @click=${x.pick}>
       <i class="sq" style="background:${colour}"></i>
       <span class="lab">${name}</span><span class="val">${x.text}</span>
-      <span class="col end"><span class="muted">${x.p}</span>${x.now ? html`<span class="chip" style="border-color:${D.nowCol};color:${D.nowCol}">nu</span>` : nothing}</span>
+      <span class="col end"><span class="sub">${x.p}</span>${x.now ? html`<span class="chip" style="border-color:${D.nowCol};color:${D.nowCol}">nu</span>` : nothing}</span>
     </button>` : nothing;
     return html`
       <section class="box">
         <div class="head"><h2>Blokken</h2><span class="sub">${this._selBlocks(D).length ? `gemiddeld ${this._selBlocks(D).sort((a, z) => a.s - z.s).map((x) => (x.avg === null ? "–" : f1(x.avg))).join(" · ")} ct` : "tik op een blok"}${this._resetButton()}</span></div>
-        <div class="segs four" role="group" aria-label="Duur">
+        <div class="segs hours" style="--n:${rows.length}" role="group" aria-label="Duur">
           ${rows.map((x) => html`<button class=${x.hours === r.hours ? "seg on" : "seg"} aria-pressed=${x.hours === r.hours ? "true" : "false"}
             @click=${() => pickHours(x.hours)}>${x.hours} u</button>`)}
         </div>
@@ -1018,7 +1017,7 @@ class MshStroomprijzenCard extends LitElement {
     .chip { margin-left: 6px; font-size: 11px; padding: 1px 6px; border-radius: 8px; border: 1px solid; }
     .segs { display: grid; gap: 4px; background: rgba(127, 127, 127, .12); border-radius: 8px; padding: 3px; }
     .segs.two { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 12px; }
-    .segs.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .segs.hours { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
     .seg { font: inherit; font-size: 14px; color: var(--secondary-text-color); background: transparent; border: 0; border-radius: 6px;
       min-height: 40px; cursor: pointer; }
     .seg.on { color: var(--primary-text-color); background: var(--msh-card); box-shadow: 0 1px 2px rgba(0, 0, 0, .2); }

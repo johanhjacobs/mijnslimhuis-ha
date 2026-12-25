@@ -88,7 +88,6 @@ def build_systeem(r: Resolver, admin_id: str | None, phases: Phases = Phases()) 
               auto_updates="msh_switch_auto_updates", show_house="msh_switch_show_house_power",
               dynamic_price="msh_switch_dynamic_price", vat_sell="msh_switch_price_vat_sell",
               colourblind="msh_switch_colourblind", festive="msh_switch_festive",
-              second_choice="msh_switch_block_second_choice",
               show_phases="msh_switch_show_phases"),
         **ids("button", access_start="msh_button_temp_access_start", access_stop="msh_button_temp_access_stop",
               updates_now="msh_button_updates_now", backup="msh_button_backup", reboot="msh_button_reboot",
@@ -124,7 +123,6 @@ def build_prijzen(r: Resolver, admin_id: str | None = None) -> dict[str, Any]:
             "forecast_today_remaining": r("sensor", "msh_forecast_today_remaining"),
             "forecast_tomorrow": r("sensor", "msh_forecast_tomorrow"),
             "colourblind": r("switch", "msh_switch_colourblind"),
-            "second_choice": r("switch", "msh_switch_block_second_choice"),   # uit: 2e keus niet tonen
             "blocks": [{"hours": h, "cheap": r("sensor", f"msh_block_{CHEAP}_{h}h"),
                         "dear": r("sensor", f"msh_block_{EXPENSIVE}_{h}h")} for h in BLOCK_HOURS],
             "link": STROOMTARIEVEN_PAGE,

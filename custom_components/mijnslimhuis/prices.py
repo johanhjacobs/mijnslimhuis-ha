@@ -112,8 +112,7 @@ def per_hour(slots: list[Slot]) -> list[Slot]:
     ]
 
 
-BLOCK_HOURS = (1, 2, 3, 4)
-OLD_BLOCK_HOURS = (6,)                # bestond t/m 0.23.28b2; die entiteiten ruimen we op
+BLOCK_HOURS = (1, 2, 3, 4, 6)
 CHEAP, EXPENSIVE = GROEN, ROOD
 
 
@@ -124,7 +123,6 @@ class Block:
     start: datetime
     end: datetime
     average: float
-    choice: int = 1                   # 1 = beste van de dag (1e keus), 2 = 2e keus
     expected: bool = False            # ligt nog niet vast: wacht op de prijzen van de dag erna
 
 
@@ -212,6 +210,12 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
         changed = False
         for planner in self._planners.values():
             done = planner.laatste
+            if planner.zonder_net and done >= today - one:
+                # net bijgewerkt van een versie zonder vangnet: dat geldt meteen, niet pas vanaf de volgende 13:00
+                known = {d: q for d in (done, done + one) if (q := quarters(await self._slots_for(np_entry, d), d))}
+                if len(known) == 2:
+                    planner.haal_net_in(known)
+                    changed = True
             if done is not None and done >= last:
                 continue
             start = today - planner.AANLOOP * one
@@ -396,7 +400,7 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
         return slots
 
     def blocks(self, kind: str, hours: int, now: datetime | None = None) -> list[Block]:
-        """Alle lopende en komende blokken van deze kleur en duur op volgorde: 1e keus, 2e keus en verwacht.
+        """Alle lopende en komende blokken van deze kleur en duur op volgorde, ook wat nog verwacht wordt.
         De regel staat in blokken.py."""
         now = now or dt_util.utcnow()
         planner = self._planners.get((self.block_rule, self.tariffs().resolution == RES_HOUR, hours))
@@ -406,7 +410,7 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
         for b in planner.komend(kind, now.timestamp() / KWARTIER):
             start, end = (dt_util.utc_from_timestamp(q * KWARTIER) for q in (b.begin, b.eind))
             price = round(buy_price(b.prijs, self.tariffs(local_today(start))), 6)
-            out.append(Block(start, end, price, b.keus, b.verwacht))
+            out.append(Block(start, end, price, b.verwacht))
         return out
 
     async def async_reset_blocks(self) -> None:
@@ -415,8 +419,8 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
         await self.async_refresh()
 
     def block(self, kind: str, hours: int, now: datetime | None = None) -> Block | None:
-        """Het lopende of eerstvolgende blok dat 1e keus is en vastligt: daar stuurt een automation op."""
-        return next((b for b in self.blocks(kind, hours, now) if b.choice == 1 and not b.expected), None)
+        """Het lopende of eerstvolgende blok dat vastligt: daar stuurt een automation op."""
+        return next((b for b in self.blocks(kind, hours, now) if not b.expected), None)
 
     def buy(self, slot: Slot) -> float:
         return buy_price(slot.market, self.tariffs(local_today(slot.start)))
