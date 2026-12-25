@@ -17,6 +17,7 @@ from custom_components.mijnslimhuis import koppelen as K, regels as R
 from custom_components.mijnslimhuis.const import DOMAIN, STROOMTARIEVEN_URL
 from custom_components.mijnslimhuis.dashboards import URL_REGELS
 from custom_components.mijnslimhuis.diagnostics import async_get_config_entry_diagnostics
+from custom_components.mijnslimhuis.regel_entiteiten import RegelStatus
 from custom_components.mijnslimhuis.regelaar import SUBENTRY
 
 from .conftest import setup
@@ -511,3 +512,26 @@ async def test_trial_script_goes_on_and_off(tmp_path):
     assert draai("aan", tmp_path / "bestaat-niet")[0] != 0 and draai("stand") == (0, "0.23.30")
     assert draai("aan") == (0, "0.24.0-proef1") and draai("aan") == (0, "0.24.0-proef1")
     assert draai("uit") == (0, "0.23.30") and draai("uit") == (0, "0.23.30")
+
+
+async def test_history_shows_the_measurements_of_a_device(huis):
+    """Klik op een apparaat: de kaart weet wat er te tekenen valt, ook de gemeten temperatuur van een warmtepomp."""
+    await huis.start({**BOILER, K.VERMOGEN_SENSOR: "sensor.boiler_vermogen"}, WATER, AUTO)
+    boiler, water, auto = (sub.data for sub in huis.entry.subentries.values())
+    assert K.metingen(huis.hass, boiler) == [{"id": "sensor.boiler_vermogen", "naam": "Vermogen"}]
+    assert K.metingen(huis.hass, auto) == []
+    assert K.metingen(huis.hass, water) == [{"id": "input_number.water", "naam": "Ingesteld", "trap": True}]
+    assert [m["naam"] for m in K.metingen(huis.hass, {**water, K.ENTITEIT: "climate.woonkamer"})] == ["Ingesteld", "Gemeten"]
+    pomp = MockConfigEntry(domain="luxtronik2")
+    pomp.add_to_hass(huis.hass)
+    reg = er.async_get(huis.hass)
+    doel = reg.async_get_or_create("number", "luxtronik2", "lux_1_dhw_target_temperature", config_entry=pomp).entity_id
+    gemeten = reg.async_get_or_create("sensor", "luxtronik2", "lux_1_dhw_temperature", config_entry=pomp).entity_id
+    assert [m["id"] for m in K.metingen(huis.hass, {**water, K.ENTITEIT: doel})] == [doel, gemeten]
+
+
+async def test_only_the_reason_is_kept_in_the_history(huis):
+    """De rest van de attributen verandert vaak en hoort niet in de database van de klant."""
+    await huis.start(BOILER)
+    bewaard = set(huis.regelaar.toestand(huis.regel())) - RegelStatus._unrecorded_attributes
+    assert bewaard == {"reden"}

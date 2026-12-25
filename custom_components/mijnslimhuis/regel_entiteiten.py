@@ -183,13 +183,13 @@ class RegelGradenRood(_RegelGraden):
 
 
 class RegelStatus(_VanRegel, SensorEntity):
-    """Wat het apparaat nu doet; het waarom staat in de attributen (voor het dashboard, niet in de geschiedenis)."""
+    """Wat het apparaat nu doet; het waarom staat in de attributen. Alleen de reden gaat mee in de geschiedenis."""
 
     _wat = "status"
     _attr_icon = "mdi:auto-mode"
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = [*regels.STANDEN, UIT_STAND]
-    _unrecorded_attributes = frozenset({MATCH_ALL})
+    _unrecorded_attributes = frozenset({"soort", "tekst", "tot", "fout", "anders_gezet", "vermogen", "koppeling", "verloop", "doel"})
 
     @property
     def native_value(self) -> str | None:

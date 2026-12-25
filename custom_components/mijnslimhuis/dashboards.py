@@ -18,6 +18,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.json import json_bytes, json_fragment
 
+from . import koppelen
 from .const import (
     CHART_BOTH,
     CONF_DYNAMIC_PRICE,
@@ -264,7 +265,7 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
             return build_prijzen(_resolver(hass), await admin_user_id())
 
         regelaar = entry.runtime_data.regelaar
-        apparaten = [{"id": x.id, "naam": x.titel, "soort": x.soort, "wanneer": x.wanneer}
+        apparaten = [{"id": x.id, "naam": x.titel, "soort": x.soort, "wanneer": x.wanneer, "metingen": koppelen.metingen(hass, x.k)}
                      for x in (regelaar.regels.values() if regelaar else ())]
         versie = str(entry.runtime_data.hub.device_info.get("sw_version", ""))
 

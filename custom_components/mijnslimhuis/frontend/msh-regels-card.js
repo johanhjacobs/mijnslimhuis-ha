@@ -2,6 +2,7 @@
 // de komende uren gaat doen. Rekenen gebeurt in de integratie (regels.py); de kaart tekent alleen.
 import { LitElement, html, nothing, css } from "./lit.js";
 import { ms, watt, timeFmt, levelColours, negColours, baseStyles, followConfig, navigate } from "./msh-common.js";
+import { laadHistorie, historieVenster, historieStyles } from "./msh-historie.js";
 
 const OFF = ["unknown", "unavailable", ""];
 const ICONS = { boiler: "mdi:water-boiler", auto: "mdi:car-electric", vaatwasser: "mdi:dishwasher", warmte: "mdi:heat-wave", zon: "mdi:solar-power-variant",
@@ -24,12 +25,17 @@ const KORT = 6;                                         // zoveel regels van het
 class MshRegelsCard extends LitElement {
   static properties = {
     hass: { attribute: false }, _config: { state: true }, _busy: { state: true }, _meer: { state: true },
+    _hist: { state: true },               // geopende geschiedenis: {id, uren, data, hv}
   };
 
   constructor() { super(); this._busy = {}; this._timers = {}; this._meer = false; }
   setConfig(config) { this._config = config || {}; }
   getCardSize() { return 12; }
-  updated() { followConfig(this, "slimhuis-regels"); }
+  updated() {
+    followConfig(this, "slimhuis-regels");
+    const venster = this.renderRoot.querySelector("dialog");
+    if (venster && !venster.open) venster.showModal();
+  }
   connectedCallback() { super.connectedCallback(); this._klok = setInterval(() => this.requestUpdate(), 60000); }
   disconnectedCallback() { super.disconnectedCallback(); clearInterval(this._klok); }
 
@@ -120,6 +126,36 @@ class MshRegelsCard extends LitElement {
     </div>`;
   }
 
+  // ---------- geschiedenis ----------
+  async _open(a, uren = 24) {
+    // bij een andere periode blijft de oude grafiek staan tot de nieuwe binnen is
+    const h = { id: a.id, uren, data: this._hist?.id === a.id ? this._hist.data : null, hv: null };
+    this._hist = h;
+    const data = await laadHistorie(this.hass, a, uren);
+    if (this._hist?.id === a.id && this._hist.uren === uren) this._hist = { ...this._hist, data, hv: null };
+  }
+  /** Naam en kleur van een stand van toen. De reden wordt pas sinds proef12 bewaard, dus die kan ontbreken. */
+  _toen(a, stand, reden, kleur, neg) {
+    if (OFF.includes(stand)) return null;
+    if (stand === "staat_uit") return { naam: STAND.staat_uit, bg: kleur.n, dun: true };
+    if (a.soort === "vaatwasser") {
+      if (stand === "aan") return { naam: "Bezig", bg: kleur.g2, tel: true };
+      return !reden ? { naam: "Niet bezig", bg: kleur.n, dun: true } : reden in VAAT && reden !== "onbekend" ? { naam: "Klaargezet", bg: kleur.n }
+        : { naam: reden === "onbekend" ? VAAT.onbekend : "Niet klaargezet", bg: kleur.n, dun: true };
+    }
+    const weet = reden || (stand === "hoger" ? "groen" : stand === "lager" || (stand === "uit" && a.wanneer === "behalve_rood") ? "rood" : "");
+    const naam = a.soort === "seintje" ? (stand === "aan" ? "Goed moment" : "Wacht") : a.soort === "warmte" && a.doel_groen
+      ? { hoger: "Bij groen", lager: "Bij rood", normaal: "Normaal" }[stand] : stand === "aan" && weet === "groen" ? "Aan bij groen" : STAND[stand];
+    return { naam: naam || stand, ...this._vak(stand, weet, kleur, neg) };
+  }
+  _geschiedenis(apps, kleur, neg) {
+    const h = this._hist, a = h && apps.find((x) => x.id === h.id);
+    return !a ? nothing : historieVenster(this.hass, a, h, {
+      soort: (stand, reden) => this._toen(a, stand, reden, kleur, neg), kies: (uren) => this._open(a, uren),
+      wijs: (hv) => { if (this._hist) this._hist = { ...this._hist, hv }; }, sluit: () => { this._hist = null; },
+    });
+  }
+
   // ---------- een apparaat ----------
   _apparaat(a, kleur, neg) {
     const st = this._st(a.status);
@@ -130,13 +166,15 @@ class MshRegelsCard extends LitElement {
     const actief = ["groen", "nacht", "zon", "rood", "inkoop_negatief", "verkoop_negatief", "bezig"].includes(d.reden);
     const c = !slim || !actief ? "" : stand === "beperkt" ? neg.sell : vak.bg;
     return html`<section class="box app ${slim ? "" : "stil"}">
-      <div class="kop">
+      <div class="kop klik" role="button" tabindex="0" aria-label=${`Geschiedenis van ${a.naam}`} @click=${() => this._open(a)}
+        @keydown=${(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); this._open(a); } }}>
         <span class="rond" style=${c ? `background:${c};color:${stand === "beperkt" ? neg.sellText : d.reden === "inkoop_negatief" ? neg.buyText : "#fff"}` : ""}>
           <ha-icon icon=${ICONS[a.soort]}></ha-icon></span>
         <span class="naam"><h2>${a.naam}</h2>
           <span class="stand">${kijkt && slim ? "Zou nu: " : ""}${a.soort === "vaatwasser" && slim ? (VAAT[d.reden] || "Niet klaargezet") : a.soort === "seintje" ? (stand === "aan" ? "Goed moment" : slim ? "Wacht" : STAND[stand]) : (slim && d.doel !== null && d.doel !== undefined) ? `${String(d.doel).replace(".", ",")} °C` : STAND[stand] || "Even wachten"}${
             d.vermogen !== null && d.vermogen !== undefined ? html`<span class="sub"> · ${watt(d.vermogen)} W</span>` : nothing}</span></span>
         ${kijkt && slim ? html`<span class="tag"><ha-icon icon="mdi:eye-outline"></ha-icon>Kijkt mee</span>` : nothing}
+        <ha-icon class="meer" icon="mdi:chart-line"></ha-icon>
       </div>
       <p class="waarom">${d.tekst}</p>
       ${d.fout ? html`<div class="alert warn"><ha-icon icon="mdi:alert-outline"></ha-icon><span>${d.fout}. We proberen het elke minuut opnieuw.</span></div>` : nothing}
@@ -207,10 +245,11 @@ class MshRegelsCard extends LitElement {
       <div class="legend"><span><i style="background:${kleur.g2}"></i>goedkoop, aan</span><span><i style="background:${kleur.n}"></i>gewoon</span>
         <span><i class="dun" style="background:${kleur.d2}"></i>duur, uit of minder</span><span><i class="dun" style="background:${kleur.n}"></i>wacht</span></div>
       <div class="onder">${this._logboek()}${this._admin ? this._beheer() : nothing}</div>
+      ${this._geschiedenis(apps, kleur, neg)}
     </div>`;
   }
 
-  static styles = [baseStyles, css`
+  static styles = [baseStyles, historieStyles, css`
     .smal { max-width: 620px; }
     .nu { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-radius: 12px; padding: 14px 18px; font-size: 18px; background: var(--msh-card);
       border: 1px solid var(--msh-line); }
@@ -218,6 +257,8 @@ class MshRegelsCard extends LitElement {
     .apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; align-items: start; }
     .onder { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; align-items: start; }
     .kop { display: flex; align-items: center; gap: 12px; }
+    .klik { cursor: pointer; border-radius: 10px; margin: -8px; padding: 8px; } .klik:hover { background: var(--msh-field); }
+    .klik:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); } .meer { opacity: .7; }
     .rond { width: 44px; height: 44px; border-radius: 50%; flex: none; display: grid; place-items: center; background: var(--msh-field); color: var(--secondary-text-color); }
     .rond ha-icon { color: inherit; --mdc-icon-size: 24px; }
     .naam { flex: 1; } .naam h2 { font-size: 14px; color: var(--secondary-text-color); }

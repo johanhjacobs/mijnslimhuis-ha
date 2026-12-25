@@ -15,11 +15,11 @@ from typing import Any
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import Context, HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.script import Script, async_validate_actions_config
 
 from .const import DOMAIN
-from .regels import AAN, BEPERKT, HOGER, LADEN, LAGER, NORMAAL, UIT
+from .regels import AAN, BEPERKT, HOGER, LADEN, LAGER, NORMAAL, UIT, WARMTE
 
 # sleutels in de gegevens van een apparaat (config subentry)
 SOORT, NAAM, ENTITEIT, WANNEER = "soort", "naam", "entiteit", "wanneer"
@@ -103,6 +103,28 @@ async def _zet_waarde(hass: HomeAssistant, entiteit: str, waarde: Any, context: 
 
 def _nu(st: State) -> Any:
     return st.attributes.get("temperature") if domein(st.entity_id) in WARM else st.state
+
+
+def metingen(hass: HomeAssistant, k: dict[str, Any]) -> list[dict[str, Any]]:
+    """Wat er in de geschiedenis van dit apparaat te tekenen is. trap = blijft gelijk tot de volgende wijziging."""
+    entiteit = k.get(ENTITEIT)
+    if k[SOORT] != WARMTE:
+        return [{"id": s, "naam": "Vermogen"}] if (s := k.get(VERMOGEN_SENSOR)) else []
+    if domein(entiteit) in WARM:
+        return [{"id": entiteit, "attr": "temperature", "naam": "Ingesteld", "trap": True},
+                {"id": entiteit, "attr": "current_temperature", "naam": "Gemeten"}]
+    gemeten = _tapwater(hass, entiteit)
+    return [{"id": entiteit, "naam": "Ingesteld", "trap": True}, *([{"id": gemeten, "naam": "Gemeten"}] if gemeten else [])]
+
+
+def _tapwater(hass: HomeAssistant, entiteit: str) -> str | None:
+    """De gemeten watertemperatuur bij een doeltemperatuur van een warmtepomp. Luxtronik noemt die dhw_temperature."""
+    reg = er.async_get(hass)
+    e = reg.async_get(entiteit)
+    if e is None or e.config_entry_id is None:
+        return None
+    return next((x.entity_id for x in er.async_entries_for_config_entry(reg, e.config_entry_id)
+                 if x.domain == "sensor" and not x.disabled_by and x.unique_id.endswith("dhw_temperature")), None)
 
 
 def waarde_nu(hass: HomeAssistant, entiteit: str) -> float | None:
