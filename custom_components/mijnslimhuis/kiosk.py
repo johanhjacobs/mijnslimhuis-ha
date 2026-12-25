@@ -70,9 +70,10 @@ OPTIONS: dict[str, tuple[Any, Any]] = {
         vol.Required("entity"): vol.Match(r"^[a-z_]+\.[a-z0-9_]+$"),
         vol.Optional("above", default=None): vol.Any(None, vol.All(vol.Any(int, float), vol.Range(0, 100000))),
     })], vol.Length(max=10))),
+    # staat dit alarm aan, dan niet wekken, geen berichten en geen geluid
+    "alarm": ("", vol.Any("", vol.Match(r"^(alarm_control_panel|binary_sensor|sensor|switch|input_boolean|input_select|select)\.[a-z0-9_]+$"))),
     "notes": (True, bool),                                     # berichten van slimme regels op het scherm
     "sound": (True, bool),
-    "wake_night": (False, bool),                               # ook 's nachts wekken voor een bericht
 }
 DEFAULTS: dict[str, Any] = {k: v[0] for k, v in OPTIONS.items()}
 PASSWORD = vol.All(str, vol.Length(min=MIN_PASSWORD))
@@ -120,6 +121,7 @@ async def _async_info(hass: HomeAssistant) -> dict[str, Any]:
         "options": _options(store.data.get(USER_DATA_KEY)),
         "url": url,
         "tablets": _tablets(hass, user),
+        "quiet": (w := hass.data.get(WEKKER)) is not None and w.stil,
         "awake": (w := hass.data.get(WEKKER)) is not None and w.in_beeld,
     }
 
@@ -245,10 +247,10 @@ async def ws_alive(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
 @websocket_api.require_admin
 @callback
 def ws_try(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """Proefbericht: wekt de tablet en staat groot in beeld, ook 's nachts."""
+    """Proefbericht: wekt de tablet en staat groot in beeld. Niet als het alarm aanstaat."""
     if (wekker := hass.data.get(WEKKER)) is not None:
         wekker.async_bericht("proef", "Proefbericht", "Zo zie je straks een bericht van de vaatwasser.", proef=True)
-    connection.send_result(msg["id"])
+    connection.send_result(msg["id"], {"quiet": wekker is not None and wekker.stil})
 
 
 async def _usable(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> User | None:

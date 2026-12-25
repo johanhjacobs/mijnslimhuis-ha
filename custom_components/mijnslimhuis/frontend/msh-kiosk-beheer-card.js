@@ -26,7 +26,7 @@ class MshKioskBeheerCard extends LitElement {
   /** Is het scherm van de tablet nu aan? */
   async _look() {
     if (!this._o?.wake_tablet || document.hidden) return;
-    try { const { awake } = await this.hass.callWS({ type: "mijnslimhuis/kiosk/get" }); this._k = { ...this._k, awake }; } catch (e) { /* volgende keer */ }
+    try { const { awake, quiet } = await this.hass.callWS({ type: "mijnslimhuis/kiosk/get" }); this._k = { ...this._k, awake, quiet }; } catch (e) { /* volgende keer */ }
   }
   disconnectedCallback() { super.disconnectedCallback(); this._ro.disconnect(); clearInterval(this._poll); }
   updated() {
@@ -166,6 +166,10 @@ class MshKioskBeheerCard extends LitElement {
     const power = (id) => S[id]?.attributes.device_class === "power", used = o.wake_by.map((w) => w.entity);
     const rest = Object.keys(S).filter((id) => !used.includes(id) && (/^(media_player|binary_sensor|switch|light|fan|remote|input_boolean)\./.test(id)
       || (id.startsWith("sensor.") && power(id)))).sort((a, b) => name(a).localeCompare(name(b)));
+    // een alarm is een alarmpaneel, of iets dat aan of uit kan zijn; wat alarm heet staat vooraan
+    const isAlarm = (id) => /alarm/i.test(id + name(id));
+    const alarms = Object.keys(S).filter((id) => /^(alarm_control_panel|binary_sensor|switch|input_boolean)\./.test(id) || id === o.alarm
+      || (/^(sensor|input_select|select)\./.test(id) && isAlarm(id))).sort((a, b) => isAlarm(b) - isAlarm(a) || name(a).localeCompare(name(b)));
     const change = (i, w) => this._set("wake_by", o.wake_by.map((x, j) => (j === i ? { ...x, ...w } : x)));
     return html`<section class="box"><h2>Scherm echt uit en weer aan</h2>
       ${this._select("Tablet", o.wake_tablet, [["", list.length ? "Niet gebruiken" : "Geen tablet gevonden"], ...list], (v) => this._set("wake_tablet", v))}
@@ -176,17 +180,20 @@ class MshKioskBeheerCard extends LitElement {
           <button class="ib" aria-label="Weghalen: ${name(w.entity)}" @click=${() => this._set("wake_by", o.wake_by.filter((_, j) => j !== i))}><ha-icon icon="mdi:close"></ha-icon></button></div>`)}
         ${o.wake_by.length < 10 ? this._select("Aan zolang", "", [["", "Kies…"], ...rest.map((id) => [id, `${name(id)} (${id})`])], (v, el) => {
           if (v) { this._set("wake_by", [...o.wake_by, { entity: v, above: v.startsWith("sensor.") ? (S[v].attributes.unit_of_measurement === "kW" ? 0.05 : 50) : null }]); el.value = ""; } }) : nothing}
+        ${this._select("Stil bij alarm", o.alarm, [["", "Geen alarm"], ...alarms.map((id) => [id, `${name(id)} (${id})`])], (v) => { this._set("alarm", v); this._queue.then(() => this._look()); })}
+        ${o.alarm ? html`<div class="field"><span class="grow">Alarm nu</span><span class="sel">${this._k.quiet ? "aan, de tablet blijft uit" : "uit"} (${S[o.alarm]?.state ?? "onbekend"})</span></div>` : nothing}
         <div class="btns"><button class="btn" @click=${() => this._try()}><ha-icon icon="mdi:bell-ring-outline"></ha-icon>Proefbericht</button></div>${this._note("try")}
         <p class="hint">De tablet gaat vanzelf uit en gaat aan met een melding. Zet daarvoor op de iPad: Instellingen, Toegankelijkheid, Begeleide toegang,
           Automatisch slot op 15 minuten. Laat in de Home Assistant-app Keep screen on uit.</p>` : nothing}</section>
       <section class="box"><h2>Berichten</h2>
         ${this._flag("notes", "Berichten van slimme regels", "Zoals: vaatwasser staat klaar of is begonnen. Een minuut groot in beeld.")}
-        ${o.notes && o.wake_tablet ? html`${this._flag("sound", "Met geluid")}
-          ${this._flag("wake_night", "Ook ’s nachts wekken", o.wake_night ? "" : `Niet tussen ${o.night_from} en ${o.night_to}.`)}
-          ${o.wake_night || o.dark === "nacht" ? nothing : html`${this._time("night_from", "Nacht begint")}${this._time("night_to", "Nacht eindigt")}`}` : nothing}</section>`;
+        ${o.notes && o.wake_tablet ? this._flag("sound", "Met geluid", "Ze wekken het scherm ook ’s nachts, maar niet als het alarm aanstaat.") : nothing}</section>`;
   }
   async _try() {
-    try { await this.hass.callWS({ type: "mijnslimhuis/kiosk/try" }); this._msg = { try: "Verstuurd." }; } catch (e) { this._msg = { try: `Lukt niet: ${e?.message || e}` }; }
+    try {
+      const { quiet } = await this.hass.callWS({ type: "mijnslimhuis/kiosk/try" });
+      this._msg = { try: quiet ? "Niet verstuurd: het alarm staat aan." : "Verstuurd." }; 
+    } catch (e) { this._msg = { try: `Lukt niet: ${e?.message || e}` }; }
   }
 
   _preview() {

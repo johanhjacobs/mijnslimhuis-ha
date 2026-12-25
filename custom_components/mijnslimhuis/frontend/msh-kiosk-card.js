@@ -260,7 +260,7 @@ class MshKioskCard extends LitElement {
       if (busy === null) continue;
       this._was.set(a.id, busy);
       if (a.soort === "vaatwasser" && this._o.notes) continue;            // daarvan komt al een bericht met de tekst (msh-kiosk.js)
-      if (!this._o.alert || was !== false || !busy || this._st(a.meekijken)?.state === "on") continue;
+      if (window.mshKioskQuiet || !this._o.alert || was !== false || !busy || this._st(a.meekijken)?.state === "on") continue;
       this._alert = { icon: RULE_ICONS[a.soort] || RULE_ICONS.apparaat, name: a.naam };
       clearTimeout(this._alertTimer);
       this._alertTimer = setTimeout(() => { this._alert = null; }, ALERT_FOR);

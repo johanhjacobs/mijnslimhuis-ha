@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, time, timedelta
+from datetime import datetime, timedelta
 import logging
 from typing import Any
 
@@ -30,6 +30,7 @@ OPNIEUW = [timedelta(minutes=m) for m in (1, 2, 5, 15)]  # wordt hij niet wakker
 GELUID_NA = 8                                          # seconden na het wekken, als er dan nog geen teken is
 BERICHT_GELDIG = timedelta(minutes=10)
 UIT = {"off", "standby", "idle", "closed", "not_home", "unavailable", "unknown", "", "0"}
+ALARM_UIT = {"disarmed", "off", "uit", "uitgeschakeld", "unavailable", "unknown", "", "0"}   # elke andere stand is aan
 TAG = f"{DOMAIN}_kiosk"
 
 
@@ -101,18 +102,18 @@ class Wekker:
         return bool(self.o["enabled"] and self.o["wake_tablet"])
 
     @property
+    def stil(self) -> bool:
+        """Het alarm staat aan: er is niemand, dus helemaal niets doen (Johan 25-12)."""
+        st = self.hass.states.get(self.o["alarm"]) if self.o["alarm"] else None
+        return st is not None and st.state.lower() not in ALARM_UIT
+
+    @property
     def iets_aan(self) -> bool:
         return any(staat_aan(self.hass, w["entity"], w["above"]) for w in self.o["wake_by"])
 
     @property
     def in_beeld(self) -> bool:
         return self.teken is not None and dt_util.utcnow() - self.teken < IN_BEELD
-
-    @property
-    def nacht(self) -> bool:
-        nu = dt_util.now().time()
-        van, tot = time.fromisoformat(self.o["night_from"]), time.fromisoformat(self.o["night_to"])
-        return van <= nu < tot if van <= tot else nu >= van or nu < tot
 
     @callback
     def _veranderd(self, _event: Event) -> None:
@@ -125,7 +126,7 @@ class Wekker:
 
     @callback
     def _kijk(self, _nu: datetime | None = None) -> None:
-        if not self.aan_het_werk or self.in_beeld or not self.iets_aan:
+        if not self.aan_het_werk or self.stil or self.in_beeld or not self.iets_aan:
             return
         wacht = OPNIEUW[min(self.pogingen, len(OPNIEUW)) - 1] if self.pogingen else timedelta(0)
         if self.gewekt is None or dt_util.utcnow() - self.gewekt >= wacht:
@@ -158,12 +159,12 @@ class Wekker:
 
     @callback
     def async_bericht(self, soort: str, titel: str, tekst: str, proef: bool = False) -> None:
-        """Bericht van een slimme regel: groot op het scherm, en zo nodig eerst het scherm wekken."""
-        if not self.o["enabled"] or not (self.o["notes"] or proef):
+        """Bericht van een slimme regel: groot op het scherm, en zo nodig eerst het scherm wekken, ook 's nachts (Johan 25-12)."""
+        if not self.o["enabled"] or self.stil or not (self.o["notes"] or proef):
             return
         nu = dt_util.utcnow()
         self.bericht = Bericht(nu.isoformat(), soort, titel, tekst, nu)
-        if not self.aan_het_werk or (self.nacht and not self.o["wake_night"] and not proef):
+        if not self.aan_het_werk:
             return
         if not self.in_beeld:
             self._wek()
@@ -176,7 +177,7 @@ class Wekker:
         if self._geluid is not None:
             self._geluid()
             self._geluid = None
-        if self.bericht is not None:
+        if self.bericht is not None and not self.stil:
             self._stuur(self.bericht.tekst or self.bericht.titel, self.bericht.titel, geluid=True)
 
     # ---------- de tablet ----------
@@ -189,8 +190,8 @@ class Wekker:
             self.teken, self.pogingen = nu, 0
             if self._geluid is not None:
                 self._speel()
-        b = self.bericht
-        if b is not None and nu - b.sinds > BERICHT_GELDIG:
+        b, stil = self.bericht, self.stil
+        if b is not None and (stil or nu - b.sinds > BERICHT_GELDIG):
             b = self.bericht = None
-        return {"active": self.iets_aan,
+        return {"active": self.iets_aan and not stil, "quiet": stil,
                 "note": None if b is None else {"id": b.id, "kind": b.soort, "title": b.titel, "text": b.tekst}}
