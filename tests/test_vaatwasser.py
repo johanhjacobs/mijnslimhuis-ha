@@ -290,3 +290,95 @@ async def test_no_message_when_only_watching(huis):  # noqa: F811
     await v.zet(remote="on")
     await huis.straks()
     assert not berichten
+
+
+def _met_aanuit(huis, v):  # noqa: F811
+    """Een aan/uit-knop zoals bij een echte Siemens, en een lijst van wat ermee gebeurt."""
+    entry = next(e for e in huis.hass.config_entries.async_entries(V.HOME_CONNECT))
+    eid = er.async_get(huis.hass).async_get_or_create(
+        "switch", V.HOME_CONNECT, f"SIEMENS-1-{V.AANUIT}", config_entry=entry, device_id=v.id).entity_id
+    huis.hass.states.async_set(eid, "on")
+    gezet = []
+
+    async def aan(call):
+        gezet.append(call.data["entity_id"])
+        huis.hass.states.async_set(eid, "on")
+
+    return eid, gezet, lambda: huis.hass.services.async_register("switch", "turn_on", aan)
+
+
+async def test_wakes_up_before_starting(huis):  # noqa: F811
+    """Gaat hij na tien minuten vanzelf uit, dan blijft Remote Start aan. Eerst aanzetten, dan pas starten."""
+    v, starts = Vaatwasser(huis.hass, ("dishcare_dishwasher_program_auto_2", "dishcare_dishwasher_program_eco_50")), \
+        async_mock_service(huis.hass, V.HOME_CONNECT, START)
+    eid, gezet, klaar = _met_aanuit(huis, v)
+    keuzes = []
+    huis.hass.bus.async_listen("call_service", lambda e: keuzes.append(e.data["service_data"])
+                               if e.data["service"] == "select_option" else None)
+    await huis.start(v.k)
+    klaar()
+    await huis.alsof("gewoon")
+    await v.zet(remote="on")
+    huis.hass.states.async_set(eid, "off")
+    await huis.straks()
+    assert huis.regel().besluit.reden == "wacht" and "gaat dan vanzelf weer aan" in huis.regel().besluit.tekst
+    await huis.alsof("groen")
+    await v.zet(programma="dishcare_dishwasher_program_eco_50")  # na het aanzetten staat er een ander programma
+    assert gezet and not starts
+    keuzes.clear()
+    await huis.straks()
+    assert len(starts) == 1
+    assert keuzes == [{"entity_id": v.e[V.PROGRAMMA], "option": "dishcare_dishwasher_program_auto_2"}]
+
+
+async def test_start_now_also_wakes_up(huis):  # noqa: F811
+    v, starts = Vaatwasser(huis.hass), async_mock_service(huis.hass, V.HOME_CONNECT, START)
+    eid, gezet, klaar = _met_aanuit(huis, v)
+    await huis.start(v.k)
+    klaar()
+    await huis.alsof("rood")
+    await v.zet(remote="on")
+    huis.hass.states.async_set(eid, "off")
+    await huis.dienst("button", "press", f"msh_regel_{huis.regel().id}_nu_starten")
+    assert gezet == [eid] and not starts
+    await huis.straks()
+    assert len(starts) == 1
+
+
+async def test_message_when_no_longer_ready(huis):  # noqa: F811
+    v = Vaatwasser(huis.hass)
+    berichten = async_mock_service(huis.hass, "notify", "mobile_app_telefoon")
+    await huis.start({**v.k, K.BERICHT_NAAR: ["notify.mobile_app_telefoon"]})
+    await huis.alsof("gewoon")
+    await v.zet(remote="on")
+    await v.zet(remote="off", deur="open")
+    await huis.straks(2)
+    await v.zet(remote="on", deur="closed")                  # snel weer klaargezet: alleen de bevestiging
+    await huis.straks(6)
+    assert [m.data["title"] for m in berichten] == ["Vaatwasser staat klaar"] * 2
+    await v.zet(remote="off")
+    for _ in range(8):
+        await huis.straks()
+    assert [m.data["title"] for m in berichten][2:] == ["Vaatwasser staat niet meer klaar"]
+    berichten.clear()
+    await v.zet(remote="on")
+    await v.zet(remote="unavailable")
+    for _ in range(20):
+        await huis.straks()
+    assert [m.data["title"] for m in berichten] == ["Vaatwasser staat klaar", "Vaatwasser is niet bereikbaar"]
+    await v.zet(remote="on")
+    assert [m.data["title"] for m in berichten][2:] == ["Vaatwasser staat klaar"]
+
+
+async def test_no_lost_message_when_it_runs(huis):  # noqa: F811
+    v, starts = Vaatwasser(huis.hass), async_mock_service(huis.hass, V.HOME_CONNECT, START)
+    berichten = async_mock_service(huis.hass, "notify", "mobile_app_telefoon")
+    await huis.start({**v.k, K.BERICHT_NAAR: ["notify.mobile_app_telefoon"]})
+    await huis.alsof("gewoon")
+    await v.zet(remote="on")
+    await v.zet(remote="off")                                # zelf op Start gedrukt
+    await v.zet(toestand="run")
+    await v.zet(toestand="finished")
+    for _ in range(8):
+        await huis.straks()
+    assert not starts and [m.data["title"] for m in berichten] == ["Vaatwasser staat klaar"]

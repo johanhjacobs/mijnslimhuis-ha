@@ -36,6 +36,9 @@ STORE_KEY = f"{DOMAIN}.regels"
 LOG_LENGTE = 60
 OPSTARTEN = timedelta(minutes=15)                      # zolang wachten we na een start op de prijzen
 TEST_DUUR = timedelta(minutes=1)
+WAKKER_NA = timedelta(seconds=20)                      # vaatwasser: zo lang na het aanzetten pas starten
+KWIJT_NA, WEG_NA = timedelta(minutes=5), timedelta(minutes=15)  # vaatwasser: niet meer klaar, of niet bereikbaar
+KWIJT_GEMELD = "gemeld"
 NIEUWE_TIJD_NA = timedelta(minutes=1)
 START_MIS, START_VERGEET = timedelta(minutes=5), timedelta(hours=2)  # vaatwasser: draait hij na het startsein nog niet?
 ALSOF_DUUR = timedelta(minutes=15)
@@ -85,6 +88,8 @@ class Regel:
     warm: list[str] | None = None                      # begin en eind van de laatste keer warm water bij groen
     nieuwe_vaat: bool = False                          # vaatwasser: Remote Start is uit geweest sinds de vorige beurt
     startbericht: dict[str, Any] | None = None         # vaatwasser: {sinds, gelukt, tekst, mis}, tot het bericht weg is
+    programma: str | None = None                       # vaatwasser: gekozen toen hij klaargezet werd
+    kwijt: str | None = None                           # vaatwasser: sinds wanneer hij niet meer klaarstaat
     klaarbericht: str | None = None                    # vaatwasser: starttijd die we gemeld hebben ("" = nog onbekend)
     gemeld: str | None = None                          # bij meekijken: laatste stand in het logboek
     # alleen in het geheugen
@@ -92,11 +97,14 @@ class Regel:
     fout: str | None = None
     klok: datetime | None = None                       # sinds wanneer een wissel op zich laat wachten
     klok_voor: str | None = None
+    gewekt: datetime | None = None                     # vaatwasser: toen zetten we hem weer aan
+    direct: datetime | None = None                     # vaatwasser: Nu starten, maar hij stond nog uit
     opnieuw: bool = False                              # temperatuur gewijzigd: nog eens zetten
     lijn: tuple[Any, list[list[str]]] | None = None    # tijdlijn voor het dashboard, met waar hij bij hoort
 
     BEWAAR = ("aan", "meekijken", "uren", "klaar_om", "gezet", "geheugen", "hand", "voor", "bericht", "zon_aan", "al_uit",
-              "graden", "warm", "nieuwe_vaat", "startbericht", "klaarbericht", "gemeld")
+              "graden", "warm", "nieuwe_vaat", "startbericht", "klaarbericht",
+              "programma", "kwijt", "gemeld")
 
     @property
     def soort(self) -> str:
@@ -300,9 +308,13 @@ class Regelaar:
     async def nu_starten(self, r: Regel) -> None:
         """Vaatwasser: niet wachten op groen. Gooit KoppelFout als het niet kan."""
         async with self._slot:
-            await vaatwasser.start(self.hass, r.k[vaatwasser.TOESTEL])
-            r.nieuwe_vaat, r.fout = False, None
-            self._noteer(r, "Zelf gestart, niet gewacht op groen.", "echt")
+            nu = self._volg(r)
+            if nu.aan is False and nu.remote_start and not nu.deur_open and not nu.bezig:
+                r.direct = dt_util.utcnow()            # eerst aanzetten, de volgende ronde start hem
+            else:
+                await vaatwasser.start(self.hass, r.k[vaatwasser.TOESTEL], r.programma)
+                r.nieuwe_vaat, r.fout, r.klaarbericht = False, None, None
+                self._noteer(r, "Zelf gestart, niet gewacht op groen.", "echt")
         self.nu_kijken()
 
     @callback
@@ -465,7 +477,14 @@ class Regelaar:
             return besluit
         if r.soort == regels.VAATWASSER:
             nu = self._volg(r)
-            return regels.vaatwasser(b, self._niet_klaar(r, nu), nu.bezig)
+            if r.direct and (nu.bezig or not nu.remote_start or b.nu - r.direct > START_MIS):
+                r.direct = None
+            if r.direct:
+                return Besluit(AAN, "zelf", "Zelf gestart, niet gewacht op groen.")
+            besluit = regels.vaatwasser(b, self._niet_klaar(r, nu), nu.bezig)
+            if besluit.reden == "wacht" and nu.aan is False:
+                besluit = replace(besluit, tekst=f"{besluit.tekst} Hij staat nu uit en gaat dan vanzelf weer aan.")
+            return besluit
         if r.soort == regels.BATTERIJ:
             return regels.batterij(b)
         if r.soort == regels.SEINTJE:
@@ -614,9 +633,16 @@ class Regelaar:
         beurt niet uit geweest, dan zit daar waarschijnlijk nog de schone vaat in, of Remote Start staat op altijd aan."""
         nu = vaatwasser.stand(self.hass, r.k[vaatwasser.TOESTEL])
         if nu.bezig:
-            r.nieuwe_vaat, r.klaarbericht = False, None
+            r.nieuwe_vaat, r.klaarbericht, r.kwijt, r.gewekt = False, None, None, None
         elif nu.remote_start is False:
-            r.nieuwe_vaat, r.klaarbericht = True, None
+            if r.klaarbericht is not None and r.kwijt is None:
+                r.kwijt = dt_util.utcnow().isoformat()
+            r.nieuwe_vaat, r.klaarbericht, r.gewekt = True, None, None
+        elif nu.remote_start is None:
+            if r.klaarbericht is not None and r.kwijt is None:
+                r.kwijt = dt_util.utcnow().isoformat()
+        elif not nu.deur_open and nu.aan is not False and r.gewekt is None:
+            r.programma = nu.programma or r.programma
         return nu
 
     @staticmethod
@@ -632,6 +658,7 @@ class Regelaar:
     async def _vaatwasser(self, r: Regel, besluit: Besluit, b: Beeld) -> None:
         """Eén keer starten. Uitzetten of terugzetten bestaat hier niet: een programma loopt altijd gewoon af."""
         await self._startbericht(r, besluit)
+        await self._kwijtbericht(r, besluit)
         await self._klaarbericht(r, besluit, b)
         if besluit.stand != AAN or besluit.reden == "bezig":
             r.gemeld, r.fout = None, None
@@ -642,7 +669,13 @@ class Regelaar:
             r.gemeld, r.fout = AAN, None
             return
         try:
-            await vaatwasser.start(self.hass, r.k[vaatwasser.TOESTEL])
+            if vaatwasser.stand(self.hass, r.k[vaatwasser.TOESTEL]).aan is False:
+                r.gewekt = dt_util.utcnow()
+                await vaatwasser.zet_aan(self.hass, r.k[vaatwasser.TOESTEL])
+            if r.gewekt and dt_util.utcnow() - r.gewekt < WAKKER_NA:
+                r.besluit = replace(besluit, tekst="Hij was uitgegaan. We zetten hem aan en starten hem daarna.")
+                return
+            await vaatwasser.start(self.hass, r.k[vaatwasser.TOESTEL], r.programma)
         except KoppelFout as err:
             if r.fout != str(err):
                 self._noteer(r, f"Starten lukte niet: {err}. We proberen het opnieuw.", "fout")
@@ -651,7 +684,7 @@ class Regelaar:
                 r.startbericht = {"sinds": dt_util.utcnow().isoformat(), "gelukt": False, "tekst": str(err)}
             return
         r.startbericht = {"sinds": dt_util.utcnow().isoformat(), "gelukt": True, "tekst": besluit.tekst}
-        r.nieuwe_vaat, r.fout, r.gemeld = False, None, None
+        r.nieuwe_vaat, r.fout, r.gemeld, r.klaarbericht, r.gewekt, r.direct = False, None, None, None, None, None
         self._noteer(r, f"Gestart. {besluit.tekst}")
         r.besluit = replace(besluit, tekst=f"Gestart. {besluit.tekst}")
 
@@ -690,6 +723,22 @@ class Regelaar:
         r.klok, r.klaarbericht = None, start
         await self._stuur(r, f"{r.titel}: nieuwe starttijd" if nieuw else f"{r.titel} staat klaar",
                           besluit.tekst.removeprefix("Klaargezet. "))
+
+    async def _kwijtbericht(self, r: Regel, besluit: Besluit) -> None:
+        """Stond klaar en nu niet meer: niet stil laten verlopen. Eerst even wachten, want na het bijvullen drukt iemand
+        vaak meteen weer op Remote Start."""
+        if besluit.reden not in ("remote_uit", "deur_open", "remote_opnieuw", "onbekend"):
+            if r.kwijt == KWIJT_GEMELD:                # weer klaar: dat laten we ook weten
+                r.klaarbericht = None
+            r.kwijt = None
+        if r.kwijt is None or r.kwijt == KWIJT_GEMELD or r.meekijken:
+            return
+        weg = besluit.reden == "onbekend"
+        if dt_util.utcnow() - datetime.fromisoformat(r.kwijt) >= (WEG_NA if weg else KWIJT_NA):
+            r.kwijt = KWIJT_GEMELD
+            self._noteer(r, "Niet meer bereikbaar." if weg else "Staat niet meer klaar.")
+            await self._stuur(r, f"{r.titel} is niet bereikbaar" if weg else f"{r.titel} staat niet meer klaar",
+                              "Zo kan hij straks niet vanzelf starten." if weg else f"Hij start nu niet vanzelf. {besluit.tekst}")
 
     async def _stuur(self, r: Regel, titel: str, tekst: str) -> None:
         if not (naar := r.k.get(koppelen.BERICHT_NAAR)):
@@ -772,6 +821,7 @@ def vaatwasser_tekst(nu: vaatwasser.Stand) -> str:
     if nu.remote_start is None:
         return "niet bereikbaar"
     return ", ".join((f"Remote Start {'aan' if nu.remote_start else 'uit'}", f"deur {'open' if nu.deur_open else 'dicht'}",
+                      *(() if nu.aan is None else ("aan",) if nu.aan else ("uitgegaan",)),
                       f"programma {(nu.programma or 'niet gekozen').removeprefix('dishcare_dishwasher_program_')}",
                       "bezig" if nu.bezig else "niet bezig"))
 
