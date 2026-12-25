@@ -3,7 +3,7 @@
 // regels met tijden en het prijsverloop. Welke vlakken er staan en hoe groot de cijfers zijn, kiest de beheerder op
 // de beheerpagina Kiosk. Cijfers groeien met de schuif tot ze het vlak vullen. Moet werken in Safari van iPadOS 16.
 import { LitElement, html, nothing, css } from "./lit.js";
-import { BUY, SELL, SELL_TEXT, SUN, BATT_CHARGE, BATT_DISCHARGE, num, ms, fx, watt, LABEL, levelColours, level, negColours,
+import { BUY, SELL, SELL_TEXT, SUN, BATT_CHARGE, BATT_DISCHARGE, num, ms, fx, watt, LABEL, level, negColours,
   timeFmt, baseStyles, followConfig, navigate } from "./msh-common.js";
 import "./msh-start-card.js";
 
@@ -14,6 +14,10 @@ const VIEWS = ["getallen", "wijzers", "energiestroom"];
 const RULE_ICONS = { boiler: "mdi:water-boiler", auto: "mdi:car-electric", vaatwasser: "mdi:dishwasher", warmte: "mdi:heat-wave",
   zon: "mdi:solar-power-variant", batterij: "mdi:home-battery", seintje: "mdi:cellphone-message", apparaat: "mdi:power-plug" };
 const WEATHER = { "clear-night": "night", partlycloudy: "partly-cloudy", exceptional: "cloudy-alert" };
+// vijf duidelijk verschillende kleuren voor de vijf prijsniveaus, in licht en donker gelijk (Johan 25-12): [vlak, tekst].
+// Gewoon (buiten de groene en rode blokken) is geen niveau en blijft grijs.
+const LEVELS = { g2: ["#15803d", "#fff"], g1: ["#84cc16", "#212121"], n: ["#facc15", "#212121"], d1: ["#f97316", "#212121"], d2: ["#dc2626", "#fff"] };
+const LEVELS_CB = { g2: ["#0072b2", "#fff"], g1: ["#56b4e9", "#212121"], n: ["#f0e442", "#212121"], d1: ["#e69f00", "#212121"], d2: ["#c04a00", "#fff"] };
 const NOT_READY = ["remote_uit", "remote_opnieuw", "deur_open"];
 
 /** Aaneengesloten stukken met dezelfde `k` samenvoegen: [{s, e, k}]. */
@@ -55,6 +59,7 @@ class MshKioskCard extends LitElement {
   get _o() { return this.options || window.mshKioskOptions || this._config.options; }
   _st(id) { return id ? this.hass?.states[id] : undefined; }
   _num(id) { const s = this._st(id); return s ? num(s.state) : null; }
+  get _levels() { return this._st(this._config.colourblind)?.state === "on" ? LEVELS_CB : LEVELS; }
   get _dark() {
     const t = this._o.theme;
     return t === "donker" || (t === "auto" && (this._st("sun.sun")?.state === "below_horizon" || !!this.hass.themes?.darkMode));
@@ -95,11 +100,13 @@ class MshKioskCard extends LitElement {
   /** Wat het prijsvlak laat zien: {word, bg, fg, until, tip, next: [{word, bg, fg, s, e, maybe}]}. */
   _moment() {
     const c = this._config, o = this._o, now = Date.now(), dark = this._dark, cb = this._st(c.colourblind)?.state === "on";
-    const col = levelColours(dark, cb), neg = negColours(dark, cb), buy = this._slots(c.buy);
+    const L = this._levels, neg = negColours(dark, cb), buy = this._slots(c.buy);
     if (!buy.length) return null;
-    const text = dark ? "#e6e8ea" : "#212121";
-    const look = (k) => ({ cheap: { word: "Goedkoop", bg: col.g2, fg: "#fff" }, dear: { word: "Duur", bg: col.d2, fg: "#fff" } }[k]
-      || { word: k === "plain" ? "Gewoon" : LABEL[k], bg: col[k] || col.n, fg: k === "plain" || k === "n" ? text : ["g1", "d1"].includes(k) && !dark ? "#212121" : "#fff" });
+    const look = (k) => {
+      if (k === "plain") return { word: "Gewoon", bg: dark ? "#3d4452" : "#c5ccd6", fg: dark ? "#e6e8ea" : "#212121" };
+      const [bg, fg] = L[{ cheap: "g2", dear: "d2" }[k] || k];
+      return { word: { cheap: "Goedkoop", dear: "Duur" }[k] || LABEL[k], bg, fg };
+    };
     const parts = this._parts(buy);
     const cur = parts.find((p) => p.s <= now && now < p.e && !p.maybe);
     const next = parts.filter((p) => p.s > now).slice(0, 2).map((p) => ({ ...look(p.k), ...p }));
@@ -184,7 +191,7 @@ class MshKioskCard extends LitElement {
   _rules() {
     const c = this._config;
     if (this._st(c.rules_on)?.state === "off") return [];
-    const dark = this._dark, col = levelColours(dark, this._st(c.colourblind)?.state === "on");
+    const L = this._levels;
     return (c.apparaten || []).map((a) => {
       const st = this._st(a.status), d = st?.attributes || {}, stand = st?.state;
       if (!st || stand === "staat_uit") return null;                       // niet slim: niets te melden
@@ -195,7 +202,7 @@ class MshKioskCard extends LitElement {
       const maybe = /waarschijnlijk/.test(d.tekst || "") ? "waarschijnlijk " : "";
       const set = (what, when = "", colour = "", starts = false) => Object.assign(x, { what, when, col: colour,
         in: starts && later ? this._in(t) : "", start: starts && later ? t : null });
-      const good = col.g2, bad = col.d2;
+      const good = L.g2[0], bad = L.d2[0];
       if (a.soort === "vaatwasser") {
         if (d.reden === "bezig") set("Bezig", "", good);
         else if (stand === "aan") set("Start nu", "", good);
@@ -254,9 +261,9 @@ class MshKioskCard extends LitElement {
     const H = [...by.values()].map((x) => ({ s: x.s, v: x.sum / x.n })).filter((x) => x.s + HOUR > now);
     if (H.length < 2) return nothing;
     const parts = this._parts(all), lo = Math.min(0, ...H.map((x) => x.v)), hi = Math.max(1, ...H.map((x) => x.v));
-    const col = levelColours(this._dark, this._st(c.colourblind)?.state === "on"), y = (v) => (v - lo) / (hi - lo) * 100;
+    const L = this._levels, y = (v) => (v - lo) / (hi - lo) * 100;
     // zelfde kleuren als het prijsvlak: buiten de blokken gewoon grijs
-    const paint = (s) => { const k = parts.find((p) => p.s <= s + HOUR / 2 && s + HOUR / 2 < p.e)?.k; return { cheap: col.g2, dear: col.d2 }[k] || col[k] || "rgba(127, 127, 127, .45)"; };
+    const paint = (s) => { const k = parts.find((p) => p.s <= s + HOUR / 2 && s + HOUR / 2 < p.e)?.k; return L[{ cheap: "g2", dear: "d2" }[k] || k]?.[0] || "rgba(127, 127, 127, .45)"; };
     return html`<section class="t course"><div class="in"><div class="bars">${H.map((x) => html`<div>
         ${rules.filter((r) => r.start !== null && r.start >= x.s && r.start < x.s + HOUR).map((r) => html`<ha-icon icon=${r.icon} style="bottom:${y(Math.max(x.v, 0))}%"></ha-icon>`)}
         <i style="bottom:${y(Math.min(x.v, 0))}%;height:${Math.max(2, Math.abs(x.v) / (hi - lo) * 100)}%;background:${paint(x.s)}"></i></div>`)}</div>
@@ -279,15 +286,24 @@ class MshKioskCard extends LitElement {
     if (!this.hass || !this._config || !this._o) return nothing;
     const o = this._o, dark = this._dark, on = (t) => o.tiles.includes(t), moment = this._moment(), rules = this._rules();
     const hass = { ...this.hass, themes: { ...this.hass.themes, darkMode: dark } };
-    const rows = [
-      [5 * Math.max(1, o.size / 150), [on("prijs") ? this._price(moment) : nothing, on("nu") ? this._now(hass) : nothing]],
-      [1.6 + 0.8 * Math.min(4, on("regels") ? rules.length : 1), [on("regels") ? this._rulesTile(rules) : nothing, on("zon") ? this._solar() : nothing, on("sensoren") ? this._sensors() : nothing]],
-      [2, [on("verloop") ? this._course(rules) : nothing]],
-    ].map(([w, tiles]) => [w, tiles.filter((t) => t !== nothing)]).filter(([, tiles]) => tiles.length);
+    // [groei, vlak]; wat uit staat of niets te melden heeft valt weg
+    const some = (list) => list.filter(([, x]) => x !== nothing);
+    const nu = [6, on("nu") ? this._now(hass) : nothing], price = [5, on("prijs") ? this._price(moment) : nothing];
+    const rule = [1 + 0.9 * Math.min(4, rules.length), on("regels") ? this._rulesTile(rules) : nothing];
+    const low = [[1.3, on("zon") ? this._solar() : nothing], [o.sensors.length > 3 ? 2.4 : 1.3, on("sensoren") ? this._sensors() : nothing]];
+    const row = (g, list) => (list.length ? html`<div class="r x${list.length}" style="flex-grow:${g}">${list.map(([, x]) => x)}</div>` : nothing);
+    const col = (list) => html`<div class="c">${list.map(([g, x]) => html`<div class="h" style="flex-grow:${g}">${x}</div>`)}</div>`;
+    const left = some([price, rule]), right = some([nu, ...low]), course = on("verloop") ? this._course(rules) : nothing;
+    // zon en sensoren hebben weinig hoogte nodig: die komen als smalle strook onder Nu, zodat Nu groot kan zijn
+    const cols = nu[1] !== nothing && right.length > 1 && left.length > 0;
+    const main = cols ? html`<div class="r two" style="flex-grow:8">${col(left)}${col(right)}</div>`
+      : [row(5 * Math.max(1, o.size / 150), some([price, nu])), row(1.6 + 0.8 * Math.min(4, rules.length || 1), some([rule, ...low]))];
+    const empty = !left.length && !right.length && course === nothing;
     return html`<div class="k ${dark ? "dark" : ""}" style="--z:${o.size / 100};${o.tint && moment ? `--bg:color-mix(in srgb, ${moment.bg} 45%, ${dark ? "#101214" : "#fff"})` : ""}">
       ${this._top()}
-      ${rows.map(([w, tiles]) => html`<div class="r x${tiles.length}" style="flex-grow:${w}">${tiles}</div>`)}
-      ${rows.length ? nothing : html`<p class="empty">Kies op de pagina Kiosk wat hier moet staan.</p>`}
+      ${main}
+      ${course === nothing ? nothing : html`<div class="r" style="flex-grow:${cols ? 1.5 : 2}">${course}</div>`}
+      ${!empty ? nothing : html`<p class="empty">Kies op de pagina Kiosk wat hier moet staan.</p>`}
       ${this._alert ? html`<div class="alarm" @click=${() => { this._alert = null; }}><ha-icon icon=${this._alert.icon}></ha-icon><b>${this._alert.name}</b><span>gaat nu aan</span></div>` : nothing}
     </div>`;
   }
@@ -303,15 +319,16 @@ class MshKioskCard extends LitElement {
     header .txt { flex: 1; overflow: hidden; text-overflow: ellipsis; text-align: center; font-weight: 500; }
     .wx { display: inline-flex; align-items: center; gap: 6px; font-size: 1.25em; } .wx ha-icon { --mdc-icon-size: 1.3em; }
     .r { flex: 1 1 0; min-height: 0; display: flex; gap: 12px; }
+    .c { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 12px; } .h { flex: 1 1 0; min-height: 0; display: flex; }
     .t { flex: 1 1 0; background: var(--card); border-radius: 16px; container-type: size; overflow: hidden; }
     .in { height: 100%; display: flex; flex-direction: column; }
     /* elk cijfer: zo groot als de schuif zegt, maar nooit groter dan het vlak (--c = aantal tekens) */
     .price .in { padding: 4cqh 5cqw; gap: 1.5cqh; }
-    .price .word { font-weight: 700; letter-spacing: -.01em; font-size: min(calc(64px * var(--z)), calc(34cqh / var(--l)), calc(88cqw / var(--c) / .6)); line-height: 1.02; }
+    .price .word { font-weight: 700; letter-spacing: -.01em; font-size: min(calc(40px * var(--z)), calc(24cqh / var(--l)), calc(88cqw / var(--c) / .6)); line-height: 1.02; }
     .price .s { font-size: min(calc(17px * var(--z)), 7.5cqh, 4.6cqw); } .price .m { font-size: min(calc(30px * var(--z)), 12cqh, 7cqw); font-weight: 500; }
-    /* grote cijfers: de prijs zelf bijna zo groot als het woord, op een eigen regel */
-    .price.big .in { padding: 3cqh 5cqw; } .price.big .m { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .5em; font-size: min(calc(20px * var(--z)), 9cqh, 6cqw); }
-    .price.big .ct { order: -1; flex-basis: 100%; margin: 0 !important; font-size: min(calc(48px * var(--z)), 30cqh, 17cqw); font-weight: 600; line-height: 1.05; white-space: nowrap; }
+    /* grote cijfers: de prijs zelf groter dan het woord, op een eigen regel */
+    .price.big .in { padding: 3cqh 5cqw; } .price.big .word { font-size: min(calc(28px * var(--z)), calc(20cqh / var(--l)), calc(70cqw / var(--c) / .6)); } .price.big .m { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .5em; font-size: min(calc(20px * var(--z)), 9cqh, 6cqw); }
+    .price.big .ct { order: -1; flex-basis: 100%; margin: 0 !important; font-size: min(calc(56px * var(--z)), 36cqh, 19cqw); font-weight: 600; line-height: 1.05; white-space: nowrap; }
     .price.big .ct .s { font-size: min(calc(20px * var(--z)), 9cqh, 5cqw); }
     .price .ct { font-variant-numeric: tabular-nums; } .price .m .ct:not(:first-child) { margin-left: .5em; } .price .m .s { font-weight: 400; }
     .rek { flex: 1; }
@@ -346,7 +363,7 @@ class MshKioskCard extends LitElement {
     .alarm { position: absolute; inset: 0; z-index: 5; background: #16a34a; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2cqh; font-size: 7cqmin; text-align: center; }
     .alarm b { font-size: 12cqmin; font-weight: 700; } .alarm ha-icon { --mdc-icon-size: 24cqmin; }
     @container (max-aspect-ratio: 1/1) {   /* staand: vlakken onder elkaar */
-      .r { flex-direction: column; } .r.x2, .r.x3 { flex-basis: 12%; }
+      .r { flex-direction: column; } .r.x2, .r.x3 { flex-basis: 12%; } .two > :last-child { flex-grow: 1.2; }
       header { flex-wrap: wrap; } header .txt { order: 9; flex-basis: 100%; }
     }
   `];

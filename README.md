@@ -306,7 +306,7 @@ Het kioskdashboard vult precies het scherm. Wat erop staat kies je zelf:
 
 | Vlak | Wat het laat zien |
 |---|---|
-| Stroomprijs in één kleur | goedkoop (groen), duur (rood) of gewoon (grijs), tot wanneer, en wat er daarna komt; volgt de groene en rode blokken of de prijs zelf |
+| Stroomprijs in één kleur | goedkoop (groen), duur (rood) of gewoon (grijs), tot wanneer, en wat er daarna komt; volgt de groene en rode blokken, of de prijs zelf met vijf kleuren van goedkoop tot duur |
 | Nu | huis, inkoop of verkoop, zon en batterij, als getallen, wijzers of energiestroom |
 | Slimme regels | per apparaat wat het doet en wanneer het aangaat, bijvoorbeeld de vaatwasser |
 | Prijsverloop | de prijs per uur, met de apparaten bij het uur waarop ze beginnen |
