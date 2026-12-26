@@ -155,6 +155,7 @@ class Regelaar:
         self._luisteraars: list[CALLBACK_TYPE] = []
         self._slot = asyncio.Lock()
         self._af: list[CALLBACK_TYPE] = []
+        self._afsluiten: CALLBACK_TYPE = lambda: None
         self._gestart: datetime | None = None
         self._nog_eens = False
 
@@ -184,7 +185,8 @@ class Regelaar:
             self._oud.append(self._lees(Regel(sid, oud["titel"], oud["koppeling"]), oud))
         self._af.append(async_at_started(self.hass, self._ha_gestart))
         # vóór de stop-melding: dan zijn de andere integraties nog in de lucht en komt het terugzetten aan
-        self._af.append(self.hass.async_add_shutdown_job(HassJob(self._ha_stopt, "mijnslimhuis regels terugzetten")))
+        # niet in _af: wie zich tijdens het afsluiten afmeldt, laat Home Assistant de volgende taak overslaan
+        self._afsluiten = self.hass.async_add_shutdown_job(HassJob(self._ha_stopt, "mijnslimhuis regels terugzetten"))
 
     @staticmethod
     def _lees(r: Regel, d: dict[str, Any]) -> Regel:
@@ -222,6 +224,7 @@ class Regelaar:
         async with self._slot:
             if self.hass.is_stopping:
                 return
+            self._afsluiten()
             self._stop_klokken()
             if self.entry.disabled_by is not None:
                 for r in self.regels.values():

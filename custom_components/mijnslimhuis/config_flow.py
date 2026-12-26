@@ -11,6 +11,8 @@ from homeassistant.config_entries import (
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
+from .accu_flow import ThuisbatterijFlow
+from .accusturing import SUBENTRY as SUBENTRY_ACCU
 from .const import (
     CHART_BOTH,
     CHART_BUY,
@@ -117,7 +119,7 @@ class MijnSlimHuisConfigFlow(ConfigFlow, domain=DOMAIN):
     @classmethod
     @callback
     def async_get_supported_subentry_types(cls, config_entry: ConfigEntry) -> dict[str, type[ConfigSubentryFlow]]:
-        return {SUBENTRY: SlimApparaatFlow}
+        return {SUBENTRY: SlimApparaatFlow, SUBENTRY_ACCU: ThuisbatterijFlow}
 
 
 class MijnSlimHuisOptionsFlow(OptionsFlowWithReload):

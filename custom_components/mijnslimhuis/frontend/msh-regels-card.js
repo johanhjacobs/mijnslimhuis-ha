@@ -21,6 +21,11 @@ const VERBRUIKERS = ["boiler", "auto", "apparaat"];
 const VAAT = { bezig: "Bezig", groen: "Start", inkoop_negatief: "Start", wacht: "Wacht op groen", geen_prijs: "Wacht op prijzen", overgeslagen: "Deze keer niet", doe_deur_dicht: "Doe de deur dicht", remote_moet_aan: "Zet Start op afstand aan", opstarten: "Even wachten",
   onbekend: "Niet bereikbaar" };
 const ACCU = { laden: "Laden uit het net", bewaren: "Bewaren", huis: "Huis voorzien", zelf: "Zelf regelen", onbekend: "Nog niet bekend" };
+const REGELT = { uit: ["Mijn Slim Huis regelt de batterijen niet", ""], regelt: ["Mijn Slim Huis regelt de batterijen", ""],
+  start: ["Mijn Slim Huis begint met regelen", ""], meter_weg: ["De batterijen staan stil", "De slimme meter meldt niets. Zodra hij er weer is, gaat het regelen vanzelf verder."],
+  accu_weg: ["Mijn Slim Huis regelt, maar mist een batterij", "Controleer of de batterij aan staat en wifi heeft."],
+  anders: ["Gestopt met regelen", "Iets anders stuurt deze batterijen ook aan, en twee regelaars werken elkaar tegen. Zet dat eerst uit en neem het dan opnieuw over."] };
+const MAG = { nom: "houdt de meter op nul", bewaren: "bewaart de lading voor duurdere uren", laden: "laadt uit het net" };
 const ACCU_VELD = ["Inhoud van de batterij", "Laadvermogen", "Ontlaadvermogen", "Ondergrens", "Bovengrens", "Rendement"];
 const KORT = 6;                                         // zoveel regels van het logboek meteen zichtbaar
 
@@ -264,19 +269,50 @@ class MshRegelsCard extends LitElement {
     if (!(w >= min && w <= max)) { veld.value = oud; this._flash(id, `Kies een getal van ${min} tot ${max}.`); return; }
     if (!await this._call(id, "number", "set_value", { value: w })) veld.value = oud;
   }
-  _accu(kleur) {
-    const c = this._config, st = this._st(c.accu);
+  async _accuDoe(wat) {
+    const id = this._config.accu_regelt;
+    this._accuBezig = true; this.requestUpdate();
+    try {
+      const { automatiseringen } = await this.hass.callWS({ type: "mijnslimhuis/batterij", wat });
+      this._accuVraag = wat === "bekijk" ? automatiseringen : null;
+    } catch (e) { this._accuVraag = null; this._flash(id, `Lukt niet: ${e?.message || e}`); }
+    this._accuBezig = false; this.requestUpdate();
+  }
+  /** Gekoppelde batterijen: wat ze doen, en voor de beheerder overnemen of teruggeven. */
+  _accuRegelt() {
+    const id = this._config.accu_regelt, st = this._st(id);
     if (!st || OFF.includes(st.state)) return nothing;
+    const d = st.attributes, [kop, uitleg] = REGELT[st.state], vraag = this._accuVraag, aan = !["uit", "anders"].includes(st.state);
+    const doet = (b) => (!b.bereikbaar ? "niet bereikbaar" : Math.abs(b.vermogen) < 15 ? "staat stil" : `${b.vermogen > 0 ? "levert" : "laadt"} ${Math.abs(b.vermogen)} W`);
+    return html`<div class="part"><p class="waarom"><b>${kop}</b>${d.mag ? html`: ${MAG[d.mag]}` : nothing}.${uitleg ? html` ${uitleg}` : nothing}</p>
+      ${(d.batterijen || []).map((b) => html`<div class="field"><span class="grow">${b.naam}<div class="hint">${doet(b)}</div></span><span>${b.laadniveau ?? "?"}%</span></div>`)}
+      ${!this._admin ? nothing : vraag ? html`<p class="waarom">${vraag.length ? html`Deze automatiseringen gaan uit, zodat er maar één regelt: <b>${vraag.map((a) => a.naam).join(", ")}</b>. Bij teruggeven gaan ze weer aan.`
+        : "Er zijn geen automatiseringen gevonden die deze batterijen aansturen."} Regelt de app van de batterij ook, zet dat dan daar uit.</p>
+        <div class="btns"><button class="btn" ?disabled=${this._accuBezig} @click=${() => this._accuDoe("overnemen")}><ha-icon icon="mdi:check"></ha-icon>Ja, neem over</button>
+          <button class="btn quiet" @click=${() => { this._accuVraag = null; this.requestUpdate(); }}>Nee</button></div>`
+      : html`<div class="btns">${aan ? nothing : html`<button class="btn" ?disabled=${this._accuBezig} @click=${() => this._accuDoe("bekijk")}><ha-icon icon="mdi:auto-mode"></ha-icon>Regelen overnemen</button>`}
+          ${aan || (d.uitgezet || []).length ? html`<button class="btn quiet" ?disabled=${this._accuBezig} @click=${() => this._accuDoe("teruggeven")}><ha-icon icon="mdi:undo"></ha-icon>Teruggeven</button>` : nothing}</div>
+          ${(d.uitgezet || []).length ? html`<div class="hint">Bij teruggeven gaan weer aan: ${d.uitgezet.join(", ")}.</div>` : nothing}`}
+      ${this._note(id)}</div>`;
+  }
+  _accu(kleur) {
+    const c = this._config, st = this._st(c.accu), regelt = this._st(c.accu_regelt);
+    if (!st || OFF.includes(st.state)) {
+      return !regelt ? nothing : html`<section class="box app"><div class="kop"><span class="rond"><ha-icon icon=${ICONS.batterij}></ha-icon></span>
+        <span class="naam"><h2>Thuisbatterij</h2></span></div>${this._accuRegelt()}</section>`;
+    }
+    const actief = regelt && !["uit", "anders", "unavailable", "unknown"].includes(regelt.state);
     const d = st.attributes, kl = { laden: kleur.g2, huis: kleur.d2 }[st.state];
     const kwh = (x) => `${String(x).replace(".", ",")} kWh`;
     return html`<section class="box app">
       <div class="kop"><span class="rond" style=${kl ? `background:${kl};color:#fff` : ""}><ha-icon icon=${ICONS.batterij}></ha-icon></span>
-        <span class="naam"><h2>Thuisbatterij</h2><span class="stand">${st.state === "onbekend" ? ACCU.onbekend : `Zou nu: ${ACCU[st.state].toLowerCase()}`}</span></span>
-        <span class="tag"><ha-icon icon="mdi:eye-outline"></ha-icon>Kijkt mee</span></div>
+        <span class="naam"><h2>Thuisbatterij</h2><span class="stand">${st.state === "onbekend" ? ACCU.onbekend : actief ? ACCU[st.state] : `Zou nu: ${ACCU[st.state].toLowerCase()}`}</span></span>
+        ${actief ? nothing : html`<span class="tag"><ha-icon icon="mdi:eye-outline"></ha-icon>Kijkt mee</span>`}</div>
       <p class="waarom">${d.tekst}</p>
       ${this._accuBalk(d.verloop, kleur)}
-      ${d.tot ? html`<p class="hint">Gerekend tot ${timeFmt(this.hass).when(ms(d.tot))}, met ${kwh(d.verbruik)} verbruik en ${kwh(d.zon)} zon. Er wordt niets aangestuurd.</p>` : nothing}
-      ${this._admin ? html`<div class="part ${this._hid}">${(c.accu_instellingen || []).map((id, i) => this._accuVeld(id, i))}</div>` : nothing}
+      ${d.tot ? html`<p class="hint">Gerekend tot ${timeFmt(this.hass).when(ms(d.tot))}, met ${kwh(d.verbruik)} verbruik en ${kwh(d.zon)} zon.${actief ? "" : " Er wordt niets aangestuurd."}</p>` : nothing}
+      ${this._accuRegelt()}
+      ${this._admin ? html`<div class="part ${this._hid}">${(c.accu_instellingen || []).map((id, i) => (regelt && i < 5 ? nothing : this._accuVeld(id, i)))}</div>` : nothing}
     </section>`;
   }
 

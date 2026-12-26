@@ -387,6 +387,7 @@ Voor een gebruiker die nog geen zijbalk heeft ingesteld, zet de integratie eenma
 | Beheer op afstand toestaan, Beheervelden ook voor familie tonen, 's Nachts automatisch bijwerken | switch |
 | Slimme regels gebruiken (in ontwikkeling, standaard uit, alleen in overleg met Mijn Slim Huis) | switch |
 | Advies voor de thuisbatterij: hoeveel kWh laden uit het net, wanneer bewaren en wanneer het huis voorzien. Kijkt alleen mee en stuurt niets aan (met slimme regels, dynamische prijzen en een batterij in Energie) | sensor, number |
+| Thuisbatterijen regelen (Zendure SolarFlow met lokale API, na *Thuisbatterij toevoegen* bij slimme regels): nul op de meter, twee batterijen in tegenfase en het laadplan. Standaard uit; met *Regelen overnemen* op Slimme regels gaan automatiseringen die dezelfde batterijen aansturen uit, met *Teruggeven* weer aan | sensor |
 | 24 uur toegang geven, Tijdelijke toegang nu stoppen; Tijdelijke toegang tot | button; sensor |
 | Dynamische stroomprijzen tonen, Huisverbruik tonen, Feestelijk, Fases op Start tonen | switch |
 | Huis in energiestroom, Zekering per fase | select |

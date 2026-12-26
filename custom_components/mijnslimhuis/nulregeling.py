@@ -1,0 +1,188 @@
+"""Nul op de meter met één of meer thuisbatterijen. Alleen rekenen, geen Home Assistant.
+
+Elke paar seconden: hoeveel vraagt het huis zonder de batterijen, en welke batterij doet wat? Tekens overal: positief is
+ontladen (naar het huis), negatief is laden. Het net is positief bij inkoop.
+
+Twee batterijen werken in tegenfase. De grootste houdt één richting vast, de andere vangt het korte heen en weer op. Zo
+schakelt de grote niet steeds om. Pas als het de andere kant op blijft gaan, draait de grote ook. Ze werken nooit tegen
+elkaar in, en er gaat nooit bewust stroom uit een batterij naar het net.
+"""
+from __future__ import annotations
+
+from collections import deque
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+
+NOM, BEWAREN, LADEN = "nom", "bewaren", "laden"        # wat er mag: beide kanten op, niets afgeven, vol uit het net
+
+DOEL_ONTLADEN = 50                                     # W inkoop die we overhouden, zodat er niets naar het net gaat
+DOEL_LADEN = -30                                       # W verkoop die we overhouden, zodat er niets van het net bij komt
+BEGIN = 100                                            # W; pas bij zoveel inkoop of verkoop beginnen
+MARGE = 25                                             # W; dichter bij het doel niet bijstellen
+TERUGKIJK = 8                                          # s; voorzichtig: de kleinste vraag van zo lang telt
+KLEINST = 25                                           # W; minder is stoppen
+BEGIN_NA = 8                                           # s; zo lang moet het duren voor een batterij begint
+DRAAI_NA = 60                                          # s; zo lang kan niemand helpen, dan draait de grote om
+DRAAI_NA_DEELS = 180                                   # s; de andere helpt al, maar het is niet genoeg
+RUST = 60                                              # s; zo lang blijft een batterij minstens in zijn richting
+NET_MAX = 5000                                         # W inkoop waar we bij laden uit het net onder blijven (één fase van 25 A)
+SPELING = 2                                            # %; leeg of vol, dan pas weer meedoen als er zoveel bij of af is
+
+
+@dataclass(frozen=True)
+class Toestel:
+    id: str
+    inhoud: float                                      # kWh
+    laden: int                                         # W
+    ontladen: int                                      # W
+    onder: float                                       # %
+    boven: float                                       # %
+
+
+@dataclass(frozen=True)
+class Meting:
+    soc: float                                         # %
+    vermogen: float                                    # W, zoals de batterij het zelf meet
+
+
+@dataclass
+class _Stand:
+    zet: int = 0                                       # W dat we vragen
+    richting: int = 0                                  # 1 ontladen, -1 laden, 0 nog niets gedaan
+    sinds: float = float("-inf")                       # laatste keer omgedraaid
+    leeg: bool = False
+    vol: bool = False
+
+
+@dataclass
+class NulRegeling:
+    toestellen: Sequence[Toestel]
+    _s: dict[str, _Stand] = field(default_factory=dict)
+    _hoofd: int = 0                                    # richting van de grootste
+    _vraag_sinds: dict[int, float] = field(default_factory=dict)
+    _tekort_sinds: float | None = None
+    _was: deque[tuple[float, float]] = field(default_factory=lambda: deque(maxlen=60))      # (tijd, vermogen samen)
+    _vragen: deque[tuple[float, float]] = field(default_factory=lambda: deque(maxlen=30))   # (tijd, vraag van het huis)
+
+    def __post_init__(self) -> None:
+        self.toestellen = sorted(self.toestellen, key=lambda t: -t.inhoud)
+        self._s = {t.id: _Stand() for t in self.toestellen}
+
+    @property
+    def hoofdrichting(self) -> int:
+        return self._hoofd
+
+    def stil(self) -> dict[str, int]:
+        """Alles op nul: de meter of alle batterijen zijn weg, of we stoppen."""
+        for s in self._s.values():
+            s.zet = 0
+        self._vraag_sinds.clear()
+        self._tekort_sinds = None
+        return {t.id: 0 for t in self.toestellen}
+
+    def stap(self, nu: float, net: float, metingen: Mapping[str, Meting], mag: str = NOM, doel: float = 100,
+             leeftijd: float = 0) -> dict[str, int]:
+        """Wat elke bereikbare batterij moet doen. nu in seconden, net in W, doel in % (alleen bij laden uit het net).
+
+        leeftijd: hoeveel seconden geleden de meter dit mat. Een batterij is dan alweer verder, dus tellen we op wat hij
+        toen deed. Zonder dat gaat de regeling slingeren bij een meter die maar af en toe iets meldt.
+        """
+        mee = [t for t in self.toestellen if t.id in metingen]
+        for t in self.toestellen:
+            if t.id not in metingen:
+                self._s[t.id].zet = 0
+        for t in mee:
+            self._grenzen(t, metingen[t.id].soc)
+        self._was.append((nu, sum(metingen[t.id].vermogen for t in mee)))
+        toen = min(self._was, key=lambda x: abs(x[0] - (nu - leeftijd)))[1]
+        vraag = net + toen                                               # wat het huis vraagt zonder deze batterijen
+        if mag == LADEN:
+            self._vraag_sinds.clear()
+            self._tekort_sinds = None
+            uit = self._uit_het_net(mee, metingen, vraag, doel)
+        else:
+            uit = self._nul(nu, mee, vraag, mag)
+        for t in mee:
+            s, w = self._s[t.id], uit.get(t.id, 0)
+            r = (w > 0) - (w < 0)
+            if r and r != s.richting:
+                s.richting, s.sinds = r, nu
+            s.zet = w
+        return {t.id: self._s[t.id].zet for t in mee}
+
+    def _grenzen(self, t: Toestel, soc: float) -> None:
+        s = self._s[t.id]
+        s.leeg = soc <= t.onder or (s.leeg and soc < t.onder + SPELING)
+        s.vol = soc >= t.boven or (s.vol and soc > t.boven - SPELING)
+
+    # ---- laden uit het net ----
+    def _uit_het_net(self, mee: list[Toestel], metingen: Mapping[str, Meting], vraag: float, doel: float) -> dict[str, int]:
+        ruimte = max(0.0, NET_MAX - vraag)
+        uit = {}
+        for t in mee:
+            if self._s[t.id].vol or metingen[t.id].soc >= doel:
+                continue
+            w = int(min(t.laden, ruimte) // 50 * 50)
+            if w:
+                uit[t.id] = -w
+                ruimte -= w
+        return uit
+
+    # ---- nul op de meter ----
+    def _nul(self, nu: float, mee: list[Toestel], vraag: float, mag: str) -> dict[str, int]:
+        bezig = sum(self._s[t.id].zet for t in mee)
+        self._vragen.append((nu, vraag))
+        laatst = [v for t, v in self._vragen if nu - t <= TERUGKIJK]
+        vraag = max(0.0, min(laatst)) if vraag > 0 else min(0.0, max(laatst))
+        kant = 1 if vraag > DOEL_ONTLADEN else -1 if vraag < DOEL_LADEN else 0
+        nodig = vraag - DOEL_ONTLADEN if kant > 0 else DOEL_LADEN - vraag if kant < 0 else 0.0
+        if (bezig > 0) - (bezig < 0) != kant:                            # beginnen of omdraaien: even aankijken
+            for andere in (1, -1):
+                if andere != kant:
+                    self._vraag_sinds.pop(andere, None)
+            if not kant or abs(vraag) < BEGIN or nu - self._vraag_sinds.setdefault(kant, nu) < BEGIN_NA:
+                return {}
+        if bezig * kant > 0 and abs(nodig - abs(bezig)) <= MARGE and not self._klopt_niet(mee, mag):
+            return {t.id: self._s[t.id].zet for t in mee}                # goed genoeg, niet blijven bijstellen
+        if nodig < KLEINST or (kant > 0 and mag == BEWAREN):
+            self._tekort_sinds = None
+            return {}
+        return self._verdeel(nu, mee, kant, nodig)
+
+    def _klopt_niet(self, mee: list[Toestel], mag: str) -> bool:
+        """Een batterij doet iets wat niet meer mag: leeg, vol, of er mag niets meer uit."""
+        return any((z := self._s[t.id].zet) > 0 and (self._s[t.id].leeg or mag == BEWAREN) or z < 0 and self._s[t.id].vol for t in mee)
+
+    def _verdeel(self, nu: float, mee: list[Toestel], kant: int, nodig: float) -> dict[str, int]:
+        kan = [t for t in mee if not (self._s[t.id].leeg if kant > 0 else self._s[t.id].vol)]
+        groot = self.toestellen[0]
+        self._hoofd = self._hoofd or kant
+        anderen = [t for t in kan if t is not groot]
+        if groot in kan and self._hoofd != kant:
+            over = nodig - sum(self._cap(t, kant) for t in anderen)
+            if over < BEGIN:
+                self._tekort_sinds = None
+            else:
+                if self._tekort_sinds is None:
+                    self._tekort_sinds = nu
+                if nu - self._tekort_sinds >= (DRAAI_NA_DEELS if anderen else DRAAI_NA):
+                    self._hoofd, self._tekort_sinds = kant, None
+        else:
+            self._tekort_sinds = None
+        volgorde = [groot, *anderen] if groot in kan and self._hoofd == kant else anderen
+        uit: dict[str, int] = {}
+        for t in volgorde:
+            s = self._s[t.id]
+            if s.richting == -kant and nu - s.sinds < RUST and t is not groot and len(volgorde) > 1:
+                continue                                                 # net nog andersom, en een ander kan het
+            # een tweede batterij pas erbij als het de moeite waard is
+            if nodig < (KLEINST if s.zet * kant > 0 or not uit else BEGIN):
+                break
+            w = int(min(nodig, self._cap(t, kant)))
+            uit[t.id] = kant * w
+            nodig -= w
+        return uit
+
+    @staticmethod
+    def _cap(t: Toestel, kant: int) -> int:
+        return t.ontladen if kant > 0 else t.laden

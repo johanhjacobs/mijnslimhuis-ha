@@ -17,6 +17,7 @@ from homeassistant.loader import async_get_integration
 
 from .const import CONF_DYNAMIC_PRICE, CONF_SMART_RULES, DOMAIN
 from .access import AccessManager
+from .accusturing import AccuSturing, accus, async_setup_accu_ws
 from .coordinator import SystemCoordinator
 from .energy_link import async_link_energy_dashboard, async_repair_energy_dashboard
 from .dashboards import async_remove_dashboards, async_setup_dashboards
@@ -46,7 +47,8 @@ class MshData:
     prices: PriceCoordinator | None = None
     regelaar: Regelaar | None = None                   # slimme regels, None als de optie uit staat
     nazorg: Regelaar | None = None                     # optie net uitgezet: alles terug naar gewoon
-    laadadvies: LaadAdviseur | None = None             # thuisbatterij, alleen meekijken
+    laadadvies: LaadAdviseur | None = None             # thuisbatterij, het laadplan
+    accusturing: AccuSturing | None = None             # gekoppelde batterijen; regelt pas na overnemen
 
 
 type MshConfigEntry = ConfigEntry[MshData]
@@ -55,6 +57,7 @@ type MshConfigEntry = ConfigEntry[MshData]
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async_setup_kiosk_acties(hass)
     async_setup_ingrijpen(hass)
+    async_setup_accu_ws(hass)
     return True
 
 
@@ -86,8 +89,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
         regelaar = Regelaar(hass, entry, hub, prices, mag=slim)
         await regelaar.async_start()
     entry.runtime_data = MshData(hub, coordinator, access, updater, prices, regelaar if slim else None, None if slim else regelaar)
+    if slim and accus(entry):
+        entry.runtime_data.accusturing = AccuSturing(hass, entry, hub)
+        await entry.runtime_data.accusturing.async_start()
     if geschikt(hub, prices, slim):
-        entry.runtime_data.laadadvies = LaadAdviseur(hass, entry, hub, prices)
+        entry.runtime_data.laadadvies = LaadAdviseur(hass, entry, hub, prices, entry.runtime_data.accusturing)
         entry.runtime_data.laadadvies.async_start()
         entry.async_on_unload(entry.runtime_data.laadadvies.async_stop)
 
@@ -172,6 +178,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool
         return False
     if (regelaar := entry.runtime_data.regelaar or entry.runtime_data.nazorg) is not None:
         await regelaar.async_stop()
+    if (sturing := entry.runtime_data.accusturing) is not None:
+        await sturing.async_stop()
     return True
 
 

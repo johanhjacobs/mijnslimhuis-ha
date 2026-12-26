@@ -17,7 +17,8 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
-from . import laadplan
+from . import laadplan, nulregeling
+from .accusturing import AccuSturing
 from .battery import async_energy_sources
 from .hub import MshHub
 from .laadplan import Accu, Plan, Uur
@@ -31,6 +32,7 @@ STANDEN = [LADEN, BEWAREN, HUIS, ZELF, ONBEKEND]
 STAND = {laadplan.LADEN: LADEN, laadplan.BEWAREN: BEWAREN, laadplan.HUIS: HUIS, laadplan.ZON: ZELF, laadplan.STIL: ZELF}
 
 ELKE = timedelta(minutes=5)                            # zo vaak opnieuw rekenen
+OUD = timedelta(minutes=20)                            # een ouder plan volgen we niet meer
 DAGEN = 7                                              # verwacht verbruik: gemiddelde per uur van zoveel dagen
 MINSTENS_UREN = 48                                     # minder geschiedenis is geen verwachting
 RAAR = 50                                              # kWh in een uur: meterwissel, telt niet mee
@@ -132,12 +134,16 @@ def tekst(plan: Plan, a: Accu) -> str:
 
 
 class LaadAdviseur:
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, hub: MshHub, prices: PriceCoordinator) -> None:
-        self.hass, self.entry, self.hub, self.prices = hass, entry, hub, prices
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, hub: MshHub, prices: PriceCoordinator,
+                 sturing: AccuSturing | None = None) -> None:
+        self.hass, self.entry, self.hub, self.prices, self.sturing = hass, entry, hub, prices, sturing
+        if sturing is not None:
+            sturing.advies = self
         self.stand = ONBEKEND
         self.gegevens: dict[str, Any] = {"tekst": "Nog aan het rekenen."}
         self._verbruik: Gemiddeld | None = None
         self._zon: Gemiddeld = {}
+        self._gerekend: datetime | None = None
         self._gemeten: datetime | None = None          # wanneer het verbruik voor het laatst is opgehaald
         self._luisteraars: list[CALLBACK_TYPE] = []
         self._af: list[CALLBACK_TYPE] = []
@@ -178,6 +184,8 @@ class LaadAdviseur:
 
     def accu(self) -> Accu | None:
         inhoud, laden, ontladen, onder, boven, rendement = (self.instelling(i) for i in INSTELLINGEN)
+        if self.sturing is not None:
+            return self.sturing.accu(rendement / 100)
         inhoud = inhoud or self.hub.battery_capacity()
         if not inhoud or boven <= onder:
             return None
@@ -231,15 +239,30 @@ class LaadAdviseur:
     @callback
     def reken(self) -> None:
         try:
-            self.stand, self.gegevens = self._advies(dt_util.utcnow())
+            nu = dt_util.utcnow()
+            self.stand, self.gegevens = self._advies(nu)
+            self._gerekend = nu
         except Exception:  # noqa: BLE001 - een fout hier mag de prijzen en de andere regels niet stilleggen
             _LOGGER.exception("Advies voor de thuisbatterij")
             self.stand, self.gegevens = ONBEKEND, {"tekst": "Er ging iets mis, zie het logboek van Home Assistant."}
         for functie in list(self._luisteraars):
             functie()
 
+    def nu(self) -> tuple[str, float]:
+        """Wat een gekoppelde batterij nu mag, en tot hoeveel procent bij laden uit het net. Is er geen vers plan, dan gewoon
+        nul op de meter: dat is nooit fout."""
+        nu = dt_util.utcnow()
+        if self._gerekend and nu - self._gerekend <= OUD:
+            for begin, eind, stand, procent in self.gegevens.get("verloop", []):
+                if datetime.fromisoformat(begin) <= nu < datetime.fromisoformat(eind):
+                    if stand == LADEN:
+                        return nulregeling.LADEN, procent
+                    return (nulregeling.BEWAREN if stand == BEWAREN else nulregeling.NOM), 100
+        return nulregeling.NOM, 100
+
     def _advies(self, nu: datetime) -> tuple[str, dict[str, Any]]:
-        accu, niveau = self.accu(), self.hub.battery_soc()
+        accu = self.accu()
+        niveau = self.sturing.laadniveau() if self.sturing else self.hub.battery_soc()
         if accu is None:
             return ONBEKEND, {"tekst": "Vul in hoeveel kWh er in de batterij past."}
         if niveau is None:

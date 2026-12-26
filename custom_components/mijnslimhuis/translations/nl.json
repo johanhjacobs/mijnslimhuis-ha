@@ -146,6 +146,17 @@
           "zelf": "Zelf regelen",
           "onbekend": "Nog niet bekend"
         }
+      },
+      "battery_control": {
+        "name": "Batterij: regelen",
+        "state": {
+          "uit": "Staat uit",
+          "regelt": "Regelt",
+          "start": "Begint",
+          "meter_weg": "Slimme meter weg",
+          "accu_weg": "Een batterij is weg",
+          "anders": "Gestopt: iets anders stuurt ook"
+        }
       }
     },
     "binary_sensor": {
@@ -674,6 +685,47 @@
           "description": "Een thermostaat heeft er twee. Kies welke je op het dashboard Slimme regels wilt zien.",
           "data": {
             "resultaat_waarde": "Temperatuur"
+          }
+        }
+      }
+    },
+    "thuisbatterij": {
+      "entry_type": "Thuisbatterij",
+      "initiate_flow": {
+        "user": "Thuisbatterij toevoegen",
+        "reconfigure": "Batterij wijzigen"
+      },
+      "abort": {
+        "staat_uit": "Slimme regels staan uit. Ze zijn in ontwikkeling: gebruik ze alleen in overleg met Johan. Aanzetten kan op het dashboard Systeem.",
+        "reconfigure_successful": "De batterij is gewijzigd."
+      },
+      "error": {
+        "niet_bereikbaar": "Op dit adres antwoordt geen Zendure. Controleer het adres, en of de lokale API van de batterij aan staat.",
+        "al_gekoppeld": "Deze batterij is al gekoppeld.",
+        "naam_leeg": "Vul een naam in.",
+        "grenzen": "De bovengrens moet minstens 10% boven de ondergrens liggen."
+      },
+      "step": {
+        "user": {
+          "title": "Welke batterij?",
+          "description": "Voor een Zendure SolarFlow met lokale API. Koppelen verandert niets aan de batterij: regelen begint pas als je dat op Slimme regels aanzet.",
+          "data": {
+            "adres": "IP-adres van de batterij"
+          },
+          "data_description": {
+            "adres": "Bijvoorbeeld 192.168.1.50. Geef de batterij in je router een vast adres."
+          }
+        },
+        "batterij": {
+          "title": "Klopt dit?",
+          "description": "Gevonden: {model}, nu {soc}% vol. Vermogen en grenzen komen uit de batterij; vul de inhoud zelf in.",
+          "data": {
+            "naam": "Naam",
+            "inhoud": "Inhoud",
+            "laden": "Laden, hoogstens",
+            "ontladen": "Ontladen, hoogstens",
+            "onder": "Ondergrens",
+            "boven": "Bovengrens"
           }
         }
       }

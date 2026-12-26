@@ -10,10 +10,12 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity import Entity, EntityCategory
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .accusturing import STANDEN as STANDEN_REGELT, AccuSturing
 from .const import DOMAIN
 from .laadadvies import INSTELLINGEN, STANDEN, Instelling, LaadAdviseur
 
 UNIQUE_ADVIES = "msh_battery_advice"
+UNIQUE_REGELT = "msh_battery_control"
 
 
 def uid(i: Instelling) -> str:
@@ -73,6 +75,43 @@ class LaadInstelling(_Basis, NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         self._adviseur.zet_instelling(self._i, value)
+
+
+class AccuRegelt(SensorEntity):
+    """Regelt Mijn Slim Huis de batterijen, en wat doet elke batterij?"""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_translation_key = "battery_control"
+    _attr_unique_id = UNIQUE_REGELT
+    _attr_icon = "mdi:home-battery"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = STANDEN_REGELT
+    _unrecorded_attributes = frozenset({"batterijen", "uitgezet"})
+
+    def __init__(self, sturing: AccuSturing) -> None:
+        self._sturing = sturing
+        self._attr_device_info = sturing.hub.device_info
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(self._sturing.luister(self.async_write_ha_state))
+
+    @property
+    def native_value(self) -> str:
+        return self._sturing.stand
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return self._sturing.toestand()
+
+
+def voeg_sturing_toe(hass: HomeAssistant, sturing: AccuSturing | None, add: AddConfigEntryEntitiesCallback) -> None:
+    if sturing is not None:
+        add([AccuRegelt(sturing)])
+        return
+    reg = er.async_get(hass)
+    if eid := reg.async_get_entity_id("sensor", DOMAIN, UNIQUE_REGELT):
+        reg.async_remove(eid)
 
 
 def voeg_advies_toe(hass: HomeAssistant, platform: str, adviseur: LaadAdviseur | None, add: AddConfigEntryEntitiesCallback) -> None:

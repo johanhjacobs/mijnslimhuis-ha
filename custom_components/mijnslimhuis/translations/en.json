@@ -146,6 +146,17 @@
           "zelf": "Regulate itself",
           "onbekend": "Not known yet"
         }
+      },
+      "battery_control": {
+        "name": "Battery: control",
+        "state": {
+          "uit": "Off",
+          "regelt": "Controlling",
+          "start": "Starting",
+          "meter_weg": "Smart meter unavailable",
+          "accu_weg": "A battery is unavailable",
+          "anders": "Stopped: something else is controlling too"
+        }
       }
     },
     "binary_sensor": {
@@ -674,6 +685,47 @@
           "description": "A thermostat has two. Choose which one you want to see on the smart rules dashboard.",
           "data": {
             "resultaat_waarde": "Temperature"
+          }
+        }
+      }
+    },
+    "thuisbatterij": {
+      "entry_type": "Home battery",
+      "initiate_flow": {
+        "user": "Add home battery",
+        "reconfigure": "Change battery"
+      },
+      "abort": {
+        "staat_uit": "Smart rules are off. They are in development: only use them in consultation with Johan. Turn them on on the System dashboard.",
+        "reconfigure_successful": "The battery has been changed."
+      },
+      "error": {
+        "niet_bereikbaar": "No Zendure answers at this address. Check the address and whether the local API of the battery is on.",
+        "al_gekoppeld": "This battery is already linked.",
+        "naam_leeg": "Enter a name.",
+        "grenzen": "The upper limit must be at least 10% above the lower limit."
+      },
+      "step": {
+        "user": {
+          "title": "Which battery?",
+          "description": "For a Zendure SolarFlow with local API. Linking changes nothing: control only starts when you turn it on under Smart rules.",
+          "data": {
+            "adres": "IP address of the battery"
+          },
+          "data_description": {
+            "adres": "For example 192.168.1.50. Give the battery a fixed address in your router."
+          }
+        },
+        "batterij": {
+          "title": "Is this right?",
+          "description": "Found: {model}, now {soc}% full. Power and limits come from the battery; enter the capacity yourself.",
+          "data": {
+            "naam": "Name",
+            "inhoud": "Capacity",
+            "laden": "Charging, at most",
+            "ontladen": "Discharging, at most",
+            "onder": "Lower limit",
+            "boven": "Upper limit"
           }
         }
       }
