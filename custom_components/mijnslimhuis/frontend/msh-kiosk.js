@@ -163,25 +163,52 @@ function renew(version) {
 function showNote(n) {
   shown = n.id;
   try { localStorage.setItem(NOTE_KEY, n.id); } catch (e) { /* privévenster */ }
+  strip(NOTE_ICONS[n.kind] || "mdi:bell-ring", n.title, n.text, n.sound);
+}
+
+/** Bericht in de strook onderaan: op de plek van het prijsverloop, de rest van het scherm blijft staan. Is dat verloop er
+ *  niet (uitgezet, of een ander scherm), dan even groot onderaan. */
+function strip(icon, title, text, sound) {
   note?.remove();
-  note = document.createElement("div");
-  note.id = "msh-kiosk-note";
-  note.style.cssText = "position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483647;background:#15803d;color:#fff;display:flex;"
-    + "flex-direction:column;align-items:center;justify-content:center;gap:3vmin;padding:5vmin;text-align:center;"
-    + "font:400 5vmin/1.25 Roboto,system-ui,sans-serif;user-select:none;-webkit-user-select:none";
-  const icon = document.createElement("ha-icon"), title = document.createElement("div"), text = document.createElement("div");
-  icon.icon = NOTE_ICONS[n.kind] || "mdi:bell-ring"; icon.style.cssText = "--mdc-icon-size:24vmin";
-  title.textContent = n.title; title.style.cssText = "font-size:9vmin;font-weight:700;line-height:1.1";
-  text.textContent = n.text;
-  note.append(icon, title, text);
-  const el = note, close = () => el.remove();
+  const el = note = document.createElement("div"), sign = document.createElement("ha-icon"), words = document.createElement("div");
+  const lines = [[title, 700, 0.36], [text, 400, 0.24]].filter(([x]) => x).map(([x, weight, size]) => {
+    const d = document.createElement("div");
+    d.textContent = x;
+    d.style.cssText = `font-weight:${weight};line-height:1.2;overflow:hidden;text-overflow:ellipsis`;
+    words.appendChild(d);
+    return [d, size];
+  });
+  el.id = "msh-kiosk-note";
+  el.setAttribute("role", "status");
+  el.style.cssText = "position:fixed;box-sizing:border-box;z-index:2147483647;background:#15803d;color:#fff;display:flex;align-items:center;"
+    + "border-radius:14px;overflow:hidden;font-family:Roboto,system-ui,sans-serif;user-select:none;-webkit-user-select:none";
+  sign.icon = icon; sign.style.flex = "none";
+  words.style.cssText = "flex:1;min-width:0";
+  el.append(sign, words);
+  document.body.appendChild(el);
+  const place = () => {
+    const r = window.mshKioskCourse?.(), there = r && r.width > 0 && r.height > 0;
+    const h = Math.max(there ? r.height : 0, 96), w = there ? r.width : innerWidth - 28, bottom = there ? innerHeight - r.bottom : 14;
+    Object.assign(el.style, { left: `${there ? r.left : 14}px`, width: `${w}px`, height: `${h}px`, bottom: `${bottom}px`, padding: `0 ${h * 0.25}px`, gap: `${h * 0.22}px` });
+    sign.style.setProperty("--mdc-icon-size", `${h * 0.6}px`);
+    for (const [d, size] of lines) {                   // zo groot als het past: van een afstand te lezen
+      const px = h * size * (lines.length > 1 ? 1 : 1.2);
+      d.style.fontSize = `${px}px`;
+      d.style.whiteSpace = "nowrap";
+      const fits = d.clientWidth / d.scrollWidth;
+      if (fits < 0.62) { d.style.whiteSpace = "normal"; d.style.maxHeight = "2.4em"; d.style.fontSize = `${Math.min(px, h * 0.22)}px`; }   // twee regels
+      else if (fits < 1) d.style.fontSize = `${Math.floor(px * fits * 0.97)}px`;
+    }
+  };
+  const close = () => { el.remove(); window.removeEventListener("resize", place); };
+  place();
+  window.addEventListener("resize", place);
   el.addEventListener("click", (e) => { e.stopPropagation(); close(); });
   setTimeout(close, (opts?.note_for || 20) * 1000);
-  document.body.appendChild(el);
-  if (n.sound) setTimeout(ring, 500);                  // net gewekt: even wachten, anders breekt het geluid af
+  if (sound) setTimeout(ring, 500);                    // net gewekt: even wachten, anders breekt het geluid af
   // kort oplichten, zodat je ook ziet dat er een nieuw bericht is als er nog een stond
   el.animate?.([{ opacity: 0 }, { opacity: 1 }], 400);
-  icon.animate?.([{ transform: "scale(.6)" }, { transform: "scale(1.15)" }, { transform: "none" }], 600);
+  sign.animate?.([{ transform: "scale(.6)" }, { transform: "scale(1.15)" }, { transform: "none" }], 600);
 }
 
 // ---------- lus ----------
@@ -239,7 +266,7 @@ async function init() {
   // Pas touchend zegt dat hij echt los is.
   window.addEventListener("pointerup", release, true);
   window.addEventListener("click", prime, true);
-  window.addEventListener("msh-kiosk-alert", () => { if (isOn() && opts.sound) ring(); });   // msh-kiosk-card.js
+  window.addEventListener("msh-kiosk-alert", ({ detail: d }) => { if (isOn()) strip(d.icon, d.title, "", opts.sound); });   // msh-kiosk-card.js
   for (const ev of ["touchend", "touchcancel"]) window.addEventListener(ev, release, { capture: true, passive: true });
   try { shown = localStorage.getItem(NOTE_KEY); } catch (e) { /* privévenster */ }
   document.addEventListener("visibilitychange", () => { if (!document.hidden) sendBeat(); });

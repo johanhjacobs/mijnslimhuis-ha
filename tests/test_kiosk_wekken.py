@@ -172,3 +172,37 @@ async def test_open_page_gets_message_at_once(hass, kiosk, hass_ws_client, freez
     assert (await client.receive_json())["success"]
     await kiosk.call("try")
     assert (await client.receive_json())["event"]["title"] == "Proefbericht"
+
+
+async def test_screen_sensor_remembers_why(hass, kiosk):
+    """De sensor bewaart wanneer het scherm aan was en waardoor."""
+    sensor = (await kiosk.call("get"))["result"]["screen"]
+
+    def stand():
+        st = hass.states.get(sensor)
+        return st.state, st.attributes.get("waardoor"), st.attributes.get("bericht")
+
+    kiosk.wekker.async_stop()                           # opnieuw starten, nu met de verzette klok
+    kiosk.wekker.async_start()
+    assert stand()[0] == "unknown"                      # net gestart: de tablet mag nog verbinden
+    await kiosk.verder(120)
+    assert stand() == ("off", None, None)
+    await kiosk.regel()
+    await kiosk.verder(10, scherm=True)
+    assert stand() == ("on", "bericht", "Vaatwasser is begonnen")
+    await kiosk.verder(60, scherm=True)
+    assert stand()[0] == "on"
+    await kiosk.verder(40)
+    assert stand() == ("off", None, None)
+    kiosk.wekker.async_teken(False)                     # een browser elders telt niet
+    assert stand()[0] == "off"
+    await kiosk.verder(10, scherm=True)                 # niemand vroeg erom: aangeraakt
+    assert stand()[:2] == ("on", "hand")
+    await kiosk.verder(40)
+    await kiosk.actie("wekken")
+    await kiosk.verder(10, scherm=True)
+    assert stand()[:2] == ("on", "automatisering")
+    await kiosk.verder(40)
+    await kiosk.call("try")
+    await kiosk.verder(10, scherm=True)
+    assert stand()[:2] == ("on", "proefbericht")

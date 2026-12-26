@@ -320,8 +320,9 @@ Het kioskdashboard vult precies het scherm. Wat erop staat kies je zelf:
 | Tik op een getal, de zon of de prijs | geschiedenis van dat vermogen, zon van vandaag of morgen per uur, of alle stroomprijzen; met een grote knop Terug, en na een minuut vanzelf terug |
 | Tik op het weer | de komende 24 uur per uur, met erboven of het droog blijft |
 | Tik op een apparaat | wat het gaat doen, en zelf ingrijpen: vaatwasser nu starten, later of deze keer niet; warm water en verwarming nu extra of zuinig; andere apparaten nu aan of uit. Alles loopt vanzelf af. De beheerder kan dit uitzetten |
-| Berichten | berichten van slimme regels, zoals "Vaatwasser is begonnen", groot in beeld en met geluid (dat speelt de pagina, of anders een melding); ze wekken het scherm, ook 's nachts, en blijven zo lang staan als je kiest. Laat een iPad pas geluid toe na een tik, dan vraagt de kiosk daarom; op de pagina Kiosk staat hoe het altijd mag |
-| Groot bericht | 20 seconden over het hele scherm als een slimme regel een apparaat aanzet |
+| Berichten | berichten van slimme regels, zoals "Vaatwasser is begonnen", in een strook onderaan (op de plek van het prijsverloop) en met geluid (dat speelt de pagina, of anders een melding); ze wekken het scherm, ook 's nachts, en blijven zo lang staan als je kiest. Laat een iPad pas geluid toe na een tik, dan vraagt de kiosk daarom; op de pagina Kiosk staat hoe het altijd mag |
+| Bericht als iets aangaat | in dezelfde strook, als een slimme regel een apparaat aanzet |
+| Scherm aan of uit | de sensor `Kiosk scherm` bewaart wanneer het scherm van de tablet aan was; op de pagina Kiosk een tijdlijn van 24 uur, met waardoor het aanging |
 | Kleuren, klok, weer, eigen tekst | licht, donker of vanzelf, en wat er bovenaan staat |
 
 Wijzigingen werken meteen op het scherm. Na 2 minuten niet aanraken gaat de tablet terug naar het eerste scherm, en elke nacht om 4 uur laadt hij de pagina opnieuw. Tik linksboven 5 keer snel, of houd 3 seconden vast, om de kioskmodus even uit te zetten.
@@ -331,7 +332,7 @@ Wanneer het scherm aan moet zijn, verschilt per huis. Dat regel je met een eigen
 | Voor automatiseringen | Wat het doet |
 |---|---|
 | actie `mijnslimhuis.kiosk_wekken` | zet het scherm aan; is het al aan, dan gebeurt er niets, dus herhaal hem gerust elke halve minuut |
-| actie `mijnslimhuis.kiosk_bericht` | zet een `titel` en `tekst` groot op het scherm, naar keuze met `geluid` en `wekken` |
+| actie `mijnslimhuis.kiosk_bericht` | zet een `titel` en `tekst` in de strook onderaan het scherm, naar keuze met `geluid` en `wekken` |
 | gebeurtenis `mijnslimhuis_bericht` | een slimme regel heeft iets te melden, met `soort`, `apparaat`, `titel` en `tekst` |
 
 ### Zijbalk

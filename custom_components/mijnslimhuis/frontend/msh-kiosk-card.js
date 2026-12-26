@@ -9,7 +9,7 @@ import { MAX_W } from "./msh-start-card.js";
 import "./msh-stroomprijzen-card.js";
 import { weerIcoon } from "./msh-weer.js";
 
-const HOUR = 3600000, ALERT_FOR = 20000, MARK = 26;
+const HOUR = 3600000, MARK = 26;
 const DETAIL_FOR = 60000;         // zo lang niet aangeraakt: detailscherm dicht
 const OFF = ["unknown", "unavailable", ""];
 const SUN_TEXT_LIGHT = "#b8860b", HOUSE = "#f57c00";
@@ -35,7 +35,7 @@ const merge = (list) => {
 class MshKioskCard extends LitElement {
   static properties = {
     hass: { attribute: false }, options: { attribute: false },   // options: alleen in het voorbeeld op de beheerpagina
-    _config: { state: true }, _alert: { state: true }, _wide: { state: true },
+    _config: { state: true }, _wide: { state: true },
     _detail: { state: true },   // {what, title}: scherm na een tik, zie _open
     _ask: { state: true }, _busyWith: { state: true }, _said: { state: true },   // ingrijpen: wacht op bevestiging, bezig, uitkomst
   };
@@ -54,11 +54,12 @@ class MshKioskCard extends LitElement {
   }
   disconnectedCallback() {
     super.disconnectedCallback();
-    clearInterval(this._clock); clearTimeout(this._alertTimer);
+    clearInterval(this._clock);
     window.removeEventListener("msh-kiosk-options", this._again);
     window.removeEventListener("msh-kiosk-home", this._close); clearTimeout(this._detailTimer);
   }
   updated() {
+    if (!this.options) window.mshKioskCourse = () => this.renderRoot.querySelector(".course")?.getBoundingClientRect();   // plek voor een bericht
     if (!this.options) followConfig(this, "slimhuis-kiosk");
     this._watch();
     this._wide = this.renderRoot.querySelector(".bars")?.clientWidth || this._wide;   // voor de rondjes boven de balken
@@ -278,10 +279,7 @@ class MshKioskCard extends LitElement {
       this._was.set(a.id, busy);
       if (a.soort === "vaatwasser" && this._o.notes) continue;            // daarvan komt al een bericht met de tekst (msh-kiosk.js)
       if (!this._o.alert || was !== false || !busy || this._st(a.meekijken)?.state === "on") continue;
-      this._alert = { icon: RULE_ICONS[a.soort] || RULE_ICONS.apparaat, name: a.naam };
-      clearTimeout(this._alertTimer);
-      this._alertTimer = setTimeout(() => { this._alert = null; }, ALERT_FOR);
-      window.dispatchEvent(new CustomEvent("msh-kiosk-alert"));
+      window.dispatchEvent(new CustomEvent("msh-kiosk-alert", { detail: { icon: RULE_ICONS[a.soort] || RULE_ICONS.apparaat, title: `${a.naam} gaat nu aan` } }));   // msh-kiosk.js
     }
   }
 
@@ -412,7 +410,6 @@ class MshKioskCard extends LitElement {
       ${course === nothing ? nothing : html`<div class="r" style="flex-grow:${cols ? 1.5 : 2}">${course}</div>`}
       ${!empty ? nothing : html`<p class="empty">Kies op de pagina Kiosk wat hier moet staan.</p>`}
       ${this._detailView(hass, rules)}
-      ${this._alert ? html`<div class="alarm" @click=${() => { this._alert = null; }}><ha-icon icon=${this._alert.icon}></ha-icon><b>${this._alert.name}</b><span>gaat nu aan</span></div>` : nothing}
     </div>`;
   }
 
@@ -497,8 +494,6 @@ class MshKioskCard extends LitElement {
     .knop b { display: block; font-size: 22px; font-weight: 600; } .knop small { display: block; font-size: 16px; color: var(--secondary-text-color); margin-top: 3px; }
     .vraag { margin-top: 24px; } .vraag > b { font-size: 28px; font-weight: 600; } .vraag > div { display: flex; gap: 14px; margin-top: 18px; }
     .vraag .knop { flex: 1; justify-content: center; text-align: center; } .knop.ja { background: #15803d; border-color: #15803d; color: #fff; }
-    .alarm { position: absolute; inset: 0; z-index: 5; background: #16a34a; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2cqh; font-size: 7cqmin; text-align: center; }
-    .alarm b { font-size: 12cqmin; font-weight: 700; } .alarm ha-icon { --mdc-icon-size: 24cqmin; }
     @container (max-aspect-ratio: 1/1) {   /* staand: vlakken onder elkaar */
       .r { flex-direction: column; } .r.x2, .r.x3 { flex-basis: 12%; } .two > :last-child { flex-grow: 1.2; }
       header { flex-wrap: wrap; } header .txt { order: 9; flex-basis: 100%; }

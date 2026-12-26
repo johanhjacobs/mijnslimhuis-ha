@@ -21,7 +21,7 @@ from homeassistant.components import websocket_api
 from homeassistant.components.frontend.storage import async_user_store
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ServiceValidationError
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 from homeassistant.loader import async_get_integration
@@ -29,7 +29,7 @@ from homeassistant.util import slugify
 
 from .const import DOMAIN
 from .dashboards import URL_KIOSK, URL_PRIJZEN, URL_START, URL_SYSTEEM
-from .kiosk_wekken import SIGNAAL, Wekker
+from .kiosk_wekken import PROEF, SCHERM_ID, SIGNAAL, WEKKER, Wekker
 from .prices import BLOCK_HOURS
 
 _LOGGER = logging.getLogger(__name__)
@@ -37,7 +37,6 @@ _LOGGER = logging.getLogger(__name__)
 USERNAME = "kiosk"
 USER_DATA_KEY = f"{DOMAIN}_kiosk"      # ook in frontend/msh-kiosk.js
 MIN_PASSWORD = 4
-WEKKER = f"{DOMAIN}_kiosk_wekker"
 SCREENS = {"kiosk": URL_KIOSK, "start": URL_START, "prijzen": URL_PRIJZEN}
 TILES = ("prijs", "nu", "regels", "verloop", "zon", "sensoren")
 # per keuze: (standaard, wat mag)
@@ -56,7 +55,7 @@ OPTIONS: dict[str, tuple[Any, Any]] = {
     "tint": (False, bool),                                     # hele scherm in de kleur van de prijs
     "tips": (True, bool),
     "control": (True, bool),                                   # tik op een apparaat: zelf ingrijpen (ingrijpen.py)
-    "alert": (True, bool),                                     # groot bericht als een apparaat begint
+    "alert": (True, bool),                                     # bericht als een apparaat begint
     "clock": (True, bool),
     "weather": (True, bool),
     "text": ("", vol.All(str, vol.Length(max=60))),
@@ -128,6 +127,7 @@ async def _async_info(hass: HomeAssistant) -> dict[str, Any]:
         "tablets": _tablets(hass, user),
         "awake": (w := hass.data.get(WEKKER)) is not None and w.in_beeld,
         "wake_result": w.uitslag if w is not None else None,
+        "screen": er.async_get(hass).async_get_entity_id("binary_sensor", DOMAIN, SCHERM_ID),
         "sound_by": w.klonk if w is not None else None,
         "sound_may": w.mag_geluid if w is not None else None,
         "wake_error": w.fout if w is not None else None,
@@ -317,9 +317,9 @@ async def ws_sounded(hass: HomeAssistant, connection: websocket_api.ActiveConnec
 @websocket_api.require_admin
 @callback
 def ws_try(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """Proefbericht: wekt de tablet en staat groot in beeld."""
+    """Proefbericht: wekt de tablet en staat in de strook onderaan."""
     if (wekker := hass.data.get(WEKKER)) is not None:
-        wekker.async_bericht("Proefbericht", "Zo zie je straks een bericht van de vaatwasser.", geluid=wekker.o["sound"])
+        wekker.async_bericht("Proefbericht", "Zo zie je straks een bericht van de vaatwasser.", PROEF, geluid=wekker.o["sound"])
     connection.send_result(msg["id"])
 
 

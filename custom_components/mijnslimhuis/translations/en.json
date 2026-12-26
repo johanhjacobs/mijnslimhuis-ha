@@ -139,6 +139,9 @@
       }
     },
     "binary_sensor": {
+      "kiosk_screen": {
+        "name": "Kiosk screen"
+      },
       "p1_online": {
         "name": "P1 meter online"
       },
@@ -644,7 +647,7 @@
     },
     "kiosk_bericht": {
       "name": "Kiosk: show message",
-      "description": "Shows a large message on the kiosk screen. Choose how long it stays on the Kiosk page.",
+      "description": "Shows a message in the strip at the bottom of the kiosk screen. Choose how long it stays on the Kiosk page.",
       "fields": {
         "titel": {
           "name": "Title",

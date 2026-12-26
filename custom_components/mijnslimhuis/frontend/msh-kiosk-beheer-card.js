@@ -4,6 +4,7 @@ import { LitElement, html, nothing, css } from "./lit.js";
 import { baseStyles, followConfig } from "./msh-common.js";
 import { GELUIDEN, geluidUrl } from "./msh-geluid.js";
 import "./msh-kiosk-card.js";
+import "./msh-scherm.js";
 
 const TILES = { prijs: ["Stroomprijs in één kleur", "mdi:traffic-light-outline"], nu: ["Nu: huis, net, zon en batterij", "mdi:lightning-bolt-outline"],
   regels: ["Slimme regels met tijden", "mdi:auto-mode"], verloop: ["Prijsverloop per uur", "mdi:chart-bar"],
@@ -122,7 +123,7 @@ class MshKioskBeheerCard extends LitElement {
       ${on("regels") ? html`<section class="box"><h2>Slimme regels</h2>
         ${this._config.kiosk.apparaten.length ? nothing : html`<p class="txt">Er is nog geen apparaat gekoppeld, dus dit vlak staat nog niet op het scherm.</p>`}
         ${this._flag("control", "Zelf ingrijpen met een tik", "Zoals: vaatwasser nu starten, of deze keer niet. Iedereen bij het scherm kan dit; van buitenshuis niet.")}
-        ${this._flag("alert", "Groot bericht als iets aangaat", "20 seconden over het hele scherm.")}</section>` : nothing}
+        ${this._flag("alert", "Bericht als iets aangaat", "In de strook onderaan, even op de plek van het prijsverloop.")}</section>` : nothing}
       ${on("sensoren") ? this._own() : nothing}`;
   }
 
@@ -154,6 +155,7 @@ class MshKioskBeheerCard extends LitElement {
       ${this._select("Tablet", o.wake_tablet, [["", list.length ? "Niet gebruiken" : "Geen tablet gevonden"], ...list], (v) => this._set("wake_tablet", v))}
       ${o.wake_tablet ? html`<div class="field"><span class="grow">Scherm nu</span><span class="sel">${this._k.awake ? "aan" : "uit"}</span></div>
         <div class="btns"><button class="btn" ?disabled=${this._trying} @click=${async () => { this._trying = true; await this._try(); this._trying = false; this.requestUpdate(); }}><ha-icon icon="mdi:bell-ring-outline"></ha-icon>Proefbericht</button></div>${this._note("try")}
+        ${this._k.screen ? html`<msh-scherm .hass=${this.hass} .entity=${this._k.screen}></msh-scherm>` : nothing}
         <p class="hint">De tablet gaat vanzelf uit en gaat aan met een melding. Zet daarvoor op de iPad: Instellingen, Toegankelijkheid, Begeleide toegang,
           Automatisch slot op 15 minuten. Laat in de Home Assistant-app Keep screen on uit.</p>
         <p class="hint">Niet storen en Slaap houden de melding tegen: zet ze uit bij Instellingen, Focus. Zet daar ook Deel tussen apparaten uit, anders
@@ -161,14 +163,14 @@ class MshKioskBeheerCard extends LitElement {
         <p class="hint">Wanneer het scherm aan moet zijn, bepaal je zelf met een automatisering en de actie <b>Kiosk: scherm wekken</b>. Voor een eigen
           bericht is er <b>Kiosk: bericht tonen</b>.</p>` : nothing}</section>
       <section class="box"><h2>Berichten</h2>
-        ${this._flag("notes", "Berichten van slimme regels", "Zoals: vaatwasser staat klaar of is begonnen. Groot in beeld, ook ’s nachts. Zet dit uit als je dat met een automatisering regelt.")}
+        ${this._flag("notes", "Berichten van slimme regels", "Zoals: vaatwasser staat klaar of is begonnen. In de strook onderaan, ook ’s nachts. Zet dit uit als je dat met een automatisering regelt.")}
         ${o.notes || o.alert ? html`${this._flag("sound", "Met geluid", "Het volume is dat van de tablet.")}
           ${o.sound ? html`${this._pick("chime", "Welk geluid", GELUIDEN)}<div class="btns"><button class="btn quiet" @click=${() => new Audio(geluidUrl(o.chime)).play()}><ha-icon icon="mdi:volume-high"></ha-icon>Beluisteren</button></div>` : nothing}` : nothing}
         ${this._pick("note_for", "Zo lang in beeld", { 10: "10 seconden", 20: "20 seconden", 30: "30 seconden", 60: "1 minuut", 120: "2 minuten", 300: "5 minuten" }, Number)}
         <p class="hint">Een tik op het scherm haalt een bericht meteen weg.</p>
         ${o.sound && ["tik", "nee"].includes(this._k?.sound_may) ? html`<div class="field"><span class="grow">Geluid op de tablet</span><span class="sel">${
           this._k.sound_may === "nee" ? "nu geblokkeerd" : "mag tot de pagina herlaadt"}</span></div>
-          <p class="hint">De tablet laat pas geluid toe na een tik op het scherm, en na elke update opnieuw. Zo mag het altijd: ga op de tablet in de Home Assistant-app naar Instellingen, Companion app, Foutopsporing, WKWebView-mediaweergave, haal het vinkje bij Audio weg en sluit de app helemaal af.</p>` : nothing}</section>`;
+          <p class="hint">De tablet laat pas geluid toe na een tik op het scherm, en na elke update opnieuw. Zo mag het altijd: ga op de tablet in de Home Assistant-app naar Instellingen, Companion app, Foutopsporing. Tik onderaan 10 keer op het huisje, dan verschijnt Ontwikkelaar. Tik daar op WKWebView-mediaweergave, haal het vinkje bij Audio weg en sluit de app helemaal af.</p>` : nothing}</section>`;
   }
   async _try() {
     try {

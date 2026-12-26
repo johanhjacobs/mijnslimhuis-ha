@@ -139,6 +139,9 @@
       }
     },
     "binary_sensor": {
+      "kiosk_screen": {
+        "name": "Kiosk scherm"
+      },
       "p1_online": {
         "name": "P1-meter online"
       },
@@ -644,7 +647,7 @@
     },
     "kiosk_bericht": {
       "name": "Kiosk: bericht tonen",
-      "description": "Zet een bericht groot op het scherm van de kiosk. Hoe lang het blijft staan, kies je op de pagina Kiosk.",
+      "description": "Zet een bericht in de strook onderaan het scherm van de kiosk. Hoe lang het blijft staan, kies je op de pagina Kiosk.",
       "fields": {
         "titel": {
           "name": "Titel",

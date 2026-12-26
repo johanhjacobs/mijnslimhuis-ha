@@ -33,8 +33,14 @@ NIEUW_NA = timedelta(seconds=150)                    # zo lang niet gevraagd: er
 GELUID_NA = 8                                          # seconden na het stille wekken: nog geen teken, dan nog eens met geluid
 GELUID_TOT = timedelta(minutes=1)                      # komt het scherm later pas aan, dan geen geluid meer
 BERICHT_GELDIG = timedelta(minutes=10)
+DOOR_ONS = timedelta(seconds=60)                       # gaat het scherm zo snel na een melding aan, dan kwam het daardoor
+NA_START = 90                                          # seconden: zo lang mag de tablet na een herstart doen over verbinden
+PROEF = "proef"                                        # soort van het proefbericht
 TAG = f"{DOMAIN}_kiosk"
+WEKKER = f"{DOMAIN}_kiosk_wekker"                      # hass.data
+SCHERM_ID = "msh_kiosk_screen"                          # sensor: staat het scherm aan
 SIGNAAL = f"{DOMAIN}_kiosk_bericht"                     # nieuw bericht, meteen naar de open pagina
+SIGNAAL_SCHERM = f"{DOMAIN}_kiosk_scherm"               # scherm aan of uit, of andere keuzes
 
 
 @dataclass
@@ -69,15 +75,21 @@ class Wekker:
         self._met_geluid = False                       # is er bij dit wekken al een melding met geluid geweest
         self.klonk: str | None = None                  # wie het laatste geluid speelde: pagina of melding
         self.mag_geluid: str | None = None             # laat de tablet geluid toe: altijd, tik (tot herladen) of nee
+        self.scherm: bool | None = None                # aan of uit, voor de sensor met geschiedenis (None: nog niet bekend)
+        self.waardoor: dict[str, str] = {}             # waarom het scherm aanging
+        self._reden: dict[str, str] = {}               # waarvoor we het laatst wekten
+        self._uit: CALLBACK_TYPE | None = None         # straks: te lang niets gehoord, dus uit
         self._los: CALLBACK_TYPE | None = None
 
     @callback
     def async_start(self) -> None:
         self._los = self.hass.bus.async_listen(EVENT_BERICHT, self._van_regel)
+        self._uit = async_call_later(self.hass, NA_START, self._scherm_uit)
+        async_dispatcher_send(self.hass, SIGNAAL_SCHERM)
 
     @callback
     def async_stop(self) -> None:
-        for wat in ("_los", "_luid"):
+        for wat in ("_los", "_luid", "_uit"):
             if (los := getattr(self, wat)) is not None:
                 los()
                 setattr(self, wat, None)
@@ -86,6 +98,7 @@ class Wekker:
     def async_options(self, options: dict[str, Any]) -> None:
         """Nieuwe keuzes van de beheerpagina."""
         self.o = options
+        async_dispatcher_send(self.hass, SIGNAAL_SCHERM)
 
     @property
     def aan_het_werk(self) -> bool:
@@ -106,6 +119,7 @@ class Wekker:
             return
         wacht = OPNIEUW[min(self.pogingen, len(OPNIEUW)) - 1] if self.pogingen else timedelta(0)
         if self.gewekt is None or nu - self.gewekt >= wacht:
+            self._reden = {"waardoor": "automatisering"}
             self._wek()
 
     @callback
@@ -169,6 +183,7 @@ class Wekker:
         if not self.in_beeld and wekken:
             # een geluid tijdens het wekken breekt af; dat van het bericht speelt de pagina zelf als het scherm aan is
             self.pogingen, self.klonk = 0, None
+            self._reden = {"waardoor": "proefbericht"} if soort == PROEF else {"waardoor": "bericht", "bericht": titel}
             self._wek(luid=geluid)
 
     @callback
@@ -182,10 +197,31 @@ class Wekker:
     # ---------- de tablet ----------
 
     @callback
+    def _scherm_aan(self, nu: datetime) -> None:
+        """Elk teken stelt het uitgaan uit. Ging het scherm net aan, dan onthouden waardoor."""
+        if self._uit is not None:
+            self._uit()
+        self._uit = async_call_later(self.hass, IN_BEELD, self._scherm_uit)
+        if self.scherm:
+            return
+        if self.pogingen and self.gewekt is not None and nu - self.gewekt < DOOR_ONS:
+            self.waardoor = self._reden
+        else:
+            self.waardoor = {"waardoor": "herstart" if self.scherm is None else "hand"}
+        self.scherm = True
+        async_dispatcher_send(self.hass, SIGNAAL_SCHERM)
+
+    @callback
+    def _scherm_uit(self, _nu: datetime) -> None:
+        self._uit, self.scherm, self.waardoor = None, False, {}
+        async_dispatcher_send(self.hass, SIGNAAL_SCHERM)
+
+    @callback
     def async_teken(self, app: bool, geluid: str | None = None) -> dict[str, Any]:
         """De pagina is in beeld. Antwoord: welk bericht hoort op het scherm."""
         nu = dt_util.utcnow()
         if app:                                        # een browser elders als kiosk zegt niets over de tablet
+            self._scherm_aan(nu)
             if self.pogingen and self.gewekt is not None:
                 self.uitslag = {"seconds": round((nu - self.gewekt).total_seconds()), "sound": self._met_geluid}
             self.teken, self.pogingen, self.mag_geluid = nu, 0, geluid

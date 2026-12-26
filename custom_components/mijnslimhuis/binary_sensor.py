@@ -18,6 +18,7 @@ from . import MshConfigEntry
 from .const import CONF_SOLAR_THRESHOLD, DEFAULT_SOLAR_THRESHOLD, SIGNAL_SOLAR_THRESHOLD, DOMAIN, P1_ONLINE_WINDOW
 from .coordinator import SystemCoordinator
 from .hub import MshHub
+from .kiosk_wekken import SCHERM_ID, SIGNAAL_SCHERM, WEKKER
 from .prices import BLOCK_HOURS, CHEAP, EXPENSIVE, PriceCoordinator, local_today
 from .solar_forecast import forecast_watts, hourly, periods_above
 
@@ -221,6 +222,46 @@ BLOCK_ACTIVE_IDS = tuple(f"msh_block_{k}_{h}h_active" for k in (CHEAP, EXPENSIVE
     "msh_prices_tomorrow_known",)
 
 
+class KioskScherm(BinarySensorEntity):
+    """Staat het scherm van de kiosk aan? Home Assistant bewaart zo wanneer, en waardoor het aanging (kiosk_wekken.py)."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "kiosk_screen"
+    _attr_icon = "mdi:tablet"
+    _attr_should_poll = False
+
+    def __init__(self, hub: MshHub) -> None:
+        self._attr_unique_id = SCHERM_ID
+        self._attr_device_info = hub.device_info
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAAL_SCHERM, self.async_write_ha_state))
+
+    @property
+    def is_on(self) -> bool | None:
+        return w.scherm if (w := self.hass.data.get(WEKKER)) is not None else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, str]:
+        return dict(w.waardoor) if (w := self.hass.data.get(WEKKER)) is not None else {}
+
+
+@callback
+def _kiosk_scherm(hass: HomeAssistant, entry: MshConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
+    """De sensor komt er pas als er een tablet gekozen is; de meeste huizen hebben geen kiosk."""
+    er_al = False
+
+    @callback
+    def kijk() -> None:
+        nonlocal er_al
+        if not er_al and (w := hass.data.get(WEKKER)) is not None and w.aan_het_werk:
+            er_al = True
+            async_add_entities([KioskScherm(entry.runtime_data.hub)])
+
+    entry.async_on_unload(async_dispatcher_connect(hass, SIGNAAL_SCHERM, kijk))
+    kijk()
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: MshConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
@@ -230,6 +271,7 @@ async def async_setup_entry(
          SolarAbove(entry, data.hub)],
         update_before_add=True,
     )
+    _kiosk_scherm(hass, entry, async_add_entities)
     # dynamische prijs uit: alles uit het register halen
     reg = er.async_get(hass)
     for uid in () if data.prices else BLOCK_ACTIVE_IDS:
