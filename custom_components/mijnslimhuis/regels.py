@@ -44,7 +44,8 @@ LANG_GEEN_GROEN = timedelta(hours=20)                  # zo lang na het vorige g
 GROEN_KOMT = timedelta(hours=12)                       # ... en geen nieuw blok binnen deze tijd: gewoon aan
 AFMAKEN_DUURDER = 0.03                                 # warm water: zoveel EUR/kWh mag afmaken duurder zijn dan straks bij groen
 AFMAKEN_VOOR = timedelta(hours=12)                     # ... en alleen als groen binnen deze tijd begint
-AFMAKEN_DUURT = timedelta(hours=1)                     # ... en er in deze tijd geen rood begint: zo lang is hij ongeveer bezig
+AFMAKEN_DUURT = timedelta(hours=1)                     # ... en het zo lang niet rood, hoog of duur wordt: zo lang is hij ongeveer bezig
+HOOG = 0.05                                            # vanaf 5% boven het gemiddelde heet de prijs hoog, vanaf 12% duur
 NOG_STARTEN = timedelta(minutes=30)                    # vaatwasser: niet meer beginnen als groen bijna voorbij is
 NACHT_VANAF = time(18)                                 # vanaf dan zoeken we de nachturen voor de auto
 ZON_AAN_NA = timedelta(minutes=5)                      # zoveel minuten achter elkaar zon over, dan pas aan
@@ -284,12 +285,23 @@ def graden(waarde: float) -> str:
     return f"{waarde:g} °C".replace(".", ",")
 
 
+def is_hoog(b: Beeld, p: Prijs) -> bool:
+    """Heet deze prijs "hoog" of "duur"? Zelfde grens als de vijf niveaus op Stroomprijzen (level in msh-common.js):
+    vergeleken met het gemiddelde van alle bekende prijzen van vandaag en morgen."""
+    vandaag = b.nu.astimezone(b.zone).date()
+    bekend = [x.inkoop for x in b.prijzen if x.begin.astimezone(b.zone).date() >= vandaag]
+    gemiddeld = sum(bekend) / len(bekend) if bekend else p.inkoop
+    return (p.inkoop - gemiddeld) / max(abs(gemiddeld), 0.10) >= HOOG
+
+
 def kan_afmaken(b: Beeld) -> bool:
     """De warmtepomp begon zelf aan het warme water. Is stroom nu bijna net zo goedkoop als in het volgende groene blok,
     dan is één keer doorwarmen beter dan nu stoppen en straks opnieuw beginnen. Over een jaar echte prijzen scheelt dat
     ongeveer 1 op de 10 starts, voor een paar euro. Altijd doorwarmen zou zo'n 35 euro kosten."""
     p, g = b.prijs(), min((x for x in b.groen if x.begin > b.nu), key=lambda x: x.begin, default=None)
     if p is None or g is None or g.begin - b.nu > AFMAKEN_VOOR or any(b.nu < x.begin < b.nu + AFMAKEN_DUURT for x in b.rood):
+        return False
+    if any(is_hoog(b, x) for x in b.prijzen if x.eind > b.nu and x.begin < b.nu + AFMAKEN_DUURT):
         return False
     straks = [x.inkoop for x in b.prijzen if g.begin <= x.begin < g.eind]
     return bool(straks) and p.inkoop - sum(straks) / len(straks) <= AFMAKEN_DUURDER

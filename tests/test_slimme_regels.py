@@ -617,14 +617,15 @@ async def test_switching_the_option_off_puts_everything_back(huis):
 def pomp(huis, monkeypatch):
     """Een Luxtronik met een eigen sensor die zegt wat hij doet, en een vaste dag: groen over 4 uur, rood over 10 uur."""
     from custom_components.mijnslimhuis.regelaar import Regelaar
-    echt, dag = Regelaar.beeld, {"nu": 0.21, "groen": 4, "rood": 10}
+    echt, dag = Regelaar.beeld, {"nu": 0.21, "straks": 0.30, "groen": 4, "rood": 10}
 
     def beeld(self, uren):
         b = echt(self, uren)
         t0, uur = dag.setdefault("t", b.nu), timedelta(hours=1)
         blok = lambda n: (R.Blokje(t0 + n * uur, t0 + (n + 2) * uur),)  # noqa: E731
         return replace(b, groen=blok(dag["groen"]), rood=blok(dag["rood"]), verwacht=(), prijzen=tuple(
-            R.Prijs(t0 + i * uur, t0 + (i + 1) * uur, 0.20 if dag["groen"] <= i < dag["groen"] + 2 else dag["nu"], 0.1) for i in range(-1, 30)))
+            R.Prijs(t0 + i * uur, t0 + (i + 1) * uur, 0.20 if dag["groen"] <= i < dag["groen"] + 2 else dag["nu"] if i < 4 else dag["straks"], 0.1)
+            for i in range(-1, 30)))
 
     monkeypatch.setattr(Regelaar, "beeld", beeld)
     entry = MockConfigEntry(domain="luxtronik2", title="Warmtepomp")
@@ -652,7 +653,7 @@ async def test_hot_water_finishes_in_one_go(pomp):
     await pomp.start(pomp.k)
     assert await pomp.doet("heating") == (50, "gewoon")
     assert await pomp.doet("hot_water") == (58, "afmaken")
-    pomp.dag["nu"] = 0.40                               # begonnen is begonnen
+    pomp.dag["nu"] = 0.24                               # begonnen is begonnen
     assert await pomp.doet("hot_water") == (58, "afmaken")
     assert await pomp.doet("defrost", 5) == (58, "afmaken")
     assert await pomp.doet("hot_water") == (58, "afmaken")
@@ -661,9 +662,9 @@ async def test_hot_water_finishes_in_one_go(pomp):
     assert await pomp.doet("no_request", 215) == (58, "groen")
 
 
-@pytest.mark.parametrize("dag", [{"nu": 0.24}, {"groen": 13, "rood": 20}, {"rood": 0.6}])
+@pytest.mark.parametrize("dag", [{"nu": 0.24}, {"groen": 13, "rood": 20}, {"rood": 0.6}, {"nu": 0.22, "straks": 0.18}])
 async def test_hot_water_does_not_finish_when_it_costs_more(pomp, dag):
-    pomp.dag.update(dag)                                # te duur, groen te ver weg, of bijna rood
+    pomp.dag.update(dag)                                # te duur, groen te ver weg, bijna rood, of hoog
     await pomp.start(pomp.k)
     assert await pomp.doet("hot_water") == (50, "gewoon")
 
@@ -677,6 +678,22 @@ async def test_red_or_a_person_stops_finishing(pomp):
     assert float(pomp.st(pomp.doel)) == 42
     assert await pomp.doet("hot_water", 11) == (58, "afmaken")
     assert await pomp.doet("hot_water", 90) == (42, "rood")
+
+
+async def test_high_price_stops_finishing(pomp):
+    await pomp.start(pomp.k)
+    assert await pomp.doet("hot_water") == (58, "afmaken")
+    pomp.dag.update(nu=0.45)
+    assert await pomp.doet("hot_water") == (50, "gewoon")
+
+
+def test_high_is_the_same_as_on_the_price_page():
+    t0 = dt_util.utcnow().replace(hour=11, minute=0, second=0, microsecond=0)
+    def hoog(nu, rest):  # noqa: E306
+        rij = tuple(R.Prijs(t0 + timedelta(minutes=i), t0 + timedelta(minutes=i + 1), w, 0) for i, w in enumerate((nu, *rest)))
+        return R.is_hoog(R.Beeld(t0, dt_util.UTC, rij), rij[0])
+    assert hoog(0.32, [0.28]) and not hoog(0.31, [0.29])           # 6,7% en 3,3% boven het gemiddelde
+    assert not hoog(0.004, [-0.004]) and hoog(0.006, [-0.006])     # rond nul: 5% van minstens 10 ct
 
 
 async def test_finishing_never_lasts_for_hours_and_only_watches_when_asked(pomp):

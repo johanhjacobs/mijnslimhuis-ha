@@ -517,8 +517,9 @@ class Regelaar:
 
     def _maakt_af(self, r: Regel, b: Beeld) -> bool:
         """Warm water: maakt hij in één keer door af? Eenmaal begonnen gaat hij door tot de warmtepomp stopt, want halverwege
-        ophouden is het slechtste van twee. Even ontdooien telt niet als stoppen; rood wel."""
-        if not r.eigen_graden or not r.graden or r.hand or any(x.loopt(b.nu) for x in (*b.rood, *b.groen)):
+        ophouden is het slechtste van twee. Even ontdooien telt niet als stoppen. Bij rood, hoog of duur houdt het wel op."""
+        if not r.eigen_graden or not r.graden or r.hand or any(x.loopt(b.nu) for x in (*b.rood, *b.groen)) \
+                or ((p := b.prijs()) is not None and regels.is_hoog(b, p)):
             r.afmaken = None
             return False
         nu, bezig = dt_util.utcnow(), koppelen.warm_water_bezig(self.hass, r.k)
