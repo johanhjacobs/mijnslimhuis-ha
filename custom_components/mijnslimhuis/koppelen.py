@@ -39,6 +39,7 @@ RESULTAAT_WAARDE = "resultaat_waarde"                  # is dat een thermostaat:
 GEMETEN, INGESTELD = "gemeten", "ingesteld"
 PANELEN_MANIER, BERICHT_NAAR = "manier", "bericht_naar"
 TOESTEL = "toestel"                                    # bij Home Connect: id van het apparaat
+KLAARZETTEN, REMOTE, KNOPJE = "klaarzetten", "remote", "knop"   # vaatwasser: waaraan zien we een nieuwe vaat? Leeg = remote
 
 AAN_UIT = ("switch", "input_boolean", "light", "fan")
 KEUZE = ("select", "input_select")

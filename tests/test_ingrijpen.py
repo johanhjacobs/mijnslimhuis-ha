@@ -122,3 +122,28 @@ async def test_kiosk_may_do_this_and_only_at_home(blokken, huis, hass_ws_client,
     await hass.auth.async_update_user(user, local_only=False)
     assert (await ws(kiosk, **doe, wat="uit"))["error"]["code"] == "not_allowed"
     assert (await ws(admin, **doe, wat="uit"))["success"]
+
+
+async def test_dishwasher_with_the_button(blokken, huis):  # noqa: F811
+    v, starts = Vaatwasser(huis.hass), async_mock_service(huis.hass, V.HOME_CONNECT, START)
+    v.stand(remote="on")
+    await huis.start({**v.k, K.KLAARZETTEN: K.KNOPJE})
+    assert wat(huis) == ["klaar", "start"]
+    klaar = ingrijpen.keuzes(huis.regel(), huis.regelaar.beeld(3))[0]
+    assert klaar["naam"] == "Zet klaar" and "Start vanzelf" in klaar["uitleg"] and not klaar["zeker"]
+    await kies(huis, "klaar")
+    assert wat(huis) == ["start", "later", "niet"] and not starts
+    await kies(huis, "niet")                            # per ongeluk gedrukt
+    assert wat(huis) == ["klaar", "start"]
+    await kies(huis, "klaar")
+    await kies(huis, "later")
+    assert wat(huis) == ["start", "automatisch", "niet"]
+    await kies(huis, "niet")
+    assert huis.regel().sla_over is None
+    await huis.straks(150)                              # midden in het goedkope blok
+    klaar = ingrijpen.keuzes(huis.regel(), huis.regelaar.beeld(3))[0]
+    assert klaar["zeker"].startswith("Stroom is nu goedkoop") and not starts
+    await kies(huis, "klaar")
+    assert len(starts) == 1
+    await v.zet(toestand="run")
+    assert wat(huis) == []

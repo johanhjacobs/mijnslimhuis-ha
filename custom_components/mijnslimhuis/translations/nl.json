@@ -212,6 +212,9 @@
       "regel_meekijken": {
         "name": "Meekijken"
       },
+      "regel_klaargezet": {
+        "name": "Klaargezet"
+      },
       "regel_nu_aan": {
         "name": "Nu toch aan"
       },
@@ -364,6 +367,12 @@
       "options": {
         "behalve_rood": "Uit bij rood (verder gewoon aan)",
         "alleen_groen": "Aan bij groen (verder wachten)"
+      }
+    },
+    "slim_klaarzetten": {
+      "options": {
+        "remote": "Op de vaatwasser: elke keer op Remote Start drukken",
+        "knop": "Met de knop Zet klaar: Start op afstand staat altijd aan"
       }
     },
     "slim_manier": {
@@ -584,13 +593,15 @@
         },
         "vaatwasser": {
           "title": "Vaatwasser",
-          "description": "Inruimen, programma kiezen, op Remote Start drukken en de deur dicht. Hij start dan één keer, in het volgende groene blok. Laat Remote Start in de Home Connect-app op handmatig staan, niet op altijd aan.",
+          "description": "Inruimen, programma kiezen, klaarzetten en de deur dicht. Hij start dan één keer, in het volgende groene blok.",
           "data": {
             "naam": "Naam",
             "toestel": "Welke vaatwasser?",
+            "klaarzetten": "Hoe zet je hem klaar?",
             "bericht_naar": "Berichten op de telefoon (mag leeg blijven)"
           },
           "data_description": {
+            "klaarzetten": "Op de vaatwasser: laat Remote Start in de Home Connect-app op handmatig staan. Met de knop: laat Start op afstand in de Home Connect-app altijd aan staan en druk op Zet klaar, op de kiosk of op Slimme regels. Eén druk is één keer starten.",
             "bericht_naar": "Als hij klaarstaat, met de starttijd, en als hij echt begint. Lukt het starten niet, dan hoor je dat ook."
           }
         },

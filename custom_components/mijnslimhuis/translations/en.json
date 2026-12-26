@@ -212,6 +212,9 @@
       "regel_meekijken": {
         "name": "Watch only"
       },
+      "regel_klaargezet": {
+        "name": "Set ready"
+      },
       "regel_nu_aan": {
         "name": "On anyway"
       },
@@ -364,6 +367,12 @@
       "options": {
         "behalve_rood": "Off at red (otherwise just on)",
         "alleen_groen": "On at green (otherwise wait)"
+      }
+    },
+    "slim_klaarzetten": {
+      "options": {
+        "remote": "On the dishwasher: press Remote Start every time",
+        "knop": "With the button Zet klaar: Remote Start is always on"
       }
     },
     "slim_manier": {
@@ -584,13 +593,15 @@
         },
         "vaatwasser": {
           "title": "Dishwasher",
-          "description": "Load it, choose a program, press Remote Start and close the door. It then starts once, in the next green block. Keep Remote Start on manual in the Home Connect app, not on permanent.",
+          "description": "Load it, choose a program, set it ready and close the door. It then starts once, in the next green block.",
           "data": {
             "naam": "Name",
             "toestel": "Which dishwasher?",
+            "klaarzetten": "How do you set it ready?",
             "bericht_naar": "Messages on the phone (may stay empty)"
           },
           "data_description": {
+            "klaarzetten": "On the dishwasher: keep Remote Start on manual in the Home Connect app. With the button: keep Remote Start on permanently in the Home Connect app and press Zet klaar, on the kiosk or on Slimme regels. One press is one start.",
             "bericht_naar": "When it is ready, with the start time, and when it really starts. You also hear it if starting fails."
           }
         },

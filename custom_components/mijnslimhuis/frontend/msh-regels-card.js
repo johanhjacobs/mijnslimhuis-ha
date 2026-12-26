@@ -18,7 +18,7 @@ const ALSOF = { niet: "Niet", groen: "Stroom is goedkoop", rood: "Stroom is duur
   verkoop_onder_nul: "Verkoop onder nul", inkoop_onder_nul: "Inkoop onder nul" };
 const VERBRUIKERS = ["boiler", "auto", "apparaat"];
 /** Vaatwasser: kort wat hij doet, naar de reden. De rest is "Wacht". */
-const VAAT = { bezig: "Bezig", groen: "Start", inkoop_negatief: "Start", wacht: "Wacht op groen", geen_prijs: "Wacht op prijzen", overgeslagen: "Deze keer niet", opstarten: "Even wachten",
+const VAAT = { bezig: "Bezig", groen: "Start", inkoop_negatief: "Start", wacht: "Wacht op groen", geen_prijs: "Wacht op prijzen", overgeslagen: "Deze keer niet", doe_deur_dicht: "Doe de deur dicht", remote_moet_aan: "Zet Start op afstand aan", opstarten: "Even wachten",
   onbekend: "Niet bereikbaar" };
 const KORT = 6;                                         // zoveel regels van het logboek meteen zichtbaar
 
@@ -26,6 +26,7 @@ class MshRegelsCard extends LitElement {
   static properties = {
     hass: { attribute: false }, _config: { state: true }, _busy: { state: true }, _meer: { state: true },
     _hist: { state: true },               // geopende geschiedenis: {id, uren, data, hv}
+    _vraagt: { state: true },             // vaatwasser: gevraagd of hij meteen mag beginnen (id van de regel)
   };
 
   constructor() { super(); this._busy = {}; this._timers = {}; this._meer = false; }
@@ -168,6 +169,20 @@ class MshRegelsCard extends LitElement {
     });
   }
 
+  /** Vaatwasser met de knop: "Zet klaar", en terugdraaien zolang hij niet begonnen is. */
+  _klaarzetten(a, d) {
+    const st = this._st(a.klaargezet);
+    if (!st || OFF.includes(st.state) || d.reden === "bezig") return nothing;
+    const aan = st.state === "on", vraag = !aan && (d.keuzes || []).find((k) => k.wat === "klaar")?.zeker;
+    if (vraag && this._vraagt === a.id) {
+      return html`<p class="waarom">${vraag}</p><div class="btns">
+        <button class="btn" @click=${() => { this._vraagt = null; this._call(a.klaargezet, "switch", "turn_on"); }}><ha-icon icon="mdi:check"></ha-icon>Ja, zet klaar</button>
+        <button class="btn quiet" @click=${() => { this._vraagt = null; }}>Nee</button></div>`;
+    }
+    return html`<div class="btns"><button class="btn ${aan ? "quiet" : ""}" @click=${() => { if (vraag) this._vraagt = a.id; else this._call(a.klaargezet, "switch", aan ? "turn_off" : "turn_on"); }}>
+      <ha-icon icon=${aan ? "mdi:close" : "mdi:check"}></ha-icon>${aan ? "Toch niet" : "Zet klaar"}</button></div>${this._note(a.klaargezet)}`;
+  }
+
   // ---------- een apparaat ----------
   _apparaat(a, kleur, neg) {
     const st = this._st(a.status);
@@ -204,7 +219,8 @@ class MshRegelsCard extends LitElement {
       ${!handAan && (d.keuzes || []).some((k) => k.wat === "automatisch") ? html`<div class="btns">
         <button class="btn quiet" @click=${async () => { try { await this.hass.callWS({ type: "mijnslimhuis/regel/doe", regel: a.id, wat: "automatisch" }); } catch (e) { this._flash(a.status, `Lukt niet: ${e?.message || e}`); } }}>
           <ha-icon icon="mdi:auto-mode"></ha-icon>Weer slim regelen</button></div>${this._note(a.status)}` : nothing}
-      ${a.nu_starten && slim && (["wacht", "geen_prijs", "remote_opnieuw", "overgeslagen"].includes(d.reden) || (kijkt && d.reden === "groen")) ? html`<div class="btns">
+      ${slim ? this._klaarzetten(a, d) : nothing}
+      ${a.nu_starten && slim && (["wacht", "geen_prijs", "remote_opnieuw", "overgeslagen", "niet_klaargezet"].includes(d.reden) || (kijkt && d.reden === "groen")) ? html`<div class="btns">
         <button class="btn" @click=${() => this._call(a.nu_starten, "button", "press")}><ha-icon icon="mdi:play"></ha-icon>Nu starten</button></div>${this._note(a.nu_starten)}` : nothing}
       ${this._admin ? html`<div class="part ${this._hid}">
         ${this._check(a.meekijken, "Alleen meekijken", "Vinkje uit: vanaf nu wordt er echt geschakeld.")}

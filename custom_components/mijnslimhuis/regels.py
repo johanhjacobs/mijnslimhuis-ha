@@ -242,6 +242,10 @@ NIET_KLAAR = {
     "remote_opnieuw": "Remote Start stond al aan. Druk hem uit en weer aan als er een nieuwe vaat in zit.",
     "deur_open": "De deur staat nog open.",
     "onbekend": "De vaatwasser is nu niet bereikbaar.",
+    # klaarzetten met de knop, Remote Start staat altijd aan
+    "niet_klaargezet": "Zit de vaat erin, met een blokje? Druk dan op Zet klaar.",
+    "doe_deur_dicht": "Klaargezet, maar de deur staat nog open.",
+    "remote_moet_aan": "Klaargezet, maar Start op afstand staat uit. Zet dat aan op de vaatwasser.",
 }
 
 

@@ -122,7 +122,7 @@ class MshKioskBeheerCard extends LitElement {
       ${on("nu") ? html`<section class="box"><h2>Nu</h2>${this._pick("view", "Weergave", { getallen: "Getallen", wijzers: "Wijzers", energiestroom: "Energiestroom" })}</section>` : nothing}
       ${on("regels") ? html`<section class="box"><h2>Slimme regels</h2>
         ${this._config.kiosk.apparaten.length ? nothing : html`<p class="txt">Er is nog geen apparaat gekoppeld, dus dit vlak staat nog niet op het scherm.</p>`}
-        ${this._flag("control", "Zelf ingrijpen met een tik", "Zoals: vaatwasser nu starten, of deze keer niet. Iedereen bij het scherm kan dit; van buitenshuis niet.")}
+        ${this._flag("control", "Zelf ingrijpen met een tik", "Zoals: vaatwasser klaarzetten, nu starten of deze keer niet. Iedereen bij het scherm kan dit; van buitenshuis niet.")}
         ${this._flag("alert", "Bericht als iets aangaat", "In de strook onderaan, even op de plek van het prijsverloop.")}</section>` : nothing}
       ${on("sensoren") ? this._own() : nothing}`;
   }

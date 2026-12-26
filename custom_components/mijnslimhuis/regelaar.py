@@ -87,7 +87,8 @@ class Regel:
     zon_aan: bool = False
     al_uit: bool = False                               # stond al uit toen rood begon: dan zetten wij hem niet aan
     graden: dict[str, float] | None = None             # warm water: temperatuur bij groen, gewoon en rood
-    nieuwe_vaat: bool = False                          # vaatwasser: Remote Start is uit geweest sinds de vorige beurt
+    nieuwe_vaat: bool = False                          # vaatwasser: Remote Start is uit geweest sinds de vorige beurt, of er is op "Zet klaar" gedrukt
+    bij_druk: str | None = None                        # vaatwasser: wat hij deed toen er op "Zet klaar" gedrukt werd
     startbericht: dict[str, Any] | None = None         # vaatwasser: {sinds, gelukt, tekst, mis}, tot het bericht weg is
     kwijt: str | None = None                           # vaatwasser: sinds wanneer hij niet meer klaarstaat
     klaarbericht: str | None = None                    # vaatwasser: starttijd die we gemeld hebben ("" = nog onbekend)
@@ -102,12 +103,17 @@ class Regel:
     lijn: tuple[Any, list[list[str]]] | None = None    # tijdlijn voor het dashboard, met waar hij bij hoort
 
     BEWAAR = ("aan", "meekijken", "uren", "klaar_om", "gezet", "geheugen", "hand", "voor", "bericht", "zon_aan", "al_uit",
-              "graden", "nieuwe_vaat", "startbericht", "klaarbericht", "kwijt", "gemeld",
+              "graden", "nieuwe_vaat", "bij_druk", "startbericht", "klaarbericht", "kwijt", "gemeld",
               "sla_over")
 
     @property
     def soort(self) -> str:
         return self.k[koppelen.SOORT]
+
+    @property
+    def met_knop(self) -> bool:
+        """Vaatwasser: klaarzetten met een knop in plaats van met Remote Start."""
+        return self.soort == regels.VAATWASSER and self.k.get(koppelen.KLAARZETTEN) == koppelen.KNOPJE
 
     @property
     def eigen_graden(self) -> bool:
@@ -316,6 +322,19 @@ class Regelaar:
         if besluit.reden == "wacht" and besluit.tot:
             r.klaarbericht = besluit.tot.isoformat()   # wie dit net zelf koos, hoeft er geen bericht over
         self._noteer(r, {"overgeslagen": "Deze keer niet vanzelf starten.", "wacht": besluit.tekst}.get(besluit.reden, "Weer automatisch."))
+        self.nu_kijken()
+
+    @callback
+    def zet_klaar(self, r: Regel, klaar: bool) -> None:
+        """Vaatwasser met de knop: er zit een nieuwe vaat in en hij mag aan, of toch niet."""
+        if klaar == r.nieuwe_vaat:
+            return
+        nu = vaatwasser.stand(self.hass, r.k[vaatwasser.TOESTEL])
+        if klaar and nu.bezig:
+            raise KoppelFout("De vaatwasser is al bezig")
+        r.nieuwe_vaat, r.bij_druk = klaar, nu.toestand if klaar else None
+        r.klaarbericht, r.kwijt, r.sla_over = None, None, None
+        self._noteer(r, "Klaargezet met de knop." if klaar else "Toch niet klaargezet.")
         self.nu_kijken()
 
     async def nu_starten(self, r: Regel) -> None:
@@ -620,7 +639,9 @@ class Regelaar:
         """Bijhouden of er een nieuwe vaat klaarstaat. Remote Start gaat uit als de deur opengaat. Is hij sinds de vorige
         beurt niet uit geweest, dan zit daar waarschijnlijk nog de schone vaat in, of Remote Start staat op altijd aan."""
         nu = vaatwasser.stand(self.hass, r.k[vaatwasser.TOESTEL])
-        if nu.bezig:
+        if r.met_knop:
+            self._volg_knop(r, nu)
+        elif nu.bezig:
             r.nieuwe_vaat, r.klaarbericht, r.kwijt, r.sla_over = False, None, None, None
         elif nu.remote_start is False:
             if r.klaarbericht is not None and r.kwijt is None:
@@ -632,7 +653,20 @@ class Regelaar:
         return nu
 
     @staticmethod
+    def _volg_knop(r: Regel, nu: vaatwasser.Stand) -> None:
+        """Eén druk is één beurt. Hij is ook voorbij als wij de beurt gemist hebben: hij was bij de druk nog niet klaar met
+        wassen en nu wel. De deur nog even open voor een vergeten kopje breekt niets af."""
+        gemist = nu.toestand == "finished" and r.bij_druk not in (None, "finished")
+        if nu.bezig or (r.nieuwe_vaat and gemist):
+            r.nieuwe_vaat, r.klaarbericht, r.kwijt, r.sla_over = False, None, None, None
+        elif r.nieuwe_vaat and r.kwijt is None and (not nu.remote_start or nu.deur_open):
+            r.kwijt = dt_util.utcnow().isoformat()
+
+    @staticmethod
     def _niet_klaar(r: Regel, nu: vaatwasser.Stand) -> str | None:
+        if r.met_knop:
+            return ("niet_klaargezet" if not r.nieuwe_vaat else "onbekend" if nu.remote_start is None
+                    else "doe_deur_dicht" if nu.deur_open else None if nu.remote_start else "remote_moet_aan")
         if nu.remote_start is None:
             return "onbekend"
         if not nu.remote_start:
@@ -653,6 +687,8 @@ class Regelaar:
             if r.gemeld != AAN:
                 self._noteer(r, f"Zou nu starten. {besluit.tekst}")
             r.gemeld, r.fout = AAN, None
+            if r.met_knop:                             # ook bij meekijken is één druk één beurt
+                r.nieuwe_vaat = False
             return
         try:
             await vaatwasser.start(self.hass, r.k[vaatwasser.TOESTEL])
@@ -707,7 +743,7 @@ class Regelaar:
     async def _kwijtbericht(self, r: Regel, besluit: Besluit) -> None:
         """Stond klaar en nu niet meer: niet stil laten verlopen. Eerst even wachten, want na het bijvullen drukt iemand
         vaak meteen weer op Remote Start."""
-        if besluit.reden not in ("remote_uit", "deur_open", "remote_opnieuw", "onbekend"):
+        if besluit.reden not in ("remote_uit", "deur_open", "remote_opnieuw", "onbekend", "doe_deur_dicht", "remote_moet_aan"):
             if r.kwijt == KWIJT_GEMELD:                # weer klaar: dat laten we ook weten
                 r.klaarbericht = None
             r.kwijt = None
@@ -716,9 +752,11 @@ class Regelaar:
         weg = besluit.reden == "onbekend"
         if dt_util.utcnow() - datetime.fromisoformat(r.kwijt) >= (WEG_NA if weg else KWIJT_NA):
             r.kwijt = KWIJT_GEMELD
-            self._noteer(r, "Niet meer bereikbaar." if weg else "Staat niet meer klaar.")
-            await self._stuur(r, f"{r.titel} is niet bereikbaar" if weg else f"{r.titel} staat niet meer klaar",
-                              "Zo kan hij straks niet vanzelf starten." if weg else f"Hij start nu niet vanzelf. {besluit.tekst}")
+            self._noteer(r, "Niet meer bereikbaar." if weg else besluit.tekst if r.met_knop else "Staat niet meer klaar.")
+            await self._stuur(r, f"{r.titel} is niet bereikbaar" if weg else f"{r.titel} kan zo niet starten" if r.met_knop
+                              else f"{r.titel} staat niet meer klaar",
+                              "Zo kan hij straks niet vanzelf starten." if weg else besluit.tekst if r.met_knop
+                              else f"Hij start nu niet vanzelf. {besluit.tekst}")
 
     @callback
     def _gebeurtenis(self, r: Regel, titel: str, tekst: str) -> None:
@@ -839,7 +877,8 @@ def omschrijf(hass: HomeAssistant, k: dict[str, Any]) -> str:
         if d is None:
             return "Home Connect-apparaat bestaat niet (meer)"
         naar = ", ".join(k.get(s.BERICHT_NAAR) or [])
-        return f"{d.name_by_user or d.name} (Home Connect)" + (f", bericht naar {naar}" if naar else "")
+        knop = ", klaarzetten met de knop" if k.get(s.KLAARZETTEN) == s.KNOPJE else ""
+        return f"{d.name_by_user or d.name} (Home Connect){knop}" + (f", bericht naar {naar}" if naar else "")
     if s.BERICHT_NAAR in k:
         return "Bericht naar " + ", ".join(k[s.BERICHT_NAAR])
     if s.ACTIES_IN in k:

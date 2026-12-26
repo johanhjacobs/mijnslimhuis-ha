@@ -20,7 +20,7 @@ const RULE_ICONS = { boiler: "mdi:water-boiler", auto: "mdi:car-electric", vaatw
 // Gewoon (buiten de groene en rode blokken) is geen niveau en blijft grijs.
 const LEVELS = { g2: ["#15803d", "#fff"], g1: ["#84cc16", "#212121"], n: ["#facc15", "#212121"], d1: ["#f97316", "#212121"], d2: ["#dc2626", "#fff"] };
 const LEVELS_CB = { g2: ["#0072b2", "#fff"], g1: ["#56b4e9", "#212121"], n: ["#f0e442", "#212121"], d1: ["#e69f00", "#212121"], d2: ["#c04a00", "#fff"] };
-const NOT_READY = ["remote_uit", "remote_opnieuw", "deur_open"];
+const NOT_READY = ["remote_uit", "remote_opnieuw", "deur_open", "niet_klaargezet"];
 
 /** Aaneengesloten stukken met dezelfde `k` samenvoegen: [{s, e, k}]. */
 const merge = (list) => {
@@ -233,6 +233,8 @@ class MshKioskCard extends LitElement {
         if (d.reden === "bezig") set("Bezig", "", good);
         else if (stand === "aan") set("Start nu", "", good);
         else if (NOT_READY.includes(d.reden)) set("Niet klaargezet");
+        else if (d.reden === "doe_deur_dicht") set("Klaargezet", "doe de deur dicht");
+        else if (d.reden === "remote_moet_aan") set("Klaargezet", "zet Start op afstand aan");
         else if (d.reden === "wacht") set("Klaargezet", later ? `start ${maybe}${at}` : "wacht op goedkope stroom", "", true);
         else if (d.reden === "overgeslagen") set("Deze keer niet", "start niet vanzelf");
         else if (d.reden === "onbekend") set("Niet bereikbaar");
@@ -266,8 +268,21 @@ class MshKioskCard extends LitElement {
     if (!list.length) return nothing;
     return html`<section class="t rules" style="--n:${list.length}">${list.map((x) => html`<div class="rule" @click=${() => this._open(`regel:${x.id}`)}><div class="in">
       <span class="rond" style=${x.col ? `background:${x.col};color:#fff` : ""}><ha-icon icon=${x.icon}></ha-icon>${x.nr ? html`<i class="nr">${x.nr}</i>` : nothing}</span>
-      <span class="nm"><span class="n1">${x.naam}</span><span class="n2">${x.watching ? "kijkt alleen mee" : x.in}</span></span>
-      <span class="wt"><b>${x.what}</b><span class="n2">${x.when}</span></span></div></div>`)}</section>`;
+      <span class="nm"><span class="n1">${x.naam}</span><span class="n2">${x.watching ? "kijkt alleen mee" : this._klaarKeuze(x) ? "zit het blokje erin?" : x.in}</span></span>
+      ${this._zetKlaar(x) || html`<span class="wt"><b>${x.what}</b><span class="n2">${x.when}</span></span>`}</div></div>`)}</section>`;
+  }
+
+  _klaarKeuze(x) { return this._o.control !== false && (this._st(x.status)?.attributes.keuzes || []).find((q) => q.wat === "klaar"); }
+  /** Vaatwasser klaarzetten met één tik, zonder eerst een scherm te openen. Begint hij dan meteen, dan vragen we het eerst. */
+  _zetKlaar(x) {
+    const k = this._klaarKeuze(x);
+    return !k ? null : html`<button class="klaar" ?disabled=${this._busyWith === k.wat} @click=${async (e) => {
+      e.stopPropagation();
+      if (this.options) return;                                  // voorbeeld op de beheerpagina
+      if (k.zeker) { this._open(`regel:${x.id}`); this._ask = k.wat; return; }
+      await this._do(x, k);
+      if (!this._said?.ok) { const said = this._said; this._open(`regel:${x.id}`); this._said = said; } else this._said = null;
+    }}><ha-icon icon=${k.icoon}></ha-icon>${k.naam}</button>`;
   }
 
   /** Een apparaat begint: groot bericht. */
@@ -363,7 +378,7 @@ class MshKioskCard extends LitElement {
             @click=${() => { this._said = null; if (k.zeker) this._ask = k.wat; else this._do(x, k); }}>
             <ha-icon icon=${k.icoon}></ha-icon><span><b>${k.naam}</b><small>${k.uitleg}</small></span></button>`)}</div>`}
       ${list.length ? nothing : html`<p class="stil">${o.control === false ? "Aanpassen kan op de pagina Slimme regels." : x.watching ? "Dit apparaat kijkt alleen mee. Mijn Slim Huis schakelt het nog niet."
-        : x.soort === "vaatwasser" ? "Zet de vaatwasser klaar, doe de deur dicht en druk op Remote Start. Daarna kun je hier kiezen." : "Hier valt nu niets te kiezen."}</p>`}
+        : x.soort === "vaatwasser" && NOT_READY.includes(d.reden) ? "Zet de vaatwasser klaar, doe de deur dicht en druk op Remote Start. Daarna kun je hier kiezen." : "Hier valt nu niets te kiezen."}</p>`}
     </div>`;
   }
 
@@ -467,6 +482,8 @@ class MshKioskCard extends LitElement {
     .n1, .wt b, .n2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .n1, .wt b { font-size: min(calc(23px * var(--z)), 36cqh, 5cqw); font-weight: 500; line-height: 1.2; } .wt b { font-weight: 700; }
     .n2 { font-size: min(calc(18px * var(--z)), 28cqh, 4.2cqw); color: var(--secondary-text-color); } .wt .n2 { color: inherit; }
+    .klaar { flex: none; font: inherit; font-size: min(calc(23px * var(--z)), 34cqh, 5cqw); font-weight: 600; display: flex; align-items: center; gap: .4em; min-height: min(56px, 84cqh); padding: 0 1em 0 .8em;
+      border: 0; border-radius: 99px; background: #15803d; color: #fff; cursor: pointer; } .klaar ha-icon { --mdc-icon-size: 1.25em; } .klaar:active { opacity: .75; } .klaar[disabled] { opacity: .5; }
     .course .in { padding: 10px 14px 6px; gap: 4px; }
     .bars { flex: 1; min-height: 0; position: relative; }
     .bars i { position: absolute; border-radius: 1px; }

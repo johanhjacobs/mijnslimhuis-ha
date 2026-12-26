@@ -221,6 +221,23 @@ class RegelNuStarten(_VanRegel, ButtonEntity):
         await self._regelaar.nu_starten(self._r)
 
 
+class RegelKlaargezet(_VanRegel, SwitchEntity):
+    """Vaatwasser met de knop: er zit een nieuwe vaat in en hij mag aan. Gaat vanzelf uit zodra hij begint."""
+
+    _wat = "klaargezet"
+    _attr_icon = "mdi:dishwasher"
+
+    @property
+    def is_on(self) -> bool:
+        return self._r.nieuwe_vaat
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        self._regelaar.zet_klaar(self._r, True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        self._regelaar.zet_klaar(self._r, False)
+
+
 # ---- voor alles samen ----
 class HoofdSchakelaar(_Basis, SwitchEntity):
     _attr_translation_key = "rules"
@@ -290,7 +307,7 @@ class Logboek(_Basis, SensorEntity):
 
 
 PER_REGEL: dict[str, tuple[type[_VanRegel], ...]] = {
-    "switch": (RegelAan, RegelMeekijken, RegelNuAan),
+    "switch": (RegelAan, RegelMeekijken, RegelNuAan, RegelKlaargezet),
     "select": (RegelUren, RegelKlaarOm),
     "number": (RegelGradenGroen, RegelGradenGewoon, RegelGradenRood),
     "sensor": (RegelStatus,),
@@ -309,6 +326,8 @@ def past(klasse: type[_VanRegel], r: Regel) -> bool:
         return soort in regels.VERBRUIKERS
     if klasse is RegelNuStarten:
         return soort == regels.VAATWASSER
+    if klasse is RegelKlaargezet:
+        return r.met_knop
     if klasse is RegelUren:
         return soort in regels.MET_BLOKKEN
     if klasse is RegelKlaarOm:
@@ -328,4 +347,8 @@ def voeg_toe(platform: str, regelaar: Regelaar | None, hub: MshHub, add: AddConf
     if (samen := SAMEN.get(platform)) is not None:
         add([samen(regelaar, hub)])
     for r in regelaar.regels.values():
+        if platform == "switch" and not r.met_knop:    # weer klaarzetten met Remote Start: de knop opruimen
+            reg = er.async_get(regelaar.hass)
+            if eid := reg.async_get_entity_id(platform, DOMAIN, uid(r, RegelKlaargezet._wat)):
+                reg.async_remove(eid)
         add([k(regelaar, r) for k in PER_REGEL[platform] if past(k, r)], config_subentry_id=r.id)

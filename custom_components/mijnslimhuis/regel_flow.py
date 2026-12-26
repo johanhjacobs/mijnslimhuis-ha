@@ -17,8 +17,8 @@ from . import regels
 from .const import CONF_DYNAMIC_PRICE, CONF_SMART_RULES
 from .koppelen import (
     AAN_UIT, ACTIES_IN, ACTIES_UIT, ALLEEN_ALS, BERICHT_NAAR, DOEL, DOEL_GEWOON, ENTITEIT, EXTRA, EXTRA_WAARDE,
-    GEMETEN, GETAL, GRADEN_HOGER, GRADEN_LAGER, HOOGSTE, INGESTELD, KEUZE, KNOP, LAAGSTE, NAAM, PANELEN_MANIER,
-    RESULTAAT, RESULTAAT_WAARDE, SOORT, TERUG_KNOP, TOESTEL, VERMOGEN, WAARDE_IN, WAARDE_UIT, WANNEER, WARM, domein,
+    GEMETEN, GETAL, GRADEN_HOGER, GRADEN_LAGER, HOOGSTE, INGESTELD, KEUZE, KLAARZETTEN, KNOP, KNOPJE, LAAGSTE, NAAM, PANELEN_MANIER,
+    REMOTE, RESULTAAT, RESULTAAT_WAARDE, SOORT, TERUG_KNOP, TOESTEL, VERMOGEN, WAARDE_IN, WAARDE_UIT, WANNEER, WARM, domein,
     grenzen, resultaat, voorstel, waarde_nu, zelfde,
 )
 from .vaatwasser import HOME_CONNECT, NODIG, entiteiten, vaatwassers
@@ -109,6 +109,8 @@ class SlimApparaatFlow(ConfigSubentryFlow):
                 self._k = {SOORT: soort, **invoer, NAAM: invoer[NAAM].strip()}
                 if not self._k.get(BERICHT_NAAR):
                     self._k.pop(BERICHT_NAAR, None)
+                if self._k.get(KLAARZETTEN) == REMOTE:     # de gewone manier staat er niet bij, zoals bij oudere koppelingen
+                    self._k.pop(KLAARZETTEN)
                 if soort == regels.SEINTJE:
                     return self._klaar()
                 if soort == regels.VAATWASSER:
@@ -141,6 +143,7 @@ class SlimApparaatFlow(ConfigSubentryFlow):
             gevonden = vaatwassers(self.hass)          # is er maar één, dan staat hij al ingevuld
             velden[vol.Required(TOESTEL, description={"suggested_value": gevonden[0] if len(gevonden) == 1 else None})] = (
                 selector.DeviceSelector(selector.DeviceSelectorConfig(integration=HOME_CONNECT)))
+            velden[vol.Required(KLAARZETTEN, default=REMOTE)] = _kies([REMOTE, KNOPJE], "slim_klaarzetten")
             velden[vol.Optional(BERICHT_NAAR)] = self._kies_telefoons()
             return vol.Schema(velden)
         elif soort == regels.SEINTJE:

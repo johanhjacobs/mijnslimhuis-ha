@@ -3,6 +3,9 @@
 De klant ruimt hem in, kiest een programma, drukt op Remote Start en doet de deur dicht. Zonder Remote Start mag niemand
 hem op afstand starten; dat bewaakt het apparaat zelf. Gaat de deur open, dan vervalt Remote Start vanzelf.
 
+Andere manier (koppelen.KLAARZETTEN = "knop"): Remote Start staat altijd aan en zegt dus niets. Dan drukt de bewoner op
+"Zet klaar", op de kiosk of op Slimme regels. Eén druk is één keer starten.
+
 Na een minuut of tien gaat hij vanzelf uit. Dat geeft niet: Remote Start blijft aan en het startcommando zet hem weer
 aan (geprobeerd op een echte Siemens, 25-12-2026).
 

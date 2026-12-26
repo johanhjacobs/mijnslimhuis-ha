@@ -173,6 +173,7 @@ async def test_coupling_is_two_screens(huis):  # noqa: F811
     assert res["type"] == "create_entry" and dict(res["data"]) == {**v.k, K.RESULTAAT: "sensor.stekker_energie"}
     await huis.hass.async_block_till_done()
     assert huis.regel().meekijken and huis.eid("button", f"msh_regel_{huis.regel().id}_nu_starten")
+    assert huis.regel().k.get(K.KLAARZETTEN) is None and huis.eid("switch", f"msh_regel_{huis.regel().id}_klaargezet") is None
     assert (await _loop(huis, "vaatwasser", {K.NAAM: "Nog een", V.TOESTEL: v.id}))["errors"] == {
         V.TOESTEL: "al_gekoppeld"}
 
@@ -332,3 +333,134 @@ async def test_no_lost_message_when_it_runs(huis):  # noqa: F811
     for _ in range(8):
         await huis.straks()
     assert not starts and [m.data["title"] for m in berichten] == ["Vaatwasser staat klaar"]
+
+
+# ---- klaarzetten met de knop, Remote Start altijd aan ----
+
+def _met_knop(huis):  # noqa: F811
+    v, starts = Vaatwasser(huis.hass), async_mock_service(huis.hass, V.HOME_CONNECT, START)
+    v.stand(remote="on")
+    v.k[K.KLAARZETTEN] = K.KNOPJE
+    return v, starts
+
+
+async def _druk(huis, klaar=True):  # noqa: F811
+    await huis.dienst("switch", "turn_on" if klaar else "turn_off", f"msh_regel_{huis.regel().id}_klaargezet")
+    await huis.hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_button_starts_exactly_once(huis):  # noqa: F811
+    v, starts = _met_knop(huis)
+    await huis.start(v.k)
+    await huis.alsof("groen")
+    assert not starts and huis.regel().besluit.reden == "niet_klaargezet"
+    await v.zet(remote="off", deur="open")              # deur open en dicht zegt hier niets
+    await v.zet(remote="on", deur="closed")
+    assert not starts
+    await huis.alsof("rood")
+    await _druk(huis)
+    assert not starts and huis.regel().besluit.reden == "wacht"
+    await huis.alsof("groen")
+    assert len(starts) == 1 and not huis.regel().nieuwe_vaat
+    await huis.straks()                                 # startsein gegeven, status nog niet binnen
+    await v.zet(toestand="run")
+    await v.zet(toestand="finished")
+    await v.zet(remote="off", deur="open")
+    await v.zet(remote="on", deur="closed", toestand="ready")
+    await huis.alsof("rood")
+    await huis.alsof("groen")
+    assert len(starts) == 1 and huis.regel().besluit.reden == "niet_klaargezet"
+
+
+async def test_button_can_be_undone(huis):  # noqa: F811
+    v, starts = _met_knop(huis)
+    await huis.start(v.k)
+    await huis.alsof("rood")
+    await _druk(huis)
+    await _druk(huis, False)
+    await huis.alsof("groen")
+    assert not starts and huis.regel().besluit.reden == "niet_klaargezet"
+
+
+async def test_button_ends_when_somebody_starts_it(huis):  # noqa: F811
+    v, starts = _met_knop(huis)
+    await huis.start(v.k)
+    await huis.alsof("rood")
+    await _druk(huis)
+    await v.zet(toestand="run")
+    assert not huis.regel().nieuwe_vaat
+    with pytest.raises(HomeAssistantError, match="al bezig"):
+        await _druk(huis)
+    await v.zet(toestand="finished")
+    await _druk(huis)                                   # sommige blijven op klaar staan: de druk telt
+    assert huis.regel().nieuwe_vaat
+    await _druk(huis, False)
+    await v.zet(toestand="ready")
+    await _druk(huis)
+    await v.zet(toestand="finished")                    # beurt gemist terwijl Home Assistant weg was
+    await huis.alsof("groen")
+    assert not starts and not huis.regel().nieuwe_vaat
+
+
+async def test_button_waits_for_the_door_and_says_so(huis):  # noqa: F811
+    v, starts = _met_knop(huis)
+    berichten = async_mock_service(huis.hass, "notify", "mobile_app_johan")
+    v.k[K.BERICHT_NAAR] = ["notify.mobile_app_johan"]
+    v.stand(deur="open")
+    await huis.start(v.k)
+    await _druk(huis)
+    assert huis.regel().besluit.reden == "doe_deur_dicht" and not berichten
+    await huis.straks(6)
+    assert [b.data["title"] for b in berichten] == ["Vaatwasser kan zo niet starten"]
+    await v.zet(deur="closed")
+    assert berichten[-1].data["title"] == "Vaatwasser staat klaar" and len(berichten) == 2
+    await v.zet(deur="open", remote="off")              # vergeten kopje: niets kwijt en geen nieuw bericht
+    await v.zet(deur="closed", remote="on")
+    assert huis.regel().besluit.reden == "wacht" and len(berichten) == 2
+    await v.zet(remote="off")
+    assert huis.regel().besluit.reden == "remote_moet_aan"
+    await v.zet(remote="on")
+    await huis.alsof("groen")
+    assert len(starts) == 1
+
+
+async def test_button_only_watching_is_one_turn(huis):  # noqa: F811
+    v, starts = _met_knop(huis)
+    await huis.start(v.k, aan=False)
+    await huis.alsof("rood")
+    await _druk(huis)
+    await huis.alsof("groen")
+    await huis.straks()
+    assert not starts and not huis.regel().nieuwe_vaat
+    assert [x["tekst"].split(".")[0] for x in huis.regelaar.log] == ["Klaargezet met de knop", "Zou nu starten"]
+
+
+async def test_button_survives_restart_and_leaves_with_the_choice(huis):  # noqa: F811
+    v, _ = _met_knop(huis)
+    entry = await huis.start(v.k)
+    await _druk(huis)
+    entry = huis.regelaar.entry
+    await huis.hass.config_entries.async_reload(entry.entry_id)
+    await huis.hass.async_block_till_done(wait_background_tasks=True)
+    assert huis.regel().nieuwe_vaat
+    uid = f"msh_regel_{huis.regel().id}_klaargezet"
+    assert er.async_get(huis.hass).async_get_entity_id("switch", "mijnslimhuis", uid)
+    sub = next(iter(entry.subentries.values()))
+    huis.hass.config_entries.async_update_subentry(entry, sub, data={k: w for k, w in sub.data.items() if k != K.KLAARZETTEN})
+    await huis.hass.async_block_till_done(wait_background_tasks=True)
+    assert not huis.regel().nieuwe_vaat and huis.regel().besluit.reden == "remote_opnieuw"
+    assert er.async_get(huis.hass).async_get_entity_id("switch", "mijnslimhuis", uid) is None
+
+
+async def test_choosing_the_button_with_reconfigure(huis):  # noqa: F811
+    v = Vaatwasser(huis.hass)
+    v.stand(remote="on")
+    await huis.start(v.k)
+    flows, sid = huis.hass.config_entries.subentries, huis.regel().id
+    for manier, reden in ((K.KNOPJE, "niet_klaargezet"), (K.REMOTE, "remote_opnieuw")):
+        res = await flows.async_init((huis.entry.entry_id, "slim_apparaat"), context={"source": "reconfigure", "subentry_id": sid})
+        res = await flows.async_configure(res["flow_id"], {K.NAAM: "Vaatwasser", V.TOESTEL: v.id, K.KLAARZETTEN: manier})
+        res = await flows.async_configure(res["flow_id"], {})
+        assert res["reason"] == "reconfigure_successful"
+        await huis.hass.async_block_till_done(wait_background_tasks=True)
+        assert huis.regel().besluit.reden == reden and ("knop" in huis.regel().k.values()) == (manier == K.KNOPJE)

@@ -29,10 +29,10 @@ from .regels import AAN, HOGER, LAGER, NORMAAL, UIT, VERBRUIKERS, Beeld
 if TYPE_CHECKING:
     from .regelaar import Regel, Regelaar
 
-START, LATER, NIET, AUTOMATISCH = "start", "later", "niet", "automatisch"
+KLAAR, START, LATER, NIET, AUTOMATISCH = "klaar", "start", "later", "niet", "automatisch"
 MET_DE_HAND = {"aan": AAN, "uit": UIT, "extra": HOGER, "zuinig": LAGER}
 WARMTE_DUUR = timedelta(hours=3)
-KAN_STARTEN = ("wacht", "geen_prijs", "remote_opnieuw", "overgeslagen", "groen", "inkoop_negatief")
+KAN_STARTEN = ("niet_klaargezet", "wacht", "geen_prijs", "remote_opnieuw", "overgeslagen", "groen", "inkoop_negatief")
 
 
 def duur(r: Regel) -> timedelta:
@@ -75,11 +75,26 @@ def keuzes(r: Regel, b: Beeld) -> list[dict[str, str]]:
         return uit
     straks = _straks(r, b)
     if r.soort == regels.VAATWASSER:
+        if r.met_knop and not r.nieuwe_vaat and d.reden == "niet_klaargezet":
+            dan = regels.vaatwasser(b)
+            uitleg = (f"Er zit een blokje in. Start vanzelf {b.om(dan.tot)}, als stroom goedkoop is." if dan.reden == "wacht" and dan.tot
+                      else "Er zit een blokje in. Start vanzelf zodra stroom goedkoop is.")
+            erbij(KLAAR, "Zet klaar", "check", uitleg,
+                  "Stroom is nu goedkoop, dus hij begint meteen. Zit het blokje erin?" if dan.stand == AAN and not r.meekijken else "")
+        if r.met_knop and r.nieuwe_vaat and d.reden not in KAN_STARTEN:
+            erbij(NIET, "Toch niet", "close", "Start dan niet vanzelf. Klaarzetten kan later opnieuw.")
         if d.reden not in KAN_STARTEN:
             return uit
         erbij(START, "Nu starten", "play", "Begint meteen." + _prijzen(b, d.tot if d.reden == "wacht" else None),
               f"{r.titel} nu starten?")
-        if r.meekijken:
+        if r.met_knop and r.nieuwe_vaat:
+            if not r.meekijken and d.reden == "wacht" and (t := later(r, b)) is not None:
+                erbij(LATER, "Later starten", "clock-outline", f"Start {b.om(t)}, in het goedkope blok daarna.")
+            if r.sla_over and not r.meekijken:
+                erbij(AUTOMATISCH, "Weer automatisch", "auto-mode", "Start in het eerstvolgende goedkope blok.")
+            erbij(NIET, "Toch niet", "close", "Start dan niet vanzelf. Klaarzetten kan later opnieuw.")
+            return uit
+        if r.meekijken or r.met_knop:
             return uit
         if d.reden == "wacht":
             if (t := later(r, b)) is not None:
@@ -120,6 +135,9 @@ async def doe(regelaar: Regelaar, r: Regel, wat: str) -> None:
     straks = _straks(r, b)
     if wat == START:
         await regelaar.nu_starten(r)
+        return
+    if wat == KLAAR or (wat == NIET and r.met_knop):
+        regelaar.zet_klaar(r, wat == KLAAR)
         return
     if r.soort == regels.VAATWASSER:
         regelaar.sla_over(r, {LATER: later(r, b), NIET: datetime.max.replace(tzinfo=dt_util.UTC)}.get(wat))

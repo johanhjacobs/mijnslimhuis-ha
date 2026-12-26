@@ -319,11 +319,18 @@ Het kioskdashboard vult precies het scherm. Wat erop staat kies je zelf:
 | Scherm echt uit | de tablet gaat zelf in slaap (automatisch slot met Begeleide toegang) en gaat aan met een melding; nodig: de Home Assistant-app op de tablet, met Niet storen, Slaap en Deel tussen apparaten uit (Instellingen, Focus) |
 | Tik op een getal, de zon of de prijs | geschiedenis van dat vermogen, zon van vandaag of morgen per uur, of alle stroomprijzen; met een grote knop Terug, en na een minuut vanzelf terug |
 | Tik op het weer | de komende 24 uur per uur, met erboven of het droog blijft |
-| Tik op een apparaat | wat het gaat doen, en zelf ingrijpen: vaatwasser nu starten, later of deze keer niet; warm water en verwarming nu extra of zuinig; andere apparaten nu aan of uit. Alles loopt vanzelf af. De beheerder kan dit uitzetten |
+| Tik op een apparaat | wat het gaat doen, en zelf ingrijpen: vaatwasser klaarzetten (*Zet klaar*, zie hieronder), nu starten, later of deze keer niet; warm water en verwarming nu extra of zuinig; andere apparaten nu aan of uit. Alles loopt vanzelf af. De beheerder kan dit uitzetten |
 | Berichten | berichten van slimme regels, zoals "Vaatwasser is begonnen", in een strook onderaan (op de plek van het prijsverloop) en met geluid (dat speelt de pagina, of anders een melding); ze wekken het scherm, ook 's nachts, en blijven zo lang staan als je kiest. Laat een iPad pas geluid toe na een tik, dan vraagt de kiosk daarom; op de pagina Kiosk staat hoe het altijd mag |
 | Bericht als iets aangaat | in dezelfde strook, als een slimme regel een apparaat aanzet |
 | Scherm aan of uit | de sensor `Kiosk scherm` bewaart wanneer het scherm van de tablet aan was; op de pagina Kiosk een tijdlijn van 24 uur, met waardoor het aanging |
 | Kleuren, klok, weer, eigen tekst | licht, donker of vanzelf, en wat er bovenaan staat |
+
+Een vaatwasser via Home Connect zet je op één van twee manieren klaar, te kiezen bij het koppelen of met *Opnieuw instellen*:
+
+| Klaarzetten | Hoe het werkt |
+|---|---|
+| Op de vaatwasser (standaard) | elke keer op Remote Start drukken; in de Home Connect-app staat Remote Start op handmatig |
+| Met de knop *Zet klaar* | Remote Start staat altijd aan. Tik op *Zet klaar* op de kiosk of op Slimme regels, of zet de schakelaar `Klaargezet` aan met een eigen knop of automatisering. Eén druk is één keer starten; *Toch niet* draait het terug |
 
 Wijzigingen werken meteen op het scherm. Na 2 minuten niet aanraken gaat de tablet terug naar het eerste scherm, en elke nacht om 4 uur laadt hij de pagina opnieuw. Tik linksboven 5 keer snel, of houd 3 seconden vast, om de kioskmodus even uit te zetten.
 
