@@ -203,7 +203,7 @@ def async_setup_kiosk_acties(hass: HomeAssistant) -> None:
 
 @callback
 def async_setup_kiosk_ws(hass: HomeAssistant) -> None:
-    for command in (ws_get, ws_create, ws_password, ws_set, ws_alive, ws_notes, ws_sounded, ws_try):
+    for command in (ws_get, ws_create, ws_password, ws_set, ws_alive, ws_away, ws_notes, ws_sounded, ws_try):
         websocket_api.async_register_command(hass, command)
 
 
@@ -283,6 +283,18 @@ async def ws_alive(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
         return
     version = (await async_get_integration(hass, DOMAIN)).version
     connection.send_result(msg["id"], {**wekker.async_teken(msg["app"], msg.get("sound")), "version": str(version)})
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/kiosk/away"})
+@websocket_api.async_response
+async def ws_away(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """De tablet gaat slapen."""
+    user, wekker = await _async_find(hass), hass.data.get(WEKKER)
+    if user is None or wekker is None or connection.user.id != user.id:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_ALLOWED, "Alleen voor de kiosk")
+        return
+    wekker.async_weg()
+    connection.send_result(msg["id"])
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/kiosk/notes"})

@@ -25,6 +25,8 @@ let opts = null, timer = null, paused = false, home = true, swapped = 0, swap = 
 let touched = 0;                  // laatst aangeraakt
 let beat = 0, shown = null, note = null, listening = false, chime = null, primed = false, free = null, hint = null, silent = false;   // laatste teken aan Home Assistant, laatst getoonde bericht
 // silent: het laatste bericht bleef stil. primed: na een tik mag het geluid, tot de pagina herlaadt. free: de tablet laat geluid altijd toe (null: nog niet geprobeerd)
+let leaving = false;              // de pagina gaat weg (herladen), het scherm blijft aan
+const reload = () => { leaving = true; location.reload(); };
 const loaded = Date.now();
 
 const ha = () => document.querySelector("home-assistant");
@@ -75,14 +77,21 @@ async function listen() {
   } catch (e) { listening = false; }
 }
 
+const inApp = () => !!(window.webkit?.messageHandlers?.externalBus || window.externalApp || window.externalAppV2);
+
+/** Het scherm gaat uit: zeg dat meteen, want het kan zijn dat het aan moet blijven. Niet bij herladen. */
+function sendAway() {
+  if (!opts?.enabled || !inApp() || leaving || !hass()?.connected) return;
+  hass().callWS({ type: "mijnslimhuis/kiosk/away" }).catch(() => { /* al weg: dan merkt Home Assistant het na 25 s */ });
+}
+
 /** Laat Home Assistant weten dat het scherm aan is. Slaapt de tablet, dan loopt dit niet en kan hij gewekt worden. */
 async function sendBeat() {
   if (!opts?.enabled || document.hidden || !hass()?.connected) return;
   beat = Date.now();
   listen();
-  const app = !!(window.webkit?.messageHandlers?.externalBus || window.externalApp || window.externalAppV2);
   try {
-    const r = await hass().callWS({ type: "mijnslimhuis/kiosk/alive", app, sound: soundState() });
+    const r = await hass().callWS({ type: "mijnslimhuis/kiosk/alive", app: inApp(), sound: soundState() });
     if (renew(r.version)) return;                      // een bericht komt na het herladen
     if (r.note && r.note.id !== shown) showNote(r.note);
   } catch (e) { /* geen verbinding of nog niet gestart: volgende keer weer */ }
@@ -179,7 +188,7 @@ function renew(version) {
     if (last.version === version && Date.now() - last.at < RELOAD_AGAIN) return false;
     localStorage.setItem(RELOAD_KEY, JSON.stringify({ version, at: Date.now() }));
   } catch (e) { return false; }
-  location.reload();
+  reload();
   return true;
 }
 
@@ -250,7 +259,7 @@ function tick() {
   if (home && opts.screens.length > 1 && now - swapped > opts.swap * 1000) { swapped = now; goTo(++swap); }
   // alleen met verbinding: anders blijft het scherm op een foutpagina staan
   // en niet als het geluid aan een tik hangt: na het herladen is het dan stil tot er weer iemand tikt
-  if (d.getHours() === RELOAD_HOUR && !(opts.sound && primed && !free) && now - loaded > 2 * 60 * MIN && now - touched > 5 * MIN && hass().connected) location.reload();
+  if (d.getHours() === RELOAD_HOUR && !(opts.sound && primed && !free) && now - loaded > 2 * 60 * MIN && now - touched > 5 * MIN && hass().connected) reload();
 }
 
 function onTouch(e) {
@@ -293,7 +302,9 @@ async function init() {
   window.addEventListener("msh-kiosk-alert", ({ detail: d }) => { if (isOn()) strip(d.icon, d.title, "", opts.sound); });   // msh-kiosk-card.js
   for (const ev of ["touchend", "touchcancel"]) window.addEventListener(ev, release, { capture: true, passive: true });
   try { shown = localStorage.getItem(NOTE_KEY); } catch (e) { /* privévenster */ }
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) sendBeat(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) sendAway(); else sendBeat(); });
+  window.addEventListener("pagehide", () => { leaving = true; });
+  window.addEventListener("pageshow", () => { leaving = false; });
   conn.addEventListener("ready", () => setTimeout(sendBeat, 300));      // net gewekt: meteen het bericht ophalen
 }
 

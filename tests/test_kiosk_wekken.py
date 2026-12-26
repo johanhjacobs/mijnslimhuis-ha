@@ -67,10 +67,31 @@ async def test_wakes_only_when_asleep(kiosk):
     assert kiosk.geluid == ["none"]
     await kiosk.verder(900, scherm=True, tv=True)       # zolang het scherm aan is niets sturen
     assert len(kiosk.pushes) == 1
-    await kiosk.verder(70, tv=True)                     # automatisch slot: binnen een minuut weer aan
-    assert kiosk.geluid == ["none", "none", "default"]  # stil hielp niet: een keer met geluid
+    await kiosk.verder(70, tv=True)                     # automatisch slot: binnen een minuut weer aan, zonder piepje
+    assert kiosk.geluid == ["none", "none"]
+    await kiosk.verder(60, tv=True)                     # stil hielp niet: een keer met geluid
+    assert kiosk.geluid == ["none", "none", "none", "default"]
     await kiosk.verder(1800)                            # niemand vraagt er nog om: laten slapen
-    assert len(kiosk.pushes) == 3
+    assert len(kiosk.pushes) == 4
+
+
+async def test_stays_on_while_asked(kiosk):
+    """Zolang een automatisering vraagt (alarm uit), gaat het scherm na het automatisch slot binnen seconden weer aan."""
+    await kiosk.verder(10, scherm=True)
+    await kiosk.verder(60, scherm=True, tv=True)
+    assert not kiosk.pushes
+    await kiosk.actie("wekken")
+    kiosk.wekker.async_weg()                            # de pagina meldt zelf dat het scherm uitgaat
+    assert not kiosk.wekker.in_beeld and not kiosk.pushes
+    await kiosk.verder(10)
+    assert kiosk.geluid == ["none"]
+    await kiosk.verder(10, scherm=True)
+    assert kiosk.wekker.waardoor == {"waardoor": "automatisering"}
+    await kiosk.verder(120, scherm=True)                # alarm aan: niemand vraagt meer, dus mag hij uit
+    kiosk.wekker.async_weg()
+    await kiosk.verder(600)
+    assert len(kiosk.pushes) == 1
+    assert (await kiosk.call("away"))["error"]["code"] == "not_allowed"
 
 
 async def test_no_answer_means_fewer_tries(kiosk):

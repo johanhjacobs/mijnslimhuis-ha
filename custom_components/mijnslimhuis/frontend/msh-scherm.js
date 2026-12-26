@@ -3,9 +3,19 @@
 import { LitElement, html, svg, nothing, css } from "./lit.js";
 import { timeFmt } from "./msh-common.js";
 
-const HOUR = 3600000, MIN = 60000, UREN = 24, VERS = 5 * MIN, KORT = 6;
+const HOUR = 3600000, MIN = 60000, UREN = 24, VERS = 5 * MIN, KORT = 6, KNIPPER = 90000;
 const WAARDOOR = { bericht: "Bericht", proefbericht: "Proefbericht", automatisering: "Automatisering", hand: "Aangeraakt, of door een andere melding",
   herstart: "Stond al aan toen Home Assistant startte" };
+
+/** Een automatisering die het scherm aan houdt, wekt het na elk automatisch slot meteen weer. Dat tonen we als één stuk. */
+export function aaneen(S) {
+  const uit = [];
+  for (const s of S) {
+    const gat = uit[uit.length - 1], voor = uit[uit.length - 2];
+    if (s.aan && s.a.waardoor === "automatisering" && voor?.aan && gat.aan === false && gat.tot - gat.van < KNIPPER) { uit.pop(); voor.tot = s.tot; } else uit.push({ ...s });
+  }
+  return uit;
+}
 
 /** Van de punten uit de geschiedenis naar stukken [{van, tot, aan, a}]; aan is null als het niet bekend is. */
 export function stukken(punten, begin, eind) {
@@ -49,7 +59,7 @@ class MshScherm extends LitElement {
     if (this._fout) return html`<p>De geschiedenis is er nu niet. Staat de Recorder van Home Assistant aan?</p>`;
     if (!this._punten) return nothing;
     const nu = Date.now(), begin = nu - UREN * HOUR, f = timeFmt(this.hass), x = (t) => (t - begin) / (UREN * HOUR) * 1000;
-    const S = stukken(this._punten, begin, nu), aan = S.filter((s) => s.aan).reverse(), som = aan.reduce((n, s) => n + s.tot - s.van, 0);
+    const S = aaneen(stukken(this._punten, begin, nu)), aan = S.filter((s) => s.aan).reverse(), som = aan.reduce((n, s) => n + s.tot - s.van, 0);
     const uren = [];
     for (let t = Math.ceil(begin / HOUR) * HOUR; t < nu; t += HOUR) if (+f.hm(t).slice(0, 2) % 6 === 0) uren.push(t);
     const waarom = (s) => (s.a.waardoor === "bericht" && s.a.bericht ? `Bericht: ${s.a.bericht}` : WAARDOOR[s.a.waardoor] || "");

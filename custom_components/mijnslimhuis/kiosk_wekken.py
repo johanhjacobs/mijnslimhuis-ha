@@ -6,7 +6,7 @@ slot), en een melding maakt hem weer wakker. Begeleide toegang verbergt de meldi
 De pagina op de tablet laat elke paar seconden weten dat hij in beeld is (async_teken). Slaapt de tablet, dan stopt dat
 vanzelf. Een melding naar een tablet die al aan is, stelt het automatisch slot niet uit, dus die sturen we niet. Zo mag
 een automatisering de actie kiosk_wekken gerust elke halve minuut doen, en blijft het toch ver onder de 500 meldingen
-per dag die mogen.
+per dag die mogen. Blijft een automatisering zo vragen, dan gaat het scherm na het automatisch slot meteen weer aan.
 
 Wanneer het scherm aan moet, en wanneer juist niet (alarm, nacht), verschilt per huis. Dat staat dus niet hier: daar zijn
 de acties kiosk_wekken en kiosk_bericht voor, en de gebeurtenis mijnslimhuis_bericht (Johan 25-12).
@@ -30,6 +30,8 @@ _LOGGER = logging.getLogger(__name__)
 IN_BEELD = timedelta(seconds=25)                       # zo lang na het laatste teken is het scherm nog aan (teken elke 10 s)
 OPNIEUW = [timedelta(minutes=m) for m in (1, 2, 5, 15)]  # wordt hij niet wakker, dan steeds minder vaak proberen
 NIEUW_NA = timedelta(seconds=150)                    # zo lang niet gevraagd: er stond niets meer aan
+AANHOUDEN = timedelta(seconds=75)                      # zo kort geleden nog gevraagd: het scherm moet aan blijven
+METEEN_NA = 2                                          # seconden: even wachten tot de tablet echt slaapt, dan weer wekken
 GELUID_NA = 8                                          # seconden na het stille wekken: nog geen teken, dan nog eens met geluid
 GELUID_TOT = timedelta(minutes=1)                      # komt het scherm later pas aan, dan geen geluid meer
 BERICHT_GELDIG = timedelta(minutes=10)
@@ -79,6 +81,8 @@ class Wekker:
         self.scherm: bool | None = None                # aan of uit, voor de sensor met geschiedenis (None: nog niet bekend)
         self.waardoor: dict[str, str] = {}             # waarom het scherm aanging
         self._reden: dict[str, str] = {}               # waarvoor we het laatst wekten
+        self._meteen: CALLBACK_TYPE | None = None      # straks: ging uit, maar moet aan blijven
+        self._aanhouden = False                        # dit wekken is daarvoor: liever geen piepje
         self._uit: CALLBACK_TYPE | None = None         # straks: te lang niets gehoord, dus uit
         self._los: CALLBACK_TYPE | None = None
 
@@ -90,7 +94,7 @@ class Wekker:
 
     @callback
     def async_stop(self) -> None:
-        for wat in ("_los", "_luid", "_uit"):
+        for wat in ("_los", "_luid", "_uit", "_meteen"):
             if (los := getattr(self, wat)) is not None:
                 los()
                 setattr(self, wat, None)
@@ -115,8 +119,8 @@ class Wekker:
         nu, vorige = dt_util.utcnow(), self.gevraagd
         self.gevraagd = nu
         if vorige is None or nu - vorige > NIEUW_NA:   # er gaat net iets aan: niet wachten op eerdere pogingen
-            self.pogingen = 0
-        if not self.aan_het_werk or self.in_beeld:
+            self.pogingen, self._aanhouden = 0, False
+        if not self.aan_het_werk or self.in_beeld or self._meteen is not None:    # dat laatste: wekken staat al klaar
             return
         wacht = OPNIEUW[min(self.pogingen, len(OPNIEUW)) - 1] if self.pogingen else timedelta(0)
         if self.gewekt is None or nu - self.gewekt >= wacht:
@@ -132,7 +136,7 @@ class Wekker:
         if self._luid is not None:
             self._luid()
             self._luid = None
-        if luid and self.pogingen == 1:                # niet bij elke nieuwe poging piepen
+        if luid and self.pogingen == (2 if self._aanhouden else 1):    # niet bij elke nieuwe poging piepen
             self._luid = async_call_later(self.hass, GELUID_NA, self._wek_luid)
 
     @callback
@@ -183,7 +187,7 @@ class Wekker:
             return
         if not self.in_beeld and wekken:
             # een geluid tijdens het wekken breekt af; dat van het bericht speelt de pagina zelf als het scherm aan is
-            self.pogingen, self.klonk = 0, None
+            self.pogingen, self.klonk, self._aanhouden = 0, None, False
             self._reden = {"waardoor": "proefbericht"} if soort == PROEF else {"waardoor": "bericht", "bericht": titel}
             self._wek(luid=geluid)
 
@@ -217,6 +221,30 @@ class Wekker:
     def _scherm_uit(self, _nu: datetime) -> None:
         self._uit, self.scherm, self.waardoor = None, False, {}
         async_dispatcher_send(self.hass, SIGNAAL_SCHERM)
+        if self._meteen is None and self._moet_aan():
+            self._meteen = async_call_later(self.hass, METEEN_NA, self._weer_aan)
+
+    @callback
+    def async_weg(self) -> None:
+        """De pagina zegt zelf dat het scherm uitgaat. Dat scheelt wachten tot het volgende teken uitblijft."""
+        if not self.scherm:
+            return
+        self.teken = None
+        if self._uit is not None:
+            self._uit()
+        self._scherm_uit(dt_util.utcnow())
+
+    def _moet_aan(self) -> bool:
+        return self.aan_het_werk and self.gevraagd is not None and dt_util.utcnow() - self.gevraagd < AANHOUDEN
+
+    @callback
+    def _weer_aan(self, _nu: datetime) -> None:
+        """Het automatisch slot ging af terwijl een automatisering het scherm aan wil: meteen weer wekken."""
+        self._meteen = None
+        if self.in_beeld or not self._moet_aan():
+            return
+        self.pogingen, self._aanhouden, self._reden = 0, True, {"waardoor": "automatisering"}
+        self._wek(luid=False)
 
     @callback
     def async_teken(self, app: bool, geluid: str | None = None) -> dict[str, Any]:
