@@ -285,31 +285,32 @@ class MshKioskCard extends LitElement {
 
   // ---------- verloop ----------
 
-  /** Prijs per uur van nu tot het einde van wat bekend is, met een genummerd rondje op elk moment dat er iets begint. */
+  /** Prijs per kwartier (of per uur, als de prijzen zo komen) van nu tot het einde van wat bekend is, met een genummerd
+   *  rondje op elk moment dat er iets begint. */
   _course(rules) {
-    const c = this._config, f = timeFmt(this.hass), now = Date.now(), all = this._slots(c.buy), by = new Map();
-    for (const p of all) {
-      const h = Math.floor(p.s / HOUR) * HOUR, x = by.get(h) || { s: h, sum: 0, n: 0 };
-      x.sum += p.v; x.n += 1; by.set(h, x);
-    }
-    const H = [...by.values()].map((x) => ({ s: x.s, v: x.sum / x.n })).filter((x) => x.s + HOUR > now);
+    const f = timeFmt(this.hass), now = Date.now(), all = this._slots(this._config.buy), H = all.filter((x) => x.e > now).sort((a, b) => a.s - b.s);
     if (H.length < 2) return nothing;
+    const from = H[0].s, to = H[H.length - 1].e, wide = this._wide || 600, at = (t) => (t - from) / (to - from);
     const parts = this._parts(all), lo = Math.min(0, ...H.map((x) => x.v)), hi = Math.max(1, ...H.map((x) => x.v));
     const L = this._levels, y = (v) => (v - lo) / (hi - lo) * 100;
     // zelfde kleuren als het prijsvlak: buiten de blokken gewoon grijs
-    const paint = (s) => { const k = parts.find((p) => p.s <= s + HOUR / 2 && s + HOUR / 2 < p.e)?.k; return L[{ cheap: "g2", dear: "d2" }[k] || k]?.[0] || "rgba(127, 127, 127, .45)"; };
+    const paint = ({ s, e }) => { const m = (s + e) / 2, k = parts.find((p) => p.s <= m && m < p.e)?.k; return L[{ cheap: "g2", dear: "d2" }[k] || k]?.[0] || "rgba(127, 127, 127, .45)"; };
     // Eén rondje met een nummer per begintijd, op die tijd boven de balken. Vlak na elkaar: iets naar rechts, nooit over elkaar.
-    const wide = this._wide || 600, col = wide / H.length, marks = [];
+    const marks = [];
     for (const [n, start] of new Map(rules.filter((r) => r.nr).map((r) => [r.nr, r.start]))) {
-      const i = H.findIndex((x) => start >= x.s && start < x.s + HOUR);
-      if (i >= 0) marks.push({ n, i, x: (i + (start - H[i].s) / HOUR) * col });
+      if (start >= from && start < to) marks.push({ n, x: at(start) * wide });
     }
     marks.sort((p, q) => p.x - q.x).forEach((m, k) => { m.x = Math.max(MARK / 2, m.x, k ? marks[k - 1].x + MARK + 2 : 0); });
     for (let k = marks.length - 1, max = wide - MARK / 2; k >= 0; k -= 1) { marks[k].x = Math.min(marks[k].x, max); max = marks[k].x - MARK - 2; }
-    const top = (x) => Math.max(0, ...H.filter((h, i) => (i + 1) * col > x - MARK / 2 && i * col < x + MARK / 2).map((h) => h.v));
-    return html`<section class="t course" @click=${() => this._open("prijzen")}><div class="in"><div class="bars"><div class="vak">${marks.map((m) => html`<span class="nr" style="left:${m.x / wide * 100}%;bottom:${y(top(m.x))}%">${m.n}</span>`)}</div>${H.map((x) => html`<div>
-        <i style="bottom:${y(Math.min(x.v, 0))}%;height:${Math.max(2, Math.abs(x.v) / (hi - lo) * 100)}%;background:${paint(x.s)}"></i></div>`)}</div>
-      <div class="hours">${H.map((x, i) => html`<span>${i === 0 ? "nu" : f.hour(x.s) % 3 === 0 && i > 1 ? (f.hour(x.s) === 0 ? f.wd(x.s) : f.hour(x.s)) : ""}</span>`)}</div></div></section>`;
+    const top = (x) => Math.max(0, ...H.filter((h) => at(h.e) * wide > x - MARK / 2 && at(h.s) * wide < x + MARK / 2).map((h) => h.v));
+    // kwartieren staan tegen elkaar, met een kiertje tussen de uren
+    const gap = (h) => (h.e % HOUR === 0 ? 2 : 0.5);
+    const hours = [];
+    for (let t = Math.ceil(from / HOUR) * HOUR; t < to; t += HOUR) if (f.hour(t) % 3 === 0 && at(t) * wide > 34 && at(t) * wide < wide - 8) hours.push(t);
+    return html`<section class="t course" @click=${() => this._open("prijzen")}><div class="in"><div class="bars"><div class="vak">${H.map((x) => html`<i style="left:${at(x.s) * 100}%;width:calc(${
+      at(x.e) * 100 - at(x.s) * 100}% - ${gap(x)}px);bottom:${y(Math.min(x.v, 0))}%;height:${Math.max(2, Math.abs(x.v) / (hi - lo) * 100)}%;background:${paint(x)}"></i>`)}${
+      marks.map((m) => html`<span class="nr" style="left:${m.x / wide * 100}%;bottom:${y(top(m.x))}%">${m.n}</span>`)}</div></div>
+      <div class="hours"><span class="nu">nu</span>${hours.map((t) => html`<span style="left:${at(t) * 100}%">${f.hour(t) === 0 ? f.wd(t) : f.hour(t)}</span>`)}</div></div></section>`;
   }
 
   // ---------- na een tik ----------
@@ -467,14 +468,14 @@ class MshKioskCard extends LitElement {
     .n1, .wt b { font-size: min(calc(23px * var(--z)), 36cqh, 5cqw); font-weight: 500; line-height: 1.2; } .wt b { font-weight: 700; }
     .n2 { font-size: min(calc(18px * var(--z)), 28cqh, 4.2cqw); color: var(--secondary-text-color); } .wt .n2 { color: inherit; }
     .course .in { padding: 10px 14px 6px; gap: 4px; }
-    .bars { flex: 1; min-height: 0; display: flex; gap: 2px; padding-top: 28px; position: relative; } .bars > div { position: relative; flex: 1; }
-    .bars i { position: absolute; left: 0; right: 0; border-radius: 2px; }
-.bars .vak { position: absolute; top: 28px; left: 0; right: 0; bottom: 0; flex: none; pointer-events: none; }
+    .bars { flex: 1; min-height: 0; position: relative; }
+    .bars i { position: absolute; border-radius: 1px; }
+.bars .vak { position: absolute; top: 28px; left: 0; right: 0; bottom: 0; pointer-events: none; }
     .nr { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #488fc2; color: #fff; box-shadow: 0 0 0 2px var(--card); font: 600 16px/1 -apple-system, system-ui, Roboto, sans-serif; font-variant-numeric: tabular-nums; }
     .bars .nr { position: absolute; transform: translateX(-50%); margin-bottom: 2px; }
     .rond { position: relative; } .rond .nr { position: absolute; right: -14%; top: -10%; width: 46%; height: 46%; font-size: min(calc(14px * var(--z)), 24cqh, 4.5cqw); }
-    .hours { display: flex; gap: 2px; font-size: calc(9px + 3px * min(var(--z), 2)); color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
-    .hours span { flex: 1; text-align: center; white-space: nowrap; overflow: visible; }
+    .hours { position: relative; height: 1.15em; font-size: calc(9px + 3px * min(var(--z), 2)); color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
+    .hours span { position: absolute; transform: translateX(-50%); white-space: nowrap; } .hours .nu { left: 0; transform: none; }
     .empty { margin: auto; font-size: 20px; }
     .t.price, .t.now, .cell, .rule, .t.course { cursor: pointer; -webkit-tap-highlight-color: rgba(127, 127, 127, .25); }
     .detail { position: absolute; inset: 0; z-index: 4; background: var(--bg); display: flex; flex-direction: column; line-height: 1.35;

@@ -74,6 +74,7 @@ class Wekker:
         self._luid: CALLBACK_TYPE | None = None        # straks nog eens wekken, met geluid
         self._met_geluid = False                       # is er bij dit wekken al een melding met geluid geweest
         self.klonk: str | None = None                  # wie het laatste geluid speelde: pagina of melding
+        self.laatste_geluid: dict[str, Any] | None = None  # hoe het laatste geluid ging, voor de beheerpagina
         self.mag_geluid: str | None = None             # laat de tablet geluid toe: altijd, tik (tot herladen) of nee
         self.scherm: bool | None = None                # aan of uit, voor de sensor met geschiedenis (None: nog niet bekend)
         self.waardoor: dict[str, str] = {}             # waarom het scherm aanging
@@ -187,9 +188,10 @@ class Wekker:
             self._wek(luid=geluid)
 
     @callback
-    def async_geluid(self, pagina: bool) -> None:
+    def async_geluid(self, pagina: bool, reden: str = "") -> None:
         """De pagina heeft bij een bericht zelf geluid gespeeld, of mocht dat niet van de tablet. Dan een melding met geluid."""
         self.klonk = "pagina" if pagina else "melding"
+        self.laatste_geluid = {"at": dt_util.utcnow().isoformat(), "page": pagina, "why": reden}
         if not pagina and self.aan_het_werk:
             b = self.bericht
             self._stuur(b.tekst or b.titel if b else "Er is een bericht.", b.titel if b else None, geluid=True, tag=f"{TAG}_geluid")

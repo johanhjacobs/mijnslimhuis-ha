@@ -129,6 +129,7 @@ async def _async_info(hass: HomeAssistant) -> dict[str, Any]:
         "wake_result": w.uitslag if w is not None else None,
         "screen": er.async_get(hass).async_get_entity_id("binary_sensor", DOMAIN, SCHERM_ID),
         "sound_by": w.klonk if w is not None else None,
+        "sound_last": w.laatste_geluid if w is not None else None,
         "sound_may": w.mag_geluid if w is not None else None,
         "wake_error": w.fout if w is not None else None,
     }
@@ -301,7 +302,8 @@ async def ws_notes(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
     connection.send_result(msg["id"])
 
 
-@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/kiosk/sounded", vol.Required("page"): bool})
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/kiosk/sounded", vol.Required("page"): bool,
+                                  vol.Optional("why", default=""): vol.All(str, vol.Length(max=60))})
 @websocket_api.async_response
 async def ws_sounded(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Bij een bericht: heeft de pagina zelf geluid gespeeld, of hield de tablet dat tegen?"""
@@ -309,7 +311,7 @@ async def ws_sounded(hass: HomeAssistant, connection: websocket_api.ActiveConnec
     if user is None or wekker is None or connection.user.id != user.id:
         connection.send_error(msg["id"], websocket_api.ERR_NOT_ALLOWED, "Alleen voor de kiosk")
         return
-    wekker.async_geluid(msg["page"])
+    wekker.async_geluid(msg["page"], msg["why"])
     connection.send_result(msg["id"])
 
 

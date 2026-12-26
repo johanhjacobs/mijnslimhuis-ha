@@ -23,8 +23,8 @@ const RELOAD_HOUR = 4;            // elke nacht herladen, zodat een update van d
 
 let opts = null, timer = null, paused = false, home = true, swapped = 0, swap = 0, hold = null, fresh = false, taps = [];
 let touched = 0;                  // laatst aangeraakt
-let beat = 0, shown = null, note = null, listening = false, chime = null, primed = false, free = null, hint = null;   // laatste teken aan Home Assistant, laatst getoonde bericht
-// primed: na een tik mag het geluid, tot de pagina herlaadt. free: de tablet laat geluid altijd toe (null: nog niet geprobeerd)
+let beat = 0, shown = null, note = null, listening = false, chime = null, primed = false, free = null, hint = null, silent = false;   // laatste teken aan Home Assistant, laatst getoonde bericht
+// silent: het laatste bericht bleef stil. primed: na een tik mag het geluid, tot de pagina herlaadt. free: de tablet laat geluid altijd toe (null: nog niet geprobeerd)
 const loaded = Date.now();
 
 const ha = () => document.querySelector("home-assistant");
@@ -98,13 +98,19 @@ function player() {
 }
 
 /** Een iPad laat een pagina pas geluid maken na een tik, tenzij dat in de app vrij is gezet. Na de eerste tik mag dit
- *  ene geluid daarna ook vanzelf, tot de pagina herlaadt. */
-async function prime() {
+ *  ene geluid daarna ook vanzelf, tot de pagina herlaadt. Tik je op de vraag om geluid, of op een bericht dat stil bleef,
+ *  dan hoor je het meteen: zo weet je dat het werkt. */
+async function prime(e) {
   if (free || primed || !opts?.enabled) return;
   primed = true;
-  const a = player();
-  a.muted = true;
-  try { await a.play(); a.pause(); a.currentTime = 0; } catch (e) { primed = false; }
+  const a = player(), aloud = silent || !!hint?.contains(e.target);
+  silent = false;
+  a.muted = !aloud;
+  try {
+    a.currentTime = 0;
+    await a.play();
+    if (!aloud) { a.pause(); a.currentTime = 0; }
+  } catch (err) { primed = false; }
   a.muted = false;
   askTap();
 }
@@ -133,18 +139,35 @@ function askTap() {
   document.body.appendChild(hint);
 }
 
+const wait = (t) => new Promise((r) => setTimeout(r, t));
+
+/** Speel het geluid en kijk of het echt loopt. Net wakker doet een iPad daar soms seconden over, dus niet te snel opgeven. */
+async function play(a) {
+  a.muted = false; a.currentTime = 0;
+  await Promise.race([a.play(), wait(4000).then(() => { throw new Error("start niet"); })]);
+  for (let i = 0; i < 20; i++) {
+    if (a.currentTime > 0) return;
+    await wait(200);
+  }
+  throw new Error("staat stil");
+}
+
 /** Geluid bij een bericht. Mag het niet van de tablet, dan stuurt Home Assistant een melding met geluid. */
 async function ring() {
-  let page = false;
-  try {
-    const a = player();
-    a.muted = false; a.currentTime = 0;
-    await Promise.race([a.play(), new Promise((_, no) => setTimeout(() => no(new Error("geen geluid")), 3000))]);
-    await new Promise((r) => setTimeout(r, 400));
-    if (a.paused || !a.currentTime) throw new Error("geen geluid");      // wel gestart, maar er klinkt niets
-    page = primed = true;                              // mag dus: een tik hoeft (en mag) het geluid niet meer onderbreken
-  } catch (e) { chime?.pause(); }
-  try { await hass().callWS({ type: "mijnslimhuis/kiosk/sounded", page }); } catch (e) { /* geen verbinding */ }
+  let page = false, why = "";
+  for (let i = 0; i < 2 && !page; i++) {
+    try {
+      await play(player());
+      page = primed = true;                            // mag dus: een tik hoeft (en mag) het geluid niet meer onderbreken
+    } catch (e) {
+      why = e.name === "Error" ? e.message : e.name;
+      if (why === "NotAllowedError") { primed = false; break; }      // toestemming weg: weer om een tik vragen
+      await wait(500);
+    }
+  }
+  if (!page) { chime?.pause(); silent = true; setTimeout(() => { silent = false; }, 30000); }
+  askTap();
+  try { await hass().callWS({ type: "mijnslimhuis/kiosk/sounded", page, why }); } catch (e) { /* geen verbinding */ }
 }
 
 /** Home Assistant heeft een nieuwere versie dan deze pagina: herladen. Niemand doet dat met de hand op een vast scherm.
@@ -201,9 +224,9 @@ function strip(icon, title, text, sound) {
       else if (fits < 1) d.style.fontSize = `${Math.floor(px * fits * 0.97)}px`;
     }
   };
-  const close = () => { el.remove(); window.removeEventListener("resize", place); };
   place();
-  window.addEventListener("resize", place);
+  const follow = setInterval(place, 1000);             // gedraaid, of de pagina was nog aan het laden
+  const close = () => { el.remove(); clearInterval(follow); };
   el.addEventListener("click", (e) => { e.stopPropagation(); close(); });
   setTimeout(close, (opts?.note_for || 20) * 1000);
   if (sound) setTimeout(ring, 500);                    // net gewekt: even wachten, anders breekt het geluid af

@@ -1,13 +1,13 @@
 // Mijn Slim Huis: beheerpagina van de kiosk (alleen HA-admins). Links de keuzes, rechts het echte kioskscherm als
 // voorbeeld. Elke keuze wordt meteen opgeslagen en is meteen te zien op de tablet (kiosk.py, msh-kiosk.js).
 import { LitElement, html, nothing, css } from "./lit.js";
-import { baseStyles, followConfig } from "./msh-common.js";
+import { baseStyles, followConfig, timeFmt } from "./msh-common.js";
 import { GELUIDEN, geluidUrl } from "./msh-geluid.js";
 import "./msh-kiosk-card.js";
 import "./msh-scherm.js";
 
 const TILES = { prijs: ["Stroomprijs in één kleur", "mdi:traffic-light-outline"], nu: ["Nu: huis, net, zon en batterij", "mdi:lightning-bolt-outline"],
-  regels: ["Slimme regels met tijden", "mdi:auto-mode"], verloop: ["Prijsverloop per uur", "mdi:chart-bar"],
+  regels: ["Slimme regels met tijden", "mdi:auto-mode"], verloop: ["Prijsverloop per kwartier", "mdi:chart-bar"],
   zon: ["Zon vandaag en morgen", "mdi:solar-power-variant-outline"], sensoren: ["Eigen sensoren", "mdi:gauge"] };
 const SCREENS = { kiosk: "Kioskdashboard", start: "Start", prijzen: "Stroomprijzen" };
 
@@ -27,7 +27,7 @@ class MshKioskBeheerCard extends LitElement {
   /** Is het scherm van de tablet nu aan? */
   async _look() {
     if (!this._o?.wake_tablet || document.hidden) return;
-    try { const { awake, wake_error, wake_result, sound_by, sound_may } = await this.hass.callWS({ type: "mijnslimhuis/kiosk/get" }); this._k = { ...this._k, awake, wake_error, wake_result, sound_by, sound_may }; } catch (e) { /* volgende keer */ }
+    try { const { awake, wake_error, wake_result, sound_by, sound_may, sound_last } = await this.hass.callWS({ type: "mijnslimhuis/kiosk/get" }); this._k = { ...this._k, awake, wake_error, wake_result, sound_by, sound_may, sound_last }; } catch (e) { /* volgende keer */ }
   }
   disconnectedCallback() { super.disconnectedCallback(); this._ro.disconnect(); clearInterval(this._poll); }
   updated() {
@@ -168,6 +168,8 @@ class MshKioskBeheerCard extends LitElement {
           ${o.sound ? html`${this._pick("chime", "Welk geluid", GELUIDEN)}<div class="btns"><button class="btn quiet" @click=${() => new Audio(geluidUrl(o.chime)).play()}><ha-icon icon="mdi:volume-high"></ha-icon>Beluisteren</button></div>` : nothing}` : nothing}
         ${this._pick("note_for", "Zo lang in beeld", { 10: "10 seconden", 20: "20 seconden", 30: "30 seconden", 60: "1 minuut", 120: "2 minuten", 300: "5 minuten" }, Number)}
         <p class="hint">Een tik op het scherm haalt een bericht meteen weg.</p>
+        ${o.sound && this._k?.sound_last ? html`<div class="field"><span class="grow">Laatste geluid</span><span class="sel">${timeFmt(this.hass).hm(Date.parse(this._k.sound_last.at))}, ${
+          this._k.sound_last.page ? "gespeeld op de tablet" : `lukte niet op de tablet${this._k.sound_last.why ? ` (${this._k.sound_last.why === "NotAllowedError" ? "geblokkeerd" : this._k.sound_last.why})` : ""}`}</span></div>` : nothing}
         ${o.sound && ["tik", "nee"].includes(this._k?.sound_may) ? html`<div class="field"><span class="grow">Geluid op de tablet</span><span class="sel">${
           this._k.sound_may === "nee" ? "nu geblokkeerd" : "mag tot de pagina herlaadt"}</span></div>
           <p class="hint">De tablet laat pas geluid toe na een tik op het scherm, en na elke update opnieuw. Zo mag het altijd: ga op de tablet in de Home Assistant-app naar Instellingen, Companion app, Foutopsporing. Tik onderaan 10 keer op het huisje, dan verschijnt Ontwikkelaar. Tik daar op WKWebView-mediaweergave, haal het vinkje bij Audio weg en sluit de app helemaal af. Loopt de app daar vast, laat het dan zo: een tik na elke update is genoeg.</p>` : nothing}</section>`;
