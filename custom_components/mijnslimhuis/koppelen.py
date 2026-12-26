@@ -39,6 +39,7 @@ RESULTAAT_WAARDE = "resultaat_waarde"                  # is dat een thermostaat:
 GEMETEN, INGESTELD = "gemeten", "ingesteld"
 PANELEN_MANIER, BERICHT_NAAR = "manier", "bericht_naar"
 TOESTEL = "toestel"                                    # bij Home Connect: id van het apparaat
+WARM_WATER = "hot_water"                               # zo noemt Luxtronik het als de warmtepomp warm water maakt
 KLAARZETTEN, REMOTE, KNOPJE = "klaarzetten", "remote", "knop"   # vaatwasser: waaraan zien we een nieuwe vaat? Leeg = remote
 
 AAN_UIT = ("switch", "input_boolean", "light", "fan")
@@ -162,6 +163,21 @@ def voorstel(hass: HomeAssistant, k: dict[str, Any]) -> str | None:
         if len(gevonden) == 1:
             return gevonden[0]
     return None
+
+
+def bezig_sensor(hass: HomeAssistant, k: dict[str, Any]) -> str | None:
+    """Warm water: de sensor die zegt wat de warmtepomp nu doet, van dezelfde integratie als de temperatuur (Luxtronik)."""
+    reg = er.async_get(hass)
+    e = reg.async_get(k.get(ENTITEIT) or "")
+    if k[SOORT] != WARMTE or e is None or e.domain in WARM or not e.config_entry_id:
+        return None
+    return next((x.entity_id for x in er.async_entries_for_config_entry(reg, e.config_entry_id)
+                 if x.domain == "sensor" and not x.disabled_by and WARM_WATER in (x.capabilities or {}).get("options", [])), None)
+
+
+def warm_water_bezig(hass: HomeAssistant, k: dict[str, Any]) -> bool:
+    st = hass.states.get(bezig_sensor(hass, k) or "")
+    return st is not None and st.state == WARM_WATER
 
 
 def waarde_nu(hass: HomeAssistant, entiteit: str) -> float | None:

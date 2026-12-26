@@ -325,6 +325,8 @@ Het kioskdashboard vult precies het scherm. Wat erop staat kies je zelf:
 | Scherm aan of uit | de sensor `Kiosk scherm` bewaart wanneer het scherm van de tablet aan was; op de pagina Kiosk een tijdlijn van 24 uur, met waardoor het aanging |
 | Kleuren, klok, weer, eigen tekst | licht, donker of vanzelf, en wat er bovenaan staat |
 
+Warm water met een Luxtronik-warmtepomp (Alpha Innotec en andere) wordt in één keer afgemaakt. Begint de warmtepomp zelf, omdat het water onder de gewone temperatuur kwam, dan gaat hij door naar de temperatuur van groen als het volgende groene blok binnen 12 uur begint, stroom nu hooguit 3 ct duurder is dan in dat blok, en er het komende uur geen rood begint. Dat scheelt een start. Bij rood stopt het altijd.
+
 Een vaatwasser via Home Connect zet je op één van twee manieren klaar, te kiezen bij het koppelen of met *Opnieuw instellen*:
 
 | Klaarzetten | Hoe het werkt |

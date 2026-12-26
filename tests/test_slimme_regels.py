@@ -1,4 +1,5 @@
 """Slimme regels in een draaiende Home Assistant: koppelen, meekijken, schakelen en altijd netjes terugzetten."""
+from dataclasses import replace
 from datetime import date, timedelta
 import json
 
@@ -608,3 +609,81 @@ async def test_switching_the_option_off_puts_everything_back(huis):
     await huis.dienst("switch", "turn_on", "msh_switch_smart_rules")
     await huis.hass.async_block_till_done()
     assert huis.regel().titel == "Boiler" and not huis.regel().meekijken
+
+
+# ---- warm water: in één keer afmaken als de warmtepomp zelf al begon ----
+
+@pytest.fixture
+def pomp(huis, monkeypatch):
+    """Een Luxtronik met een eigen sensor die zegt wat hij doet, en een vaste dag: groen over 4 uur, rood over 10 uur."""
+    from custom_components.mijnslimhuis.regelaar import Regelaar
+    echt, dag = Regelaar.beeld, {"nu": 0.21, "groen": 4, "rood": 10}
+
+    def beeld(self, uren):
+        b = echt(self, uren)
+        t0, uur = dag.setdefault("t", b.nu), timedelta(hours=1)
+        blok = lambda n: (R.Blokje(t0 + n * uur, t0 + (n + 2) * uur),)  # noqa: E731
+        return replace(b, groen=blok(dag["groen"]), rood=blok(dag["rood"]), verwacht=(), prijzen=tuple(
+            R.Prijs(t0 + i * uur, t0 + (i + 1) * uur, 0.20 if dag["groen"] <= i < dag["groen"] + 2 else dag["nu"], 0.1) for i in range(-1, 30)))
+
+    monkeypatch.setattr(Regelaar, "beeld", beeld)
+    entry = MockConfigEntry(domain="luxtronik2", title="Warmtepomp")
+    entry.add_to_hass(huis.hass)
+    reg = er.async_get(huis.hass)
+    doel = reg.async_get_or_create("number", "luxtronik2", "number.lux_dhw_target_temperature", config_entry=entry).entity_id
+    sensor = reg.async_get_or_create("sensor", "luxtronik2", "sensor.lux_status", config_entry=entry,
+                                     capabilities={"options": ["heating", "hot_water", "no_request"]}).entity_id
+    huis.hass.states.async_set(doel, "50", {"min": 30, "max": 65})
+
+    async def zet(call):
+        huis.hass.states.async_set(doel, str(call.data["value"]), {"min": 30, "max": 65})
+
+    async def doet(wat, minuten=1):
+        huis.hass.services.async_register("number", "set_value", zet)    # na het starten, anders is die van number zelf er
+        huis.hass.states.async_set(sensor, wat)
+        await huis.straks(minuten)
+        return float(huis.st(doel)), huis.regel().besluit.reden
+
+    huis.k, huis.dag, huis.doet, huis.doel = {**WATER, K.ENTITEIT: doel}, dag, doet, doel
+    return huis
+
+
+async def test_hot_water_finishes_in_one_go(pomp):
+    await pomp.start(pomp.k)
+    assert await pomp.doet("heating") == (50, "gewoon")
+    assert await pomp.doet("hot_water") == (58, "afmaken")
+    pomp.dag["nu"] = 0.40                               # begonnen is begonnen
+    assert await pomp.doet("hot_water") == (58, "afmaken")
+    assert await pomp.doet("defrost", 5) == (58, "afmaken")
+    assert await pomp.doet("hot_water") == (58, "afmaken")
+    assert await pomp.doet("no_request", 5) == (58, "afmaken")
+    assert await pomp.doet("no_request", 12) == (50, "gewoon")
+    assert await pomp.doet("no_request", 215) == (58, "groen")
+
+
+@pytest.mark.parametrize("dag", [{"nu": 0.24}, {"groen": 13, "rood": 20}, {"rood": 0.6}])
+async def test_hot_water_does_not_finish_when_it_costs_more(pomp, dag):
+    pomp.dag.update(dag)                                # te duur, groen te ver weg, of bijna rood
+    await pomp.start(pomp.k)
+    assert await pomp.doet("hot_water") == (50, "gewoon")
+
+
+async def test_red_or_a_person_stops_finishing(pomp):
+    pomp.dag["rood"] = 1.5
+    await pomp.start(pomp.k)
+    assert await pomp.doet("hot_water") == (58, "afmaken")
+    pomp.regelaar.met_de_hand(pomp.regel(), R.LAGER, dt_util.utcnow() + timedelta(minutes=10))
+    await pomp.hass.async_block_till_done()
+    assert float(pomp.st(pomp.doel)) == 42
+    assert await pomp.doet("hot_water", 11) == (58, "afmaken")
+    assert await pomp.doet("hot_water", 90) == (42, "rood")
+
+
+async def test_finishing_never_lasts_for_hours_and_only_watches_when_asked(pomp):
+    pomp.dag.update(groen=11, rood=20)
+    await pomp.start(pomp.k, aan=False)
+    assert await pomp.doet("hot_water") == (50, "afmaken")
+    pomp.dag["nu"] = 0.40
+    for _ in range(18):
+        waar = await pomp.doet("hot_water", 10)
+    assert waar == (50, "gewoon")

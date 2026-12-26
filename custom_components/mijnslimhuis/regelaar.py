@@ -39,6 +39,7 @@ TEST_DUUR = timedelta(minutes=1)
 KWIJT_NA, WEG_NA = timedelta(minutes=5), timedelta(minutes=15)  # vaatwasser: niet meer klaar, of niet bereikbaar
 KWIJT_GEMELD = "gemeld"
 NIEUWE_TIJD_NA = timedelta(minutes=1)
+AF_NA, AF_HOOGUIT = timedelta(minutes=15), timedelta(hours=3)  # warm water afmaken: klaar als hij zo lang stil is, en nooit langer dan
 START_MIS, START_VERGEET = timedelta(minutes=5), timedelta(hours=2)  # vaatwasser: draait hij na het startsein nog niet?
 ALSOF_DUUR = timedelta(minutes=15)
 ALSOF_NIET = "niet"
@@ -93,6 +94,7 @@ class Regel:
     kwijt: str | None = None                           # vaatwasser: sinds wanneer hij niet meer klaarstaat
     klaarbericht: str | None = None                    # vaatwasser: starttijd die we gemeld hebben ("" = nog onbekend)
     sla_over: str | None = None                        # vaatwasser: niet starten in een blok van voor dit moment
+    afmaken: dict[str, str] | None = None              # warm water in één keer door: {sinds, gezien}
     gemeld: str | None = None                          # bij meekijken: laatste stand in het logboek
     # alleen in het geheugen
     besluit: Besluit | None = None
@@ -104,7 +106,7 @@ class Regel:
 
     BEWAAR = ("aan", "meekijken", "uren", "klaar_om", "gezet", "geheugen", "hand", "voor", "bericht", "zon_aan", "al_uit",
               "graden", "nieuwe_vaat", "bij_druk", "startbericht", "klaarbericht", "kwijt", "gemeld",
-              "sla_over")
+              "sla_over", "afmaken")
 
     @property
     def soort(self) -> str:
@@ -179,7 +181,7 @@ class Regelaar:
                 if _sturing(oud.get("koppeling") or {}) != _sturing(k):
                     self._oud.append(self._lees(Regel(sid, oud["titel"], oud["koppeling"]), oud))
                     r.gezet, r.geheugen, r.voor, r.hand, r.zon_aan, r.al_uit = None, None, None, None, False, False
-                    r.nieuwe_vaat, r.sla_over, r.graden = False, None, _graden_uit(k)
+                    r.nieuwe_vaat, r.sla_over, r.afmaken, r.graden = False, None, None, _graden_uit(k)
             self.regels[sid] = r
         for sid, oud in bekend.items():
             self._oud.append(self._lees(Regel(sid, oud["titel"], oud["koppeling"]), oud))
@@ -500,7 +502,7 @@ class Regelaar:
         if r.soort in VERBRUIKERS:
             return regels.verbruiker(b, r.wanneer, r.uren, r.klaar_om, self._zon_over(r, b))
         if r.soort == regels.WARMTE:
-            return regels.warmte(b, r.doelen())
+            return regels.warmte(b, r.doelen(), self._maakt_af(r, b))
         if r.soort == regels.VAATWASSER:
             nu = self._volg(r)
             return regels.vaatwasser(b, self._niet_klaar(r, nu), nu.bezig, datetime.fromisoformat(r.sla_over) if r.sla_over else None)
@@ -512,6 +514,23 @@ class Regelaar:
         if r.voor and not r.meekijken:
             voor = VoorIngreep(datetime.fromisoformat(r.voor["sinds"]), r.voor["zon"], r.voor["laden"])
         return regels.zonnepanelen(b, r.k.get(koppelen.PANELEN_MANIER, regels.UITZETTEN), voor)
+
+    def _maakt_af(self, r: Regel, b: Beeld) -> bool:
+        """Warm water: maakt hij in één keer door af? Eenmaal begonnen gaat hij door tot de warmtepomp stopt, want halverwege
+        ophouden is het slechtste van twee. Even ontdooien telt niet als stoppen; rood wel."""
+        if not r.eigen_graden or not r.graden or r.hand or any(x.loopt(b.nu) for x in (*b.rood, *b.groen)):
+            r.afmaken = None
+            return False
+        nu, bezig = dt_util.utcnow(), koppelen.warm_water_bezig(self.hass, r.k)
+        if r.afmaken is None:
+            if bezig and regels.kan_afmaken(b):
+                r.afmaken = {"sinds": nu.isoformat(), "gezien": nu.isoformat()}
+        elif bezig:
+            r.afmaken = {**r.afmaken, "gezien": nu.isoformat()}
+        if r.afmaken and (nu - datetime.fromisoformat(r.afmaken["gezien"]) >= AF_NA
+                          or nu - datetime.fromisoformat(r.afmaken["sinds"]) >= AF_HOOGUIT):
+            r.afmaken = None
+        return r.afmaken is not None
 
     async def _behandel(self, r: Regel, b: Beeld) -> None:
         vorige = r.besluit
@@ -888,7 +907,9 @@ def omschrijf(hass: HomeAssistant, k: dict[str, Any]) -> str:
         return "Eigen acties"
     if k[s.SOORT] == regels.WARMTE and s.domein(k[s.ENTITEIT]) != "climate":
         grens = [f"{w} {waarde(float(k[g]))}" for w, g in (("laagste", s.LAAGSTE), ("hoogste", s.HOOGSTE)) if k.get(g) is not None]
-        return naam(k[s.ENTITEIT]) + (": " + ", ".join(grens) if grens else "")
+        bezig = s.bezig_sensor(hass, k)
+        return (naam(k[s.ENTITEIT]) + (": " + ", ".join(grens) if grens else "")
+                + (f". Of hij bezig is: {naam(bezig)}" if bezig else ""))
     if s.GRADEN_HOGER in k:
         hoger, lager = (f"{float(k[g]):g}".replace(".", ",") for g in (s.GRADEN_HOGER, s.GRADEN_LAGER))
         return f"{naam(k[s.ENTITEIT])}: +{hoger} bij groen, −{lager} bij rood"

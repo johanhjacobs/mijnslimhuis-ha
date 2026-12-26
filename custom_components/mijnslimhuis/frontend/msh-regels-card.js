@@ -166,7 +166,7 @@ class MshRegelsCard extends LitElement {
     }
     const weet = reden || (stand === "hoger" ? "groen" : stand === "lager" || (stand === "uit" && a.wanneer === "behalve_rood") ? "rood" : "");
     const naam = a.soort === "seintje" ? (stand === "aan" ? "Goed moment" : "Wacht") : a.soort === "warmte" && a.doel_groen
-      ? { hoger: "Bij groen", lager: "Bij rood", normaal: "Normaal" }[stand] : stand === "aan" && weet === "groen" ? "Aan bij groen" : STAND[stand];
+      ? { hoger: weet === "afmaken" ? "In één keer door" : "Bij groen", lager: "Bij rood", normaal: "Normaal" }[stand] : stand === "aan" && weet === "groen" ? "Aan bij groen" : STAND[stand];
     return { naam: naam || stand, ...this._vak(stand, weet, kleur, neg) };
   }
   _geschiedenis(apps, kleur, neg) {
@@ -198,7 +198,7 @@ class MshRegelsCard extends LitElement {
     const d = st.attributes, stand = st.state, slim = stand !== "staat_uit", kijkt = this._on(a.meekijken);
     const hand = this._st(a.nu_aan), handAan = hand?.state === "on";
     const vak = this._vak(stand, d.reden, kleur, neg), uitkomst = resultaatNu(this.hass, a, this._vandaag);
-    const actief = ["groen", "nacht", "zon", "rood", "inkoop_negatief", "verkoop_negatief", "bezig"].includes(d.reden);
+    const actief = ["groen", "nacht", "zon", "rood", "inkoop_negatief", "verkoop_negatief", "bezig", "afmaken"].includes(d.reden);
     const c = !slim || !actief ? "" : stand === "beperkt" ? neg.sell : vak.bg;
     return html`<section class="box app ${slim ? "" : "stil"}">
       <div class="kop klik" role="button" tabindex="0" aria-label=${`Geschiedenis van ${a.naam}`} @click=${() => this._open(a)}

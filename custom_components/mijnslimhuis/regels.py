@@ -42,6 +42,9 @@ KLAAR_NIET = "niet"
 # ---- grenzen ----
 LANG_GEEN_GROEN = timedelta(hours=20)                  # zo lang na het vorige groene blok ...
 GROEN_KOMT = timedelta(hours=12)                       # ... en geen nieuw blok binnen deze tijd: gewoon aan
+AFMAKEN_DUURDER = 0.03                                 # warm water: zoveel EUR/kWh mag afmaken duurder zijn dan straks bij groen
+AFMAKEN_VOOR = timedelta(hours=12)                     # ... en alleen als groen binnen deze tijd begint
+AFMAKEN_DUURT = timedelta(hours=1)                     # ... en er in deze tijd geen rood begint: zo lang is hij ongeveer bezig
 NOG_STARTEN = timedelta(minutes=30)                    # vaatwasser: niet meer beginnen als groen bijna voorbij is
 NACHT_VANAF = time(18)                                 # vanaf dan zoeken we de nachturen voor de auto
 ZON_AAN_NA = timedelta(minutes=5)                      # zoveel minuten achter elkaar zon over, dan pas aan
@@ -281,9 +284,20 @@ def graden(waarde: float) -> str:
     return f"{waarde:g} °C".replace(".", ",")
 
 
-def warmte(b: Beeld, doel: dict[str, float] | None = None) -> Besluit:
+def kan_afmaken(b: Beeld) -> bool:
+    """De warmtepomp begon zelf aan het warme water. Is stroom nu bijna net zo goedkoop als in het volgende groene blok,
+    dan is één keer doorwarmen beter dan nu stoppen en straks opnieuw beginnen. Over een jaar echte prijzen scheelt dat
+    ongeveer 1 op de 10 starts, voor een paar euro. Altijd doorwarmen zou zo'n 35 euro kosten."""
+    p, g = b.prijs(), min((x for x in b.groen if x.begin > b.nu), key=lambda x: x.begin, default=None)
+    if p is None or g is None or g.begin - b.nu > AFMAKEN_VOOR or any(b.nu < x.begin < b.nu + AFMAKEN_DUURT for x in b.rood):
+        return False
+    straks = [x.inkoop for x in b.prijzen if g.begin <= x.begin < g.eind]
+    return bool(straks) and p.inkoop - sum(straks) / len(straks) <= AFMAKEN_DUURDER
+
+
+def warmte(b: Beeld, doel: dict[str, float] | None = None, afmaken: bool = False) -> Besluit:
     """doel = de temperatuur per stand als de bewoner die zelf invult (warm water). Zonder doel is het een
-    thermostaat, die een beetje hoger of lager gaat dan de bewoner hem zette."""
+    thermostaat, die een beetje hoger of lager gaat dan de bewoner hem zette. afmaken: zie kan_afmaken."""
     extra, minder = ("Een beetje extra.", "Een beetje minder.") if doel is None else (
         f"Doel {graden(doel[HOGER])}.", f"Doel {graden(doel[LAGER])}.")
     if b.prijs() is None:
@@ -294,6 +308,9 @@ def warmte(b: Beeld, doel: dict[str, float] | None = None) -> Besluit:
         return Besluit(LAGER, "rood", f"Stroom is nu duur, tot {b.tijd(r.eind)}. {minder}", r.eind)
     if g := _loopt(b.groen, b.nu):
         return Besluit(HOGER, "groen", f"Stroom is nu goedkoop, tot {b.tijd(g.eind)}. {extra}", g.eind)
+    if afmaken:
+        return Besluit(HOGER, "afmaken", f"Was al aan het verwarmen en stroom is bijna net zo goedkoop als straks bij groen. "
+                                         f"Daarom in één keer door. {extra}")
     straks = sorted([(x.begin, HOGER) for x in b.groen if x.begin > b.nu]
                     + [(x.begin, LAGER) for x in b.rood if x.begin > b.nu])
     nu = "Staat gewoon." if doel is None else f"Gewoon {graden(doel[NORMAAL])}."
