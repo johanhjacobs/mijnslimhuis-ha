@@ -134,3 +134,12 @@ async def test_only_the_kiosk_reports(kiosk):
 async def test_choices_of_older_betas_are_dropped():
     """beta.8 en beta.9 hadden apparaten, nacht en alarm op de pagina Kiosk; dat zijn nu eigen automatiseringen."""
     assert not {"wake_by", "wake_night", "alarm"} & set(_options({"wake_by": [], "wake_night": False, "alarm": "x.y"}))
+
+
+async def test_page_hears_why_sending_failed(hass, kiosk):
+    async def kapot(_call):
+        raise ValueError("Geen verbinding")
+
+    hass.services.async_register("notify", "mobile_app_ipad", kapot)
+    await kiosk.actie("wekken")
+    assert (await kiosk.call("get"))["result"]["wake_error"] == "Geen verbinding"

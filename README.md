@@ -318,7 +318,7 @@ Het kioskdashboard vult precies het scherm. Wat erop staat kies je zelf:
 | Schermen | kioskdashboard, Start en Stroomprijzen, bij meer dan één om de beurt |
 | Zwart met klok | nooit, alleen 's nachts of dag en nacht, na een aantal minuten niet aanraken |
 | Wakker bij beweging | een bewegingssensor in huis houdt het scherm aan |
-| Scherm echt uit | de tablet gaat zelf in slaap (automatisch slot met Begeleide toegang) en gaat aan met een melding; nodig: de Home Assistant-app op de tablet |
+| Scherm echt uit | de tablet gaat zelf in slaap (automatisch slot met Begeleide toegang) en gaat aan met een melding; nodig: de Home Assistant-app op de tablet, met Niet storen, Slaap en Deel tussen apparaten uit (Instellingen, Focus) |
 | Berichten | berichten van slimme regels, zoals "Vaatwasser is begonnen", groot in beeld en met geluid; ze wekken het scherm, ook 's nachts |
 | Groot bericht | 20 seconden over het hele scherm als een slimme regel een apparaat aanzet |
 | Kleuren, klok, weer, eigen tekst | licht, donker of vanzelf, en wat er bovenaan staat |

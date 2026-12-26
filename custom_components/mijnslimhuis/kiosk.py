@@ -118,6 +118,7 @@ async def _async_info(hass: HomeAssistant) -> dict[str, Any]:
         "url": url,
         "tablets": _tablets(hass, user),
         "awake": (w := hass.data.get(WEKKER)) is not None and w.in_beeld,
+        "wake_error": w.fout if w is not None else None,
     }
 
 

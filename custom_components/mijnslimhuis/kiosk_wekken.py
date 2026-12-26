@@ -52,6 +52,7 @@ class Wekker:
         self.teken: datetime | None = None             # laatst iets gehoord van de tablet
         self.gewekt: datetime | None = None
         self.pogingen = 0
+        self.fout: str | None = None                   # waarom de laatste melding niet verstuurd kon worden
         self.bericht: Bericht | None = None
         self.gevraagd: datetime | None = None          # laatste keer dat een automatisering het scherm aan wilde
         self._geluid: CALLBACK_TYPE | None = None      # het geluid van een bericht moet nog
@@ -104,7 +105,8 @@ class Wekker:
     def _stuur(self, tekst: str, titel: str | None = None, geluid: bool = False) -> None:
         dienst = self.o["wake_tablet"].removeprefix("notify.")
         if not self.hass.services.has_service("notify", dienst):
-            _LOGGER.debug("Kiosk wekken: %s bestaat (nog) niet", dienst)
+            self.fout = f"notify.{dienst} bestaat niet"
+            _LOGGER.debug("Kiosk wekken: %s", self.fout)
             return
         data = {"message": tekst, "data": {"tag": TAG, "push": {"sound": "default" if geluid else "none"}}}
         if titel:
@@ -112,9 +114,11 @@ class Wekker:
         self.hass.async_create_task(self._roep(dienst, data), f"{DOMAIN}_kiosk_wekken")
 
     async def _roep(self, dienst: str, data: dict[str, Any]) -> None:
+        self.fout = None
         try:
             await self.hass.services.async_call("notify", dienst, data, blocking=True)
         except Exception as err:  # noqa: BLE001 - geen internet of telefoon weg mag verder niets raken
+            self.fout = str(err) or type(err).__name__
             _LOGGER.debug("Kiosk wekken lukte niet: %s", err)
 
     # ---------- berichten ----------

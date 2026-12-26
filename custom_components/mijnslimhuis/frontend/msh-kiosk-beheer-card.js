@@ -26,7 +26,7 @@ class MshKioskBeheerCard extends LitElement {
   /** Is het scherm van de tablet nu aan? */
   async _look() {
     if (!this._o?.wake_tablet || document.hidden) return;
-    try { const { awake } = await this.hass.callWS({ type: "mijnslimhuis/kiosk/get" }); this._k = { ...this._k, awake }; } catch (e) { /* volgende keer */ }
+    try { const { awake, wake_error } = await this.hass.callWS({ type: "mijnslimhuis/kiosk/get" }); this._k = { ...this._k, awake, wake_error }; } catch (e) { /* volgende keer */ }
   }
   disconnectedCallback() { super.disconnectedCallback(); this._ro.disconnect(); clearInterval(this._poll); }
   updated() {
@@ -166,9 +166,11 @@ class MshKioskBeheerCard extends LitElement {
     return html`<section class="box"><h2>Scherm echt uit en weer aan</h2>
       ${this._select("Tablet", o.wake_tablet, [["", list.length ? "Niet gebruiken" : "Geen tablet gevonden"], ...list], (v) => this._set("wake_tablet", v))}
       ${o.wake_tablet ? html`<div class="field"><span class="grow">Scherm nu</span><span class="sel">${this._k.awake ? "aan" : "uit"}</span></div>
-        <div class="btns"><button class="btn" @click=${() => this._try()}><ha-icon icon="mdi:bell-ring-outline"></ha-icon>Proefbericht</button></div>${this._note("try")}
+        <div class="btns"><button class="btn" ?disabled=${this._trying} @click=${async () => { this._trying = true; await this._try(); this._trying = false; this.requestUpdate(); }}><ha-icon icon="mdi:bell-ring-outline"></ha-icon>Proefbericht</button></div>${this._note("try")}
         <p class="hint">De tablet gaat vanzelf uit en gaat aan met een melding. Zet daarvoor op de iPad: Instellingen, Toegankelijkheid, Begeleide toegang,
           Automatisch slot op 15 minuten. Laat in de Home Assistant-app Keep screen on uit.</p>
+        <p class="hint">Niet storen en Slaap houden de melding tegen: zet ze uit bij Instellingen, Focus. Zet daar ook Deel tussen apparaten uit, anders
+          gaat de iPad mee als je telefoon op Niet storen gaat.</p>
         <p class="hint">Wanneer het scherm aan moet zijn, bepaal je zelf met een automatisering en de actie <b>Kiosk: scherm wekken</b>. Voor een eigen
           bericht is er <b>Kiosk: bericht tonen</b>.</p>` : nothing}</section>
       <section class="box"><h2>Berichten</h2>
@@ -178,7 +180,17 @@ class MshKioskBeheerCard extends LitElement {
   async _try() {
     try {
       await this.hass.callWS({ type: "mijnslimhuis/kiosk/try" });
-      this._msg = { try: "Verstuurd." };
+      const was = this._k.awake;
+      // zeggen wat er echt gebeurt: de tablet laat het zelf weten als het scherm aan is
+      for (let i = 0; i < 20; i++) {
+        this._msg = { try: was ? "Verstuurd. Het scherm was al aan, het bericht komt binnen 10 seconden." : `Verstuurd. Wachten tot het scherm aangaat (${40 - 2 * i} s)…` };
+        await new Promise((r) => setTimeout(r, 2000));
+        await this._look();
+        if (this._k.wake_error) { this._msg = { try: `De melding kon niet verstuurd worden: ${this._k.wake_error}` }; return; }
+        if (was) return;
+        if (this._k.awake) { this._msg = { try: "Gelukt: het scherm is aan." }; return; }
+      }
+      this._msg = { try: "Het scherm ging niet aan. Kijk of er op de tablet een maantje staat (Niet storen of Slaap), of meldingen voor Home Assistant aanstaan, en of wifi en internet werken." };
     } catch (e) { this._msg = { try: `Lukt niet: ${e?.message || e}` }; }
   }
 
