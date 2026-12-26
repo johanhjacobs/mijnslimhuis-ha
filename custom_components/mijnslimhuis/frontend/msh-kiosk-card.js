@@ -7,7 +7,7 @@ import { BUY, SELL, SELL_TEXT, SUN, BATT_CHARGE, BATT_DISCHARGE, num, ms, fx, wa
   timeFmt, baseStyles, followConfig, navigate } from "./msh-common.js";
 import { MAX_W } from "./msh-start-card.js";
 
-const HOUR = 3600000, ALERT_FOR = 20000;
+const HOUR = 3600000, ALERT_FOR = 20000, MARK = 26;
 const OFF = ["unknown", "unavailable", ""];
 const SUN_TEXT_LIGHT = "#b8860b", HOUSE = "#f57c00";
 const VIEWS = ["getallen", "wijzers", "energiestroom"];
@@ -55,7 +55,7 @@ class MshKioskCard extends LitElement {
   updated() {
     if (!this.options) followConfig(this, "slimhuis-kiosk");
     this._watch();
-    this._wide = this.renderRoot.querySelector(".bars")?.clientWidth || this._wide;   // passen de icoontjes naast elkaar
+    this._wide = this.renderRoot.querySelector(".bars")?.clientWidth || this._wide;   // voor de rondjes boven de balken
   }
 
   get _o() { return this.options || window.mshKioskOptions || this._config.options; }
@@ -246,10 +246,19 @@ class MshKioskCard extends LitElement {
     }).filter(Boolean);
   }
 
+  /** Elke begintijd een nummer, op volgorde van tijd; wat tegelijk begint, krijgt hetzelfde. Staat ook boven de prijsbalken. */
+  _number(rules, on) {
+    const last = Math.max(0, ...this._slots(this._config.buy).map((p) => p.e)), minute = (r) => Math.floor(r.start / 60000);
+    const list = on ? rules.filter((r) => r.start !== null && r.start < last) : [];
+    const times = [...new Set(list.map(minute))].sort((a, b) => a - b);
+    for (const r of list) r.nr = times.indexOf(minute(r)) + 1;
+    return rules;
+  }
+
   _rulesTile(list) {
     if (!list.length) return nothing;
     return html`<section class="t rules" style="--n:${list.length}">${list.map((x) => html`<div class="rule"><div class="in">
-      <span class="rond" style=${x.col ? `background:${x.col};color:#fff` : ""}><ha-icon icon=${x.icon}></ha-icon></span>
+      <span class="rond" style=${x.col ? `background:${x.col};color:#fff` : ""}><ha-icon icon=${x.icon}></ha-icon>${x.nr ? html`<i class="nr">${x.nr}</i>` : nothing}</span>
       <span class="nm"><span class="n1">${x.naam}</span><span class="n2">${x.watching ? "kijkt alleen mee" : x.in}</span></span>
       <span class="wt"><b>${x.what}</b><span class="n2">${x.when}</span></span></div></div>`)}</section>`;
   }
@@ -272,7 +281,7 @@ class MshKioskCard extends LitElement {
 
   // ---------- verloop ----------
 
-  /** Prijs per uur van nu tot het einde van wat bekend is, met de apparaten bij het uur waarop ze beginnen. */
+  /** Prijs per uur van nu tot het einde van wat bekend is, met een genummerd rondje op elk moment dat er iets begint. */
   _course(rules) {
     const c = this._config, f = timeFmt(this.hass), now = Date.now(), all = this._slots(c.buy), by = new Map();
     for (const p of all) {
@@ -285,20 +294,16 @@ class MshKioskCard extends LitElement {
     const L = this._levels, y = (v) => (v - lo) / (hi - lo) * 100;
     // zelfde kleuren als het prijsvlak: buiten de blokken gewoon grijs
     const paint = (s) => { const k = parts.find((p) => p.s <= s + HOUR / 2 && s + HOUR / 2 < p.e)?.k; return L[{ cheap: "g2", dear: "d2" }[k] || k]?.[0] || "rgba(127, 127, 127, .45)"; };
-    // Passen icoontjes niet naast elkaar, dan staan ze boven elkaar, samen boven de hoogste balk van dat groepje.
-    const apart = Math.ceil(26 / ((this._wide || 600) / H.length));      // zoveel uur ertussen past naast elkaar
-    const groups = [];
-    for (const m of rules.map((r) => ({ icon: r.icon, i: r.start === null ? -1 : H.findIndex((x) => r.start >= x.s && r.start < x.s + HOUR) }))
-      .filter((m) => m.i >= 0).sort((a, b) => a.i - b.i)) {
-      const last = groups[groups.length - 1], g = last && m.i - last[last.length - 1].i < apart ? last : null;
-      m.row = 0;
-      while (g?.some((o) => o.row === m.row && m.i - o.i < apart)) m.row += 1;
-      if (g) g.push(m); else groups.push([m]);
+    // Eén rondje met een nummer per begintijd, op die tijd boven de balken. Vlak na elkaar: iets naar rechts, nooit over elkaar.
+    const wide = this._wide || 600, col = wide / H.length, marks = [];
+    for (const [n, start] of new Map(rules.filter((r) => r.nr).map((r) => [r.nr, r.start]))) {
+      const i = H.findIndex((x) => start >= x.s && start < x.s + HOUR);
+      if (i >= 0) marks.push({ n, i, x: (i + (start - H[i].s) / HOUR) * col });
     }
-    const marks = groups.flatMap((g) => { const v = Math.max(0, ...g.map((m) => H[m.i].v)); return g.map((m) => ({ ...m, v })); });
-    const rows = Math.max(1, ...marks.map((m) => m.row + 1));
-    return html`<section class="t course"><div class="in"><div class="bars" style="padding-top:${rows * 26}px">${H.map((x, i) => html`<div>
-        ${marks.filter((m) => m.i === i).map((m) => html`<ha-icon icon=${m.icon} style="bottom:calc(${y(m.v)}% + ${m.row * 26}px)"></ha-icon>`)}
+    marks.sort((p, q) => p.x - q.x).forEach((m, k) => { m.x = Math.max(MARK / 2, m.x, k ? marks[k - 1].x + MARK + 2 : 0); });
+    for (let k = marks.length - 1, max = wide - MARK / 2; k >= 0; k -= 1) { marks[k].x = Math.min(marks[k].x, max); max = marks[k].x - MARK - 2; }
+    const top = (x) => Math.max(0, ...H.filter((h, i) => (i + 1) * col > x - MARK / 2 && i * col < x + MARK / 2).map((h) => h.v));
+    return html`<section class="t course"><div class="in"><div class="bars"><div class="vak">${marks.map((m) => html`<span class="nr" style="left:${m.x / wide * 100}%;bottom:${y(top(m.x))}%">${m.n}</span>`)}</div>${H.map((x) => html`<div>
         <i style="bottom:${y(Math.min(x.v, 0))}%;height:${Math.max(2, Math.abs(x.v) / (hi - lo) * 100)}%;background:${paint(x.s)}"></i></div>`)}</div>
       <div class="hours">${H.map((x, i) => html`<span>${i === 0 ? "nu" : f.hour(x.s) % 3 === 0 && i > 1 ? (f.hour(x.s) === 0 ? f.wd(x.s) : f.hour(x.s)) : ""}</span>`)}</div></div></section>`;
   }
@@ -317,7 +322,7 @@ class MshKioskCard extends LitElement {
 
   render() {
     if (!this.hass || !this._config || !this._o) return nothing;
-    const o = this._o, dark = this._dark, on = (t) => o.tiles.includes(t), moment = this._moment(), rules = this._rules();
+    const o = this._o, dark = this._dark, on = (t) => o.tiles.includes(t), moment = this._moment(), rules = this._number(this._rules(), on("verloop"));
     const hass = { ...this.hass, themes: { ...this.hass.themes, darkMode: dark } };
     // [groei, vlak]; wat uit staat of niets te melden heeft valt weg
     const some = (list) => list.filter(([, x]) => x !== nothing);
@@ -395,9 +400,12 @@ class MshKioskCard extends LitElement {
     .n1, .wt b { font-size: min(calc(23px * var(--z)), 36cqh, 5cqw); font-weight: 500; line-height: 1.2; } .wt b { font-weight: 700; }
     .n2 { font-size: min(calc(18px * var(--z)), 28cqh, 4.2cqw); color: var(--secondary-text-color); } .wt .n2 { color: inherit; }
     .course .in { padding: 10px 14px 6px; gap: 4px; }
-    .bars { flex: 1; min-height: 0; display: flex; gap: 2px; } .bars > div { position: relative; flex: 1; }
+    .bars { flex: 1; min-height: 0; display: flex; gap: 2px; padding-top: 28px; position: relative; } .bars > div { position: relative; flex: 1; }
     .bars i { position: absolute; left: 0; right: 0; border-radius: 2px; }
-    .bars ha-icon { position: absolute; left: 50%; transform: translateX(-50%); --mdc-icon-size: 24px; margin-bottom: 2px; }
+.bars .vak { position: absolute; top: 28px; left: 0; right: 0; bottom: 0; flex: none; pointer-events: none; }
+    .nr { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--primary-text-color); color: var(--card); font: 700 16px/1 Roboto, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+    .bars .nr { position: absolute; transform: translateX(-50%); margin-bottom: 2px; }
+    .rond { position: relative; } .rond .nr { position: absolute; right: -14%; top: -10%; width: 46%; height: 46%; box-shadow: 0 0 0 2px var(--card); font-size: min(calc(14px * var(--z)), 24cqh, 4.5cqw); }
     .hours { display: flex; gap: 2px; font-size: calc(9px + 3px * min(var(--z), 2)); color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
     .hours span { flex: 1; text-align: center; white-space: nowrap; overflow: visible; }
     .empty { margin: auto; font-size: 20px; }
