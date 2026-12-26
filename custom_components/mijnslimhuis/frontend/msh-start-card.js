@@ -87,6 +87,11 @@ class MshStartCard extends LitElement {
 
   updated() {
     if (this._config?.only_now) { this._needles(); if (this._mode === 2) this._subscribeWeather(); return; }
+    if (this._config?.only) {             // detailscherm van de kiosk: één grafiek
+      if (this._config.only === "zon") { if (this.hass && Date.now() - this._fetched > STATS_EVERY) { this._fetched = Date.now(); this._loadStats(); } }
+      else if (this.hass && !this._hist) this._openHist(this._config.only);
+      return;
+    }
     followConfig(this, "slimhuis-start");
     if (this.hass && Date.now() - this._fetched > STATS_EVERY) { this._fetched = Date.now(); this._loadStats(); }
     this._needles();
@@ -94,7 +99,7 @@ class MshStartCard extends LitElement {
   }
 
   /** Kiosk een tijd niet aangeraakt (msh-kiosk.js): vensters dicht en terug naar de gekozen weergave. */
-  _kioskHome = (e) => { if (this._config?.only_now) return; this._hist = null; if (e.detail?.mode >= 0) this._mode = e.detail.mode; };
+  _kioskHome = (e) => { if (this._config?.only_now || this._config?.only) return; this._hist = null; if (e.detail?.mode >= 0) this._mode = e.detail.mode; };
 
   connectedCallback() {
     super.connectedCallback();
@@ -1211,7 +1216,8 @@ class MshStartCard extends LitElement {
   _sun() {
     const c = this._config;
     if (!c.solar_today && !c.forecast_today_remaining && !c.solar_above) return nothing;
-    const f = timeFmt(this.hass), now = Date.now(), m = f.midnight(now), hNow = Math.floor(now / HOUR) * HOUR;
+    const f = timeFmt(this.hass), now = Date.now(), today = f.midnight(now), hNow = Math.floor(now / HOUR) * HOUR;
+    const next = c.day === "morgen", m = next ? f.midnight(today + 26 * HOUR) : today;      // morgen: alleen in het detailscherm van de kiosk
     const done = new Map((this._stats?.hours || []).filter((h) => h.t >= m && h.t < hNow).map((h) => [h.t, h.sun]));
     // verwachting per uur van vandaag, ook voor de uren die al voorbij zijn (stippellijn bij de gemeten balk)
     const fc = new Map(((this._st(c.solar_above)?.attributes.per_uur) || [])
@@ -1234,14 +1240,17 @@ class MshStartCard extends LitElement {
     };
     const W = shown.length * 10;
     // kop en getallen openen de geschiedenis; de grafiek zelf blijft voor het aanwijzen van een uur
-    const tap = c.solar ? "clk" : "", open = () => this._openHist("sun");
+    const tap = c.solar && !c.only ? "clk" : "", open = () => { if (!c.only) this._openHist("sun"); };
+    const best = lit.reduce((a, h) => (h.v > (a?.v ?? 0) ? h : a), null);
     return html`<section class="box">
-      <h2 class=${tap} @click=${open}>Zon</h2>
-      <div class="three ${tap}" @click=${open}>${big("Vandaag", c.solar_today)}${big("Nog verwacht", c.forecast_today_remaining)}${big("Morgen", c.forecast_tomorrow)}</div>
+      ${c.only ? nothing : html`<h2 class=${tap} @click=${open}>Zon</h2>`}
+      ${next ? html`<div class="three">${big("Verwacht", c.forecast_tomorrow)}${best ? html`<div><div class="lab">Meeste zon</div><div class="row"><span class="mid">${f.hm(best.t)}</span><span class="unit">tot ${f.hm(best.t + HOUR)}</span></div></div>` : nothing}</div>`
+        : html`<div class="three ${tap}" @click=${open}>${big("Vandaag", c.solar_today)}${big("Nog verwacht", c.forecast_today_remaining)}${c.only ? nothing : big("Morgen", c.forecast_tomorrow)}</div>`}
+      ${c.only && !lit.length ? html`<div class="hempty">Er is nog geen verwachting per uur.</div>` : nothing}
       ${lit.length ? html`<div class="plot sp">
         <div class="yax sy">${yt.map((v) => html`<span style="top:${(79 - v / max * 76) / 80 * 100}%">${fx(v, tick < 1 ? 1 : 0)}</span>`)}</div>
         <div class="area">
-        <svg viewBox="0 0 ${W} 80" preserveAspectRatio="none" class="sunplot" role="img" aria-label="Zonopwek per uur vandaag">
+        <svg viewBox="0 0 ${W} 80" preserveAspectRatio="none" class="sunplot" role="img" aria-label="Zonopwek per uur ${next ? "morgen" : "vandaag"}">
           ${yt.slice(1).map((v) => svg`<line x1="0" x2=${W} y1=${79 - v / max * 76} y2=${79 - v / max * 76} stroke="var(--msh-line)" vector-effect="non-scaling-stroke"></line>`)}
           ${shown.map((h, i) => {
             const hh = h.v / max * 76;
@@ -1259,7 +1268,7 @@ class MshStartCard extends LitElement {
         <div class="xax">${shown.map((h, i) => f.hour(h.t) % 3 === 0
           ? html`<span style="left:${(i + 0.5) / shown.length * 100}%">${String(f.hour(h.t)).padStart(2, "0")}</span>` : nothing)}</div>
         </div></div>
-        <div class="legend" style="margin-top:22px"><span><i style="background:${SUN}"></i>opgewekt</span>
+        <div class="legend" style="margin-top:22px">${next ? nothing : html`<span><i style="background:${SUN}"></i>opgewekt</span>`}
           <span><svg class="lgd" viewBox="0 0 10 10" aria-hidden="true"><rect x=".75" y=".75" width="8.5" height="8.5" rx="1" fill="none"
             stroke=${SUN} stroke-width="1.5" stroke-dasharray="2.6 1.6"></rect></svg>verwacht</span></div>` : nothing}
     </section>`;
@@ -1433,7 +1442,11 @@ class MshStartCard extends LitElement {
 
   _openHist(key, range = this._hist?.range || this._histDef(key)?.first || 24) {
     const d = this._histDef(key);
-    if (!d?.id || this._config.only_now) return;
+    if (!d?.id) return;
+    if (this._config.only_now) {          // op de kiosk opent de kioskkaart het, met een terugknop
+      this.dispatchEvent(new CustomEvent("msh-kiosk-detail", { detail: { key }, bubbles: true, composed: true }));
+      return;
+    }
     // bij een andere periode blijft de oude grafiek staan tot de nieuwe binnen is, anders springt het venster
     const keep = this._hist?.key === key ? this._hist : null;
     this._hist = { key, range, data: keep?.data ?? null, drange: keep?.drange ?? range, t1: keep?.t1 ?? Date.now(), off: keep?.off, hv: null };
@@ -1532,6 +1545,8 @@ class MshStartCard extends LitElement {
           : html`${fact("Hoogste", big(mx.v), d.pos, at(mx))}${fact("Gemiddeld", big(avg), d.pos)}${unit === "%" ? fact("Laagste", big(mn.v), d.pos, at(mn)) : nothing}`}
       </div>`;
     }
+    if (this._config.only) return html`<div class="only"><div class="hseg" role="group" aria-label="Periode">${ranges.map(([r, t]) => html`<button class=${r === h.range ? "on" : ""}
+      @click=${() => this._openHist(h.key, r)}>${t}</button>`)}</div>${chart}${facts}</div>`;
     return html`<div class="ov" @click=${(e) => { if (e.target === e.currentTarget) close(); }}>
       <div class="sheet box" role="dialog" aria-label=${d.title}>
         <div class="head"><h2>${d.title}</h2>
@@ -1544,7 +1559,8 @@ class MshStartCard extends LitElement {
 
   render() {
     if (!this.hass || !this._config) return nothing;
-    if (this._config.only_now) return this._hero();   // onderdeel van de kiosk: alleen Nu, zonder geschiedenis
+    if (this._config.only_now) return this._hero();   // onderdeel van de kiosk: alleen Nu
+    if (this._config.only) return this._config.only === "zon" ? html`<div class="only">${this._sun()}</div>` : this._histView();
     return html`<div class="page">
       ${this._hero()}
       ${this._warnings()}
@@ -1591,6 +1607,12 @@ class MshStartCard extends LitElement {
     @media (max-width: 600px) { .ov { place-items: end center; padding: 0; } .sheet { border-radius: 16px 16px 0 0; }
       .sheet .head { flex-wrap: wrap; } .sheet .head h2 { flex: 1; } .hseg { order: 3; flex: 1 1 100%; margin: 0; } .hseg button { flex: 1; } }   /* telefoon: titel heel, periodes eronder */
     .small { font-size: 12px; }
+    /* detailscherm van de kiosk: groot en met de vinger te bedienen */
+    .only { display: flex; flex-direction: column; gap: 14px; } .only .box { background: none; border: 0; box-shadow: none; padding: 0; }
+    .only .hchart, .only .hempty { height: 50vh; } .only .hchart { margin-bottom: 26px; } .only .hseg { margin: 0; align-self: flex-start; }
+    .only .hseg button { font-size: 17px; padding: 11px 20px; } .only .lab, .only .sub, .only .htip, .only .legend { font-size: 16px; }
+    .only .hy, .only .hx, .only .yax, .only .xax { font-size: 14px; } .only .hx { bottom: -24px; } .only .hval { font-size: 30px; }
+    .only .mid { font-size: 38px; } .only .unit { font-size: 18px; } .only .sunplot, .only .yax.sy { height: 48vh; } .only .plot.sp { grid-template-columns: 40px 1fr; }
     .gauge svg { width: 100%; max-width: 240px; display: block; margin: 4px auto 0; overflow: visible; }
     .gauge .lab { text-align: center; }
     .gauge .gv { font-size: 30px; font-weight: 500; fill: var(--primary-text-color); font-variant-numeric: tabular-nums; }

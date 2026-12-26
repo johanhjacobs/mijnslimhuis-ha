@@ -245,16 +245,21 @@ NIET_KLAAR = {
 }
 
 
-def vaatwasser(b: Beeld, niet_klaar: str | None = None, bezig: bool = False) -> Besluit:
+def vaatwasser(b: Beeld, niet_klaar: str | None = None, bezig: bool = False, niet_voor: datetime | None = None) -> Besluit:
     """Eén keer starten zodra er een groen blok is. Alleen als hij klaargezet is (niet_klaar = waarom nog niet), en
-    een lopend programma laten we altijd met rust. Komt er geen groen blok, dan blijft hij wachten."""
+    een lopend programma laten we altijd met rust. Komt er geen groen blok, dan blijft hij wachten. niet_voor: de
+    bewoner wil hem pas in een blok vanaf dan, of deze vaat helemaal niet vanzelf (datetime.max)."""
     if bezig:
         return Besluit(AAN, "bezig", "Hij is bezig.")
     if niet_klaar:
         return Besluit(UIT, niet_klaar, NIET_KLAAR[niet_klaar])
+    if niet_voor and niet_voor.year == datetime.max.year:
+        return Besluit(UIT, "overgeslagen", "Klaargezet, maar start deze keer niet vanzelf. Dat koos iemand op het scherm.")
     if b.prijs() is None:
         return Besluit(UIT, "geen_prijs", "Klaargezet, maar er zijn nu geen prijzen. Start hem zelf als je niet wilt wachten.")
-    if besluit := _inkoop_onder_nul(b, AAN, ""):
+    if niet_voor and b.nu < niet_voor:
+        b = replace(b, groen=tuple(x for x in b.groen if x.begin >= niet_voor), verwacht=tuple(x for x in b.verwacht if x.begin >= niet_voor))
+    elif besluit := _inkoop_onder_nul(b, AAN, ""):
         return besluit
     if (g := _loopt(b.groen, b.nu)) and g.eind - b.nu >= min(NOG_STARTEN, (g.eind - g.begin) / 2):
         return Besluit(AAN, "groen", f"Stroom is nu goedkoop, tot {b.tijd(g.eind)}.", g.eind)

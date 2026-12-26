@@ -101,7 +101,7 @@ class RegelNuAan(_VanRegel, SwitchEntity):
 
     @property
     def is_on(self) -> bool:
-        return bool(self._r.hand and not self._r.hand.get("test"))
+        return bool(self._r.hand and not self._r.hand.get("test") and self._r.hand["stand"] == regels.AAN)
 
     @property
     def available(self) -> bool:
@@ -189,7 +189,7 @@ class RegelStatus(_VanRegel, SensorEntity):
     _attr_icon = "mdi:auto-mode"
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = [*regels.STANDEN, UIT_STAND]
-    _unrecorded_attributes = frozenset({"soort", "tekst", "tot", "fout", "anders_gezet", "koppeling", "verloop", "doel"})
+    _unrecorded_attributes = frozenset({"soort", "tekst", "tot", "fout", "anders_gezet", "koppeling", "verloop", "doel", "keuzes", "hand"})
 
     @property
     def native_value(self) -> str | None:

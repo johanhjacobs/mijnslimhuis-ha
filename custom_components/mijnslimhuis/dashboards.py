@@ -112,26 +112,32 @@ def build_systeem(r: Resolver, admin_id: str | None, phases: Phases = Phases()) 
     })
 
 
+def _prijzen_kaart(r: Resolver) -> dict[str, Any]:
+    """De prijzenkaart zonder beheer en links naar buiten: zo staat hij ook op de kiosk."""
+    return {
+        "type": f"custom:{PRICES_CARD}",
+        "buy": r("sensor", "msh_dynamic_price"), "sell": r("sensor", "msh_dynamic_price_sell"),
+        "solar": r("binary_sensor", "msh_solar_above"),
+        "solar_energy": r("sensor", "msh_solar_energy"),   # gemeten opwek per uur (statistiek)
+        "solar_today": r("sensor", "msh_solar_today"),
+        "forecast_today_remaining": r("sensor", "msh_forecast_today_remaining"),
+        "forecast_tomorrow": r("sensor", "msh_forecast_tomorrow"),
+        "colourblind": r("switch", "msh_switch_colourblind"),
+        "blocks": [{"hours": h, "cheap": r("sensor", f"msh_block_{CHEAP}_{h}h"),
+                    "dear": r("sensor", f"msh_block_{EXPENSIVE}_{h}h")} for h in BLOCK_HOURS],
+    }
+
+
 def build_prijzen(r: Resolver, admin_id: str | None = None) -> dict[str, Any]:
     """Dashboard Stroomprijzen: één eigen kaart (custom:msh-stroomprijzen-card, meegeleverd in frontend/)
     die alles zelf tekent: Nu, blokken, grafieken van vandaag en morgen, cijfers en prijsopbouw.
     Geen ApexCharts of card-mod nodig. De kaart krijgt hier de entiteit-id's mee."""
-    buy, sell = r("sensor", "msh_dynamic_price"), r("sensor", "msh_dynamic_price_sell")
-    if not buy:
+    if not r("sensor", "msh_dynamic_price"):
         card: dict[str, Any] = {"type": "markdown", "content": "De dynamische stroomprijzen staan uit."}
         view: dict[str, Any] = {"type": "sections", "max_columns": 1, "sections": [{"type": "grid", "cards": [card]}]}
     else:
         card = {
-            "type": f"custom:{PRICES_CARD}",
-            "buy": buy, "sell": sell,
-            "solar": r("binary_sensor", "msh_solar_above"),
-            "solar_energy": r("sensor", "msh_solar_energy"),   # gemeten opwek per uur (statistiek)
-            "solar_today": r("sensor", "msh_solar_today"),
-            "forecast_today_remaining": r("sensor", "msh_forecast_today_remaining"),
-            "forecast_tomorrow": r("sensor", "msh_forecast_tomorrow"),
-            "colourblind": r("switch", "msh_switch_colourblind"),
-            "blocks": [{"hours": h, "cheap": r("sensor", f"msh_block_{CHEAP}_{h}h"),
-                        "dear": r("sensor", f"msh_block_{EXPENSIVE}_{h}h")} for h in BLOCK_HOURS],
+            **_prijzen_kaart(r),
             "link": STROOMTARIEVEN_PAGE,
             # knopje "Herschik blokken" (zelfde knop als op Systeem), alleen voor beheer
             "blocks_reset": r("button", "msh_button_blocks_reset"), "admin_id": admin_id,
@@ -146,8 +152,9 @@ def build_kiosk(r: Resolver, apparaten: list[dict[str, str]], options: dict[str,
     """Het scherm aan de muur: één eigen kaart (custom:msh-kiosk-card) met het prijsvlak, Nu en de slimme regels.
     De keuzes (options) gelden voor wie het dashboard gewoon opent; de kiosk zelf volgt zijn gebruikersdata."""
     start = build_start(r)["views"][0]["cards"][0]
+    prijzen = _prijzen_kaart(r) if r("sensor", "msh_dynamic_price") else None
     return _panel("Kiosk", "kiosk", "mdi:tablet-dashboard", {
-        **start, "type": f"custom:{KIOSK_CARD}", "options": options,
+        **start, "type": f"custom:{KIOSK_CARD}", "options": options, "prijzen": prijzen,
         "blocks": {str(h): {"cheap": r("sensor", f"msh_block_{CHEAP}_{h}h"), "dear": r("sensor", f"msh_block_{EXPENSIVE}_{h}h")}
                    for h in BLOCK_HOURS},
         "rules_on": r("switch", UNIQUE_MASTER),

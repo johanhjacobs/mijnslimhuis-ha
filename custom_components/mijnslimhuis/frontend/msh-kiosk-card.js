@@ -4,10 +4,12 @@
 // de beheerpagina Kiosk. Cijfers groeien met de schuif tot ze het vlak vullen. Moet werken in Safari van iPadOS 16.
 import { LitElement, html, nothing, css } from "./lit.js";
 import { BUY, SELL, SELL_TEXT, SUN, BATT_CHARGE, BATT_DISCHARGE, num, ms, fx, watt, LABEL, level, negColours,
-  timeFmt, baseStyles, followConfig, navigate } from "./msh-common.js";
+  timeFmt, baseStyles, followConfig } from "./msh-common.js";
 import { MAX_W } from "./msh-start-card.js";
+import "./msh-stroomprijzen-card.js";
 
 const HOUR = 3600000, ALERT_FOR = 20000, MARK = 26;
+const DETAIL_FOR = 60000;         // zo lang niet aangeraakt: detailscherm dicht
 const OFF = ["unknown", "unavailable", ""];
 const SUN_TEXT_LIGHT = "#b8860b", HOUSE = "#f57c00";
 const VIEWS = ["getallen", "wijzers", "energiestroom"];
@@ -34,6 +36,8 @@ class MshKioskCard extends LitElement {
   static properties = {
     hass: { attribute: false }, options: { attribute: false },   // options: alleen in het voorbeeld op de beheerpagina
     _config: { state: true }, _alert: { state: true }, _wide: { state: true },
+    _detail: { state: true },   // {what, title}: scherm na een tik, zie _open
+    _ask: { state: true }, _busyWith: { state: true }, _said: { state: true },   // ingrijpen: wacht op bevestiging, bezig, uitkomst
   };
 
   constructor() { super(); this._was = new Map(); }
@@ -46,11 +50,13 @@ class MshKioskCard extends LitElement {
     const tick = () => { this._again(); this._clock = setTimeout(tick, 60000 - Date.now() % 60000 + 20); };   // op de hele minuut
     this._clock = setTimeout(tick, 60000 - Date.now() % 60000 + 20);
     window.addEventListener("msh-kiosk-options", this._again);
+    window.addEventListener("msh-kiosk-home", this._close);
   }
   disconnectedCallback() {
     super.disconnectedCallback();
     clearInterval(this._clock); clearTimeout(this._alertTimer);
     window.removeEventListener("msh-kiosk-options", this._again);
+    window.removeEventListener("msh-kiosk-home", this._close); clearTimeout(this._detailTimer);
   }
   updated() {
     if (!this.options) followConfig(this, "slimhuis-kiosk");
@@ -135,9 +141,8 @@ class MshKioskCard extends LitElement {
     if (!m) return nothing;
     const c = this._config, buy = this._num(c.buy), sell = this._num(c.sell);
     const long = Math.max(...m.word.split(" ").map((w) => w.length), 6), lines = m.word.includes(" ") ? 3 : 1;
-    const open = () => { if (!this.options && this.hass.panels?.["slimhuis-stroomprijzen"]) navigate("/slimhuis-stroomprijzen"); };
     const big = this._o.size >= 180, next = m.next;   // grote cijfers: alleen wat er echt toe doet
-    return html`<section class="t price ${big ? "big" : ""}" style="background:${m.bg};color:${m.fg}" @click=${open}><div class="in">
+    return html`<section class="t price ${big ? "big" : ""}" style="background:${m.bg};color:${m.fg}" @click=${() => this._open("prijzen")}><div class="in">
       ${big ? nothing : html`<span class="s">Stroom is nu</span>`}
       <b class="word" style="--c:${long};--l:${lines}">${m.word}</b>
       <span class="m">${m.until && !(big && next.length) ? html`<span class="tot">tot ${this._when(m.until, true)}</span>` : nothing}${this._o.ct && buy !== null
@@ -155,17 +160,17 @@ class MshKioskCard extends LitElement {
     const c = this._config, o = this._o;
     if (o.view !== "getallen") {
       this._startCfg = this._startCfg?.src === c ? this._startCfg : { ...c, only_now: true, src: c };
-      return html`<section class="t now ${o.view}"><msh-start-card fit .hass=${hass} ._config=${this._startCfg} ._mode=${VIEWS.indexOf(o.view)}></msh-start-card></section>`;
+      return html`<section class="t now ${o.view}" @msh-kiosk-detail=${(e) => this._open(e.detail.key)}><msh-start-card fit .hass=${hass} ._config=${this._startCfg} ._mode=${VIEWS.indexOf(o.view)}></msh-start-card></section>`;
     }
-    const cells = [], add = (label, w, text, bar, mid = false) => cells.push({ label, v: watt(w), col: text, unit: "Watt", bar: this._bar(w, bar, mid) });
+    const cells = [], add = (key, label, w, text, bar, mid = false) => cells.push({ key, label, v: watt(w), col: text, unit: "Watt", bar: this._bar(w, bar, mid) });
     const house = this._num(c.house), net = this._num(c.net), sun = this._num(c.solar), bat = this._num(c.battery), soc = this._num(c.soc);
-    if (house !== null) add("Huis", house, HOUSE, HOUSE);
-    if (net !== null) add(net >= 0 ? "Inkoop" : "Verkoop", net, Math.round(net) === 0 ? "" : net >= 0 ? BUY : this._dark ? SELL_TEXT : SELL, net >= 0 ? BUY : SELL, true);
-    if (sun !== null) add("Zon", sun, this._dark ? SUN : SUN_TEXT_LIGHT, SUN);
+    if (house !== null) add("house", "Huis", house, HOUSE, HOUSE);
+    if (net !== null) add("net", net >= 0 ? "Inkoop" : "Verkoop", net, Math.round(net) === 0 ? "" : net >= 0 ? BUY : this._dark ? SELL_TEXT : SELL, net >= 0 ? BUY : SELL, true);
+    if (sun !== null) add("sun", "Zon", sun, this._dark ? SUN : SUN_TEXT_LIGHT, SUN);
     if (bat !== null) {      // laden naar rechts, net als op Start
       const col = bat < 0 ? BATT_CHARGE : BATT_DISCHARGE;
-      add(`${Math.abs(bat) < 10 ? "Batterij" : bat < 0 ? "Laadt" : "Ontlaadt"}${soc !== null ? ` · ${Math.round(soc)}%` : ""}`, -bat, Math.abs(bat) < 1 ? "" : col, col, true);
-    } else if (soc !== null) cells.push({ label: "Batterij", v: String(Math.round(soc)), col: BATT_DISCHARGE, unit: "%", bar: this._bar(soc / 100 * MAX_W, BATT_DISCHARGE) });
+      add("bat", `${Math.abs(bat) < 10 ? "Batterij" : bat < 0 ? "Laadt" : "Ontlaadt"}${soc !== null ? ` · ${Math.round(soc)}%` : ""}`, -bat, Math.abs(bat) < 1 ? "" : col, col, true);
+    } else if (soc !== null) cells.push({ key: "soc", label: "Batterij", v: String(Math.round(soc)), col: BATT_DISCHARGE, unit: "%", bar: this._bar(soc / 100 * MAX_W, BATT_DISCHARGE) });
     return this._cells("now", cells);
   }
 
@@ -179,7 +184,7 @@ class MshKioskCard extends LitElement {
   _cells(cls, cells) {
     if (!cells.length) return nothing;
     const long = Math.max(3, ...cells.map((x) => String(x.v).length)), unit = Math.max(...cells.map((x) => x.unit.length));
-    return html`<section class="t cells ${cls} n${cells.length}">${cells.map((x) => html`<div class="cell"><div class="in">
+    return html`<section class="t cells ${cls} n${cells.length}">${cells.map((x) => html`<div class="cell" @click=${() => x.key && this._open(x.key)}><div class="in">
       <span class="s">${x.label}</span>
       <span class="val" style="--c:${long};--u:${unit * 0.6 + 0.4};${x.col ? `color:${x.col}` : ""}">${x.v}<small>${x.unit}</small></span>${x.bar || nothing}</div></div>`)}</section>`;
   }
@@ -187,8 +192,8 @@ class MshKioskCard extends LitElement {
   _solar() {
     const c = this._config, kwh = (id) => { const v = this._num(id); return v === null ? null : fx(v, 1); };
     const col = this._dark ? SUN : SUN_TEXT_LIGHT;
-    return this._cells("solar", [["Zon vandaag", c.solar_today], ["Nog verwacht", c.forecast_today_remaining], ["Zon morgen", c.forecast_tomorrow]]
-      .map(([label, id]) => ({ label, v: kwh(id), unit: "kWh", col })).filter((x) => x.v !== null));
+    return this._cells("solar", [["Zon vandaag", c.solar_today, "vandaag"], ["Nog verwacht", c.forecast_today_remaining, "vandaag"], ["Zon morgen", c.forecast_tomorrow, "morgen"]]
+      .map(([label, id, key]) => ({ key, label, v: kwh(id), unit: "kWh", col })).filter((x) => x.v !== null));
   }
 
   _sensors() {
@@ -228,6 +233,7 @@ class MshKioskCard extends LitElement {
         else if (stand === "aan") set("Start nu", "", good);
         else if (NOT_READY.includes(d.reden)) set("Niet klaargezet");
         else if (d.reden === "wacht") set("Klaargezet", later ? `start ${maybe}${at}` : "wacht op goedkope stroom", "", true);
+        else if (d.reden === "overgeslagen") set("Deze keer niet", "start niet vanzelf");
         else if (d.reden === "onbekend") set("Niet bereikbaar");
         else set("Wacht op prijzen");
       } else if (a.soort === "warmte") {
@@ -257,7 +263,7 @@ class MshKioskCard extends LitElement {
 
   _rulesTile(list) {
     if (!list.length) return nothing;
-    return html`<section class="t rules" style="--n:${list.length}">${list.map((x) => html`<div class="rule"><div class="in">
+    return html`<section class="t rules" style="--n:${list.length}">${list.map((x) => html`<div class="rule" @click=${() => this._open(`regel:${x.id}`)}><div class="in">
       <span class="rond" style=${x.col ? `background:${x.col};color:#fff` : ""}><ha-icon icon=${x.icon}></ha-icon>${x.nr ? html`<i class="nr">${x.nr}</i>` : nothing}</span>
       <span class="nm"><span class="n1">${x.naam}</span><span class="n2">${x.watching ? "kijkt alleen mee" : x.in}</span></span>
       <span class="wt"><b>${x.what}</b><span class="n2">${x.when}</span></span></div></div>`)}</section>`;
@@ -303,9 +309,71 @@ class MshKioskCard extends LitElement {
     marks.sort((p, q) => p.x - q.x).forEach((m, k) => { m.x = Math.max(MARK / 2, m.x, k ? marks[k - 1].x + MARK + 2 : 0); });
     for (let k = marks.length - 1, max = wide - MARK / 2; k >= 0; k -= 1) { marks[k].x = Math.min(marks[k].x, max); max = marks[k].x - MARK - 2; }
     const top = (x) => Math.max(0, ...H.filter((h, i) => (i + 1) * col > x - MARK / 2 && i * col < x + MARK / 2).map((h) => h.v));
-    return html`<section class="t course"><div class="in"><div class="bars"><div class="vak">${marks.map((m) => html`<span class="nr" style="left:${m.x / wide * 100}%;bottom:${y(top(m.x))}%">${m.n}</span>`)}</div>${H.map((x) => html`<div>
+    return html`<section class="t course" @click=${() => this._open("prijzen")}><div class="in"><div class="bars"><div class="vak">${marks.map((m) => html`<span class="nr" style="left:${m.x / wide * 100}%;bottom:${y(top(m.x))}%">${m.n}</span>`)}</div>${H.map((x) => html`<div>
         <i style="bottom:${y(Math.min(x.v, 0))}%;height:${Math.max(2, Math.abs(x.v) / (hi - lo) * 100)}%;background:${paint(x.s)}"></i></div>`)}</div>
       <div class="hours">${H.map((x, i) => html`<span>${i === 0 ? "nu" : f.hour(x.s) % 3 === 0 && i > 1 ? (f.hour(x.s) === 0 ? f.wd(x.s) : f.hour(x.s)) : ""}</span>`)}</div></div></section>`;
+  }
+
+  // ---------- na een tik ----------
+
+  /** what: house, net, sun, bat of soc (geschiedenis), vandaag of morgen (zon), prijzen, of regel:<id>. */
+  _open(what) {
+    if (this.options) return;                                    // voorbeeld op de beheerpagina
+    if (what === "prijzen" && !this._config.prijzen) return;
+    this._detail = what; this._ask = null; this._said = null;
+    this._keep();
+  }
+  _close = () => { this._detail = null; this._ask = null; this._said = null; clearTimeout(this._detailTimer); };
+  _keep() { clearTimeout(this._detailTimer); this._detailTimer = setTimeout(this._close, DETAIL_FOR); }
+
+  _detailView(hass, rules) {
+    const what = this._detail, c = this._config;
+    if (!what) return nothing;
+    const rule = what.startsWith("regel:") && rules.find((r) => `regel:${r.id}` === what);
+    if (what.startsWith("regel:") && !rule) return nothing;
+    const title = rule ? rule.naam : { house: "Huis verbruikt", net: "Inkoop en verkoop", sun: "Zon", bat: "Batterij", soc: "Batterij",
+      vandaag: "Zon vandaag", morgen: "Zon morgen", prijzen: "Stroomprijzen" }[what];
+    let body;
+    if (rule) body = this._ruleView(rule);
+    else if (what === "prijzen") body = html`<msh-stroomprijzen-card .hass=${hass} ._config=${c.prijzen}></msh-stroomprijzen-card>`;
+    else {
+      const zon = what === "vandaag" || what === "morgen";
+      if (this._detailCfg?.what !== what) this._detailCfg = { what, cfg: { ...c, only: zon ? "zon" : what, day: what } };
+      body = html`<msh-start-card .hass=${hass} ._config=${this._detailCfg.cfg}></msh-start-card>`;
+    }
+    return html`<div class="detail" @pointerdown=${() => this._keep()} @scroll=${{ handleEvent: () => this._keep(), capture: true }}>
+      <div class="dkop"><button class="terug" @click=${this._close}><ha-icon icon="mdi:arrow-left"></ha-icon>Terug</button><h2>${title}</h2></div>
+      <div class="dlijf">${body}</div></div>`;
+  }
+
+  /** Wat het apparaat gaat doen, en wat je daar nu aan kunt veranderen. De keuzes komen van ingrijpen.py. */
+  _ruleView(x) {
+    const d = this._st(x.status)?.attributes || {}, o = this._o;
+    const list = o.control === false ? [] : d.keuzes || [], ask = this._ask && list.find((k) => k.wat === this._ask);
+    return html`<div class="regel">
+      <div class="nu"><span class="rond" style=${x.col ? `background:${x.col};color:#fff` : ""}><ha-icon icon=${x.icon}></ha-icon></span>
+        <div><b>${x.what}</b>${x.when ? html`<span>${x.when}${x.in ? ` (${x.in})` : ""}</span>` : nothing}</div></div>
+      <p>${d.tekst}</p>
+      ${d.fout ? html`<p class="mis">${d.fout}</p>` : nothing}
+      ${this._said ? html`<p class=${this._said.ok ? "goed" : "mis"} role="status">${this._said.text}</p>` : nothing}
+      ${ask ? html`<div class="vraag"><b>${ask.zeker}</b><div>
+          <button class="knop ja" ?disabled=${!!this._busyWith} @click=${() => this._do(x, ask)}><b>Ja, ${ask.naam.toLowerCase()}</b></button>
+          <button class="knop" @click=${() => { this._ask = null; }}><b>Nee</b></button></div></div>`
+        : html`<div class="knoppen">${list.map((k) => html`<button class="knop" ?disabled=${!!this._busyWith}
+            @click=${() => { this._said = null; if (k.zeker) this._ask = k.wat; else this._do(x, k); }}>
+            <ha-icon icon=${k.icoon}></ha-icon><span><b>${k.naam}</b><small>${k.uitleg}</small></span></button>`)}</div>`}
+      ${list.length ? nothing : html`<p class="stil">${o.control === false ? "Aanpassen kan op de pagina Slimme regels." : x.watching ? "Dit apparaat kijkt alleen mee. Mijn Slim Huis schakelt het nog niet."
+        : x.soort === "vaatwasser" ? "Zet de vaatwasser klaar, doe de deur dicht en druk op Remote Start. Daarna kun je hier kiezen." : "Hier valt nu niets te kiezen."}</p>`}
+    </div>`;
+  }
+
+  async _do(x, k) {
+    this._busyWith = k.wat;
+    try {
+      await this.hass.callWS({ type: "mijnslimhuis/regel/doe", regel: x.id, wat: k.wat });
+      this._said = { ok: true, text: k.wat === "start" ? `${x.naam} krijgt het startsein.` : "Gedaan." };
+    } catch (e) { this._said = { ok: false, text: `Dat lukt niet: ${e?.message || "geen verbinding"}.` }; }
+    this._ask = null; this._busyWith = null;
   }
 
   // ---------- bovenbalk ----------
@@ -342,6 +410,7 @@ class MshKioskCard extends LitElement {
       ${main}
       ${course === nothing ? nothing : html`<div class="r" style="flex-grow:${cols ? 1.5 : 2}">${course}</div>`}
       ${!empty ? nothing : html`<p class="empty">Kies op de pagina Kiosk wat hier moet staan.</p>`}
+      ${this._detailView(hass, rules)}
       ${this._alert ? html`<div class="alarm" @click=${() => { this._alert = null; }}><ha-icon icon=${this._alert.icon}></ha-icon><b>${this._alert.name}</b><span>gaat nu aan</span></div>` : nothing}
     </div>`;
   }
@@ -409,6 +478,24 @@ class MshKioskCard extends LitElement {
     .hours { display: flex; gap: 2px; font-size: calc(9px + 3px * min(var(--z), 2)); color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
     .hours span { flex: 1; text-align: center; white-space: nowrap; overflow: visible; }
     .empty { margin: auto; font-size: 20px; }
+    .t.price, .t.now, .cell, .rule, .t.course { cursor: pointer; -webkit-tap-highlight-color: rgba(127, 127, 127, .25); }
+    .detail { position: absolute; inset: 0; z-index: 4; background: var(--bg); display: flex; flex-direction: column; line-height: 1.35;
+      --card-background-color: var(--card); --ha-card-background: var(--card); --divider-color: var(--msh-line); --primary-background-color: var(--bg); }
+    .dkop { flex: none; display: flex; align-items: center; gap: 20px; padding: 14px 18px 10px; } .dkop h2 { font-size: 26px; font-weight: 500; }
+    .terug { font: inherit; font-size: 20px; font-weight: 500; display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 0 24px 0 18px; border: 0; border-radius: 28px;
+      background: var(--card); color: inherit; cursor: pointer; } .terug ha-icon { --mdc-icon-size: 26px; }
+    .dlijf { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 6px 22px 22px; } .dlijf msh-start-card { height: auto; }
+    .dlijf msh-stroomprijzen-card { display: block; margin: 0 -16px; }
+    .regel { max-width: 900px; margin: 0 auto; font-size: 20px; } .regel p { margin: 16px 0; color: var(--secondary-text-color); }
+    .regel .nu { display: flex; align-items: center; gap: 20px; } .regel .rond { width: 76px; } .regel .rond ha-icon { --mdc-icon-size: 42px; }
+    .regel .nu b { display: block; font-size: 34px; font-weight: 700; } .regel .nu span:not(.rond) { font-size: 22px; }
+    .regel .goed, .regel .mis { padding: 12px 16px; border-radius: 12px; color: inherit; } .regel .goed { background: rgba(22, 163, 74, .2); } .regel .mis { background: rgba(227, 179, 65, .25); }
+    .knoppen { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; margin-top: 22px; }
+    .knop { font: inherit; text-align: left; color: inherit; background: var(--card); border: 2px solid var(--msh-line); border-radius: 16px; padding: 16px 20px; min-height: 92px; cursor: pointer;
+      display: flex; align-items: center; gap: 18px; } .knop ha-icon { flex: none; --mdc-icon-size: 34px; } .knop:active { border-color: currentColor; } .knop[disabled] { opacity: .5; }
+    .knop b { display: block; font-size: 22px; font-weight: 600; } .knop small { display: block; font-size: 16px; color: var(--secondary-text-color); margin-top: 3px; }
+    .vraag { margin-top: 24px; } .vraag > b { font-size: 28px; font-weight: 600; } .vraag > div { display: flex; gap: 14px; margin-top: 18px; }
+    .vraag .knop { flex: 1; justify-content: center; text-align: center; } .knop.ja { background: #15803d; border-color: #15803d; color: #fff; }
     .alarm { position: absolute; inset: 0; z-index: 5; background: #16a34a; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2cqh; font-size: 7cqmin; text-align: center; }
     .alarm b { font-size: 12cqmin; font-weight: 700; } .alarm ha-icon { --mdc-icon-size: 24cqmin; }
     @container (max-aspect-ratio: 1/1) {   /* staand: vlakken onder elkaar */

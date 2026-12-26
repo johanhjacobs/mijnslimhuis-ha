@@ -55,6 +55,7 @@ OPTIONS: dict[str, tuple[Any, Any]] = {
     "ct": (True, bool),
     "tint": (False, bool),                                     # hele scherm in de kleur van de prijs
     "tips": (True, bool),
+    "control": (True, bool),                                   # tik op een apparaat: zelf ingrijpen (ingrijpen.py)
     "alert": (True, bool),                                     # groot bericht als een apparaat begint
     "clock": (True, bool),
     "weather": (True, bool),
@@ -74,10 +75,21 @@ PASSWORD = vol.All(str, vol.Length(min=MIN_PASSWORD))
 
 async def _async_find(hass: HomeAssistant) -> User | None:
     for user in await hass.auth.async_get_users():
-        for cred in user.credentials:
-            if cred.auth_provider_type == "homeassistant" and str(cred.data.get("username", "")).lower() == USERNAME:
-                return user
+        if is_kiosk(user):
+            return user
     return None
+
+
+def is_kiosk(user: User) -> bool:
+    return any(c.auth_provider_type == "homeassistant" and str(c.data.get("username", "")).lower() == USERNAME for c in user.credentials)
+
+
+async def async_kiosk_mag(hass: HomeAssistant, user: User) -> bool:
+    """Mag de kiosk bij slimme regels ingrijpen? Zijn wachtwoord is simpel, dus nooit als hij ook van buitenshuis in kan."""
+    if not user.local_only:
+        return False
+    options = _options((await async_user_store(hass, user.id)).data.get(USER_DATA_KEY))
+    return options["enabled"] and options["control"]
 
 
 def _options(saved: Any) -> dict[str, Any]:

@@ -92,7 +92,7 @@ class MshKioskBeheerCard extends LitElement {
     const k = this._k, u = k.user, row = (l, v) => html`<div class="field"><span class="grow">${l}</span><span class="sel">${v}</span></div>`;
     if (!u) {
       return html`<section class="box"><h2>Kiosk maken</h2><p class="txt">Een tablet aan de muur, met een eigen gebruiker <b>kiosk</b>. Kies een simpel
-        wachtwoord: de kiosk kan alleen thuis inloggen en kan niets bedienen.</p>${this._password("create", "Kiosk maken", "Gemaakt.")}</section>`;
+        wachtwoord: de kiosk kan alleen thuis inloggen en kan niets bedienen, behalve ingrijpen bij een slimme regel.</p>${this._password("create", "Kiosk maken", "Gemaakt.")}</section>`;
     }
     if (u.is_admin) return html`<section class="box"><h2>Kiosk</h2><p class="txt">De gebruiker kiosk is beheerder. Haal dat eerst weg bij Personen in Home Assistant.</p></section>`;
     return html`<section class="box"><h2>Tablet</h2>
@@ -121,6 +121,7 @@ class MshKioskBeheerCard extends LitElement {
       ${on("nu") ? html`<section class="box"><h2>Nu</h2>${this._pick("view", "Weergave", { getallen: "Getallen", wijzers: "Wijzers", energiestroom: "Energiestroom" })}</section>` : nothing}
       ${on("regels") ? html`<section class="box"><h2>Slimme regels</h2>
         ${this._config.kiosk.apparaten.length ? nothing : html`<p class="txt">Er is nog geen apparaat gekoppeld, dus dit vlak staat nog niet op het scherm.</p>`}
+        ${this._flag("control", "Zelf ingrijpen met een tik", "Zoals: vaatwasser nu starten, of deze keer niet. Iedereen bij het scherm kan dit; van buitenshuis niet.")}
         ${this._flag("alert", "Groot bericht als iets aangaat", "20 seconden over het hele scherm.")}</section>` : nothing}
       ${on("sensoren") ? this._own() : nothing}`;
   }

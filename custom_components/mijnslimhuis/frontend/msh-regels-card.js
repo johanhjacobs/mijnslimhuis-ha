@@ -18,7 +18,7 @@ const ALSOF = { niet: "Niet", groen: "Stroom is goedkoop", rood: "Stroom is duur
   verkoop_onder_nul: "Verkoop onder nul", inkoop_onder_nul: "Inkoop onder nul" };
 const VERBRUIKERS = ["boiler", "auto", "apparaat"];
 /** Vaatwasser: kort wat hij doet, naar de reden. De rest is "Wacht". */
-const VAAT = { bezig: "Bezig", groen: "Start", inkoop_negatief: "Start", wacht: "Wacht op groen", geen_prijs: "Wacht op prijzen", opstarten: "Even wachten",
+const VAAT = { bezig: "Bezig", groen: "Start", inkoop_negatief: "Start", wacht: "Wacht op groen", geen_prijs: "Wacht op prijzen", overgeslagen: "Deze keer niet", opstarten: "Even wachten",
   onbekend: "Niet bereikbaar" };
 const KORT = 6;                                         // zoveel regels van het logboek meteen zichtbaar
 
@@ -201,7 +201,10 @@ class MshRegelsCard extends LitElement {
       ${VERBRUIKERS.includes(a.soort) && hand && !OFF.includes(hand.state) && (handAan || stand === "uit") ? html`<div class="btns">
         <button class="btn ${handAan ? "quiet" : ""}" @click=${() => this._call(a.nu_aan, "switch", handAan ? "turn_off" : "turn_on")}>
           <ha-icon icon=${handAan ? "mdi:auto-mode" : "mdi:power"}></ha-icon>${handAan ? "Weer slim regelen" : "Nu toch aan"}</button></div>${this._note(a.nu_aan)}` : nothing}
-      ${a.nu_starten && slim && (["wacht", "geen_prijs", "remote_opnieuw"].includes(d.reden) || (kijkt && d.reden === "groen")) ? html`<div class="btns">
+      ${!handAan && (d.keuzes || []).some((k) => k.wat === "automatisch") ? html`<div class="btns">
+        <button class="btn quiet" @click=${async () => { try { await this.hass.callWS({ type: "mijnslimhuis/regel/doe", regel: a.id, wat: "automatisch" }); } catch (e) { this._flash(a.status, `Lukt niet: ${e?.message || e}`); } }}>
+          <ha-icon icon="mdi:auto-mode"></ha-icon>Weer slim regelen</button></div>${this._note(a.status)}` : nothing}
+      ${a.nu_starten && slim && (["wacht", "geen_prijs", "remote_opnieuw", "overgeslagen"].includes(d.reden) || (kijkt && d.reden === "groen")) ? html`<div class="btns">
         <button class="btn" @click=${() => this._call(a.nu_starten, "button", "press")}><ha-icon icon="mdi:play"></ha-icon>Nu starten</button></div>${this._note(a.nu_starten)}` : nothing}
       ${this._admin ? html`<div class="part ${this._hid}">
         ${this._check(a.meekijken, "Alleen meekijken", "Vinkje uit: vanaf nu wordt er echt geschakeld.")}

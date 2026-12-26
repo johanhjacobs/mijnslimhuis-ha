@@ -24,6 +24,7 @@ from .hub import MshHub
 from .kiosk import async_complete_options, async_setup_kiosk_acties, async_setup_kiosk_ws, async_start_wekker
 from .nordpool import async_setup_nordpool
 from .prices import PriceCoordinator
+from .ingrijpen import async_setup_ingrijpen
 from .regelaar import Regelaar, async_alles_terug, store
 from .sidebar import async_apply_default_sidebar, async_setup_sidebar_ws
 from .updater import UpdateManager
@@ -51,6 +52,7 @@ type MshConfigEntry = ConfigEntry[MshData]
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async_setup_kiosk_acties(hass)
+    async_setup_ingrijpen(hass)
     return True
 
 

@@ -22,7 +22,7 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import calc, koppelen, regels, vaatwasser
+from . import calc, ingrijpen, koppelen, regels, vaatwasser
 from .const import DOMAIN, EVENT_BERICHT
 from .hub import MshHub
 from .koppelen import KoppelFout
@@ -54,6 +54,9 @@ ZOU = {
     regels.LAGER: "Zou nu iets lager gaan", regels.NORMAAL: "Zou nu weer gewoon doen",
     regels.BEPERKT: "Zou nu even niet verkopen", regels.LADEN: "Zou nu laden uit het net",
 }
+
+ZELF = {regels.AAN: "Zelf aangezet", regels.UIT: "Zelf uitgezet", regels.HOGER: "Zelf op extra gezet",
+        regels.LAGER: "Zelf op zuinig gezet", regels.NORMAAL: "Zelf op gewoon gezet"}
 
 
 def store(hass: HomeAssistant) -> Store[dict[str, Any]]:
@@ -88,6 +91,7 @@ class Regel:
     startbericht: dict[str, Any] | None = None         # vaatwasser: {sinds, gelukt, tekst, mis}, tot het bericht weg is
     kwijt: str | None = None                           # vaatwasser: sinds wanneer hij niet meer klaarstaat
     klaarbericht: str | None = None                    # vaatwasser: starttijd die we gemeld hebben ("" = nog onbekend)
+    sla_over: str | None = None                        # vaatwasser: niet starten in een blok van voor dit moment
     gemeld: str | None = None                          # bij meekijken: laatste stand in het logboek
     # alleen in het geheugen
     besluit: Besluit | None = None
@@ -98,7 +102,8 @@ class Regel:
     lijn: tuple[Any, list[list[str]]] | None = None    # tijdlijn voor het dashboard, met waar hij bij hoort
 
     BEWAAR = ("aan", "meekijken", "uren", "klaar_om", "gezet", "geheugen", "hand", "voor", "bericht", "zon_aan", "al_uit",
-              "graden", "nieuwe_vaat", "startbericht", "klaarbericht", "kwijt", "gemeld")
+              "graden", "nieuwe_vaat", "startbericht", "klaarbericht", "kwijt", "gemeld",
+              "sla_over")
 
     @property
     def soort(self) -> str:
@@ -167,7 +172,7 @@ class Regelaar:
                 if _sturing(oud.get("koppeling") or {}) != _sturing(k):
                     self._oud.append(self._lees(Regel(sid, oud["titel"], oud["koppeling"]), oud))
                     r.gezet, r.geheugen, r.voor, r.hand, r.zon_aan, r.al_uit = None, None, None, None, False, False
-                    r.nieuwe_vaat, r.graden = False, _graden_uit(k)
+                    r.nieuwe_vaat, r.sla_over, r.graden = False, None, _graden_uit(k)
             self.regels[sid] = r
         for sid, oud in bekend.items():
             self._oud.append(self._lees(Regel(sid, oud["titel"], oud["koppeling"]), oud))
@@ -292,16 +297,32 @@ class Regelaar:
     @callback
     def nu_aan(self, r: Regel, aan: bool) -> None:
         """'Nu toch aan' van de klant: aan, ook bij rood, tot de tijd om is of hij het zelf uitzet."""
-        if aan and r.gezet == AAN:
-            r.gezet = None                             # iemand kan hem uitgezet hebben: nog eens echt aanzetten
-        r.hand = {"stand": AAN, "tot": (dt_util.utcnow() + regels.NU_AAN[r.soort]).isoformat()} if aan else None
+        self.met_de_hand(r, AAN if aan else None, dt_util.utcnow() + regels.NU_AAN[r.soort])
+
+    @callback
+    def met_de_hand(self, r: Regel, stand: str | None, tot: datetime | None = None) -> None:
+        """Deze stand tot dan, wat de prijzen ook doen. Zonder stand regelen wij het weer."""
+        if stand is not None and r.gezet == stand:
+            r.gezet = None                             # iemand kan hem zelf omgezet hebben: nog eens echt zetten
+        r.hand = {"stand": stand, "tot": tot.isoformat()} if stand else None
+        r.klok = None
+        self.nu_kijken()
+
+    @callback
+    def sla_over(self, r: Regel, tot: datetime | None) -> None:
+        """Vaatwasser: niet starten in een goedkoop blok van voor `tot`; None = weer gewoon het eerste blok."""
+        r.sla_over = tot.isoformat() if tot else None
+        besluit = self._besluit(r, self.beeld(r.uren))
+        if besluit.reden == "wacht" and besluit.tot:
+            r.klaarbericht = besluit.tot.isoformat()   # wie dit net zelf koos, hoeft er geen bericht over
+        self._noteer(r, {"overgeslagen": "Deze keer niet vanzelf starten.", "wacht": besluit.tekst}.get(besluit.reden, "Weer automatisch."))
         self.nu_kijken()
 
     async def nu_starten(self, r: Regel) -> None:
         """Vaatwasser: niet wachten op groen. Gooit KoppelFout als het niet kan."""
         async with self._slot:
             await vaatwasser.start(self.hass, r.k[vaatwasser.TOESTEL])
-            r.nieuwe_vaat, r.fout, r.klaarbericht = False, None, None
+            r.nieuwe_vaat, r.fout, r.klaarbericht, r.sla_over = False, None, None, None
             self._noteer(r, "Zelf gestart, niet gewacht op groen.", "echt")
         self.nu_kijken()
 
@@ -460,7 +481,7 @@ class Regelaar:
             return regels.warmte(b, r.doelen())
         if r.soort == regels.VAATWASSER:
             nu = self._volg(r)
-            return regels.vaatwasser(b, self._niet_klaar(r, nu), nu.bezig)
+            return regels.vaatwasser(b, self._niet_klaar(r, nu), nu.bezig, datetime.fromisoformat(r.sla_over) if r.sla_over else None)
         if r.soort == regels.BATTERIJ:
             return regels.batterij(b)
         if r.soort == regels.SEINTJE:
@@ -485,7 +506,8 @@ class Regelaar:
         if r.hand:
             tot = datetime.fromisoformat(r.hand["tot"])
             besluit = Besluit(r.hand["stand"], "test" if test else "hand",
-                              "Test: over een minuut weer terug." if test else f"Zelf aangezet, tot {b.tijd(tot)}.", tot)
+                              "Test: over een minuut weer terug." if test
+                              else f"{ZELF[r.hand['stand']]}, tot {b.tijd(tot)}.", tot)
         elif besluit.wacht and vorige and besluit.stand != vorige.stand and vorige.reden not in ("uit", "opstarten"):
             if r.klok is None or r.klok_voor != besluit.stand:
                 r.klok, r.klok_voor = b.nu, besluit.stand
@@ -599,11 +621,11 @@ class Regelaar:
         beurt niet uit geweest, dan zit daar waarschijnlijk nog de schone vaat in, of Remote Start staat op altijd aan."""
         nu = vaatwasser.stand(self.hass, r.k[vaatwasser.TOESTEL])
         if nu.bezig:
-            r.nieuwe_vaat, r.klaarbericht, r.kwijt = False, None, None
+            r.nieuwe_vaat, r.klaarbericht, r.kwijt, r.sla_over = False, None, None, None
         elif nu.remote_start is False:
             if r.klaarbericht is not None and r.kwijt is None:
                 r.kwijt = dt_util.utcnow().isoformat()
-            r.nieuwe_vaat, r.klaarbericht = True, None
+            r.nieuwe_vaat, r.klaarbericht, r.sla_over = True, None, None
         elif nu.remote_start is None:
             if r.klaarbericht is not None and r.kwijt is None:
                 r.kwijt = dt_util.utcnow().isoformat()
@@ -642,7 +664,7 @@ class Regelaar:
                 r.startbericht = {"sinds": dt_util.utcnow().isoformat(), "gelukt": False, "tekst": str(err)}
             return
         r.startbericht = {"sinds": dt_util.utcnow().isoformat(), "gelukt": True, "tekst": besluit.tekst}
-        r.nieuwe_vaat, r.fout, r.gemeld, r.klaarbericht = False, None, None, None
+        r.nieuwe_vaat, r.fout, r.gemeld, r.klaarbericht, r.sla_over = False, None, None, None, None
         self._noteer(r, f"Gestart. {besluit.tekst}")
         r.besluit = replace(besluit, tekst=f"Gestart. {besluit.tekst}")
 
@@ -742,6 +764,7 @@ class Regelaar:
             "anders_gezet": bool(r.aan and self.aan and not r.meekijken and r.gezet and koppelen.anders_gezet(self.hass, r.nu, r.gezet)),
             "koppeling": omschrijf(self.hass, r.k) + self._gemeten_met(r),
             "verloop": self._tijdlijn(r, b),
+            "keuzes": ingrijpen.keuzes(r, b) if self.aan and self.mag else [], "hand": r.hand["stand"] if r.hand else None,
             "doel": koppelen.doel(self.hass, r.nu, d.stand) if r.graden and d and d.stand in koppelen.DOEL else None,
         }
 
