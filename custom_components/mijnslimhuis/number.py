@@ -27,6 +27,7 @@ from .const import (
     DEFAULT_PRICE_VAT,
     DOMAIN,
 )
+from .laad_entiteiten import voeg_advies_toe
 from .prices import PriceCoordinator
 from .regel_entiteiten import voeg_toe
 
@@ -128,6 +129,7 @@ async def async_setup_entry(
 ) -> None:
     data = entry.runtime_data
     voeg_toe("number", data.regelaar, data.hub, async_add_entities)
+    voeg_advies_toe(hass, "number", data.laadadvies, async_add_entities)
     if data.prices is not None:
         async_add_entities(PriceNumber(entry, data, data.prices, d) for d in NUMBERS)
         async_add_entities([SolarThresholdNumber(entry, data, data.prices)])

@@ -133,6 +133,11 @@ class MshHub:
                 return reading[0] * factor if factor else None
         return None
 
+    def battery_capacity(self) -> float | None:
+        """Inhoud van alle batterijen samen (kWh); None als Energie die niet van elke batterij weet."""
+        inhoud = [self._capacity_kwh(b) for b in self.batteries]
+        return round(sum(inhoud), 2) if inhoud and all(inhoud) else None  # type: ignore[arg-type]
+
     @property
     def solar_energy_ids(self) -> tuple[str, ...]:
         return self.sources.solar_energy

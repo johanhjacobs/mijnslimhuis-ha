@@ -20,6 +20,8 @@ const VERBRUIKERS = ["boiler", "auto", "apparaat"];
 /** Vaatwasser: kort wat hij doet, naar de reden. De rest is "Wacht". */
 const VAAT = { bezig: "Bezig", groen: "Start", inkoop_negatief: "Start", wacht: "Wacht op groen", geen_prijs: "Wacht op prijzen", overgeslagen: "Deze keer niet", doe_deur_dicht: "Doe de deur dicht", remote_moet_aan: "Zet Start op afstand aan", opstarten: "Even wachten",
   onbekend: "Niet bereikbaar" };
+const ACCU = { laden: "Laden uit het net", bewaren: "Bewaren", huis: "Huis voorzien", zelf: "Zelf regelen", onbekend: "Nog niet bekend" };
+const ACCU_VELD = ["Inhoud van de batterij", "Laadvermogen", "Ontlaadvermogen", "Ondergrens", "Bovengrens", "Rendement"];
 const KORT = 6;                                         // zoveel regels van het logboek meteen zichtbaar
 
 class MshRegelsCard extends LitElement {
@@ -231,6 +233,53 @@ class MshRegelsCard extends LitElement {
     </section>`;
   }
 
+  // ---------- thuisbatterij: alleen meekijken ----------
+  _accuBalk(verloop, kleur) {
+    const f = timeFmt(this.hass), nu = Date.now();
+    const deel = (verloop || []).map(([v, t, stand, pct]) => ({ v: Math.max(ms(v), nu), t: ms(t), stand, pct })).filter((d) => d.t > nu);
+    if (!deel.length) return nothing;
+    const e = deel[deel.length - 1].t, pct = (t) => (t - nu) / (e - nu) * 100, merk = [];
+    for (let t = Math.ceil(nu / 3600000) * 3600000; t < e; t += 3600000) if (f.hour(t) % 6 === 0) merk.push(t);
+    const eind = (t) => (f.hm(t) === "00:00" ? "24:00" : f.hm(t)), kl = { laden: kleur.g2, huis: kleur.d2 };
+    const zeg = (d) => `${f.hm(d.v)}–${eind(d.t)} ${ACCU[d.stand].toLowerCase()}, daarna ${d.pct}%`;
+    return html`<div class="lijn" role="img" aria-label=${deel.map(zeg).join("; ")}>
+      <div class="baan">${deel.map((d) => html`<i class=${d.stand === "bewaren" ? "dun" : ""} title=${zeg(d)}
+        style="left:${pct(d.v)}%;width:${pct(d.t) - pct(d.v)}%;background:${kl[d.stand] || kleur.n}"></i>`)}</div>
+      <div class="uren"><span style="left:0" class="eerst">nu</span>${merk.filter((t) => pct(t) > 7 && pct(t) < 96).map((t) => html`<span
+        style="left:${pct(t)}%">${f.hour(t) === 0 ? f.wd(t) : f.hm(t)}</span>`)}</div>
+      <div class="legend"><span><i style="background:${kleur.g2}"></i>laden uit het net</span><span><i class="dun" style="background:${kleur.n}"></i>bewaren</span>
+        <span><i style="background:${kleur.d2}"></i>huis voorzien</span><span><i style="background:${kleur.n}"></i>zelf regelen</span></div>
+    </div>`;
+  }
+  _accuVeld(id, i) {
+    const st = this._st(id);
+    if (!st) return nothing;
+    const { min, max, step, unit_of_measurement: eenheid } = st.attributes;
+    return html`<div class="field"><span class="grow">${ACCU_VELD[i]}${i === 0 ? html`<div class="hint">0 = zoals in Energie</div>` : nothing}${this._note(id)}</span>
+      <span class="gr"><input type="number" inputmode="decimal" aria-label=${ACCU_VELD[i]} min=${min} max=${max} step=${step} .value=${OFF.includes(st.state) ? "" : String(Number(st.state))}
+        @change=${(e) => this._zetAccu(id, e.target)}>${eenheid}</span></div>`;
+  }
+  async _zetAccu(id, veld) {
+    const { min, max } = this._st(id).attributes, w = veld.valueAsNumber, oud = String(Number(this._st(id).state));
+    if (!(w >= min && w <= max)) { veld.value = oud; this._flash(id, `Kies een getal van ${min} tot ${max}.`); return; }
+    if (!await this._call(id, "number", "set_value", { value: w })) veld.value = oud;
+  }
+  _accu(kleur) {
+    const c = this._config, st = this._st(c.accu);
+    if (!st || OFF.includes(st.state)) return nothing;
+    const d = st.attributes, kl = { laden: kleur.g2, huis: kleur.d2 }[st.state];
+    const kwh = (x) => `${String(x).replace(".", ",")} kWh`;
+    return html`<section class="box app">
+      <div class="kop"><span class="rond" style=${kl ? `background:${kl};color:#fff` : ""}><ha-icon icon=${ICONS.batterij}></ha-icon></span>
+        <span class="naam"><h2>Thuisbatterij</h2><span class="stand">${st.state === "onbekend" ? ACCU.onbekend : `Zou nu: ${ACCU[st.state].toLowerCase()}`}</span></span>
+        <span class="tag"><ha-icon icon="mdi:eye-outline"></ha-icon>Kijkt mee</span></div>
+      <p class="waarom">${d.tekst}</p>
+      ${this._accuBalk(d.verloop, kleur)}
+      ${d.tot ? html`<p class="hint">Gerekend tot ${timeFmt(this.hass).when(ms(d.tot))}, met ${kwh(d.verbruik)} verbruik en ${kwh(d.zon)} zon. Er wordt niets aangestuurd.</p>` : nothing}
+      ${this._admin ? html`<div class="part ${this._hid}">${(c.accu_instellingen || []).map((id, i) => this._accuVeld(id, i))}</div>` : nothing}
+    </section>`;
+  }
+
   // ---------- onderaan ----------
   _logboek() {
     const f = timeFmt(this.hass), log = this._st(this._config.log)?.attributes.log || [];
@@ -263,7 +312,7 @@ class MshRegelsCard extends LitElement {
       return html`<div class="page smal"><section class="box"><div class="head"><h2>Slimme regels</h2>${inOntwikkeling}</div>
         <p class="waarom">Er is nog niets gekoppeld. Klanten zien dit dashboard pas als er een apparaat gekoppeld is.</p>
         <p class="waarom">Tik op de knop en kies daar <b>Slim apparaat toevoegen</b>. Een nieuw apparaat kijkt eerst alleen mee.</p>
-        <div class="btns"><button class="btn" @click=${() => navigate(c.koppelen_url)}><ha-icon icon="mdi:link-variant-plus"></ha-icon>Apparaat koppelen</button></div></section></div>`;
+        <div class="btns"><button class="btn" @click=${() => navigate(c.koppelen_url)}><ha-icon icon="mdi:link-variant-plus"></ha-icon>Apparaat koppelen</button></div></section>${this._accu(kleur)}</div>`;
     }
     const nu = this._st(c.log)?.state, [icoon, tekst] = NU[nu] || NU.geen_prijs;
     const nk = { groen: kleur.g2, rood: kleur.d2, verkoop_onder_nul: neg.sell, inkoop_onder_nul: neg.buy }[nu];
@@ -272,7 +321,7 @@ class MshRegelsCard extends LitElement {
     return html`<div class="page">
       <div class="nu" style=${nk ? `background:${nk};color:${nt}` : ""}><ha-icon icon=${icoon}></ha-icon><b>${tekst}</b><span class="rek"></span>${inOntwikkeling}</div>
       ${uit ? html`<div class="alert warn"><ha-icon icon="mdi:pause-circle-outline"></ha-icon><span>Slimme regels staan uit. Alles staat gewoon.</span></div>` : nothing}
-      <div class="apps">${apps.map((a) => this._apparaat(a, kleur, neg))}</div>
+      <div class="apps">${apps.map((a) => this._apparaat(a, kleur, neg))}${this._accu(kleur)}</div>
       <div class="legend"><span><i style="background:${kleur.g2}"></i>goedkoop, aan</span><span><i style="background:${kleur.n}"></i>gewoon</span>
         <span><i class="dun" style="background:${kleur.d2}"></i>duur, uit of minder</span><span><i class="dun" style="background:${kleur.n}"></i>wacht</span></div>
       <div class="onder">${this._logboek()}${this._admin ? this._beheer() : nothing}</div>
@@ -332,6 +381,7 @@ class MshRegelsCard extends LitElement {
     .gr { display: flex; align-items: center; gap: 4px; background: var(--msh-field); border-radius: 8px; padding: 0 10px 0 0; color: var(--secondary-text-color); }
     .gr input { font: inherit; font-size: 15px; width: 100%; min-width: 0; border: 0; background: transparent; color: var(--primary-text-color); padding: 9px 0 9px 10px; border-radius: 8px;
       appearance: textfield; -moz-appearance: textfield; }
+    .field > .gr { width: 120px; flex: none; }
     .gr input::-webkit-inner-spin-button { display: none; } .gr input:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); }
     .selwrap { position: relative; flex: none; }
     .selwrap::after { content: ""; position: absolute; right: 12px; top: 50%; width: 6px; height: 6px; margin-top: -5px;

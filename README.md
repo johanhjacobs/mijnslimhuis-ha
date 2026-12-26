@@ -386,6 +386,7 @@ Voor een gebruiker die nog geen zijbalk heeft ingesteld, zet de integratie eenma
 | Backup maken, Herstarten, Uitzetten, Nu bijwerken | button |
 | Beheer op afstand toestaan, Beheervelden ook voor familie tonen, 's Nachts automatisch bijwerken | switch |
 | Slimme regels gebruiken (in ontwikkeling, standaard uit, alleen in overleg met Mijn Slim Huis) | switch |
+| Advies voor de thuisbatterij: hoeveel kWh laden uit het net, wanneer bewaren en wanneer het huis voorzien. Kijkt alleen mee en stuurt niets aan (met slimme regels, dynamische prijzen en een batterij in Energie) | sensor, number |
 | 24 uur toegang geven, Tijdelijke toegang nu stoppen; Tijdelijke toegang tot | button; sensor |
 | Dynamische stroomprijzen tonen, Huisverbruik tonen, Feestelijk, Fases op Start tonen | switch |
 | Huis in energiestroom, Zekering per fase | select |

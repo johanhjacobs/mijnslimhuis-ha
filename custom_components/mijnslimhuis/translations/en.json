@@ -136,6 +136,16 @@
           "laden": "Charging from the grid",
           "staat_uit": "Not controlled"
         }
+      },
+      "battery_advice": {
+        "name": "Battery: advice",
+        "state": {
+          "laden": "Charge from the grid",
+          "bewaren": "Hold",
+          "huis": "Supply the house",
+          "zelf": "Regulate itself",
+          "onbekend": "Not known yet"
+        }
       }
     },
     "binary_sensor": {
@@ -318,6 +328,24 @@
       },
       "regel_doel_rood": {
         "name": "Temperature at red"
+      },
+      "battery_capacity": {
+        "name": "Battery: capacity"
+      },
+      "battery_charge_power": {
+        "name": "Battery: charging power"
+      },
+      "battery_discharge_power": {
+        "name": "Battery: discharging power"
+      },
+      "battery_min": {
+        "name": "Battery: lower limit"
+      },
+      "battery_max": {
+        "name": "Battery: upper limit"
+      },
+      "battery_efficiency": {
+        "name": "Battery: efficiency"
       }
     }
   },

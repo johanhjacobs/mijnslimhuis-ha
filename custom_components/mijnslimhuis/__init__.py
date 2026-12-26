@@ -21,6 +21,7 @@ from .coordinator import SystemCoordinator
 from .energy_link import async_link_energy_dashboard, async_repair_energy_dashboard
 from .dashboards import async_remove_dashboards, async_setup_dashboards
 from .hub import MshHub
+from .laadadvies import LaadAdviseur, geschikt
 from .kiosk import async_complete_options, async_setup_kiosk_acties, async_setup_kiosk_ws, async_start_wekker
 from .nordpool import async_setup_nordpool
 from .prices import PriceCoordinator
@@ -45,6 +46,7 @@ class MshData:
     prices: PriceCoordinator | None = None
     regelaar: Regelaar | None = None                   # slimme regels, None als de optie uit staat
     nazorg: Regelaar | None = None                     # optie net uitgezet: alles terug naar gewoon
+    laadadvies: LaadAdviseur | None = None             # thuisbatterij, alleen meekijken
 
 
 type MshConfigEntry = ConfigEntry[MshData]
@@ -84,6 +86,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
         regelaar = Regelaar(hass, entry, hub, prices, mag=slim)
         await regelaar.async_start()
     entry.runtime_data = MshData(hub, coordinator, access, updater, prices, regelaar if slim else None, None if slim else regelaar)
+    if geschikt(hub, prices, slim):
+        entry.runtime_data.laadadvies = LaadAdviseur(hass, entry, hub, prices)
+        entry.runtime_data.laadadvies.async_start()
+        entry.async_on_unload(entry.runtime_data.laadadvies.async_stop)
 
     @callback
     def _registry_changed(_event: Event) -> None:

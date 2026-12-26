@@ -136,6 +136,16 @@
           "laden": "Laadt uit het net",
           "staat_uit": "Niet slim geregeld"
         }
+      },
+      "battery_advice": {
+        "name": "Batterij: advies",
+        "state": {
+          "laden": "Laden uit het net",
+          "bewaren": "Bewaren",
+          "huis": "Huis voorzien",
+          "zelf": "Zelf regelen",
+          "onbekend": "Nog niet bekend"
+        }
       }
     },
     "binary_sensor": {
@@ -318,6 +328,24 @@
       },
       "regel_doel_rood": {
         "name": "Temperatuur bij rood"
+      },
+      "battery_capacity": {
+        "name": "Batterij: inhoud"
+      },
+      "battery_charge_power": {
+        "name": "Batterij: laadvermogen"
+      },
+      "battery_discharge_power": {
+        "name": "Batterij: ontlaadvermogen"
+      },
+      "battery_min": {
+        "name": "Batterij: ondergrens"
+      },
+      "battery_max": {
+        "name": "Batterij: bovengrens"
+      },
+      "battery_efficiency": {
+        "name": "Batterij: rendement"
       }
     }
   },

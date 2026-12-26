@@ -26,6 +26,8 @@ from .const import (
     DOMAIN,
     STROOMTARIEVEN_PAGE,
 )
+from .laad_entiteiten import UNIQUE_ADVIES, uid as advies_uid
+from .laadadvies import INSTELLINGEN
 from .p1 import Phases, discover_p1, discover_phases
 from .prices import BLOCK_HOURS, CHEAP, EXPENSIVE
 from .regel_entiteiten import PER_REGEL, UNIQUE_ALSOF, UNIQUE_LOG, UNIQUE_MASTER, uid
@@ -176,6 +178,7 @@ def build_regels(r: Resolver, apparaten: list[dict[str, str]], admin_id: str | N
         "type": f"custom:{REGELS_CARD}", "admin_id": admin_id,
         "show_admin": r("switch", "msh_switch_show_admin_fields"), "colourblind": r("switch", "msh_switch_colourblind"),
         "aan": r("switch", UNIQUE_MASTER), "alsof": r("select", UNIQUE_ALSOF), "log": r("sensor", UNIQUE_LOG),
+        "accu": r("sensor", UNIQUE_ADVIES), "accu_instellingen": [r("number", advies_uid(i)) for i in INSTELLINGEN],
         "koppelen_url": f"/config/integrations/integration/{DOMAIN}",
         "apparaten": [{**a, **{k._wat: r(domein, uid(a["id"], k._wat)) for domein, rij in PER_REGEL.items() for k in rij}}
                       for a in apparaten],
