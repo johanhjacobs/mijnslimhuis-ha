@@ -12,7 +12,7 @@ export function aaneen(S) {
   const uit = [];
   for (const s of S) {
     const gat = uit[uit.length - 1], voor = uit[uit.length - 2];
-    if (s.aan && s.a.waardoor === "automatisering" && voor?.aan && gat.aan === false && gat.tot - gat.van < KNIPPER) { uit.pop(); voor.tot = s.tot; } else uit.push({ ...s });
+    if (s.aan && s.a.waardoor === "automatisering" && voor?.aan && gat.aan === false && gat.tot - gat.van < KNIPPER) { uit.pop(); voor.tot = s.tot; voor.kort = (voor.kort || 0) + 1; } else uit.push({ ...s });
   }
   return uit;
 }
@@ -68,7 +68,7 @@ class MshScherm extends LitElement {
         ${S.filter((s) => s.aan !== null).map((s) => svg`<rect class=${s.aan ? "aan" : "uit"} x=${x(s.van)} width=${Math.max(s.aan ? 3 : 0, x(s.tot) - x(s.van))} y=${s.aan ? 0 : 14} height=${s.aan ? 34 : 6}/>`)}</svg>
       <div class="as">${uren.map((t) => html`<span style="left:${x(t) / 10}%">${f.hm(t)}</span>`)}</div>
       ${(this._alles ? aan : aan.slice(0, KORT)).map((s) => html`<div class="rij"><span>${s.eerder ? "eerder" : f.hm(s.van)} tot ${s.tot === nu ? "nu" : f.hm(s.tot)}</span>
-        <span class="w">${waarom(s)}</span><span>${duur(s.tot - s.van)}</span></div>`)}
+        <span class="w">${waarom(s)}${s.kort ? html`<br>${s.kort} keer kort zwart` : nothing}</span><span>${duur(s.tot - s.van)}</span></div>`)}
       <div class="meer">${aan.length > KORT ? html`<button @click=${() => { this._alles = !this._alles; }}>${this._alles ? "Minder tonen" : `Alle ${aan.length} tonen`}</button>` : nothing}
         <button @click=${() => this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: this.entity } }))}>Eerdere dagen</button></div>`;
   }

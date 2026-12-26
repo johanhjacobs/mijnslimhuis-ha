@@ -643,7 +643,7 @@
   "services": {
     "kiosk_wekken": {
       "name": "Kiosk: scherm wekken",
-      "description": "Zet het scherm van de tablet aan, liefst stil. Lukt dat niet, dan klinkt na 8 seconden een kort piepje. Is het al aan, dan gebeurt er niets. Herhaal dit elke halve minuut zolang het scherm aan moet blijven."
+      "description": "Zet het scherm van de tablet aan, liefst stil. Lukt dat niet, dan klinkt na 8 seconden een kort piepje. Herhaal dit elke halve minuut zolang het scherm aan moet blijven: de kiosk houdt het dan zelf aan. Stop je ermee, dan gaat het vanzelf uit na het automatisch slot."
     },
     "kiosk_bericht": {
       "name": "Kiosk: bericht tonen",

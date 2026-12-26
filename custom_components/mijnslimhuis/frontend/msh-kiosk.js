@@ -3,6 +3,7 @@
 // staat (gezet op de beheerpagina Kiosk, zie kiosk.py). Moet werken in Safari van iPadOS 16.
 import { navigate } from "./msh-common.js";
 import { geluidUrl, stilteUrl } from "./msh-geluid.js";
+import { houdWakker, tikVoorWakker, wakkerDoor } from "./msh-wakker.js";
 
 const VERSION = import.meta.url.match(/_static_([^/]+)\//)?.[1];   // zie dashboards.py
 const RELOAD_KEY = "mijnslimhuis_kiosk_reload";      // voor welke versie en wanneer er herladen is
@@ -25,6 +26,7 @@ let opts = null, timer = null, paused = false, home = true, swapped = 0, swap = 
 let touched = 0;                  // laatst aangeraakt
 let beat = 0, shown = null, note = null, listening = false, chime = null, primed = false, free = null, hint = null, silent = false;   // laatste teken aan Home Assistant, laatst getoonde bericht
 // silent: het laatste bericht bleef stil. primed: na een tik mag het geluid, tot de pagina herlaadt. free: de tablet laat geluid altijd toe (null: nog niet geprobeerd)
+let keep = false;                 // Home Assistant wil dat het scherm aan blijft (kiosk_wekken)
 let leaving = false;              // de pagina gaat weg (herladen), het scherm blijft aan
 const reload = () => { leaving = true; location.reload(); };
 const loaded = Date.now();
@@ -91,7 +93,8 @@ async function sendBeat() {
   beat = Date.now();
   listen();
   try {
-    const r = await hass().callWS({ type: "mijnslimhuis/kiosk/alive", app: inApp(), sound: soundState() });
+    const r = await hass().callWS({ type: "mijnslimhuis/kiosk/alive", app: inApp(), sound: soundState(), hold: keep ? wakkerDoor() : undefined });
+    keep = !!r.keep;
     if (renew(r.version)) return;                      // een bericht komt na het herladen
     if (r.note && r.note.id !== shown) showNote(r.note);
   } catch (e) { /* geen verbinding of nog niet gestart: volgende keer weer */ }
@@ -110,6 +113,7 @@ function player() {
  *  ene geluid daarna ook vanzelf, tot de pagina herlaadt. Tik je op de vraag om geluid, of op een bericht dat stil bleef,
  *  dan hoor je het meteen: zo weet je dat het werkt. */
 async function prime(e) {
+  if (opts?.enabled) tikVoorWakker(keep);              // eerst: een startende film zet ander geluid stil
   if (free || primed || !opts?.enabled) return;
   primed = true;
   const a = player(), aloud = silent || !!hint?.contains(e.target);
@@ -249,6 +253,7 @@ function strip(icon, title, text, sound) {
 function tick() {
   const now = Date.now(), d = new Date(now);
   if (now - beat > BEAT) sendBeat();
+  houdWakker(keep && !!opts?.enabled, !!chime && !chime.paused);
   if (paused && now - touched > PAUSE_IDLE) { paused = false; home = false; }
   askTap();
   if (!isOn() || !hass()) return;
@@ -279,7 +284,7 @@ function apply(value) {
   window.mshKioskOptions = opts;                                       // voor msh-kiosk-card.js
   window.dispatchEvent(new CustomEvent("msh-kiosk-options"));
   if (!opts?.enabled) {
-    if (was) { note?.remove(); hint?.remove(); hint = null; clearInterval(timer); timer = null; paused = false; setBars(false); }
+    if (was) { note?.remove(); hint?.remove(); hint = null; clearInterval(timer); timer = null; paused = false; keep = false; houdWakker(false); setBars(false); }
     return;
   }
   if (JSON.stringify(opts) === before) return;   // opnieuw verbonden, niets veranderd

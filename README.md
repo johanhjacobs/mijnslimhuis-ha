@@ -331,7 +331,7 @@ Wanneer het scherm aan moet zijn, verschilt per huis. Dat regel je met een eigen
 
 | Voor automatiseringen | Wat het doet |
 |---|---|
-| actie `mijnslimhuis.kiosk_wekken` | zet het scherm aan; is het al aan, dan gebeurt er niets, dus herhaal hem gerust elke halve minuut |
+| actie `mijnslimhuis.kiosk_wekken` | zet het scherm aan; herhaal hem elke halve minuut, en de kiosk houdt het scherm zelf aan; stop je ermee, dan gaat het vanzelf uit na het automatisch slot |
 | actie `mijnslimhuis.kiosk_bericht` | zet een `titel` en `tekst` in de strook onderaan het scherm, naar keuze met `geluid` en `wekken` |
 | gebeurtenis `mijnslimhuis_bericht` | een slimme regel heeft iets te melden, met `soort`, `apparaat`, `titel` en `tekst` |
 

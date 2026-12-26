@@ -6,7 +6,8 @@ slot), en een melding maakt hem weer wakker. Begeleide toegang verbergt de meldi
 De pagina op de tablet laat elke paar seconden weten dat hij in beeld is (async_teken). Slaapt de tablet, dan stopt dat
 vanzelf. Een melding naar een tablet die al aan is, stelt het automatisch slot niet uit, dus die sturen we niet. Zo mag
 een automatisering de actie kiosk_wekken gerust elke halve minuut doen, en blijft het toch ver onder de 500 meldingen
-per dag die mogen. Blijft een automatisering zo vragen, dan gaat het scherm na het automatisch slot meteen weer aan.
+per dag die mogen. Zolang een automatisering zo blijft vragen, houdt de pagina het scherm
+zelf aan (msh-wakker.js). Gaat het toch uit, dan wekken we het meteen weer.
 
 Wanneer het scherm aan moet, en wanneer juist niet (alarm, nacht), verschilt per huis. Dat staat dus niet hier: daar zijn
 de acties kiosk_wekken en kiosk_bericht voor, en de gebeurtenis mijnslimhuis_bericht (Johan 25-12).
@@ -77,6 +78,7 @@ class Wekker:
         self._met_geluid = False                       # is er bij dit wekken al een melding met geluid geweest
         self.klonk: str | None = None                  # wie het laatste geluid speelde: pagina of melding
         self.laatste_geluid: dict[str, Any] | None = None  # hoe het laatste geluid ging, voor de beheerpagina
+        self.vast: str | None = None                   # waarmee de pagina het scherm nu aan houdt, zie msh-wakker.js
         self.mag_geluid: str | None = None             # laat de tablet geluid toe: altijd, tik (tot herladen) of nee
         self.scherm: bool | None = None                # aan of uit, voor de sensor met geschiedenis (None: nog niet bekend)
         self.waardoor: dict[str, str] = {}             # waarom het scherm aanging
@@ -247,7 +249,7 @@ class Wekker:
         self._wek(luid=False)
 
     @callback
-    def async_teken(self, app: bool, geluid: str | None = None) -> dict[str, Any]:
+    def async_teken(self, app: bool, geluid: str | None = None, vast: str | None = None) -> dict[str, Any]:
         """De pagina is in beeld. Antwoord: welk bericht hoort op het scherm."""
         nu = dt_util.utcnow()
         if app:                                        # een browser elders als kiosk zegt niets over de tablet
@@ -255,10 +257,11 @@ class Wekker:
             if self.pogingen and self.gewekt is not None:
                 self.uitslag = {"seconds": round((nu - self.gewekt).total_seconds()), "sound": self._met_geluid}
             self.teken, self.pogingen, self.mag_geluid = nu, 0, geluid
+            self.vast = vast
             if self._luid is not None:
                 self._luid()
                 self._luid = None
         b = self.bericht
         if b is not None and nu - b.sinds > BERICHT_GELDIG:
             b = self.bericht = None
-        return {"note": None if b is None else b.voor_pagina()}
+        return {"note": None if b is None else b.voor_pagina(), "keep": self._moet_aan()}

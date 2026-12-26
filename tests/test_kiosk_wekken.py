@@ -80,6 +80,7 @@ async def test_stays_on_while_asked(kiosk):
     await kiosk.verder(10, scherm=True)
     await kiosk.verder(60, scherm=True, tv=True)
     assert not kiosk.pushes
+    assert kiosk.wekker.async_teken(True, "tik", "film")["keep"]
     await kiosk.actie("wekken")
     kiosk.wekker.async_weg()                            # de pagina meldt zelf dat het scherm uitgaat
     assert not kiosk.wekker.in_beeld and not kiosk.pushes
@@ -88,6 +89,7 @@ async def test_stays_on_while_asked(kiosk):
     await kiosk.verder(10, scherm=True)
     assert kiosk.wekker.waardoor == {"waardoor": "automatisering"}
     await kiosk.verder(120, scherm=True)                # alarm aan: niemand vraagt meer, dus mag hij uit
+    assert not kiosk.wekker.async_teken(True)["keep"]
     kiosk.wekker.async_weg()
     await kiosk.verder(600)
     assert len(kiosk.pushes) == 1
