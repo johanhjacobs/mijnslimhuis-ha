@@ -318,6 +318,7 @@ Het kioskdashboard vult precies het scherm. Wat erop staat kies je zelf:
 | Schermen | kioskdashboard, Start en Stroomprijzen, bij meer dan één om de beurt |
 | Scherm echt uit | de tablet gaat zelf in slaap (automatisch slot met Begeleide toegang) en gaat aan met een melding; nodig: de Home Assistant-app op de tablet, met Niet storen, Slaap en Deel tussen apparaten uit (Instellingen, Focus) |
 | Tik op een getal, de zon of de prijs | geschiedenis van dat vermogen, zon van vandaag of morgen per uur, of alle stroomprijzen; met een grote knop Terug, en na een minuut vanzelf terug |
+| Tik op het weer | de komende 24 uur per uur, met erboven of het droog blijft |
 | Tik op een apparaat | wat het gaat doen, en zelf ingrijpen: vaatwasser nu starten, later of deze keer niet; warm water en verwarming nu extra of zuinig; andere apparaten nu aan of uit. Alles loopt vanzelf af. De beheerder kan dit uitzetten |
 | Berichten | berichten van slimme regels, zoals "Vaatwasser is begonnen", groot in beeld en met geluid (dat speelt de pagina, of anders een melding); ze wekken het scherm, ook 's nachts, en blijven zo lang staan als je kiest |
 | Groot bericht | 20 seconden over het hele scherm als een slimme regel een apparaat aanzet |

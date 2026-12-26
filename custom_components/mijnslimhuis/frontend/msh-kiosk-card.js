@@ -7,6 +7,7 @@ import { BUY, SELL, SELL_TEXT, SUN, BATT_CHARGE, BATT_DISCHARGE, num, ms, fx, wa
   timeFmt, baseStyles, followConfig } from "./msh-common.js";
 import { MAX_W } from "./msh-start-card.js";
 import "./msh-stroomprijzen-card.js";
+import { weerIcoon } from "./msh-weer.js";
 
 const HOUR = 3600000, ALERT_FOR = 20000, MARK = 26;
 const DETAIL_FOR = 60000;         // zo lang niet aangeraakt: detailscherm dicht
@@ -15,7 +16,6 @@ const SUN_TEXT_LIGHT = "#b8860b", HOUSE = "#f57c00";
 const VIEWS = ["getallen", "wijzers", "energiestroom"];
 const RULE_ICONS = { boiler: "mdi:water-boiler", auto: "mdi:car-electric", vaatwasser: "mdi:dishwasher", warmte: "mdi:heat-wave",
   zon: "mdi:solar-power-variant", batterij: "mdi:home-battery", seintje: "mdi:cellphone-message", apparaat: "mdi:power-plug" };
-const WEATHER = { "clear-night": "night", partlycloudy: "partly-cloudy", exceptional: "cloudy-alert" };
 // vijf duidelijk verschillende kleuren voor de vijf prijsniveaus, in licht en donker gelijk (Johan 25-12): [vlak, tekst].
 // Gewoon (buiten de groene en rode blokken) is geen niveau en blijft grijs.
 const LEVELS = { g2: ["#15803d", "#fff"], g1: ["#84cc16", "#212121"], n: ["#facc15", "#212121"], d1: ["#f97316", "#212121"], d2: ["#dc2626", "#fff"] };
@@ -316,7 +316,7 @@ class MshKioskCard extends LitElement {
 
   // ---------- na een tik ----------
 
-  /** what: house, net, sun, bat of soc (geschiedenis), vandaag of morgen (zon), prijzen, of regel:<id>. */
+  /** what: house, net, sun, bat of soc (geschiedenis), vandaag of morgen (zon), prijzen, weer, of regel:<id>. */
   _open(what) {
     if (this.options) return;                                    // voorbeeld op de beheerpagina
     if (what === "prijzen" && !this._config.prijzen) return;
@@ -332,9 +332,10 @@ class MshKioskCard extends LitElement {
     const rule = what.startsWith("regel:") && rules.find((r) => `regel:${r.id}` === what);
     if (what.startsWith("regel:") && !rule) return nothing;
     const title = rule ? rule.naam : { house: "Huis verbruikt", net: "Inkoop en verkoop", sun: "Zon", bat: "Batterij", soc: "Batterij",
-      vandaag: "Zon vandaag", morgen: "Zon morgen", prijzen: "Stroomprijzen" }[what];
+      vandaag: "Zon vandaag", morgen: "Zon morgen", prijzen: "Stroomprijzen", weer: "Weer, komende 24 uur" }[what];
     let body;
     if (rule) body = this._ruleView(rule);
+    else if (what === "weer") body = html`<msh-weer-uren .hass=${hass}></msh-weer-uren>`;
     else if (what === "prijzen") body = html`<msh-stroomprijzen-card .hass=${hass} ._config=${c.prijzen}></msh-stroomprijzen-card>`;
     else {
       const zon = what === "vandaag" || what === "morgen";
@@ -385,7 +386,7 @@ class MshKioskCard extends LitElement {
     const tz = this.hass.config?.time_zone, date = new Date(now).toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long", ...(tz ? { timeZone: tz } : {}) });
     const temp = w ? num(w.attributes.temperature) : null;
     return html`<header>${o.clock ? html`<b>${f.hm(now)}</b><span>${date}</span>` : nothing}<span class="txt">${o.text}</span>
-      ${w && !OFF.includes(w.state) ? html`<span class="wx"><ha-icon icon="mdi:weather-${WEATHER[w.state] || w.state}"></ha-icon>${temp === null ? "" : `${fx(temp, 0)}°`}</span>` : nothing}</header>`;
+      ${w && !OFF.includes(w.state) ? html`<button class="wx" aria-label="Weer van de komende 24 uur" @click=${() => this._open("weer")}><ha-icon icon=${weerIcoon(w.state, this._st("sun.sun")?.state === "below_horizon")}></ha-icon>${temp === null ? "" : `${fx(temp, 0)}°`}</button>` : nothing}</header>`;
   }
 
   render() {
@@ -420,11 +421,11 @@ class MshKioskCard extends LitElement {
     .k { --bg: #eef0f2; --card: #fff; --primary-text-color: #212121; --secondary-text-color: #5f6368; --msh-card: var(--card); --msh-house: #f57c00;
       --msh-line: rgba(127, 127, 127, .25); height: 100%; padding: 14px; display: flex; flex-direction: column; gap: 12px; position: relative;
       background: var(--bg); color: var(--primary-text-color); user-select: none; -webkit-user-select: none; line-height: 1.12; }
-    .k.dark { --bg: #101214; --card: #1d2023; --primary-text-color: #e6e8ea; --secondary-text-color: #a3a9af; }
+    .k.dark { --bg: #101214; --card: #1d2023; --primary-text-color: #e6e8ea; --secondary-text-color: #a3a9af; --nat: #7dd3fc; }
     header { flex: none; display: flex; align-items: center; gap: 4px 16px; font-size: calc(14px + 8px * var(--z)); padding: 0 6px; white-space: nowrap; }
     header b { font-size: 1.5em; font-weight: 500; font-variant-numeric: tabular-nums; }
     header .txt { flex: 1; overflow: hidden; text-overflow: ellipsis; text-align: center; font-weight: 500; }
-    .wx { display: inline-flex; align-items: center; gap: 6px; font-size: 1.25em; } .wx ha-icon { --mdc-icon-size: 1.3em; }
+    .wx { display: inline-flex; align-items: center; gap: 6px; margin: -10px -12px; padding: 10px 12px; border: 0; background: none; color: inherit; font: inherit; font-size: 1.25em; cursor: pointer; } .wx ha-icon { --mdc-icon-size: 1.3em; }
     .r { flex: 1 1 0; min-height: 0; display: flex; gap: 12px; }
     .c { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 12px; } .h { flex: 1 1 0; min-height: 0; display: flex; }
     .t { flex: 1 1 0; background: var(--card); border-radius: 16px; container-type: size; overflow: hidden; }
@@ -472,7 +473,7 @@ class MshKioskCard extends LitElement {
     .bars { flex: 1; min-height: 0; display: flex; gap: 2px; padding-top: 28px; position: relative; } .bars > div { position: relative; flex: 1; }
     .bars i { position: absolute; left: 0; right: 0; border-radius: 2px; }
 .bars .vak { position: absolute; top: 28px; left: 0; right: 0; bottom: 0; flex: none; pointer-events: none; }
-    .nr { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #ff3b30; color: #fff; box-shadow: 0 0 0 2px var(--card); font: 600 16px/1 -apple-system, system-ui, Roboto, sans-serif; font-variant-numeric: tabular-nums; }
+    .nr { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #488fc2; color: #fff; box-shadow: 0 0 0 2px var(--card); font: 600 16px/1 -apple-system, system-ui, Roboto, sans-serif; font-variant-numeric: tabular-nums; }
     .bars .nr { position: absolute; transform: translateX(-50%); margin-bottom: 2px; }
     .rond { position: relative; } .rond .nr { position: absolute; right: -14%; top: -10%; width: 46%; height: 46%; font-size: min(calc(14px * var(--z)), 24cqh, 4.5cqw); }
     .hours { display: flex; gap: 2px; font-size: calc(9px + 3px * min(var(--z), 2)); color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
