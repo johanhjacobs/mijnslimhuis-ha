@@ -26,7 +26,7 @@ class MshKioskBeheerCard extends LitElement {
   /** Is het scherm van de tablet nu aan? */
   async _look() {
     if (!this._o?.wake_tablet || document.hidden) return;
-    try { const { awake, wake_error, wake_result, sound_by } = await this.hass.callWS({ type: "mijnslimhuis/kiosk/get" }); this._k = { ...this._k, awake, wake_error, wake_result, sound_by }; } catch (e) { /* volgende keer */ }
+    try { const { awake, wake_error, wake_result, sound_by, sound_may } = await this.hass.callWS({ type: "mijnslimhuis/kiosk/get" }); this._k = { ...this._k, awake, wake_error, wake_result, sound_by, sound_may }; } catch (e) { /* volgende keer */ }
   }
   disconnectedCallback() { super.disconnectedCallback(); this._ro.disconnect(); clearInterval(this._poll); }
   updated() {
@@ -166,8 +166,9 @@ class MshKioskBeheerCard extends LitElement {
           ${o.sound ? html`${this._pick("chime", "Welk geluid", GELUIDEN)}<div class="btns"><button class="btn quiet" @click=${() => new Audio(geluidUrl(o.chime)).play()}><ha-icon icon="mdi:volume-high"></ha-icon>Beluisteren</button></div>` : nothing}` : nothing}
         ${this._pick("note_for", "Zo lang in beeld", { 10: "10 seconden", 20: "20 seconden", 30: "30 seconden", 60: "1 minuut", 120: "2 minuten", 300: "5 minuten" }, Number)}
         <p class="hint">Een tik op het scherm haalt een bericht meteen weg.</p>
-        ${o.sound && this._k?.sound_by === "melding" ? html`<p class="hint">De tablet liet de pagina zelf geen geluid spelen, daarom kwam er een melding met geluid. Hoor je die niet?
-          Zet dan op de tablet in de Home Assistant-app bij Instellingen, Companion app, Foutopsporing, WKWebView-mediaweergave het vinkje bij Audio weg en sluit de app helemaal af.</p>` : nothing}</section>`;
+        ${o.sound && ["tik", "nee"].includes(this._k?.sound_may) ? html`<div class="field"><span class="grow">Geluid op de tablet</span><span class="sel">${
+          this._k.sound_may === "nee" ? "nu geblokkeerd" : "mag tot de pagina herlaadt"}</span></div>
+          <p class="hint">De tablet laat pas geluid toe na een tik op het scherm, en na elke update opnieuw. Zo mag het altijd: ga op de tablet in de Home Assistant-app naar Instellingen, Companion app, Foutopsporing, WKWebView-mediaweergave, haal het vinkje bij Audio weg en sluit de app helemaal af.</p>` : nothing}</section>`;
   }
   async _try() {
     try {

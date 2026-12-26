@@ -129,6 +129,7 @@ async def _async_info(hass: HomeAssistant) -> dict[str, Any]:
         "awake": (w := hass.data.get(WEKKER)) is not None and w.in_beeld,
         "wake_result": w.uitslag if w is not None else None,
         "sound_by": w.klonk if w is not None else None,
+        "sound_may": w.mag_geluid if w is not None else None,
         "wake_error": w.fout if w is not None else None,
     }
 
@@ -270,7 +271,8 @@ async def ws_set(hass: HomeAssistant, connection: websocket_api.ActiveConnection
     connection.send_result(msg["id"], await _async_info(hass))
 
 
-@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/kiosk/alive", vol.Optional("app", default=False): bool})
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/kiosk/alive", vol.Optional("app", default=False): bool,
+                                  vol.Optional("sound"): vol.In(["altijd", "tik", "nee"])})
 @websocket_api.async_response
 async def ws_alive(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Teken van de tablet dat het scherm aan is. Alleen van de kiosk zelf."""
@@ -279,7 +281,7 @@ async def ws_alive(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
         connection.send_error(msg["id"], websocket_api.ERR_NOT_ALLOWED, "Alleen voor de kiosk")
         return
     version = (await async_get_integration(hass, DOMAIN)).version
-    connection.send_result(msg["id"], {**wekker.async_teken(msg["app"]), "version": str(version)})
+    connection.send_result(msg["id"], {**wekker.async_teken(msg["app"], msg.get("sound")), "version": str(version)})
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/kiosk/notes"})

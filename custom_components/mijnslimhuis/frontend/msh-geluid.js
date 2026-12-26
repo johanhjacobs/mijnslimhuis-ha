@@ -12,6 +12,9 @@ const STIL = Math.log(2000);      // zo ver laten uitsterven (66 dB zachter): da
 const NA = 0.4;                   // en nog even stilte erachter, want een tablet kapt het laatste stukje soms af
 const duur = (s) => Math.max(...TONEN[s].map(([from, , fade]) => from + STIL / fade)) + NA;
 
+/** Heel kort niets, om te proberen of de tablet geluid toelaat. */
+export const stilteUrl = () => wav(new Float32Array(2205), 22050, 1);
+
 /** Adres van het geluid, voor new Audio(). */
 export function geluidUrl(soort) {
   const s = TONEN[soort] ? soort : "drie", rate = 22050, n = Math.floor(rate * duur(s)), end = n - rate * NA, wave = new Float32Array(n);
@@ -27,6 +30,11 @@ export function geluidUrl(soort) {
     wave[i] *= Math.max(0, Math.min(1, (end - i) / (rate * 0.5)));    // netjes naar stil, anders tikt het aan het eind
     top = Math.max(top, Math.abs(wave[i]));
   }
+  return wav(wave, rate, top);
+}
+
+function wav(wave, rate, top) {
+  const n = wave.length;
   const v = new DataView(new ArrayBuffer(44 + n * 2)), str = (at, x) => [...x].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
   str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
   v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);

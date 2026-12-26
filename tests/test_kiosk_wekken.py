@@ -104,6 +104,10 @@ async def test_tablet_blocks_sound_then_push(hass, kiosk):
     assert kiosk.geluid == ["default"] and kiosk.pushes[0].data["title"] == "Vaatwasser is begonnen"
     assert (await kiosk.call("get"))["result"]["sound_by"] == "melding"
     assert (await kiosk.call("sounded", page=True))["error"]["code"] == "not_allowed"
+    assert kiosk.pushes[-1].data["data"]["push"]["interruption-level"] == "time-sensitive"
+    # de pagina zegt ook vooraf of geluid mag, voor de beheerpagina
+    kiosk.wekker.async_teken(True, "nee")
+    assert (await kiosk.call("get"))["result"]["sound_may"] == "nee"
 
 
 async def test_silent_wake_fails_then_beep(kiosk):

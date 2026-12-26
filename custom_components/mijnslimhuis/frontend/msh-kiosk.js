@@ -2,7 +2,7 @@
 // Laadt bij iedereen, maar doet alleen iets als in de gebruikersdata van de ingelogde gebruiker de kiosk aan
 // staat (gezet op de beheerpagina Kiosk, zie kiosk.py). Moet werken in Safari van iPadOS 16.
 import { navigate } from "./msh-common.js";
-import { geluidUrl } from "./msh-geluid.js";
+import { geluidUrl, stilteUrl } from "./msh-geluid.js";
 
 const VERSION = import.meta.url.match(/_static_([^/]+)\//)?.[1];   // zie dashboards.py
 const RELOAD_KEY = "mijnslimhuis_kiosk_reload";      // voor welke versie en wanneer er herladen is
@@ -23,7 +23,8 @@ const RELOAD_HOUR = 4;            // elke nacht herladen, zodat een update van d
 
 let opts = null, timer = null, paused = false, home = true, swapped = 0, swap = 0, hold = null, fresh = false, taps = [];
 let touched = 0;                  // laatst aangeraakt
-let beat = 0, shown = null, note = null, listening = false, chime = null, primed = false;   // laatste teken aan Home Assistant, laatst getoonde bericht
+let beat = 0, shown = null, note = null, listening = false, chime = null, primed = false, free = null, hint = null;   // laatste teken aan Home Assistant, laatst getoonde bericht
+// primed: na een tik mag het geluid, tot de pagina herlaadt. free: de tablet laat geluid altijd toe (null: nog niet geprobeerd)
 const loaded = Date.now();
 
 const ha = () => document.querySelector("home-assistant");
@@ -81,7 +82,7 @@ async function sendBeat() {
   listen();
   const app = !!(window.webkit?.messageHandlers?.externalBus || window.externalApp || window.externalAppV2);
   try {
-    const r = await hass().callWS({ type: "mijnslimhuis/kiosk/alive", app });
+    const r = await hass().callWS({ type: "mijnslimhuis/kiosk/alive", app, sound: soundState() });
     if (renew(r.version)) return;                      // een bericht komt na het herladen
     if (r.note && r.note.id !== shown) showNote(r.note);
   } catch (e) { /* geen verbinding of nog niet gestart: volgende keer weer */ }
@@ -99,12 +100,37 @@ function player() {
 /** Een iPad laat een pagina pas geluid maken na een tik, tenzij dat in de app vrij is gezet. Na de eerste tik mag dit
  *  ene geluid daarna ook vanzelf, tot de pagina herlaadt. */
 async function prime() {
-  if (primed || !opts?.enabled) return;
+  if (free || primed || !opts?.enabled) return;
   primed = true;
   const a = player();
   a.muted = true;
   try { await a.play(); a.pause(); a.currentTime = 0; } catch (e) { primed = false; }
   a.muted = false;
+  askTap();
+}
+
+/** Bij het laden met een stil geluidje proberen of het zonder tik mag. Zo weten we het voor er een bericht komt. */
+async function probe() {
+  if (free !== null || document.hidden) return;
+  free = false;
+  try { await new Audio(stilteUrl()).play(); free = true; } catch (e) { /* pas na een tik */ }
+  askTap();
+}
+
+const soundState = () => (free ? "altijd" : primed ? "tik" : free === false ? "nee" : undefined);
+
+/** Mag er pas geluid na een tik, zeg dat dan op het scherm. Anders merkt niemand dat berichten stil blijven. */
+function askTap() {
+  const need = isOn() && opts.sound && free === false && !primed;
+  if (!need) { hint?.remove(); hint = null; return; }
+  if (hint) return;
+  hint = document.createElement("button");
+  hint.id = "msh-kiosk-tik";
+  hint.textContent = "Tik hier voor geluid bij berichten";
+  hint.style.cssText = "position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:2147483646;border:0;border-radius:99px;padding:14px 26px;"
+    + "background:#488fc2;color:#fff;font:600 18px/1.2 Roboto,system-ui,sans-serif;box-shadow:0 2px 12px rgba(0,0,0,.45);cursor:pointer";
+  hint.addEventListener("click", (e) => e.stopPropagation());      // prime luistert op window en kreeg de tik al
+  document.body.appendChild(hint);
 }
 
 /** Geluid bij een bericht. Mag het niet van de tablet, dan stuurt Home Assistant een melding met geluid. */
@@ -114,6 +140,8 @@ async function ring() {
     const a = player();
     a.muted = false; a.currentTime = 0;
     await Promise.race([a.play(), new Promise((_, no) => setTimeout(() => no(new Error("geen geluid")), 3000))]);
+    await new Promise((r) => setTimeout(r, 400));
+    if (a.paused || !a.currentTime) throw new Error("geen geluid");      // wel gestart, maar er klinkt niets
     page = primed = true;                              // mag dus: een tik hoeft (en mag) het geluid niet meer onderbreken
   } catch (e) { chime?.pause(); }
   try { await hass().callWS({ type: "mijnslimhuis/kiosk/sounded", page }); } catch (e) { /* geen verbinding */ }
@@ -162,13 +190,16 @@ function tick() {
   const now = Date.now(), d = new Date(now);
   if (now - beat > BEAT) sendBeat();
   if (paused && now - touched > PAUSE_IDLE) { paused = false; home = false; }
+  askTap();
   if (!isOn() || !hass()) return;
+  probe();
   setBars(true);
   if (fresh && hass().panels) { fresh = false; goTo(0); }   // net geladen of net iets gewijzigd
   if (!home && now - touched > BACK_AFTER) { home = true; swap = 0; swapped = now; setView(); goTo(0); }
   if (home && opts.screens.length > 1 && now - swapped > opts.swap * 1000) { swapped = now; goTo(++swap); }
   // alleen met verbinding: anders blijft het scherm op een foutpagina staan
-  if (d.getHours() === RELOAD_HOUR && now - loaded > 2 * 60 * MIN && now - touched > 5 * MIN && hass().connected) location.reload();
+  // en niet als het geluid aan een tik hangt: na het herladen is het dan stil tot er weer iemand tikt
+  if (d.getHours() === RELOAD_HOUR && !(opts.sound && primed && !free) && now - loaded > 2 * 60 * MIN && now - touched > 5 * MIN && hass().connected) location.reload();
 }
 
 function onTouch(e) {
@@ -188,7 +219,7 @@ function apply(value) {
   window.mshKioskOptions = opts;                                       // voor msh-kiosk-card.js
   window.dispatchEvent(new CustomEvent("msh-kiosk-options"));
   if (!opts?.enabled) {
-    if (was) { note?.remove(); clearInterval(timer); timer = null; paused = false; setBars(false); }
+    if (was) { note?.remove(); hint?.remove(); hint = null; clearInterval(timer); timer = null; paused = false; setBars(false); }
     return;
   }
   if (JSON.stringify(opts) === before) return;   // opnieuw verbonden, niets veranderd

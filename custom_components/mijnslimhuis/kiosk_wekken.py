@@ -68,6 +68,7 @@ class Wekker:
         self._luid: CALLBACK_TYPE | None = None        # straks nog eens wekken, met geluid
         self._met_geluid = False                       # is er bij dit wekken al een melding met geluid geweest
         self.klonk: str | None = None                  # wie het laatste geluid speelde: pagina of melding
+        self.mag_geluid: str | None = None             # laat de tablet geluid toe: altijd, tik (tot herladen) of nee
         self._los: CALLBACK_TYPE | None = None
 
     @callback
@@ -131,7 +132,9 @@ class Wekker:
             self.fout = f"notify.{dienst} bestaat niet"
             _LOGGER.debug("Kiosk wekken: %s", self.fout)
             return
-        data = {"message": tekst, "data": {"tag": tag, "push": {"sound": "default" if geluid else "none"}}}
+        # time-sensitive gaat door Niet storen en Slaap heen, als dat op de tablet voor Home Assistant mag
+        push = {"sound": "default" if geluid else "none", "interruption-level": "time-sensitive"}
+        data = {"message": tekst, "data": {"tag": tag, "push": push}}
         if titel:
             data["title"] = titel
         self.hass.async_create_task(self._roep(dienst, data), f"{DOMAIN}_kiosk_wekken")
@@ -179,13 +182,13 @@ class Wekker:
     # ---------- de tablet ----------
 
     @callback
-    def async_teken(self, app: bool) -> dict[str, Any]:
+    def async_teken(self, app: bool, geluid: str | None = None) -> dict[str, Any]:
         """De pagina is in beeld. Antwoord: welk bericht hoort op het scherm."""
         nu = dt_util.utcnow()
         if app:                                        # een browser elders als kiosk zegt niets over de tablet
             if self.pogingen and self.gewekt is not None:
                 self.uitslag = {"seconds": round((nu - self.gewekt).total_seconds()), "sound": self._met_geluid}
-            self.teken, self.pogingen = nu, 0
+            self.teken, self.pogingen, self.mag_geluid = nu, 0, geluid
             if self._luid is not None:
                 self._luid()
                 self._luid = None

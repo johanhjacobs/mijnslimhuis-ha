@@ -320,7 +320,7 @@ Het kioskdashboard vult precies het scherm. Wat erop staat kies je zelf:
 | Tik op een getal, de zon of de prijs | geschiedenis van dat vermogen, zon van vandaag of morgen per uur, of alle stroomprijzen; met een grote knop Terug, en na een minuut vanzelf terug |
 | Tik op het weer | de komende 24 uur per uur, met erboven of het droog blijft |
 | Tik op een apparaat | wat het gaat doen, en zelf ingrijpen: vaatwasser nu starten, later of deze keer niet; warm water en verwarming nu extra of zuinig; andere apparaten nu aan of uit. Alles loopt vanzelf af. De beheerder kan dit uitzetten |
-| Berichten | berichten van slimme regels, zoals "Vaatwasser is begonnen", groot in beeld en met geluid (dat speelt de pagina, of anders een melding); ze wekken het scherm, ook 's nachts, en blijven zo lang staan als je kiest |
+| Berichten | berichten van slimme regels, zoals "Vaatwasser is begonnen", groot in beeld en met geluid (dat speelt de pagina, of anders een melding); ze wekken het scherm, ook 's nachts, en blijven zo lang staan als je kiest. Laat een iPad pas geluid toe na een tik, dan vraagt de kiosk daarom; op de pagina Kiosk staat hoe het altijd mag |
 | Groot bericht | 20 seconden over het hele scherm als een slimme regel een apparaat aanzet |
 | Kleuren, klok, weer, eigen tekst | licht, donker of vanzelf, en wat er bovenaan staat |
 
