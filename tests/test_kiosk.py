@@ -71,8 +71,8 @@ async def test_set_options_reaches_open_screen(hass, call):
     assert (await call("set", enabled=False))["result"]["options"]["size"] == 200
 
 
-@pytest.mark.parametrize("fout", [{"dark": "soms"}, {"size": 1000}, {"screens": []}, {"tiles": ["prijs", "prijs"]}, {"hours": 5},
-                                  {"night_from": "25:00"}, {"motion": "light.gang"}, {"sensors": ["geen id"]}, {"text": "x" * 61}])
+@pytest.mark.parametrize("fout", [{"size": 1000}, {"screens": []}, {"tiles": ["prijs", "prijs"]}, {"hours": 5},
+                                  {"note_for": 0}, {"sensors": ["geen id"]}, {"text": "x" * 61}])
 async def test_wrong_options_are_refused(hass, call, fout):
     user = await _user(hass, await call("create", password="1234"))
     assert not (await call("set", **fout))["success"]
@@ -82,10 +82,10 @@ async def test_wrong_options_are_refused(hass, call, fout):
 async def test_options_of_an_older_version_are_completed(hass, entry, call):
     """Beta 4 kende alleen dashboard, view en dark: wat er nog is blijft, de rest krijgt de standaard."""
     store = await async_user_store(hass, (await _user(hass, await call("create", password="1234"))).id)
-    store.data[USER_DATA_KEY] = {"enabled": True, "dashboard": "start", "view": "wijzers", "dark": "altijd"}
+    store.data[USER_DATA_KEY] = {"enabled": True, "dashboard": "start", "view": "wijzers", "theme": "donker", "dark": "altijd"}
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
-    assert store.data[USER_DATA_KEY] == {**DEFAULTS, "view": "wijzers", "dark": "altijd"}
+    assert store.data[USER_DATA_KEY] == {**DEFAULTS, "view": "wijzers", "theme": "donker"}
 
 
 async def test_kiosk_dashboards(hass, entry, admin):

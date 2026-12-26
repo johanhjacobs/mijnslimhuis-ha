@@ -19,6 +19,7 @@ import logging
 from typing import Any
 
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
@@ -29,9 +30,11 @@ _LOGGER = logging.getLogger(__name__)
 IN_BEELD = timedelta(seconds=25)                       # zo lang na het laatste teken is het scherm nog aan (teken elke 10 s)
 OPNIEUW = [timedelta(minutes=m) for m in (1, 2, 5, 15)]  # wordt hij niet wakker, dan steeds minder vaak proberen
 NIEUW_NA = timedelta(seconds=150)                    # zo lang niet gevraagd: er stond niets meer aan
-GELUID_NA = 8                                          # seconden na het wekken, als er dan nog geen teken is
+GELUID_NA = 8                                          # seconden na het stille wekken: nog geen teken, dan nog eens met geluid
+GELUID_TOT = timedelta(minutes=1)                      # komt het scherm later pas aan, dan geen geluid meer
 BERICHT_GELDIG = timedelta(minutes=10)
 TAG = f"{DOMAIN}_kiosk"
+SIGNAAL = f"{DOMAIN}_kiosk_bericht"                     # nieuw bericht, meteen naar de open pagina
 
 
 @dataclass
@@ -41,6 +44,12 @@ class Bericht:
     titel: str
     tekst: str
     sinds: datetime
+    geluid: bool
+
+    def voor_pagina(self) -> dict[str, Any]:
+        """Komt het scherm pas veel later aan, dan geen geluid meer."""
+        return {"id": self.id, "kind": self.soort, "title": self.titel, "text": self.tekst,
+                "sound": self.geluid and dt_util.utcnow() - self.sinds < GELUID_TOT}
 
 
 class Wekker:
@@ -55,7 +64,10 @@ class Wekker:
         self.fout: str | None = None                   # waarom de laatste melding niet verstuurd kon worden
         self.bericht: Bericht | None = None
         self.gevraagd: datetime | None = None          # laatste keer dat een automatisering het scherm aan wilde
-        self._geluid: CALLBACK_TYPE | None = None      # het geluid van een bericht moet nog
+        self.uitslag: dict[str, Any] | None = None     # hoe het laatste wekken ging, voor de beheerpagina
+        self._luid: CALLBACK_TYPE | None = None        # straks nog eens wekken, met geluid
+        self._met_geluid = False                       # is er bij dit wekken al een melding met geluid geweest
+        self.klonk: str | None = None                  # wie het laatste geluid speelde: pagina of melding
         self._los: CALLBACK_TYPE | None = None
 
     @callback
@@ -64,7 +76,7 @@ class Wekker:
 
     @callback
     def async_stop(self) -> None:
-        for wat in ("_los", "_geluid"):
+        for wat in ("_los", "_luid"):
             if (los := getattr(self, wat)) is not None:
                 los()
                 setattr(self, wat, None)
@@ -96,19 +108,30 @@ class Wekker:
             self._wek()
 
     @callback
-    def _wek(self) -> None:
-        self.gewekt = dt_util.utcnow()
+    def _wek(self, luid: bool = True) -> None:
+        """Eerst stil. Helpt dat niet en mag er geluid bij (`luid`), dan een keer met het gewone piepje."""
+        self.gewekt, self.uitslag, self._met_geluid = dt_util.utcnow(), None, False
         self.pogingen += 1
         self._stuur("Het scherm gaat aan.")
+        if self._luid is not None:
+            self._luid()
+            self._luid = None
+        if luid and self.pogingen == 1:                # niet bij elke nieuwe poging piepen
+            self._luid = async_call_later(self.hass, GELUID_NA, self._wek_luid)
 
     @callback
-    def _stuur(self, tekst: str, titel: str | None = None, geluid: bool = False) -> None:
+    def _wek_luid(self, _nu: datetime) -> None:
+        self._luid, self._met_geluid = None, True
+        self._stuur("Het scherm gaat aan.", geluid=True)
+
+    @callback
+    def _stuur(self, tekst: str, titel: str | None = None, geluid: bool = False, tag: str = TAG) -> None:
         dienst = self.o["wake_tablet"].removeprefix("notify.")
         if not self.hass.services.has_service("notify", dienst):
             self.fout = f"notify.{dienst} bestaat niet"
             _LOGGER.debug("Kiosk wekken: %s", self.fout)
             return
-        data = {"message": tekst, "data": {"tag": TAG, "push": {"sound": "default" if geluid else "none"}}}
+        data = {"message": tekst, "data": {"tag": tag, "push": {"sound": "default" if geluid else "none"}}}
         if titel:
             data["title"] = titel
         self.hass.async_create_task(self._roep(dienst, data), f"{DOMAIN}_kiosk_wekken")
@@ -136,35 +159,37 @@ class Wekker:
         if not self.o["enabled"]:
             return
         nu = dt_util.utcnow()
-        self.bericht = Bericht(nu.isoformat(), soort, titel, tekst, nu)
+        self.bericht = Bericht(nu.isoformat(), soort, titel, tekst, nu, geluid)
+        async_dispatcher_send(self.hass, SIGNAAL, self.bericht.voor_pagina())
         if not self.aan_het_werk:
             return
         if not self.in_beeld and wekken:
-            self._wek()
-        if geluid and self._geluid is None and (wekken or self.in_beeld):
-            # een geluid tijdens het wekken breekt af, dus dat komt pas als het scherm aan is
-            self._geluid = async_call_later(self.hass, 0 if self.in_beeld else GELUID_NA, self._speel)
+            # een geluid tijdens het wekken breekt af; dat van het bericht speelt de pagina zelf als het scherm aan is
+            self.pogingen, self.klonk = 0, None
+            self._wek(luid=geluid)
 
     @callback
-    def _speel(self, _nu: datetime | None = None) -> None:
-        if self._geluid is not None:
-            self._geluid()
-            self._geluid = None
-        if self.bericht is not None:
-            self._stuur(self.bericht.tekst or self.bericht.titel, self.bericht.titel, geluid=True)
+    def async_geluid(self, pagina: bool) -> None:
+        """De pagina heeft bij een bericht zelf geluid gespeeld, of mocht dat niet van de tablet. Dan een melding met geluid."""
+        self.klonk = "pagina" if pagina else "melding"
+        if not pagina and self.aan_het_werk:
+            b = self.bericht
+            self._stuur(b.tekst or b.titel if b else "Er is een bericht.", b.titel if b else None, geluid=True, tag=f"{TAG}_geluid")
 
     # ---------- de tablet ----------
 
     @callback
     def async_teken(self, app: bool) -> dict[str, Any]:
-        """De pagina is in beeld. Antwoord: moet het scherm aan blijven, en welk bericht hoort op het scherm."""
+        """De pagina is in beeld. Antwoord: welk bericht hoort op het scherm."""
         nu = dt_util.utcnow()
         if app:                                        # een browser elders als kiosk zegt niets over de tablet
+            if self.pogingen and self.gewekt is not None:
+                self.uitslag = {"seconds": round((nu - self.gewekt).total_seconds()), "sound": self._met_geluid}
             self.teken, self.pogingen = nu, 0
-            if self._geluid is not None:
-                self._speel()
+            if self._luid is not None:
+                self._luid()
+                self._luid = None
         b = self.bericht
         if b is not None and nu - b.sinds > BERICHT_GELDIG:
             b = self.bericht = None
-        return {"active": self.gevraagd is not None and nu - self.gevraagd < NIEUW_NA,
-                "note": None if b is None else {"id": b.id, "kind": b.soort, "title": b.titel, "text": b.tekst}}
+        return {"note": None if b is None else b.voor_pagina()}

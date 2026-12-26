@@ -67,12 +67,10 @@ async def test_wakes_only_when_asleep(kiosk):
     assert kiosk.geluid == ["none"]
     await kiosk.verder(900, scherm=True, tv=True)       # zolang het scherm aan is niets sturen
     assert len(kiosk.pushes) == 1
-    assert kiosk.wekker.async_teken(True)["active"] is True
     await kiosk.verder(70, tv=True)                     # automatisch slot: binnen een minuut weer aan
-    assert len(kiosk.pushes) == 2
+    assert kiosk.geluid == ["none", "none", "default"]  # stil hielp niet: een keer met geluid
     await kiosk.verder(1800)                            # niemand vraagt er nog om: laten slapen
-    assert len(kiosk.pushes) == 2
-    assert kiosk.wekker.async_teken(True)["active"] is False
+    assert len(kiosk.pushes) == 3
 
 
 async def test_no_answer_means_fewer_tries(kiosk):
@@ -84,21 +82,36 @@ async def test_no_answer_means_fewer_tries(kiosk):
     assert len(kiosk.pushes) == was + 1
 
 
-async def test_message_wakes_then_sounds(kiosk):
+async def test_message_wakes_then_page_sounds(kiosk):
     await kiosk.regel()
-    assert kiosk.geluid == ["none"]
-    note = kiosk.wekker.async_teken(True)["note"]       # het scherm is aan: nu pas het geluid
+    note = kiosk.wekker.async_teken(True)["note"]       # het scherm is aan: de pagina toont het en speelt het geluid
+    assert (note["title"], note["text"], note["kind"], note["sound"]) == ("Vaatwasser is begonnen", "Klaar om 05:00.", "vaatwasser", True)
+    kiosk.wekker.async_geluid(True)
     await kiosk.verder(10, scherm=True)
-    assert kiosk.geluid == ["none", "default"]
-    assert (note["title"], note["text"], note["kind"]) == ("Vaatwasser is begonnen", "Klaar om 05:00.", "vaatwasser")
+    assert kiosk.geluid == ["none"]
+    await kiosk.verder(60, scherm=True)
+    assert kiosk.wekker.async_teken(True)["note"]["sound"] is False     # niet nog eens, een minuut later
     await kiosk.verder(700)
     assert kiosk.wekker.async_teken(True)["note"] is None
 
 
-async def test_message_sounds_without_answer(kiosk):
+async def test_tablet_blocks_sound_then_push(hass, kiosk):
+    kiosk.wekker.async_teken(True)
+    await kiosk.regel()
+    assert not kiosk.pushes                             # scherm was al aan
+    kiosk.wekker.async_geluid(False)
+    await hass.async_block_till_done()
+    assert kiosk.geluid == ["default"] and kiosk.pushes[0].data["title"] == "Vaatwasser is begonnen"
+    assert (await kiosk.call("get"))["result"]["sound_by"] == "melding"
+    assert (await kiosk.call("sounded", page=True))["error"]["code"] == "not_allowed"
+
+
+async def test_silent_wake_fails_then_beep(kiosk):
     await kiosk.regel()
     await kiosk.verder(20)
     assert kiosk.geluid == ["none", "default"]
+    await kiosk.verder(10, scherm=True)
+    assert (await kiosk.call("get"))["result"]["wake_result"] == {"seconds": 30, "sound": True}
 
 
 async def test_automation_decides(kiosk):
@@ -143,3 +156,15 @@ async def test_page_hears_why_sending_failed(hass, kiosk):
     hass.services.async_register("notify", "mobile_app_ipad", kapot)
     await kiosk.actie("wekken")
     assert (await kiosk.call("get"))["result"]["wake_error"] == "Geen verbinding"
+
+
+async def test_open_page_gets_message_at_once(hass, kiosk, hass_ws_client, freezer):
+    """Alleen de kiosk zelf mag meeluisteren; die krijgt een bericht zonder op het volgende teken te wachten."""
+    assert (await kiosk.call("notes"))["error"]["code"] == "not_allowed"
+    user = next(u for u in await hass.auth.async_get_users() if u.name == "Kiosk")
+    refresh = await hass.auth.async_create_refresh_token(user, "http://x")
+    client = await hass_ws_client(hass, hass.auth.async_create_access_token(refresh))
+    await client.send_json_auto_id({"type": "mijnslimhuis/kiosk/notes"})
+    assert (await client.receive_json())["success"]
+    await kiosk.call("try")
+    assert (await client.receive_json())["event"]["title"] == "Proefbericht"

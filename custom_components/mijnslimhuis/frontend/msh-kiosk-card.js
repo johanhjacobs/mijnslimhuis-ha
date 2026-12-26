@@ -33,7 +33,7 @@ const merge = (list) => {
 class MshKioskCard extends LitElement {
   static properties = {
     hass: { attribute: false }, options: { attribute: false },   // options: alleen in het voorbeeld op de beheerpagina
-    _config: { state: true }, _alert: { state: true },
+    _config: { state: true }, _alert: { state: true }, _wide: { state: true },
   };
 
   constructor() { super(); this._was = new Map(); }
@@ -43,7 +43,8 @@ class MshKioskCard extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     this._again = () => this.requestUpdate();
-    this._clock = setInterval(this._again, 10000);
+    const tick = () => { this._again(); this._clock = setTimeout(tick, 60000 - Date.now() % 60000 + 20); };   // op de hele minuut
+    this._clock = setTimeout(tick, 60000 - Date.now() % 60000 + 20);
     window.addEventListener("msh-kiosk-options", this._again);
   }
   disconnectedCallback() {
@@ -54,6 +55,7 @@ class MshKioskCard extends LitElement {
   updated() {
     if (!this.options) followConfig(this, "slimhuis-kiosk");
     this._watch();
+    this._wide = this.renderRoot.querySelector(".bars")?.clientWidth || this._wide;   // passen de icoontjes naast elkaar
   }
 
   get _o() { return this.options || window.mshKioskOptions || this._config.options; }
@@ -77,9 +79,9 @@ class MshKioskCard extends LitElement {
     const extra = [day === f.day(now) ? "" : day === f.day(now + 24 * HOUR) ? "morgen" : f.wd(s), maybe ? "verwacht" : ""].filter(Boolean).join(", ");
     return `${f.hm(s)}${extra ? ` (${extra})` : ""}`;
   }
-  /** "over 20 min" of "over 2 u 10". */
+  /** "over 20 min" of "over 2 u 10". Telt vanaf de minuut die de klok toont, zodat klok en aftelling samen de begintijd geven. */
   _in(t) {
-    const m = Math.max(1, Math.round((t - Date.now()) / 60000));
+    const m = Math.max(1, Math.floor(t / 60000) - Math.floor(Date.now() / 60000));
     return m < 60 ? `over ${m} min` : `over ${Math.floor(m / 60)} u${m % 60 ? ` ${String(m % 60).padStart(2, "0")}` : ""}`;
   }
 
@@ -252,7 +254,7 @@ class MshKioskCard extends LitElement {
       <span class="wt"><b>${x.what}</b><span class="n2">${x.when}</span></span></div></div>`)}</section>`;
   }
 
-  /** Een apparaat begint: groot bericht, en het scherm wordt wakker (msh-kiosk.js). */
+  /** Een apparaat begint: groot bericht. */
   _watch() {
     if (!this.hass || !this._config || this.options) return;
     for (const a of this._config.apparaten || []) {
@@ -264,7 +266,7 @@ class MshKioskCard extends LitElement {
       this._alert = { icon: RULE_ICONS[a.soort] || RULE_ICONS.apparaat, name: a.naam };
       clearTimeout(this._alertTimer);
       this._alertTimer = setTimeout(() => { this._alert = null; }, ALERT_FOR);
-      window.dispatchEvent(new CustomEvent("msh-kiosk-wake"));
+      window.dispatchEvent(new CustomEvent("msh-kiosk-alert"));
     }
   }
 
@@ -283,8 +285,20 @@ class MshKioskCard extends LitElement {
     const L = this._levels, y = (v) => (v - lo) / (hi - lo) * 100;
     // zelfde kleuren als het prijsvlak: buiten de blokken gewoon grijs
     const paint = (s) => { const k = parts.find((p) => p.s <= s + HOUR / 2 && s + HOUR / 2 < p.e)?.k; return L[{ cheap: "g2", dear: "d2" }[k] || k]?.[0] || "rgba(127, 127, 127, .45)"; };
-    return html`<section class="t course"><div class="in"><div class="bars">${H.map((x) => html`<div>
-        ${rules.filter((r) => r.start !== null && r.start >= x.s && r.start < x.s + HOUR).map((r) => html`<ha-icon icon=${r.icon} style="bottom:${y(Math.max(x.v, 0))}%"></ha-icon>`)}
+    // Passen icoontjes niet naast elkaar, dan staan ze boven elkaar, samen boven de hoogste balk van dat groepje.
+    const apart = Math.ceil(26 / ((this._wide || 600) / H.length));      // zoveel uur ertussen past naast elkaar
+    const groups = [];
+    for (const m of rules.map((r) => ({ icon: r.icon, i: r.start === null ? -1 : H.findIndex((x) => r.start >= x.s && r.start < x.s + HOUR) }))
+      .filter((m) => m.i >= 0).sort((a, b) => a.i - b.i)) {
+      const last = groups[groups.length - 1], g = last && m.i - last[last.length - 1].i < apart ? last : null;
+      m.row = 0;
+      while (g?.some((o) => o.row === m.row && m.i - o.i < apart)) m.row += 1;
+      if (g) g.push(m); else groups.push([m]);
+    }
+    const marks = groups.flatMap((g) => { const v = Math.max(0, ...g.map((m) => H[m.i].v)); return g.map((m) => ({ ...m, v })); });
+    const rows = Math.max(1, ...marks.map((m) => m.row + 1));
+    return html`<section class="t course"><div class="in"><div class="bars" style="padding-top:${rows * 26}px">${H.map((x, i) => html`<div>
+        ${marks.filter((m) => m.i === i).map((m) => html`<ha-icon icon=${m.icon} style="bottom:calc(${y(m.v)}% + ${m.row * 26}px)"></ha-icon>`)}
         <i style="bottom:${y(Math.min(x.v, 0))}%;height:${Math.max(2, Math.abs(x.v) / (hi - lo) * 100)}%;background:${paint(x.s)}"></i></div>`)}</div>
       <div class="hours">${H.map((x, i) => html`<span>${i === 0 ? "nu" : f.hour(x.s) % 3 === 0 && i > 1 ? (f.hour(x.s) === 0 ? f.wd(x.s) : f.hour(x.s)) : ""}</span>`)}</div></div></section>`;
   }
@@ -381,7 +395,7 @@ class MshKioskCard extends LitElement {
     .n1, .wt b { font-size: min(calc(23px * var(--z)), 36cqh, 5cqw); font-weight: 500; line-height: 1.2; } .wt b { font-weight: 700; }
     .n2 { font-size: min(calc(18px * var(--z)), 28cqh, 4.2cqw); color: var(--secondary-text-color); } .wt .n2 { color: inherit; }
     .course .in { padding: 10px 14px 6px; gap: 4px; }
-    .bars { flex: 1; min-height: 0; display: flex; gap: 2px; padding-top: 26px; } .bars > div { position: relative; flex: 1; }
+    .bars { flex: 1; min-height: 0; display: flex; gap: 2px; } .bars > div { position: relative; flex: 1; }
     .bars i { position: absolute; left: 0; right: 0; border-radius: 2px; }
     .bars ha-icon { position: absolute; left: 50%; transform: translateX(-50%); --mdc-icon-size: 24px; margin-bottom: 2px; }
     .hours { display: flex; gap: 2px; font-size: calc(9px + 3px * min(var(--z), 2)); color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }

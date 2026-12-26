@@ -640,11 +640,11 @@
   "services": {
     "kiosk_wekken": {
       "name": "Kiosk: scherm wekken",
-      "description": "Zet het scherm van de tablet aan. Is het al aan, dan gebeurt er niets. Herhaal dit elke halve minuut zolang het scherm aan moet blijven."
+      "description": "Zet het scherm van de tablet aan, liefst stil. Lukt dat niet, dan klinkt na 8 seconden een kort piepje. Is het al aan, dan gebeurt er niets. Herhaal dit elke halve minuut zolang het scherm aan moet blijven."
     },
     "kiosk_bericht": {
       "name": "Kiosk: bericht tonen",
-      "description": "Zet een bericht een minuut groot op het scherm van de kiosk.",
+      "description": "Zet een bericht groot op het scherm van de kiosk. Hoe lang het blijft staan, kies je op de pagina Kiosk.",
       "fields": {
         "titel": {
           "name": "Titel",

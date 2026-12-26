@@ -640,11 +640,11 @@
   "services": {
     "kiosk_wekken": {
       "name": "Kiosk: wake screen",
-      "description": "Turns on the screen of the tablet. Does nothing if it is already on. Repeat this every half minute for as long as the screen has to stay on."
+      "description": "Turns on the screen of the tablet, silently if possible. If that fails, a short beep follows after 8 seconds. Does nothing if it is already on. Repeat this every half minute for as long as the screen has to stay on."
     },
     "kiosk_bericht": {
       "name": "Kiosk: show message",
-      "description": "Shows a large message on the kiosk screen for one minute.",
+      "description": "Shows a large message on the kiosk screen. Choose how long it stays on the Kiosk page.",
       "fields": {
         "titel": {
           "name": "Title",

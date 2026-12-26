@@ -2,7 +2,11 @@
 // Laadt bij iedereen, maar doet alleen iets als in de gebruikersdata van de ingelogde gebruiker de kiosk aan
 // staat (gezet op de beheerpagina Kiosk, zie kiosk.py). Moet werken in Safari van iPadOS 16.
 import { navigate } from "./msh-common.js";
+import { geluidUrl } from "./msh-geluid.js";
 
+const VERSION = import.meta.url.match(/_static_([^/]+)\//)?.[1];   // zie dashboards.py
+const RELOAD_KEY = "mijnslimhuis_kiosk_reload";      // voor welke versie en wanneer er herladen is
+const RELOAD_AGAIN = 60 * 60000;                     // hielp herladen niet, dan pas na zo lang nog eens
 const NOTE_KEY = "mijnslimhuis_kiosk_note";          // laatst getoonde bericht, ook na herladen niet nog eens
 const KEY = "mijnslimhuis_kiosk";                    // gebruikersdata, ook in kiosk.py
 const MODE_KEY = "mijnslimhuis_cockpit";             // weergave van Start, zie msh-start-card.js
@@ -14,14 +18,12 @@ const HOLD = 3000, CORNER = 120;  // linksboven zo lang vasthouden: kioskmodus e
 const TAPS = 5, TAPS_IN = 3000;   // of zo vaak snel tikken
 const PAUSE_IDLE = 5 * MIN;       // daarna weer aan zodra het scherm zo lang niet is aangeraakt
 const BEAT = 10000;               // zo vaak laten weten dat het scherm aan is (kiosk_wekken.py)
-const NOTE_FOR = 60000;           // zo lang staat een bericht groot in beeld
 const NOTE_ICONS = { vaatwasser: "mdi:dishwasher", seintje: "mdi:cellphone-message" };
 const RELOAD_HOUR = 4;            // elke nacht herladen, zodat een update van de kaarten aankomt
 
 let opts = null, timer = null, paused = false, home = true, swapped = 0, swap = 0, hold = null, fresh = false, taps = [];
 let touched = 0;                  // laatst aangeraakt
-let seen = 0;                     // laatst beweging gezien, of een bericht op het scherm
-let beat = 0, shown = null, note = null;   // laatste teken aan Home Assistant, laatst getoonde bericht
+let beat = 0, shown = null, note = null, listening = false, chime = null, primed = false;   // laatste teken aan Home Assistant, laatst getoonde bericht
 const loaded = Date.now();
 
 const ha = () => document.querySelector("home-assistant");
@@ -60,43 +62,74 @@ function setView() {
   try { localStorage.setItem(MODE_KEY, String(Math.max(0, VIEWS.indexOf(opts.view)))); } catch (e) { /* privévenster */ }
 }
 
-// ---------- donker scherm ----------
-
-const minutes = (hm) => { const [h, m] = hm.split(":"); return h * 60 + +m; };
-function night(d) {
-  const t = d.getHours() * 60 + d.getMinutes(), a = minutes(opts.night_from), b = minutes(opts.night_to);
-  return a <= b ? t >= a && t < b : t >= a || t < b;
-}
-
-function setDark(dark) {
-  let el = document.getElementById("msh-kiosk-dark");
-  if (!dark) { el?.remove(); return; }
-  if (!el) {
-    el = document.createElement("div");
-    el.id = "msh-kiosk-dark";
-    el.style.cssText = "position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483647;background:#000;color:#4a4a4a;"
-      + "display:flex;align-items:center;justify-content:center;font:300 120px Roboto,system-ui,sans-serif;"
-      + "font-variant-numeric:tabular-nums;touch-action:none;user-select:none;-webkit-user-select:none";
-    // de eerste tik maakt alleen het scherm wakker
-    el.addEventListener("click", (e) => { e.stopPropagation(); touched = Date.now(); setDark(false); });
-    document.body.appendChild(el);
-  }
-  const text = new Date().toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" });
-  if (el.textContent !== text) el.textContent = text;
-}
-
 // ---------- teken van leven en berichten ----------
+
+/** Staat het scherm al aan, dan komt een bericht meteen en niet pas bij het volgende teken. */
+async function listen() {
+  if (listening) return;
+  listening = true;
+  try {
+    const { conn } = await window.hassConnection;      // meldt zich na een onderbreking zelf weer aan
+    await conn.subscribeMessage((n) => { if (opts?.enabled && !document.hidden && n.id !== shown) showNote(n); }, { type: "mijnslimhuis/kiosk/notes" });
+  } catch (e) { listening = false; }
+}
 
 /** Laat Home Assistant weten dat het scherm aan is. Slaapt de tablet, dan loopt dit niet en kan hij gewekt worden. */
 async function sendBeat() {
   if (!opts?.enabled || document.hidden || !hass()?.connected) return;
   beat = Date.now();
+  listen();
   const app = !!(window.webkit?.messageHandlers?.externalBus || window.externalApp || window.externalAppV2);
   try {
     const r = await hass().callWS({ type: "mijnslimhuis/kiosk/alive", app });
-    if (r.active) { seen = Date.now(); if (isOn()) setDark(false); }
+    if (renew(r.version)) return;                      // een bericht komt na het herladen
     if (r.note && r.note.id !== shown) showNote(r.note);
   } catch (e) { /* geen verbinding of nog niet gestart: volgende keer weer */ }
+}
+
+// ---------- geluid ----------
+
+/** Steeds hetzelfde Audio-element, want daar geldt de toestemming van een tik voor. */
+function player() {
+  if (!chime) chime = new Audio();
+  if (chime.dataset.kind !== opts.chime) { chime.dataset.kind = opts.chime; chime.src = geluidUrl(opts.chime); }
+  return chime;
+}
+
+/** Een iPad laat een pagina pas geluid maken na een tik, tenzij dat in de app vrij is gezet. Na de eerste tik mag dit
+ *  ene geluid daarna ook vanzelf, tot de pagina herlaadt. */
+async function prime() {
+  if (primed || !opts?.enabled) return;
+  primed = true;
+  const a = player();
+  a.muted = true;
+  try { await a.play(); a.pause(); a.currentTime = 0; } catch (e) { primed = false; }
+  a.muted = false;
+}
+
+/** Geluid bij een bericht. Mag het niet van de tablet, dan stuurt Home Assistant een melding met geluid. */
+async function ring() {
+  let page = false;
+  try {
+    const a = player();
+    a.muted = false; a.currentTime = 0;
+    await Promise.race([a.play(), new Promise((_, no) => setTimeout(() => no(new Error("geen geluid")), 3000))]);
+    page = true;
+  } catch (e) { chime?.pause(); }
+  try { await hass().callWS({ type: "mijnslimhuis/kiosk/sounded", page }); } catch (e) { /* geen verbinding */ }
+}
+
+/** Home Assistant heeft een nieuwere versie dan deze pagina: herladen. Niemand doet dat met de hand op een vast scherm.
+ *  Zonder opslag niet, want dan kunnen we niet onthouden dat het al geprobeerd is en blijft hij misschien herladen. */
+function renew(version) {
+  if (!version || !VERSION || version === VERSION) return false;
+  try {
+    const last = JSON.parse(localStorage.getItem(RELOAD_KEY) || "{}");
+    if (last.version === version && Date.now() - last.at < RELOAD_AGAIN) return false;
+    localStorage.setItem(RELOAD_KEY, JSON.stringify({ version, at: Date.now() }));
+  } catch (e) { return false; }
+  location.reload();
+  return true;
 }
 
 function showNote(n) {
@@ -115,10 +148,12 @@ function showNote(n) {
   note.append(icon, title, text);
   const el = note, close = () => el.remove();
   el.addEventListener("click", (e) => { e.stopPropagation(); close(); });
-  setTimeout(close, NOTE_FOR);
+  setTimeout(close, (opts?.note_for || 20) * 1000);
   document.body.appendChild(el);
-  seen = Date.now();
-  if (isOn()) setDark(false);
+  if (n.sound) setTimeout(ring, 500);                  // net gewekt: even wachten, anders breekt het geluid af
+  // kort oplichten, zodat je ook ziet dat er een nieuw bericht is als er nog een stond
+  el.animate?.([{ opacity: 0 }, { opacity: 1 }], 400);
+  icon.animate?.([{ transform: "scale(.6)" }, { transform: "scale(1.15)" }, { transform: "none" }], 600);
 }
 
 // ---------- lus ----------
@@ -129,15 +164,11 @@ function tick() {
   if (paused && now - touched > PAUSE_IDLE) { paused = false; home = false; }
   if (!isOn() || !hass()) return;
   setBars(true);
-  if (opts.motion && hass().states[opts.motion]?.state === "on") seen = now;
   if (fresh && hass().panels) { fresh = false; goTo(0); }   // net geladen of net iets gewijzigd
   if (!home && now - touched > BACK_AFTER) { home = true; swap = 0; swapped = now; setView(); goTo(0); }
-  const quiet = now - Math.max(touched, seen);
-  const dark = quiet > opts.dark_after * MIN && (opts.dark === "altijd" || (opts.dark === "nacht" && night(d)));
-  setDark(dark);
-  if (home && !dark && opts.screens.length > 1 && now - swapped > opts.swap * 1000) { swapped = now; goTo(++swap); }
+  if (home && opts.screens.length > 1 && now - swapped > opts.swap * 1000) { swapped = now; goTo(++swap); }
   // alleen met verbinding: anders blijft het scherm op een foutpagina staan
-  if (d.getHours() === RELOAD_HOUR && now - loaded > 2 * 60 * MIN && quiet > 5 * MIN && hass().connected) location.reload();
+  if (d.getHours() === RELOAD_HOUR && now - loaded > 2 * 60 * MIN && now - touched > 5 * MIN && hass().connected) location.reload();
 }
 
 function onTouch(e) {
@@ -145,7 +176,7 @@ function onTouch(e) {
   touched = Date.now(); home = false;
   clearTimeout(hold);
   if (paused || e.clientX >= CORNER || e.clientY >= CORNER) { taps = []; return; }
-  const pause = () => { paused = true; taps = []; touched = Date.now(); setDark(false); setBars(false); };
+  const pause = () => { paused = true; taps = []; touched = Date.now(); setBars(false); };
   taps = [...taps.filter((t) => touched - t < TAPS_IN), touched];
   if (taps.length >= TAPS) pause(); else hold = setTimeout(pause, HOLD);
 }
@@ -157,12 +188,12 @@ function apply(value) {
   window.mshKioskOptions = opts;                                       // voor msh-kiosk-card.js
   window.dispatchEvent(new CustomEvent("msh-kiosk-options"));
   if (!opts?.enabled) {
-    if (was) { note?.remove(); clearInterval(timer); timer = null; paused = false; setDark(false); setBars(false); }
+    if (was) { note?.remove(); clearInterval(timer); timer = null; paused = false; setBars(false); }
     return;
   }
   if (JSON.stringify(opts) === before) return;   // opnieuw verbonden, niets veranderd
   paused = false; home = true; swap = 0; swapped = Date.now(); touched = Date.now(); fresh = true;
-  setView(); setDark(false);
+  setView();
   if (!timer) timer = setInterval(tick, 500);
   tick();
 }
@@ -176,11 +207,12 @@ async function init() {
   // Niet bij pointercancel: die komt op een iPad al bij de kleinste beweging, terwijl de vinger er nog op staat.
   // Pas touchend zegt dat hij echt los is.
   window.addEventListener("pointerup", release, true);
+  window.addEventListener("click", prime, true);
+  window.addEventListener("msh-kiosk-alert", () => { if (isOn() && opts.sound) ring(); });   // msh-kiosk-card.js
   for (const ev of ["touchend", "touchcancel"]) window.addEventListener(ev, release, { capture: true, passive: true });
   try { shown = localStorage.getItem(NOTE_KEY); } catch (e) { /* privévenster */ }
   document.addEventListener("visibilitychange", () => { if (!document.hidden) sendBeat(); });
   conn.addEventListener("ready", () => setTimeout(sendBeat, 300));      // net gewekt: meteen het bericht ophalen
-  window.addEventListener("msh-kiosk-wake", () => { seen = Date.now(); if (isOn()) setDark(false); });
 }
 
 if (!window.mshKiosk) {   // één keer per pagina

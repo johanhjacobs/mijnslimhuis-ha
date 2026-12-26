@@ -22,12 +22,14 @@ from homeassistant.components.frontend.storage import async_user_store
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.network import NoURLAvailableError, get_url
+from homeassistant.loader import async_get_integration
 from homeassistant.util import slugify
 
 from .const import DOMAIN
 from .dashboards import URL_KIOSK, URL_PRIJZEN, URL_START, URL_SYSTEEM
-from .kiosk_wekken import Wekker
+from .kiosk_wekken import SIGNAAL, Wekker
 from .prices import BLOCK_HOURS
 
 _LOGGER = logging.getLogger(__name__)
@@ -38,7 +40,6 @@ MIN_PASSWORD = 4
 WEKKER = f"{DOMAIN}_kiosk_wekker"
 SCREENS = {"kiosk": URL_KIOSK, "start": URL_START, "prijzen": URL_PRIJZEN}
 TILES = ("prijs", "nu", "regels", "verloop", "zon", "sensoren")
-_TIJD = vol.Match(r"^([01]\d|2[0-3]):[0-5]\d$")
 # per keuze: (standaard, wat mag)
 OPTIONS: dict[str, tuple[Any, Any]] = {
     "enabled": (True, bool),
@@ -60,16 +61,12 @@ OPTIONS: dict[str, tuple[Any, Any]] = {
     "text": ("", vol.All(str, vol.Length(max=60))),
     "sensors": ([], vol.All([vol.Match(r"^[a-z_]+\.[a-z0-9_]+$")], vol.Length(max=6))),
     "theme": ("auto", vol.In(["auto", "licht", "donker"])),
-    # donker met klok, en wat het scherm weer wakker maakt
-    "dark": ("nacht", vol.In(["nooit", "nacht", "altijd"])),
-    "dark_after": (5, vol.All(int, vol.Range(1, 120))),
-    "night_from": ("23:00", _TIJD),
-    "night_to": ("07:00", _TIJD),
-    "motion": ("", vol.Any("", vol.Match(r"^binary_sensor\.[a-z0-9_]+$"))),
     # scherm echt uit, en wekken met een melding (kiosk_wekken.py)
     "wake_tablet": ("", vol.Any("", vol.Match(r"^notify\.mobile_app_[a-z0-9_]+$"))),
     "notes": (True, bool),                                     # berichten van slimme regels op het scherm
     "sound": (True, bool),
+    "chime": ("drie", vol.In(["bel", "drie", "gong"])),          # msh-geluid.js
+    "note_for": (20, vol.All(int, vol.Range(5, 600))),         # seconden
 }
 DEFAULTS: dict[str, Any] = {k: v[0] for k, v in OPTIONS.items()}
 PASSWORD = vol.All(str, vol.Length(min=MIN_PASSWORD))
@@ -118,6 +115,8 @@ async def _async_info(hass: HomeAssistant) -> dict[str, Any]:
         "url": url,
         "tablets": _tablets(hass, user),
         "awake": (w := hass.data.get(WEKKER)) is not None and w.in_beeld,
+        "wake_result": w.uitslag if w is not None else None,
+        "sound_by": w.klonk if w is not None else None,
         "wake_error": w.fout if w is not None else None,
     }
 
@@ -190,7 +189,7 @@ def async_setup_kiosk_acties(hass: HomeAssistant) -> None:
 
 @callback
 def async_setup_kiosk_ws(hass: HomeAssistant) -> None:
-    for command in (ws_get, ws_create, ws_password, ws_set, ws_alive, ws_try):
+    for command in (ws_get, ws_create, ws_password, ws_set, ws_alive, ws_notes, ws_sounded, ws_try):
         websocket_api.async_register_command(hass, command)
 
 
@@ -267,7 +266,37 @@ async def ws_alive(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
     if user is None or wekker is None or connection.user.id != user.id:
         connection.send_error(msg["id"], websocket_api.ERR_NOT_ALLOWED, "Alleen voor de kiosk")
         return
-    connection.send_result(msg["id"], wekker.async_teken(msg["app"]))
+    version = (await async_get_integration(hass, DOMAIN)).version
+    connection.send_result(msg["id"], {**wekker.async_teken(msg["app"]), "version": str(version)})
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/kiosk/notes"})
+@websocket_api.async_response
+async def ws_notes(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Nieuwe berichten meteen op het scherm. Na het wekken haalt de pagina het bericht op met `alive`."""
+    user = await _async_find(hass)
+    if user is None or connection.user.id != user.id:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_ALLOWED, "Alleen voor de kiosk")
+        return
+
+    @callback
+    def door(note: dict[str, Any]) -> None:
+        connection.send_message(websocket_api.event_message(msg["id"], note))
+
+    connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAAL, door)
+    connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/kiosk/sounded", vol.Required("page"): bool})
+@websocket_api.async_response
+async def ws_sounded(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Bij een bericht: heeft de pagina zelf geluid gespeeld, of hield de tablet dat tegen?"""
+    user, wekker = await _async_find(hass), hass.data.get(WEKKER)
+    if user is None or wekker is None or connection.user.id != user.id:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_ALLOWED, "Alleen voor de kiosk")
+        return
+    wekker.async_geluid(msg["page"])
+    connection.send_result(msg["id"])
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/kiosk/try"})

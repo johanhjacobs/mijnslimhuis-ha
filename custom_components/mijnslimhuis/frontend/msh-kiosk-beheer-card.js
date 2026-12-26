@@ -2,13 +2,13 @@
 // voorbeeld. Elke keuze wordt meteen opgeslagen en is meteen te zien op de tablet (kiosk.py, msh-kiosk.js).
 import { LitElement, html, nothing, css } from "./lit.js";
 import { baseStyles, followConfig } from "./msh-common.js";
+import { GELUIDEN, geluidUrl } from "./msh-geluid.js";
 import "./msh-kiosk-card.js";
 
 const TILES = { prijs: ["Stroomprijs in één kleur", "mdi:traffic-light-outline"], nu: ["Nu: huis, net, zon en batterij", "mdi:lightning-bolt-outline"],
   regels: ["Slimme regels met tijden", "mdi:auto-mode"], verloop: ["Prijsverloop per uur", "mdi:chart-bar"],
   zon: ["Zon vandaag en morgen", "mdi:solar-power-variant-outline"], sensoren: ["Eigen sensoren", "mdi:gauge"] };
 const SCREENS = { kiosk: "Kioskdashboard", start: "Start", prijzen: "Stroomprijzen" };
-const MOTION = ["motion", "occupancy", "presence"];
 
 class MshKioskBeheerCard extends LitElement {
   static properties = { hass: { attribute: false }, _config: { state: true }, _k: { state: true }, _o: { state: true }, _msg: { state: true },
@@ -26,7 +26,7 @@ class MshKioskBeheerCard extends LitElement {
   /** Is het scherm van de tablet nu aan? */
   async _look() {
     if (!this._o?.wake_tablet || document.hidden) return;
-    try { const { awake, wake_error } = await this.hass.callWS({ type: "mijnslimhuis/kiosk/get" }); this._k = { ...this._k, awake, wake_error }; } catch (e) { /* volgende keer */ }
+    try { const { awake, wake_error, wake_result, sound_by } = await this.hass.callWS({ type: "mijnslimhuis/kiosk/get" }); this._k = { ...this._k, awake, wake_error, wake_result, sound_by }; } catch (e) { /* volgende keer */ }
   }
   disconnectedCallback() { super.disconnectedCallback(); this._ro.disconnect(); clearInterval(this._poll); }
   updated() {
@@ -75,10 +75,6 @@ class MshKioskBeheerCard extends LitElement {
       this._set(key, next);
     }, "", change(k)));
   }
-  _time(key, label) {
-    return html`<div class="field"><span class="grow">${label}</span><input class="inp" type="time" aria-label=${label} .value=${this._o[key]}
-      @change=${(e) => (e.target.value ? this._set(key, e.target.value.slice(0, 5)) : (e.target.value = this._o[key]))}></div>`;
-  }
 
   // ---------- vlakken ----------
   _password(type, label, done) {
@@ -125,7 +121,7 @@ class MshKioskBeheerCard extends LitElement {
       ${on("nu") ? html`<section class="box"><h2>Nu</h2>${this._pick("view", "Weergave", { getallen: "Getallen", wijzers: "Wijzers", energiestroom: "Energiestroom" })}</section>` : nothing}
       ${on("regels") ? html`<section class="box"><h2>Slimme regels</h2>
         ${this._config.kiosk.apparaten.length ? nothing : html`<p class="txt">Er is nog geen apparaat gekoppeld, dus dit vlak staat nog niet op het scherm.</p>`}
-        ${this._flag("alert", "Groot bericht als iets aangaat", "20 seconden over het hele scherm, ook als het scherm donker is.")}</section>` : nothing}
+        ${this._flag("alert", "Groot bericht als iets aangaat", "20 seconden over het hele scherm.")}</section>` : nothing}
       ${on("sensoren") ? this._own() : nothing}`;
   }
 
@@ -140,21 +136,11 @@ class MshKioskBeheerCard extends LitElement {
   }
 
   _screen() {
-    const o = this._o, S = this.hass.states;
-    const motion = Object.keys(S).filter((id) => id.startsWith("binary_sensor.") && (MOTION.includes(S[id].attributes.device_class) || id === o.motion));
-    if (o.motion && !motion.includes(o.motion)) motion.push(o.motion);
+    const o = this._o;
     return html`<section class="box"><h2>Schermen</h2>
         ${this._list("screens", SCREENS, (k) => SCREENS[k], () => "", 1)}
         ${o.screens.length > 1 ? this._pick("swap", "Wisselen na", { 10: "10 seconden", 20: "20 seconden", 30: "30 seconden", 60: "1 minuut", 120: "2 minuten", 300: "5 minuten" }, Number) : nothing}
-        ${this._pick("theme", "Kleuren", { auto: "Licht, na zonsondergang donker", licht: "Altijd licht", donker: "Altijd donker" })}</section>
-      <section class="box"><h2>Scherm uit beeld</h2>
-        ${this._pick("dark", "Zwart met klok", { nooit: "Nooit", nacht: "Alleen ’s nachts", altijd: "Dag en nacht" })}
-        ${o.dark === "nooit" ? nothing : html`${this._pick("dark_after", "Na", { 1: "1 minuut", 2: "2 minuten", 5: "5 minuten", 10: "10 minuten", 30: "30 minuten", 60: "1 uur" }, Number)}
-          ${o.dark === "nacht" ? html`${this._time("night_from", "Nacht begint")}${this._time("night_to", "Nacht eindigt")}` : nothing}
-          ${this._select("Wakker bij beweging", o.motion, [["", motion.length ? "Niet" : "Geen bewegingssensor"], ...motion.map((id) => [id, S[id]?.attributes.friendly_name || id])], (v) => this._set("motion", v))}`}
-        <p class="hint">Zwart bespaart op een iPad bijna niets, want de lamp achter het scherm blijft branden. Echt zuiniger is de helderheid lager.</p>
-        <p class="hint">Met de camera kan ook, in de Home Assistant-app op de tablet: Instellingen, Companion app, Kioskmodus, Screensaver, en daar
-          Wake on camera motion. Zet Zwart met klok hier dan op Nooit.</p></section>`;
+        ${this._pick("theme", "Kleuren", { auto: "Licht, na zonsondergang donker", licht: "Altijd licht", donker: "Altijd donker" })}</section>`;
   }
 
   /** Scherm echt uit (automatisch slot van de iPad) en wekken met een melding, zie kiosk_wekken.py. */
@@ -174,8 +160,13 @@ class MshKioskBeheerCard extends LitElement {
         <p class="hint">Wanneer het scherm aan moet zijn, bepaal je zelf met een automatisering en de actie <b>Kiosk: scherm wekken</b>. Voor een eigen
           bericht is er <b>Kiosk: bericht tonen</b>.</p>` : nothing}</section>
       <section class="box"><h2>Berichten</h2>
-        ${this._flag("notes", "Berichten van slimme regels", "Zoals: vaatwasser staat klaar of is begonnen. Een minuut groot in beeld, ook ’s nachts. Zet dit uit als je dat met een automatisering regelt.")}
-        ${o.notes && o.wake_tablet ? this._flag("sound", "Met geluid") : nothing}</section>`;
+        ${this._flag("notes", "Berichten van slimme regels", "Zoals: vaatwasser staat klaar of is begonnen. Groot in beeld, ook ’s nachts. Zet dit uit als je dat met een automatisering regelt.")}
+        ${o.notes || o.alert ? html`${this._flag("sound", "Met geluid", "Het volume is dat van de tablet.")}
+          ${o.sound ? html`${this._pick("chime", "Welk geluid", GELUIDEN)}<div class="btns"><button class="btn quiet" @click=${() => new Audio(geluidUrl(o.chime)).play()}><ha-icon icon="mdi:volume-high"></ha-icon>Beluisteren</button></div>` : nothing}` : nothing}
+        ${this._pick("note_for", "Zo lang in beeld", { 10: "10 seconden", 20: "20 seconden", 30: "30 seconden", 60: "1 minuut", 120: "2 minuten", 300: "5 minuten" }, Number)}
+        <p class="hint">Een tik op het scherm haalt een bericht meteen weg.</p>
+        ${o.sound && this._k?.sound_by === "melding" ? html`<p class="hint">De tablet liet de pagina zelf geen geluid spelen, daarom kwam er een melding met geluid. Hoor je die niet?
+          Zet dan op de tablet in de Home Assistant-app bij Instellingen, Companion app, Foutopsporing, WKWebView-mediaweergave het vinkje bij Audio weg en sluit de app helemaal af.</p>` : nothing}</section>`;
   }
   async _try() {
     try {
@@ -183,12 +174,13 @@ class MshKioskBeheerCard extends LitElement {
       const was = this._k.awake;
       // zeggen wat er echt gebeurt: de tablet laat het zelf weten als het scherm aan is
       for (let i = 0; i < 20; i++) {
-        this._msg = { try: was ? "Verstuurd. Het scherm was al aan, het bericht komt binnen 10 seconden." : `Verstuurd. Wachten tot het scherm aangaat (${40 - 2 * i} s)…` };
+        this._msg = { try: was ? "Verstuurd. Het scherm was al aan, het bericht staat er nu op." : `Verstuurd. Wachten tot het scherm aangaat (${40 - 2 * i} s)…` };
         await new Promise((r) => setTimeout(r, 2000));
         await this._look();
         if (this._k.wake_error) { this._msg = { try: `De melding kon niet verstuurd worden: ${this._k.wake_error}` }; return; }
         if (was) return;
-        if (this._k.awake) { this._msg = { try: "Gelukt: het scherm is aan." }; return; }
+        const r = this._k.wake_result;
+        if (this._k.awake) { this._msg = { try: `Gelukt: het scherm ging aan${r ? ` na ${r.seconds} s, ${r.sound ? "pas bij de melding met geluid" : "zonder geluid"}` : ""}.` }; return; }
       }
       this._msg = { try: "Het scherm ging niet aan. Kijk of er op de tablet een maantje staat (Niet storen of Slaap), of meldingen voor Home Assistant aanstaan, en of wifi en internet werken." };
     } catch (e) { this._msg = { try: `Lukt niet: ${e?.message || e}` }; }
