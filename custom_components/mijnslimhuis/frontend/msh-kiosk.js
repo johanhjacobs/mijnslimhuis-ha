@@ -114,7 +114,7 @@ async function ring() {
     const a = player();
     a.muted = false; a.currentTime = 0;
     await Promise.race([a.play(), new Promise((_, no) => setTimeout(() => no(new Error("geen geluid")), 3000))]);
-    page = true;
+    page = primed = true;                              // mag dus: een tik hoeft (en mag) het geluid niet meer onderbreken
   } catch (e) { chime?.pause(); }
   try { await hass().callWS({ type: "mijnslimhuis/kiosk/sounded", page }); } catch (e) { /* geen verbinding */ }
 }

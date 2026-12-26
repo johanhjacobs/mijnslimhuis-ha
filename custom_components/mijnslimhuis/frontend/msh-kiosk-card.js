@@ -472,9 +472,9 @@ class MshKioskCard extends LitElement {
     .bars { flex: 1; min-height: 0; display: flex; gap: 2px; padding-top: 28px; position: relative; } .bars > div { position: relative; flex: 1; }
     .bars i { position: absolute; left: 0; right: 0; border-radius: 2px; }
 .bars .vak { position: absolute; top: 28px; left: 0; right: 0; bottom: 0; flex: none; pointer-events: none; }
-    .nr { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--primary-text-color); color: var(--card); font: 700 16px/1 Roboto, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+    .nr { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #ff3b30; color: #fff; box-shadow: 0 0 0 2px var(--card); font: 600 16px/1 -apple-system, system-ui, Roboto, sans-serif; font-variant-numeric: tabular-nums; }
     .bars .nr { position: absolute; transform: translateX(-50%); margin-bottom: 2px; }
-    .rond { position: relative; } .rond .nr { position: absolute; right: -14%; top: -10%; width: 46%; height: 46%; box-shadow: 0 0 0 2px var(--card); font-size: min(calc(14px * var(--z)), 24cqh, 4.5cqw); }
+    .rond { position: relative; } .rond .nr { position: absolute; right: -14%; top: -10%; width: 46%; height: 46%; font-size: min(calc(14px * var(--z)), 24cqh, 4.5cqw); }
     .hours { display: flex; gap: 2px; font-size: calc(9px + 3px * min(var(--z), 2)); color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
     .hours span { flex: 1; text-align: center; white-space: nowrap; overflow: visible; }
     .empty { margin: auto; font-size: 20px; }

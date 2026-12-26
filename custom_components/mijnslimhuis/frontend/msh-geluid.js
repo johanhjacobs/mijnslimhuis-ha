@@ -3,16 +3,18 @@ export const GELUIDEN = { drie: "Bel, drie tonen", bel: "Bel, twee tonen", gong:
 
 // per toon: begin (s), hoogte (Hz), hoe snel hij wegsterft, boventonen [veelvoud, sterkte]
 const TONEN = {
-  bel: [[0, 880, 4], [0.25, 659.3, 3.5]],
-  drie: [[0, 659.3, 4], [0.18, 784, 4], [0.36, 1046.5, 4]],
+  bel: [[0, 880, 3.5], [0.4, 659.3, 2.2]],
+  drie: [[0, 659.3, 4], [0.18, 784, 4], [0.36, 1046.5, 2.8]],
   gong: [[0, 196, 1.8]],
 };
 const BOVEN = { bel: [[2, 0.3], [3, 0.1]], drie: [[2, 0.25]], gong: [[2, 0.5], [2.76, 0.35], [5.4, 0.12]] };
-const DUUR = { bel: 1.5, drie: 1.7, gong: 2.4 };
+const STIL = Math.log(2000);      // zo ver laten uitsterven (66 dB zachter): dan hoor je geen einde meer
+const NA = 0.4;                   // en nog even stilte erachter, want een tablet kapt het laatste stukje soms af
+const duur = (s) => Math.max(...TONEN[s].map(([from, , fade]) => from + STIL / fade)) + NA;
 
 /** Adres van het geluid, voor new Audio(). */
 export function geluidUrl(soort) {
-  const s = TONEN[soort] ? soort : "drie", rate = 22050, n = Math.floor(rate * DUUR[s]), wave = new Float32Array(n);
+  const s = TONEN[soort] ? soort : "drie", rate = 22050, n = Math.floor(rate * duur(s)), end = n - rate * NA, wave = new Float32Array(n);
   let top = 0;
   for (let i = 0; i < n; i++) {
     for (const [from, hz, fade] of TONEN[s]) {
@@ -22,7 +24,7 @@ export function geluidUrl(soort) {
       for (const [times, part] of BOVEN[s]) x += part * Math.sin(2 * Math.PI * hz * times * t);
       wave[i] += Math.min(1, t * 200) * Math.exp(-fade * t) * x;
     }
-    wave[i] *= Math.min(1, (n - i) / (rate * 0.05));    // netjes naar stil, anders tikt het aan het eind
+    wave[i] *= Math.max(0, Math.min(1, (end - i) / (rate * 0.5)));    // netjes naar stil, anders tikt het aan het eind
     top = Math.max(top, Math.abs(wave[i]));
   }
   const v = new DataView(new ArrayBuffer(44 + n * 2)), str = (at, x) => [...x].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
