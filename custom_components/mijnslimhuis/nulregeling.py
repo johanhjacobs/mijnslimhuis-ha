@@ -6,6 +6,11 @@ ontladen (naar het huis), negatief is laden. Het net is positief bij inkoop.
 Twee batterijen werken in tegenfase. De grootste houdt één richting vast, de andere vangt het korte heen en weer op. Zo
 schakelt de grote niet steeds om. Pas als het de andere kant op blijft gaan, draait de grote ook. Ze werken nooit tegen
 elkaar in, en er gaat nooit bewust stroom uit een batterij naar het net.
+
+Een batterij kan een korte piek niet bijhouden: hij is pas op vermogen als de piek voorbij is. Daarom kijken we terug.
+Gewoon telt de laagste vraag van de laatste minuut, zodat er zo min mogelijk naar het net gaat en een korte piek voorbijgaat.
+Is stroom nu duur, dan telt de middelste vraag en mikken we lager: wat langer duurt volgt hij, en soms gaat er iets terug.
+Hoeveel dat mag worden is begrensd, want de batterij is er voor het huis.
 """
 from __future__ import annotations
 
@@ -15,11 +20,13 @@ from dataclasses import dataclass, field
 
 NOM, BEWAREN, LADEN = "nom", "bewaren", "laden"        # wat er mag: beide kanten op, niets afgeven, vol uit het net
 
-DOEL_ONTLADEN = 50                                     # W inkoop die we overhouden, zodat er niets naar het net gaat
-DOEL_LADEN = -30                                       # W verkoop die we overhouden, zodat er niets van het net bij komt
+DOEL_ONTLADEN, DOEL_LADEN = 50, 0                      # W op de meter; gewoon: liever wat inkoop dan iets terug
+DUUR_ONTLADEN, DUUR_LADEN = 0, -30                     # W op de meter; duur: liever iets terug dan inkoop
 BEGIN = 100                                            # W; pas bij zoveel inkoop of verkoop beginnen
 MARGE = 25                                             # W; dichter bij het doel niet bijstellen
-TERUGKIJK = 8                                          # s; voorzichtig: de kleinste vraag van zo lang telt
+TERUGKIJK = 60                                         # s; gewoon: de laagste vraag van zo lang telt
+TERUGKIJK_DUUR = 40                                    # s; duur: de middelste vraag van zo lang telt
+TERUG_MAX, TERUG_PER_UUR = 100, 200                    # Wh; meer batterijstroom naar het net, dan weer gewoon regelen
 KLEINST = 25                                           # W; minder is stoppen
 BEGIN_NA = 8                                           # s; zo lang moet het duren voor een batterij begint
 DRAAI_NA = 60                                          # s; zo lang kan niemand helpen, dan draait de grote om
@@ -63,6 +70,9 @@ class NulRegeling:
     _tekort_sinds: float | None = None
     _was: deque[tuple[float, float]] = field(default_factory=lambda: deque(maxlen=60))      # (tijd, vermogen samen)
     _vragen: deque[tuple[float, float]] = field(default_factory=lambda: deque(maxlen=30))   # (tijd, vraag van het huis)
+    _terug: float = 0                                  # Wh uit de batterijen naar het net, loopt langzaam weer leeg
+    _te_veel: bool = False
+    _vorige: float | None = None
 
     def __post_init__(self) -> None:
         self.toestellen = sorted(self.toestellen, key=lambda t: -t.inhoud)
@@ -81,11 +91,12 @@ class NulRegeling:
         return {t.id: 0 for t in self.toestellen}
 
     def stap(self, nu: float, net: float, metingen: Mapping[str, Meting], mag: str = NOM, doel: float = 100,
-             leeftijd: float = 0) -> dict[str, int]:
+             leeftijd: float = 0, duur: bool = False) -> dict[str, int]:
         """Wat elke bereikbare batterij moet doen. nu in seconden, net in W, doel in % (alleen bij laden uit het net).
 
         leeftijd: hoeveel seconden geleden de meter dit mat. Een batterij is dan alweer verder, dus tellen we op wat hij
         toen deed. Zonder dat gaat de regeling slingeren bij een meter die maar af en toe iets meldt.
+        duur: stroom is nu duurder dan gemiddeld.
         """
         mee = [t for t in self.toestellen if t.id in metingen]
         for t in self.toestellen:
@@ -96,12 +107,13 @@ class NulRegeling:
         self._was.append((nu, sum(metingen[t.id].vermogen for t in mee)))
         toen = min(self._was, key=lambda x: abs(x[0] - (nu - leeftijd)))[1]
         vraag = net + toen                                               # wat het huis vraagt zonder deze batterijen
+        self._tel_terug(nu, min(max(0.0, -net), max(0.0, toen)))
         if mag == LADEN:
             self._vraag_sinds.clear()
             self._tekort_sinds = None
             uit = self._uit_het_net(mee, metingen, vraag, doel)
         else:
-            uit = self._nul(nu, mee, vraag, mag)
+            uit = self._nul(nu, mee, vraag, mag, duur and not self._te_veel)
         for t in mee:
             s, w = self._s[t.id], uit.get(t.id, 0)
             r = (w > 0) - (w < 0)
@@ -109,6 +121,12 @@ class NulRegeling:
                 s.richting, s.sinds = r, nu
             s.zet = w
         return {t.id: self._s[t.id].zet for t in mee}
+
+    def _tel_terug(self, nu: float, watt: float) -> None:
+        uren = 0.0 if self._vorige is None else min(30.0, nu - self._vorige) / 3600
+        self._vorige = nu
+        self._terug = max(0.0, self._terug + (watt - TERUG_PER_UUR) * uren)
+        self._te_veel = self._terug > (TERUG_MAX / 2 if self._te_veel else TERUG_MAX)
 
     def _grenzen(self, t: Toestel, soc: float) -> None:
         s = self._s[t.id]
@@ -129,13 +147,14 @@ class NulRegeling:
         return uit
 
     # ---- nul op de meter ----
-    def _nul(self, nu: float, mee: list[Toestel], vraag: float, mag: str) -> dict[str, int]:
+    def _nul(self, nu: float, mee: list[Toestel], vraag: float, mag: str, duur: bool) -> dict[str, int]:
         bezig = sum(self._s[t.id].zet for t in mee)
         self._vragen.append((nu, vraag))
-        laatst = [v for t, v in self._vragen if nu - t <= TERUGKIJK]
-        vraag = max(0.0, min(laatst)) if vraag > 0 else min(0.0, max(laatst))
-        kant = 1 if vraag > DOEL_ONTLADEN else -1 if vraag < DOEL_LADEN else 0
-        nodig = vraag - DOEL_ONTLADEN if kant > 0 else DOEL_LADEN - vraag if kant < 0 else 0.0
+        laatst = sorted(v for t, v in self._vragen if nu - t <= (TERUGKIJK_DUUR if duur else TERUGKIJK))
+        vraag = laatst[len(laatst) // 2 if duur else 0]
+        ontladen, laden = (DUUR_ONTLADEN, DUUR_LADEN) if duur else (DOEL_ONTLADEN, DOEL_LADEN)
+        kant = 1 if vraag > ontladen else -1 if vraag < laden else 0
+        nodig = vraag - ontladen if kant > 0 else laden - vraag if kant < 0 else 0.0
         if (bezig > 0) - (bezig < 0) != kant:                            # beginnen of omdraaien: even aankijken
             for andere in (1, -1):
                 if andere != kant:

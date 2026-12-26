@@ -155,6 +155,7 @@
           "start": "Begint",
           "meter_weg": "Slimme meter weg",
           "accu_weg": "Een batterij is weg",
+          "meten": "Meet de snelheid van de batterijen",
           "anders": "Gestopt: iets anders stuurt ook"
         }
       }

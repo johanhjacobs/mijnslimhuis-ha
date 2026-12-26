@@ -155,6 +155,7 @@
           "start": "Starting",
           "meter_weg": "Smart meter unavailable",
           "accu_weg": "A battery is unavailable",
+          "meten": "Measuring battery speed",
           "anders": "Stopped: something else is controlling too"
         }
       }

@@ -104,3 +104,22 @@ def test_meters_from_the_old_and_the_new_grid_format():
     nieuw = [{"type": "grid", "stat_energy_from": "sensor.in", "stat_energy_to": "sensor.uit"}, *BRONNEN[1:], {"type": "gas", "stat_energy_from": "sensor.gas"}]
     assert A.meters(BRONNEN) == A.meters(nieuw) == (
         {"sensor.in": 1, "sensor.uit": -1, "sensor.zon": 1, "sensor.accu_uit": 1, "sensor.accu_in": -1}, {"sensor.zon"})
+
+
+def test_expensive_is_above_the_average_of_today_and_only_when_selling_pays(freezer):
+    from types import SimpleNamespace as N
+
+    dag = dt_util.start_of_local_day()
+    slots = [N(start=dag + timedelta(hours=u), end=dag + timedelta(hours=u + 1), market=0.4 if u >= 17 else 0.2) for u in range(24)]
+    prijzen = N(day=lambda _d: slots, buy=lambda s: s.market, sell=lambda s: s.market - 0.1)
+    adviseur = A.LaadAdviseur.__new__(A.LaadAdviseur)
+    adviseur.prices = prijzen
+    freezer.move_to(dag + timedelta(hours=18, minutes=30))
+    assert adviseur.duur()
+    prijzen.sell = lambda s: -0.01
+    assert not adviseur.duur()
+    prijzen.sell = lambda s: 0.1
+    freezer.move_to(dag + timedelta(hours=12, minutes=30))
+    assert not adviseur.duur()
+    slots.clear()
+    assert not adviseur.duur()

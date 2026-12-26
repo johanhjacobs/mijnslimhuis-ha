@@ -135,7 +135,7 @@ async def test_take_over_and_give_back(huis):
     assert huis.sturing.stand == S.REGELT and huis.groot.w == 550 and huis.klein.w == 0 and huis.groot.p["smartMode"] == 1
     huis.vraag = -1200
     await huis.loop(60)
-    assert huis.klein.w == -1170 and huis.groot.w == 0                       # tegenfase
+    assert huis.klein.w == -1200 and huis.groot.w == 0                       # tegenfase
     await huis.sturing.teruggeven()
     assert huis.aan() == {"regelt", "modus", "wekt_de_regelaar", "dagrapport", "lamp"} and huis.klein.w == huis.groot.w == 0
     n = len(huis.groot.geschreven)
@@ -176,7 +176,7 @@ async def test_one_battery_gone_the_other_goes_on(huis):
     await huis.loop(60)
     assert huis.sturing.stand == S.ACCU_WEG and huis.klein.w == 400
     huis.groot.stuk = False
-    await huis.loop(60)
+    await huis.loop(120)
     assert huis.sturing.stand == S.REGELT and huis.groot.w + huis.klein.w == 950
 
 
@@ -209,7 +209,7 @@ async def test_reload_and_shutdown_stop_the_batteries_and_it_goes_on_after(huis)
     assert huis.groot.w == 0 and huis.groot.p["smartMode"] == 0              # ook na stroomuitval stil
     with patch.object(S.Store, "async_load", return_value={"aan": True, "uitgezet": ["automation.regelt"]}):
         await huis.hass.config_entries.async_setup(huis.entry.entry_id)
-    await huis.loop(60)
+    await huis.loop(120)
     assert huis.sturing.stand == S.REGELT and huis.groot.w == 550 and huis.sturing.uitgezet == ["automation.regelt"]
     await huis.hass.async_stop(force=True)
     assert huis.groot.w == 0
@@ -224,12 +224,69 @@ async def test_follows_the_plan_and_sets_the_limits(huis):
         def nu(self):
             return "laden", 80
 
+        def duur(self):
+            return False
+
     huis.sturing.advies = Advies()
     await huis.loop(20)
     assert huis.groot.w == -2400 and huis.klein.w == -1000 - 1000 and huis.groot.p["minSoc"] == 200      # samen onder 5000 W
     huis.groot.soc = huis.klein.soc = 80
     await huis.loop(20)
     assert huis.groot.w == huis.klein.w == 0
+
+
+async def test_measures_how_fast_a_battery_follows(huis):
+    await huis.start()
+    with pytest.raises(ZendureFout, match="regelt"):
+        await huis.sturing.snelheid()
+    await huis.sturing.overnemen()
+    await huis.loop(60)
+    huis.vraag = 1000
+
+    def w(zen):                                        # begint na 3 s, daarna 100 W per seconde
+        doel, wacht = zen.p["outputLimit"] if zen.p["acMode"] == 2 else -zen.p["inputLimit"], 3
+        if doel != getattr(zen, "doel", 0):
+            zen.doel, zen.van, zen.sinds = doel, getattr(zen, "nu", 0), huis.klok
+        weg = max(0, huis.klok - zen.sinds - wacht) * 100 if hasattr(zen, "sinds") else 0
+        van = getattr(zen, "van", 0)
+        zen.nu = van + max(-weg, min(weg, getattr(zen, "doel", 0) - van))
+        return zen.nu
+
+    uitslag = []
+
+    async def seconde(_s):
+        huis.klok += 1
+        huis.freezer.tick(timedelta(seconds=1))
+        huis.meet()
+        uitslag.append(huis.groot.w + huis.klein.w)
+
+    with patch.object(Zen, "w", property(w)), patch.object(S.asyncio, "sleep", seconde):
+        await huis.sturing._meet_alles()
+    s = [b["snelheid"] for b in huis.sturing.toestand()["batterijen"]]
+    assert all(x[k]["wacht"] == pytest.approx(3, abs=1) and x[k]["helling"] == pytest.approx(100, abs=15) for x in s for k in ("laden", "ontladen"))
+    assert max(uitslag) <= 950 and min(uitslag) >= -S.MEET_WATT               # nooit meer dan het huis vraagt
+    assert huis.groot.w == huis.klein.w == 0 and huis.sturing.stand == S.START
+    await huis.loop(120)
+    assert huis.sturing.stand == S.REGELT and huis.groot.w == 950
+
+
+async def test_giving_back_stops_a_measurement(huis):
+    await huis.start()
+    await huis.sturing.overnemen()
+    await huis.loop(60)
+    keer = 0
+
+    async def seconde(_s):
+        nonlocal keer
+        keer += 1
+        if keer == 3:
+            huis.sturing._breek_af = True
+
+    with patch.object(S.asyncio, "sleep", seconde):
+        await huis.sturing._meet_alles()
+    assert keer == 3 and huis.groot.w == huis.klein.w == 0 and not huis.sturing.snelheden
+    await huis.sturing.teruggeven()
+    assert "regelt" in huis.aan()
 
 
 async def test_link_a_battery(huis):

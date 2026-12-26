@@ -25,6 +25,7 @@ const REGELT = { uit: ["Mijn Slim Huis regelt de batterijen niet", ""], regelt: 
   start: ["Mijn Slim Huis begint met regelen", ""], meter_weg: ["De batterijen staan stil", "De slimme meter meldt niets. Zodra hij er weer is, gaat het regelen vanzelf verder."],
   accu_weg: ["Mijn Slim Huis regelt, maar mist een batterij", "Controleer of de batterij aan staat en wifi heeft."],
   anders: ["Gestopt met regelen", "Iets anders stuurt deze batterijen ook aan, en twee regelaars werken elkaar tegen. Zet dat eerst uit en neem het dan opnieuw over."] };
+REGELT.meten = ["Mijn Slim Huis meet hoe snel de batterijen volgen", "Dat duurt een paar minuten. Daarna gaat het regelen vanzelf verder."];
 const MAG = { nom: "houdt de meter op nul", bewaren: "bewaart de lading voor duurdere uren", laden: "laadt uit het net" };
 const ACCU_VELD = ["Inhoud van de batterij", "Laadvermogen", "Ontlaadvermogen", "Ondergrens", "Bovengrens", "Rendement"];
 const KORT = 6;                                         // zoveel regels van het logboek meteen zichtbaar
@@ -284,13 +285,16 @@ class MshRegelsCard extends LitElement {
     if (!st || OFF.includes(st.state)) return nothing;
     const d = st.attributes, [kop, uitleg] = REGELT[st.state], vraag = this._accuVraag, aan = !["uit", "anders"].includes(st.state);
     const doet = (b) => (!b.bereikbaar ? "niet bereikbaar" : Math.abs(b.vermogen) < 15 ? "staat stil" : `${b.vermogen > 0 ? "levert" : "laadt"} ${Math.abs(b.vermogen)} W`);
-    return html`<div class="part"><p class="waarom"><b>${kop}</b>${d.mag ? html`: ${MAG[d.mag]}` : nothing}.${uitleg ? html` ${uitleg}` : nothing}</p>
-      ${(d.batterijen || []).map((b) => html`<div class="field"><span class="grow">${b.naam}<div class="hint">${doet(b)}</div></span><span>${b.laadniveau ?? "?"}%</span></div>`)}
+    const deel = (naam, s) => (s ? `${naam} ${s.helling} W per seconde${s.wacht >= 1 ? ` na ${Math.round(s.wacht)} s wachten` : ""}` : `${naam} niet gemeten`);
+    const snel = (b) => (b.snelheid ? html`<div class="hint">Snelheid: ${deel("laden", b.snelheid.laden)}, ${deel("ontladen", b.snelheid.ontladen)}</div>` : nothing);
+    return html`<div class="part"><p class="waarom"><b>${kop}</b>${d.mag ? html`: ${MAG[d.mag]}${d.mag === "nom" && d.duur ? " en volgt de pieken, want stroom is nu duur" : ""}` : nothing}.${uitleg ? html` ${uitleg}` : nothing}</p>
+      ${(d.batterijen || []).map((b) => html`<div class="field"><span class="grow">${b.naam}<div class="hint">${doet(b)}</div>${snel(b)}</span><span>${b.laadniveau ?? "?"}%</span></div>`)}
       ${!this._admin ? nothing : vraag ? html`<p class="waarom">${vraag.length ? html`Deze automatiseringen gaan uit, zodat er maar één regelt: <b>${vraag.map((a) => a.naam).join(", ")}</b>. Bij teruggeven gaan ze weer aan.`
         : "Er zijn geen automatiseringen gevonden die deze batterijen aansturen."} Regelt de app van de batterij ook, zet dat dan daar uit.</p>
         <div class="btns"><button class="btn" ?disabled=${this._accuBezig} @click=${() => this._accuDoe("overnemen")}><ha-icon icon="mdi:check"></ha-icon>Ja, neem over</button>
           <button class="btn quiet" @click=${() => { this._accuVraag = null; this.requestUpdate(); }}>Nee</button></div>`
       : html`<div class="btns">${aan ? nothing : html`<button class="btn" ?disabled=${this._accuBezig} @click=${() => this._accuDoe("bekijk")}><ha-icon icon="mdi:auto-mode"></ha-icon>Regelen overnemen</button>`}
+          ${st.state === "regelt" ? html`<button class="btn quiet" ?disabled=${this._accuBezig} @click=${() => this._accuDoe("snelheid")}><ha-icon icon="mdi:speedometer"></ha-icon>Snelheid meten</button>` : nothing}
           ${aan || (d.uitgezet || []).length ? html`<button class="btn quiet" ?disabled=${this._accuBezig} @click=${() => this._accuDoe("teruggeven")}><ha-icon icon="mdi:undo"></ha-icon>Teruggeven</button>` : nothing}</div>
           ${(d.uitgezet || []).length ? html`<div class="hint">Bij teruggeven gaan weer aan: ${d.uitgezet.join(", ")}.</div>` : nothing}`}
       ${this._note(id)}</div>`;

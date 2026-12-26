@@ -16,7 +16,7 @@ class Proef:
         self.helling, self.vertraging, self.nu, self.net = helling, vertraging, 0, []
         self.tegen = 0
 
-    def loop(self, seconden, vraag, mag=N.NOM, doel=100, mee=None):
+    def loop(self, seconden, vraag, mag=N.NOM, doel=100, mee=None, duur=False):
         begin = len(self.net)
         for _ in range(seconden):
             self.nu += 1
@@ -29,7 +29,7 @@ class Proef:
             self.net.append((vraag(self.nu) if callable(vraag) else vraag) - sum(self.w.values()))
             if self.nu % 4 == 0 and len(self.net) > self.vertraging:
                 zie = {i: N.Meting(self.soc[i], w) for i, w in self.w.items() if mee is None or i in mee}
-                self.zet |= self.r.stap(self.nu, self.net[-1 - self.vertraging], zie, mag, doel, self.vertraging)
+                self.zet |= self.r.stap(self.nu, self.net[-1 - self.vertraging], zie, mag, doel, self.vertraging, duur)
                 assert not (min(self.zet.values()) < 0 < max(self.zet.values()))     # nooit tegen elkaar in
         return self.net[begin:]
 
@@ -41,7 +41,7 @@ def test_keeps_the_meter_near_zero_even_with_a_slow_meter(vertraging, helling):
     p.loop(200, 900)
     assert all(20 <= x <= 80 for x in p.loop(100, 900)) and p.w["klein"] == 0        # de grote doet het
     p.loop(400, -1500)
-    assert all(-60 <= x <= 0 for x in p.loop(100, -1500))
+    assert all(-30 <= x <= 30 for x in p.loop(100, -1500))
 
 
 def test_the_small_one_takes_short_changes_and_the_big_one_does_not_turn():
@@ -115,3 +115,41 @@ def test_pulses_of_a_hob_do_not_push_battery_power_to_the_grid():
     p.loop(300, 300)
     net = p.loop(1200, lambda s: 300 + 1800 * (s % 16 < 8))
     assert sum(max(0, -x) for x in net) / 3.6e6 < 0.02 and p.r.hoofdrichting == 1
+
+
+def _terug(net):
+    return sum(max(0, -x) for x in net) / 3600                         # Wh
+
+
+def _piek(lang, elke=300):
+    return lambda s: 300 + 2000 * (s % elke < lang)
+
+
+@pytest.mark.parametrize("lang", [10, 30, 45])
+def test_a_short_peak_is_ignored(lang):
+    p = Proef(GROOT, KLEIN)
+    p.loop(300, 300)
+    net = p.loop(3600, _piek(lang))
+    assert _terug(net) < 5 and p.w["groot"] == pytest.approx(250, abs=30)
+
+
+def test_when_power_is_expensive_it_follows_what_lasts_but_not_a_flash():
+    p, q = Proef(GROOT, KLEIN), Proef(GROOT, KLEIN)
+    p.loop(300, 300, duur=True)
+    assert _terug(p.loop(3600, _piek(10), duur=True)) < 40              # te kort om te volgen
+    p, q = Proef(GROOT, KLEIN), Proef(GROOT, KLEIN)
+    duur, gewoon = p.loop(3600, _piek(120, 1200), duur=True), q.loop(3600, _piek(120, 1200))
+    assert sum(max(0, x) for x in duur) < 0.6 * sum(max(0, x) for x in gewoon) and _terug(gewoon) < _terug(duur) < 120
+
+
+def test_expensive_never_becomes_selling():
+    p = Proef(GROOT, KLEIN)
+    p.loop(300, 300, duur=True)
+    kook = p.loop(3 * 3600, lambda s: 300 + 1800 * (s % 20 < 11), duur=True)
+    assert _terug(kook) < N.TERUG_MAX + 3 * N.TERUG_PER_UUR + 100
+
+
+def test_cheap_sun_goes_into_the_battery_and_not_to_the_grid():
+    p = Proef(GROOT, KLEIN)
+    p.loop(300, -1500)
+    assert _terug(p.loop(3600, lambda s: -1500 + 2000 * (s % 300 < 30))) < 15

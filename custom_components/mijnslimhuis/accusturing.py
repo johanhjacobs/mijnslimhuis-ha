@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import deque
+from dataclasses import asdict
 from datetime import timedelta
 import json
 import logging
@@ -36,7 +37,7 @@ from .const import DOMAIN
 from .hub import MshHub
 from .laadplan import Accu
 from .nulregeling import Meting, NulRegeling, Toestel
-from .zendure import RUST, Rapport, Zendure, ZendureFout, opdracht
+from .zendure import RUST, Rapport, Zendure, ZendureFout, opdracht, snelheid
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -53,8 +54,12 @@ ANDERS_NA = 10                                         # s; zo lang na onze opdr
 ANDERS_KEER, ANDERS_IN = 5, 120                        # zo vaak in zoveel seconden iets anders dan wij vroegen
 GRENZEN_ELKE = 600                                     # s; wijken de grenzen af, dan hooguit zo vaak opnieuw zetten
 
-UIT, REGELT, START, METER_WEG, ACCU_WEG, ANDERS = "uit", "regelt", "start", "meter_weg", "accu_weg", "anders"
-STANDEN = [UIT, REGELT, START, METER_WEG, ACCU_WEG, ANDERS]
+MEET_WATT, MEET_MIN = 1500, 300                        # W; de stap waarmee we de snelheid meten, en wat te klein is
+MEET_LANG = 60                                         # s; zo lang mag een batterij erover doen
+MEET_RUIMTE = 3                                        # %; dichter bij leeg of vol niet meten
+
+UIT, REGELT, START, METER_WEG, ACCU_WEG, ANDERS, METEN = "uit", "regelt", "start", "meter_weg", "accu_weg", "anders", "meten"
+STANDEN = [UIT, REGELT, START, METER_WEG, ACCU_WEG, ANDERS, METEN]
 
 
 def accus(entry: ConfigEntry) -> dict[str, dict[str, Any]]:
@@ -179,6 +184,9 @@ class AccuSturing:
         self.advies: Any = None                        # LaadAdviseur, als er prijzen zijn
         self.stand = UIT
         self.mag = nulregeling.NOM
+        self.duur = False                              # stroom is nu duur: pieken volgen
+        self.snelheden: dict[str, dict[str, Any]] = {}    # per batterij: laden en ontladen, gemeten
+        self._breek_af = False                         # een lopende meting stoppen
         self.aan = False
         self.uitgezet: list[str] = []                  # automatiseringen die wij uitzetten
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.batterij")
@@ -193,6 +201,7 @@ class AccuSturing:
     async def async_start(self) -> None:
         d = await self._store.async_load() or {}
         self.aan, self.uitgezet = bool(d.get("aan")), list(d.get("uitgezet", []))
+        self.snelheden = dict(d.get("snelheden", {}))
         self.stand = START if self.aan else d.get("stand", UIT)
         self._af.append(async_at_started(self.hass, self._begin))
         self._afsluiten = self.hass.async_add_shutdown_job(HassJob(self._stil, "mijnslimhuis batterijen stil"))
@@ -209,13 +218,15 @@ class AccuSturing:
     async def _stil(self) -> None:
         while self._af:
             self._af.pop()()
+        self._breek_af = True
         async with self._slot:
             if self.aan:
                 self.regeling.stil()
                 await asyncio.gather(*(b.rust() for b in self.batterijen))
 
     async def _bewaar(self) -> None:
-        await self._store.async_save({"aan": self.aan, "uitgezet": self.uitgezet, "stand": self.stand if self.stand == ANDERS else UIT})
+        await self._store.async_save({"aan": self.aan, "uitgezet": self.uitgezet, "stand": self.stand if self.stand == ANDERS else UIT,
+                                      "snelheden": self.snelheden})
 
     def luister(self, functie: CALLBACK_TYPE) -> CALLBACK_TYPE:
         self._luisteraars.append(functie)
@@ -251,6 +262,7 @@ class AccuSturing:
         self._meld()
 
     async def teruggeven(self) -> None:
+        self._breek_af = True
         async with self._slot:
             was, self.aan, self.stand = self.aan, False, UIT
             self.regeling.stil()
@@ -266,6 +278,66 @@ class AccuSturing:
         if er_nog := [i for i in self.uitgezet if self.hass.states.get(i)]:
             await self.hass.services.async_call("automation", "turn_on", {"entity_id": er_nog}, blocking=True)
         self.uitgezet = []
+
+    # ---- hoe snel volgt een batterij? ----
+    async def snelheid(self) -> None:
+        """Per batterij even laden uit het net en even het huis voorzien, en kijken hoe snel hij volgt. Loopt op de achtergrond."""
+        if not self.aan or self.stand != REGELT:
+            raise ZendureFout("Meten kan alleen als Mijn Slim Huis de batterijen regelt en alles bereikbaar is.")
+        self.entry.async_create_background_task(self.hass, self._meet_alles(), "mijnslimhuis_batterij_snelheid")
+
+    async def _meet_alles(self) -> None:
+        async with self._slot:
+            if not self.aan:
+                return
+            self.stand, self._breek_af = METEN, False
+            self._meld()
+            self.regeling.stil()
+            try:
+                await asyncio.gather(*(b.zet(0) for b in self.batterijen))
+                for b in self.batterijen:
+                    self.snelheden[b.id] = {"laden": await self._meet(b, -1), "ontladen": await self._meet(b, 1)}
+            except ZendureFout as err:
+                _LOGGER.warning("Snelheid meten gestopt: %s", err)
+            finally:
+                for b in self.batterijen:
+                    b.gezet = None                     # de volgende ronde stuurt weer elke batterij
+                self.stand = START if self.aan else UIT
+                await asyncio.gather(*(b.rust() for b in self.batterijen))
+            await self._bewaar()
+        self._meld()
+
+    async def _meet(self, b: _Batterij, kant: int) -> dict[str, Any] | None:
+        """Eén stap van stil naar vermogen. Ontladen nooit verder dan wat het huis nu vraagt. None: dat kon nu niet."""
+        for _ in range(MEET_LANG):                     # eerst moet alles stil staan
+            await self._seconde(b)
+            if all(x.rapport and abs(x.rapport.vermogen) < 30 for x in self.batterijen):
+                break
+        else:
+            return None
+        net, soc = self._net()[0] or 0.0, b.rapport.soc if b.rapport else 0.0
+        if kant > 0:
+            ruimte, mag = net - nulregeling.DOEL_ONTLADEN, soc > b.k[ONDER] + MEET_RUIMTE
+        else:
+            ruimte, mag = nulregeling.NET_MAX - net, soc < b.k[BOVEN] - MEET_RUIMTE
+        watt = int(min(ruimte, MEET_WATT, b.k[ONTLADEN if kant > 0 else LADEN]))
+        if not mag or watt < MEET_MIN:
+            return None
+        begin, punten = monotonic(), [(0.0, 0.0)]
+        await b.zet(kant * watt)
+        while punten[-1][0] < MEET_LANG and punten[-1][1] < watt * 0.95:
+            await self._seconde(b)
+            punten.append((monotonic() - begin, max(0.0, kant * b.rapport.vermogen) if b.rapport else 0.0))
+        await b.zet(0)
+        return asdict(s) if (s := snelheid(punten, watt)) else None
+
+    async def _seconde(self, b: _Batterij) -> None:
+        """Een seconde verder, en stoppen zodra er iets niet klopt."""
+        await asyncio.sleep(1)
+        await asyncio.gather(*(x.lees() for x in self.batterijen))
+        net = self._net()[0]
+        if self._breek_af or b.mis or net is None or net > nulregeling.NET_MAX + 500:
+            raise ZendureFout("afgebroken" if self._breek_af else "de meter of een batterij viel weg, of er is te veel verbruik")
 
     # ---- meten ----
     def _net(self) -> tuple[float | None, float]:
@@ -334,7 +406,8 @@ class AccuSturing:
         else:
             self.stand = ACCU_WEG if any(b.weg for b in self.batterijen) else REGELT
             self.mag, doel = self.advies.nu() if self.advies else (nulregeling.NOM, 100.0)
-            wil = self.regeling.stap(nu, net, mee, self.mag, doel, oud)
+            self.duur = self.advies.duur() if self.advies else False
+            wil = self.regeling.stap(nu, net, mee, self.mag, doel, oud, self.duur)
         await asyncio.gather(*(self._stuur(b, wil[b.id], nu) for b in self.batterijen if b.id in wil))
 
     async def _stuur(self, b: _Batterij, watt: int, nu: float) -> None:
@@ -349,10 +422,11 @@ class AccuSturing:
     def toestand(self) -> dict[str, Any]:
         return {
             "mag": self.mag if self.stand == REGELT else None,
+            "duur": self.duur,
             "uitgezet": [st.name for i in self.uitgezet if (st := self.hass.states.get(i))],
             "batterijen": [{
                 "naam": b.k[NAAM], "bereikbaar": not b.weg, "laadniveau": b.rapport.soc if b.rapport else None,
-                "vermogen": round(b.rapport.vermogen) if b.rapport else None,
+                "vermogen": round(b.rapport.vermogen) if b.rapport else None, "snelheid": self.snelheden.get(b.id),
             } for b in self.batterijen],
         }
 
@@ -362,7 +436,7 @@ def _sturing(hass: HomeAssistant) -> AccuSturing | None:
     return next((e.runtime_data.accusturing for e in hass.config_entries.async_loaded_entries(DOMAIN)), None)
 
 
-@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/batterij", vol.Required("wat"): vol.In(["bekijk", "overnemen", "teruggeven"])})
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/batterij", vol.Required("wat"): vol.In(["bekijk", "overnemen", "teruggeven", "snelheid"])})
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_batterij(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:

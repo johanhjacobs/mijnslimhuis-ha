@@ -260,6 +260,15 @@ class LaadAdviseur:
                     return (nulregeling.BEWAREN if stand == BEWAREN else nulregeling.NOM), 100
         return nulregeling.NOM, 100
 
+    def duur(self) -> bool:
+        """Is stroom nu duurder dan gemiddeld vandaag? Levert terugleveren niets op, dan nooit."""
+        nu = dt_util.utcnow()
+        vandaag = self.prices.day(local_today(nu))
+        slot = next((s for s in vandaag if s.start <= nu < s.end), None)
+        if slot is None or self.prices.sell(slot) <= 0:
+            return False
+        return self.prices.buy(slot) > sum(self.prices.buy(s) for s in vandaag) / len(vandaag)
+
     def _advies(self, nu: datetime) -> tuple[str, dict[str, Any]]:
         accu = self.accu()
         niveau = self.sturing.laadniveau() if self.sturing else self.hub.battery_soc()

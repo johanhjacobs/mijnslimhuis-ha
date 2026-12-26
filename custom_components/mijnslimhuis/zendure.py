@@ -59,6 +59,26 @@ def opdracht(watt: int) -> dict[str, int]:
 RUST = {"smartMode": 0, "outputLimit": 0, "inputLimit": 0}      # blijft ook na stroomuitval stil staan
 
 
+@dataclass(frozen=True)
+class Snelheid:
+    """Hoe snel een batterij een opdracht volgt."""
+
+    wacht: float                                       # s tot hij begint
+    helling: float                                     # W per seconde daarna
+
+
+def snelheid(punten: list[tuple[float, float]], doel: float) -> Snelheid | None:
+    """Uit (seconden na de opdracht, W) van stil naar doel, allebei positief. None als hij niet ver genoeg kwam."""
+    begin = next(((t, w) for t, w in punten if w >= doel * 0.1), None)
+    eind = next(((t, w) for t, w in punten if w >= doel * 0.9), None)
+    if begin is None or eind is None:
+        return None
+    if begin == eind:                                  # in één keer op vermogen: reken vanaf het vorige punt
+        begin = max((p for p in punten if p[0] < eind[0]), default=(0.0, 0.0))
+    helling = (eind[1] - begin[1]) / max(eind[0] - begin[0], 1.0)
+    return Snelheid(round(max(0.0, begin[0] - begin[1] / helling), 1), round(helling))
+
+
 class Zendure:
     def __init__(self, sessie: ClientSession, adres: str) -> None:
         self._sessie, self._url = sessie, f"http://{adres}/properties"
