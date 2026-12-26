@@ -191,6 +191,7 @@ function strip(icon, title, text, sound) {
     const h = Math.max(there ? r.height : 0, 96), w = there ? r.width : innerWidth - 28, bottom = there ? innerHeight - r.bottom : 14;
     Object.assign(el.style, { left: `${there ? r.left : 14}px`, width: `${w}px`, height: `${h}px`, bottom: `${bottom}px`, padding: `0 ${h * 0.25}px`, gap: `${h * 0.22}px` });
     sign.style.setProperty("--mdc-icon-size", `${h * 0.6}px`);
+    sign.style.width = sign.style.height = `${h * 0.6}px`;       // het icoon laadt later, maar neemt nu al zijn plek in
     for (const [d, size] of lines) {                   // zo groot als het past: van een afstand te lezen
       const px = h * size * (lines.length > 1 ? 1 : 1.2);
       d.style.fontSize = `${px}px`;

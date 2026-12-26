@@ -170,7 +170,7 @@ class MshKioskBeheerCard extends LitElement {
         <p class="hint">Een tik op het scherm haalt een bericht meteen weg.</p>
         ${o.sound && ["tik", "nee"].includes(this._k?.sound_may) ? html`<div class="field"><span class="grow">Geluid op de tablet</span><span class="sel">${
           this._k.sound_may === "nee" ? "nu geblokkeerd" : "mag tot de pagina herlaadt"}</span></div>
-          <p class="hint">De tablet laat pas geluid toe na een tik op het scherm, en na elke update opnieuw. Zo mag het altijd: ga op de tablet in de Home Assistant-app naar Instellingen, Companion app, Foutopsporing. Tik onderaan 10 keer op het huisje, dan verschijnt Ontwikkelaar. Tik daar op WKWebView-mediaweergave, haal het vinkje bij Audio weg en sluit de app helemaal af.</p>` : nothing}</section>`;
+          <p class="hint">De tablet laat pas geluid toe na een tik op het scherm, en na elke update opnieuw. Zo mag het altijd: ga op de tablet in de Home Assistant-app naar Instellingen, Companion app, Foutopsporing. Tik onderaan 10 keer op het huisje, dan verschijnt Ontwikkelaar. Tik daar op WKWebView-mediaweergave, haal het vinkje bij Audio weg en sluit de app helemaal af. Loopt de app daar vast, laat het dan zo: een tik na elke update is genoeg.</p>` : nothing}</section>`;
   }
   async _try() {
     try {
