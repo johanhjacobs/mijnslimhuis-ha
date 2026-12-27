@@ -512,6 +512,7 @@ async def test_control_and_result_of_a_device(huis):
     assert [(m["attr"], bool(m.get("kaart"))) for m in zelf] == [("temperature", True), ("current_temperature", False)]
 
 
+@pytest.mark.parametrize("expected_lingering_timers", [True])   # een wachttijd van Home Assistant zelf
 async def test_a_thermostat_as_result_asks_which_temperature(huis):
     await huis.start()
     stappen = ({K.NAAM: "Warm water", K.ENTITEIT: "input_number.water"}, {K.DOEL_GROEN: 58, K.DOEL_GEWOON: 50, K.DOEL_ROOD: 42},
@@ -522,6 +523,7 @@ async def test_a_thermostat_as_result_asks_which_temperature(huis):
     assert dict(res["data"]) == {**WATER, K.RESULTAAT: "climate.groep", K.RESULTAAT_WAARDE: K.INGESTELD}
 
 
+@pytest.mark.parametrize("expected_lingering_timers", [True])   # een wachttijd van Home Assistant zelf
 async def test_only_an_obvious_result_is_suggested(huis):
     await huis.start(BOILER)
     anders = MockConfigEntry(domain="stekker")

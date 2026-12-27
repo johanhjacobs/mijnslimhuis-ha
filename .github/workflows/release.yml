@@ -3,8 +3,8 @@
 # de tag v<versie> en maakt de volledige GitHub-release (een tag alleen is niet
 # genoeg voor de Marketplace). Bestaat de release al, dan gebeurt er niets.
 # Handmatig een tag pushen (git tag v0.x.y && git push origin v0.x.y) werkt ook nog.
-# Beta (bijv. 0.23.32-beta.1, niet 0.23.32b1: dan ziet de Marketplace de volgende beta niet): direct bij de push naar main een pre-release, zonder op
-# Validate te wachten. HACS toont die alleen met de schakelaar Pre-release aan; klanten zien hem niet.
+# Beta (bijv. 0.23.32-beta.1, niet 0.23.32b1: dan ziet de Marketplace de volgende beta niet): bij de push naar main een pre-release, zonder op
+# Validate te wachten, zodra hij start op de nieuwste Home Assistant. HACS toont die alleen met de schakelaar Pre-release aan; klanten zien hem niet.
 name: Release
 on:
   workflow_run:
@@ -36,6 +36,16 @@ jobs:
           fi
           echo "tag=v$ver" >> "$GITHUB_OUTPUT"
           echo "beta=$beta" >> "$GITHUB_OUTPUT"
+      # Een beta wacht niet op Validate, maar moet wel starten op de nieuwste Home Assistant (ongeveer een minuut).
+      - if: steps.v.outputs.skip != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Starten op de nieuwste Home Assistant
+        if: steps.v.outputs.skip != 'true'
+        run: |
+          pip install -q homeassistant
+          python tests/opstart/start.py
       - name: Release maken als die nog niet bestaat
         if: steps.v.outputs.skip != 'true'
         env:

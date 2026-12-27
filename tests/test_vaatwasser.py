@@ -31,10 +31,11 @@ class Vaatwasser:
         self.stand(remote="off", toestand="ready", deur="closed", programma=programmas[0])
         self.k = {K.SOORT: "vaatwasser", K.NAAM: "Vaatwasser", V.TOESTEL: self.id}
 
-    def stand(self, remote=None, toestand=None, deur=None, programma=None):
-        for wat, waarde in ((V.REMOTE_START, remote), (V.TOESTAND, toestand), (V.DEUR, deur), (V.PROGRAMMA, programma)):
-            if waarde is not None:
-                self.hass.states.async_set(self.e[wat], waarde)
+    def stand(self, **stand):
+        """In de volgorde waarin je ze noemt: nieuwere Home Assistant-versies reageren op elke wijziging meteen."""
+        namen = {"remote": V.REMOTE_START, "toestand": V.TOESTAND, "deur": V.DEUR, "programma": V.PROGRAMMA}
+        for wat, waarde in stand.items():
+            self.hass.states.async_set(self.e[namen[wat]], waarde)
 
     async def zet(self, **stand):
         self.stand(**stand)

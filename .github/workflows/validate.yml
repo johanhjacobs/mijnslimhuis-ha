@@ -33,6 +33,24 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
+          python-version: "3.14"
       - run: pip install -r requirements_test.txt
+      # de versies die deze Home Assistant zelf vraagt; pip pakt anders nieuwere die er niet bij passen
+      - run: |
+          python - <<'EOF' > /tmp/eisen.txt
+          import json, pathlib, homeassistant.components as c
+          for naam in ("bluetooth", "nordpool", "recorder"):
+              print(*json.loads((pathlib.Path(c.__path__[0]) / naam / "manifest.json").read_text())["requirements"], sep="\n")
+          EOF
+          pip install -r /tmp/eisen.txt
       - run: python -m pytest -q
+  # start de nieuwste Home Assistant echt op: de tests hierboven lopen een paar weken achter op wat klanten hebben
+  opstart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: pip install homeassistant
+      - run: python tests/opstart/start.py

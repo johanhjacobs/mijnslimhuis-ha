@@ -1,6 +1,7 @@
 """Nord Pool komt er altijd bij, ook zonder dynamische prijzen."""
 from unittest.mock import AsyncMock, patch
 
+from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.helpers import issue_registry as ir
 from pynordpool import NordPoolConnectionError
@@ -14,6 +15,9 @@ from .conftest import setup
 
 API = "homeassistant.components.nordpool.config_flow.NordPoolClient.async_get_delivery_period"
 
+# nieuwere Home Assistant-versies willen hier niets terug, oudere True
+KLAAR = None if hasattr(config_entries, "_async_process_entry_method_result") else True
+
 
 @pytest.fixture
 def add_nordpool():
@@ -22,7 +26,7 @@ def add_nordpool():
 
 @pytest.fixture(autouse=True)
 def np_setup():
-    with patch("homeassistant.components.nordpool.async_setup_entry", return_value=True):
+    with patch("homeassistant.components.nordpool.async_setup_entry", return_value=KLAAR):
         yield
 
 

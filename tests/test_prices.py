@@ -207,6 +207,7 @@ async def test_options_flow_has_a_price_step_with_suppliers_from_the_website(has
     assert result["type"] == "create_entry"
     assert entry.options["dynamic_price"] is True and entry.options["price_supplier"] == "groen"
     assert entry.options["price_start_chart"] == "verkoop" and entry.options["price_vat"] == 9
+    await hass.async_block_till_done()                       # de integratie herlaadt nog
 
 
 async def test_options_flow_without_dynamic_price_has_one_step(hass, entry, admin):
@@ -214,6 +215,7 @@ async def test_options_flow_without_dynamic_price_has_one_step(hass, entry, admi
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(result["flow_id"], user_input={"dynamic_price": False})
     assert result["type"] == "create_entry" and entry.options["dynamic_price"] is False
+    await hass.async_block_till_done()                       # de integratie herlaadt nog
 
 
 # ---- dashboards ----

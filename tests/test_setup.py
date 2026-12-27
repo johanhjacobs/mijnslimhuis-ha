@@ -76,6 +76,7 @@ async def test_options_flow_saves_admin_user_and_has_no_solar_fields(hass, entry
     )
     assert result["type"] == "create_entry"
     assert entry.options["admin_user"] == "beheer"
+    await hass.async_block_till_done()                       # de integratie herlaadt nog
 
 
 async def test_config_flow_creates_entry_and_allows_only_one(hass):
