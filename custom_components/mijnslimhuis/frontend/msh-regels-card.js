@@ -288,7 +288,7 @@ class MshRegelsCard extends LitElement {
     const deel = (naam, s) => (s ? `${naam} ${s.helling} W per seconde${s.wacht >= 1 ? ` na ${Math.round(s.wacht)} s wachten` : ""}` : `${naam} niet gemeten`);
     const snel = (b) => (b.snelheid ? html`<div class="hint">Snelheid: ${deel("laden", b.snelheid.laden)}, ${deel("ontladen", b.snelheid.ontladen)}</div>` : nothing);
     return html`<div class="part"><p class="waarom"><b>${kop}</b>${d.mag ? html`: ${MAG[d.mag]}${d.mag === "nom" && d.duur ? " en volgt de pieken, want stroom is nu duur" : ""}` : nothing}.${uitleg ? html` ${uitleg}` : nothing}</p>
-      ${(d.batterijen || []).map((b) => html`<div class="field"><span class="grow">${b.naam}<div class="hint">${doet(b)}</div>${snel(b)}</span><span>${b.laadniveau ?? "?"}%</span></div>`)}
+      ${(d.batterijen || []).map((b) => html`<div class="field"><span class="grow">${b.naam}<div class="hint">${doet(b)}${b.fase ? `, op ${b.fase}` : ""}</div>${snel(b)}</span><span>${b.laadniveau ?? "?"}%</span></div>`)}
       ${!this._admin ? nothing : vraag ? html`<p class="waarom">${vraag.length ? html`Deze automatiseringen gaan uit, zodat er maar één regelt: <b>${vraag.map((a) => a.naam).join(", ")}</b>. Bij teruggeven gaan ze weer aan.`
         : "Er zijn geen automatiseringen gevonden die deze batterijen aansturen."} Regelt de app van de batterij ook, zet dat dan daar uit.</p>
         <div class="btns"><button class="btn" ?disabled=${this._accuBezig} @click=${() => this._accuDoe("overnemen")}><ha-icon icon="mdi:check"></ha-icon>Ja, neem over</button>
@@ -316,7 +316,7 @@ class MshRegelsCard extends LitElement {
       ${this._accuBalk(d.verloop, kleur)}
       ${d.tot ? html`<p class="hint">Gerekend tot ${timeFmt(this.hass).when(ms(d.tot))}, met ${kwh(d.verbruik)} verbruik en ${kwh(d.zon)} zon.${actief ? "" : " Er wordt niets aangestuurd."}</p>` : nothing}
       ${this._accuRegelt()}
-      ${this._admin ? html`<div class="part ${this._hid}">${(c.accu_instellingen || []).map((id, i) => ((regelt ? i < 5 : i > 5) ? nothing : this._accuVeld(id, i)))}</div>` : nothing}
+      ${this._admin ? html`<div class="part ${this._hid}">${(c.accu_instellingen || []).map((id, i) => ((regelt ? i < 5 || (i === 6 && regelt.attributes.per_fase) : i > 5) ? nothing : this._accuVeld(id, i)))}</div>` : nothing}
     </section>`;
   }
 

@@ -32,11 +32,12 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import nulregeling
-from .const import DOMAIN
+from . import calc, nulregeling
+from .const import CONF_PHASE_FUSE, DEFAULT_PHASE_FUSE, DOMAIN
 from .hub import MshHub
 from .laadplan import Accu
-from .nulregeling import Meting, NulRegeling, Toestel
+from .nulregeling import Fasen, Meting, NulRegeling, Toestel
+from .p1 import discover_phases
 from .zendure import RUST, Rapport, Zendure, ZendureFout, opdracht, snelheid
 
 _LOGGER = logging.getLogger(__name__)
@@ -56,6 +57,7 @@ GRENZEN_ELKE = 600                                     # s; wijken de grenzen af
 
 MEET_WATT, MEET_MIN = 1500, 300                        # W; de stap waarmee we de snelheid meten, en wat te klein is
 MEET_LANG = 60                                         # s; zo lang mag een batterij erover doen
+MEET_FASE = 10                                         # s; zo lang blijven laden om te zien op welke fase hij zit
 MEET_RUIMTE = 3                                        # %; dichter bij leeg of vol niet meten
 
 UIT, REGELT, START, METER_WEG, ACCU_WEG, ANDERS, METEN = "uit", "regelt", "start", "meter_weg", "accu_weg", "anders", "meten"
@@ -186,6 +188,8 @@ class AccuSturing:
         self.mag = nulregeling.NOM
         self.duur = False                              # stroom is nu duur: pieken volgen
         self.snelheden: dict[str, dict[str, Any]] = {}    # per batterij: laden en ontladen, gemeten
+        self.fases: dict[str, str] = {}                # per batterij: L1, L2 of L3, gevonden bij het meten
+        self.per_fase = False                          # de grens bij laden uit het net geldt nu per fase
         self._breek_af = False                         # een lopende meting stoppen
         self.aan = False
         self.uitgezet: list[str] = []                  # automatiseringen die wij uitzetten
@@ -201,7 +205,7 @@ class AccuSturing:
     async def async_start(self) -> None:
         d = await self._store.async_load() or {}
         self.aan, self.uitgezet = bool(d.get("aan")), list(d.get("uitgezet", []))
-        self.snelheden = dict(d.get("snelheden", {}))
+        self.snelheden, self.fases = dict(d.get("snelheden", {})), dict(d.get("fases", {}))
         self.stand = START if self.aan else d.get("stand", UIT)
         self._af.append(async_at_started(self.hass, self._begin))
         self._afsluiten = self.hass.async_add_shutdown_job(HassJob(self._stil, "mijnslimhuis batterijen stil"))
@@ -226,7 +230,7 @@ class AccuSturing:
 
     async def _bewaar(self) -> None:
         await self._store.async_save({"aan": self.aan, "uitgezet": self.uitgezet, "stand": self.stand if self.stand == ANDERS else UIT,
-                                      "snelheden": self.snelheden})
+                                      "snelheden": self.snelheden, "fases": self.fases})
 
     def luister(self, functie: CALLBACK_TYPE) -> CALLBACK_TYPE:
         self._luisteraars.append(functie)
@@ -323,11 +327,18 @@ class AccuSturing:
         watt = int(min(ruimte, MEET_WATT, b.k[ONTLADEN if kant > 0 else LADEN]))
         if not mag or watt < MEET_MIN:
             return None
-        begin, punten = monotonic(), [(0.0, 0.0)]
+        begin, punten, voor = monotonic(), [(0.0, 0.0)], self._per_fase()
         await b.zet(kant * watt)
         while punten[-1][0] < MEET_LANG and punten[-1][1] < watt * 0.95:
             await self._seconde(b)
             punten.append((monotonic() - begin, max(0.0, kant * b.rapport.vermogen) if b.rapport else 0.0))
+        if kant < 0 and len(voor) > 1:
+            for _ in range(MEET_FASE):
+                await self._seconde(b)
+            na, w = self._per_fase(), abs(b.rapport.vermogen) if b.rapport else 0.0
+            past = [f for f in voor if f in na and abs(na[f] - voor[f] - w) <= w * 0.25]
+            if len(past) == 1:                         # anders ging er net iets in huis aan of uit
+                self.fases[b.id] = past[0]
         await b.zet(0)
         return asdict(s) if (s := snelheid(punten, watt)) else None
 
@@ -351,6 +362,25 @@ class AccuSturing:
         staten = [st for e in (*p1.power_plus, *p1.power_minus) if (st := self.hass.states.get(e))]
         oud = (dt_util.utcnow() - min(st.last_reported for st in staten)).total_seconds()
         return (None if oud > METER_OUD else w), max(0.0, oud)
+
+    def _per_fase(self) -> dict[str, float]:
+        """W per fase op de meter. Leeg als de meter dat niet voor elke fase meldt."""
+        uit: dict[str, float] = {}
+        for f in discover_phases(self.hass, self.hub.p1).items:
+            w = calc.net_power((f["plus"],), (f["minus"],) if f["minus"] else (), self.hub.get)
+            if w is None:
+                return {}
+            uit[str(f["name"])] = w
+        return uit
+
+    def _fasen(self) -> Fasen | None:
+        """Is van elke batterij de fase bekend, dan bewaken we de zekering per fase (die staat op Systeem)."""
+        net = self._per_fase()
+        van = {b.id: next(iter(net)) for b in self.batterijen} if len(net) == 1 else self.fases
+        if any(van.get(b.id) not in net for b in self.batterijen):
+            return None
+        # 25 A is 5750 W; net als in het grafiekje Fases blijven we op 5000 W, en bij 35 A op 7000 W
+        return Fasen(net, van, int(self.entry.options.get(CONF_PHASE_FUSE, DEFAULT_PHASE_FUSE)) * 200)
 
     def laadniveau(self) -> float | None:
         """Van alle batterijen samen, een grote telt zwaarder."""
@@ -410,7 +440,9 @@ class AccuSturing:
             self.stand = ACCU_WEG if any(b.weg for b in self.batterijen) else REGELT
             self.mag, doel = self.advies.nu() if self.advies else (nulregeling.NOM, 100.0)
             self.duur = self.advies.duur() if self.advies else False
-            wil = self.regeling.stap(nu, net, mee, self.mag, doel, oud, self.duur, self._net_max())
+            fasen = self._fasen()
+            self.per_fase = fasen is not None
+            wil = self.regeling.stap(nu, net, mee, self.mag, doel, oud, self.duur, self._net_max(), fasen)
         await asyncio.gather(*(self._stuur(b, wil[b.id], nu) for b in self.batterijen if b.id in wil))
 
     async def _stuur(self, b: _Batterij, watt: int, nu: float) -> None:
@@ -425,11 +457,12 @@ class AccuSturing:
     def toestand(self) -> dict[str, Any]:
         return {
             "mag": self.mag if self.stand == REGELT else None,
-            "duur": self.duur,
+            "duur": self.duur, "per_fase": self.per_fase,
             "uitgezet": [st.name for i in self.uitgezet if (st := self.hass.states.get(i))],
             "batterijen": [{
                 "naam": b.k[NAAM], "bereikbaar": not b.weg, "laadniveau": b.rapport.soc if b.rapport else None,
                 "vermogen": round(b.rapport.vermogen) if b.rapport else None, "snelheid": self.snelheden.get(b.id),
+                "fase": self.fases.get(b.id),
             } for b in self.batterijen],
         }
 

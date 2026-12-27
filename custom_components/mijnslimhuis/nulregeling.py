@@ -54,6 +54,15 @@ class Meting:
     vermogen: float                                    # W, zoals de batterij het zelf meet
 
 
+@dataclass(frozen=True)
+class Fasen:
+    """Laden uit het net met een grens per fase in plaats van op het totaal."""
+
+    net: Mapping[str, float]                           # W per fase op de meter, positief is inkoop
+    van: Mapping[str, str]                             # batterij -> fase
+    grens: float                                       # W inkoop per fase
+
+
 @dataclass
 class _Stand:
     zet: int = 0                                       # W dat we vragen
@@ -71,7 +80,8 @@ class NulRegeling:
     _hoofd: int = 0                                    # richting van de grootste
     _vraag_sinds: dict[int, float] = field(default_factory=dict)
     _tekort_sinds: float | None = None
-    _was: deque[tuple[float, float]] = field(default_factory=lambda: deque(maxlen=60))      # (tijd, vermogen samen)
+    _was: deque[tuple[float, dict[str, float]]] = field(default_factory=lambda: deque(maxlen=60))    # (tijd, vermogen per batterij)
+    _per_fase: deque[tuple[float, dict[str, float]]] = field(default_factory=lambda: deque(maxlen=30))   # vraag van het huis per fase
     _vragen: deque[tuple[float, float]] = field(default_factory=lambda: deque(maxlen=30))   # (tijd, vraag van het huis)
     _terug: float = 0                                  # Wh uit de batterijen naar het net, loopt langzaam weer leeg
     _te_veel: bool = False
@@ -94,12 +104,14 @@ class NulRegeling:
         return {t.id: 0 for t in self.toestellen}
 
     def stap(self, nu: float, net: float, metingen: Mapping[str, Meting], mag: str = NOM, doel: float = 100,
-             leeftijd: float = 0, duur: bool = False, net_max: float = NET_MAX) -> dict[str, int]:
+             leeftijd: float = 0, duur: bool = False, net_max: float = NET_MAX,
+             fasen: Fasen | None = None) -> dict[str, int]:
         """Wat elke bereikbare batterij moet doen. nu in seconden, net in W, doel in % (alleen bij laden uit het net).
 
         leeftijd: hoeveel seconden geleden de meter dit mat. Een batterij is dan alweer verder, dus tellen we op wat hij
         toen deed. Zonder dat gaat de regeling slingeren bij een meter die maar af en toe iets meldt.
         duur: stroom is nu duurder dan gemiddeld. net_max: W inkoop waar laden uit het net onder blijft.
+        fasen: is van elke batterij de fase bekend, dan geldt de grens per fase en telt net_max niet.
         """
         mee = [t for t in self.toestellen if t.id in metingen]
         for t in self.toestellen:
@@ -107,15 +119,18 @@ class NulRegeling:
                 self._s[t.id].zet = 0
         for t in mee:
             self._grenzen(t, metingen[t.id].soc)
-        self._was.append((nu, sum(metingen[t.id].vermogen for t in mee)))
-        toen = min(self._was, key=lambda x: abs(x[0] - (nu - leeftijd)))[1]
+        self._was.append((nu, {t.id: metingen[t.id].vermogen for t in mee}))
+        per_accu = min(self._was, key=lambda x: abs(x[0] - (nu - leeftijd)))[1]
+        toen = sum(per_accu.values())
         vraag = net + toen                                               # wat het huis vraagt zonder deze batterijen
         self._vragen.append((nu, vraag))
+        if fasen:
+            self._per_fase.append((nu, {f: w + sum(v for i, v in per_accu.items() if fasen.van[i] == f) for f, w in fasen.net.items()}))
         self._tel_terug(nu, min(max(0.0, -net), max(0.0, toen)))
         if mag == LADEN:
             self._vraag_sinds.clear()
             self._tekort_sinds = None
-            uit = self._uit_het_net(nu, mee, metingen, doel, net_max)
+            uit = self._uit_het_net(nu, mee, metingen, doel, net_max, fasen)
         else:
             uit = self._nul(nu, mee, vraag, mag, duur and not self._te_veel)
         for t in mee:
@@ -138,20 +153,26 @@ class NulRegeling:
         s.vol = soc >= t.boven or (s.vol and soc > t.boven - SPELING)
 
     # ---- laden uit het net ----
-    def _uit_het_net(self, nu: float, mee: list[Toestel], metingen: Mapping[str, Meting], doel: float, net_max: float) -> dict[str, int]:
+    def _uit_het_net(self, nu: float, mee: list[Toestel], metingen: Mapping[str, Meting], doel: float, net_max: float,
+                     fasen: Fasen | None) -> dict[str, int]:
         """De grootste krijgt de ruimte het eerst. Minder kan meteen, meer pas als de ruimte er even is, en een batterij die
         moest stoppen wacht even. Anders schakelt een kleine batterij steeds aan en uit."""
-        ruimte = max(0.0, net_max - max(v for t, v in self._vragen if nu - t <= RUIMTE_KIJK))
+        if fasen:
+            kort = [f for t, f in self._per_fase if nu - t <= RUIMTE_KIJK]
+            ruimte = {f: max(0.0, fasen.grens - max(x[f] for x in kort if f in x)) for f in fasen.net}
+        else:
+            ruimte = {"": max(0.0, net_max - max(v for t, v in self._vragen if nu - t <= RUIMTE_KIJK))}
         uit = {}
         for t in mee:
             if self._s[t.id].vol or metingen[t.id].soc >= doel:
                 continue
-            s, w = self._s[t.id], int(min(t.laden, ruimte) // 50 * 50)
+            f = fasen.van[t.id] if fasen else ""
+            s, w = self._s[t.id], int(min(t.laden, ruimte[f]) // 50 * 50)
             if s.zet >= 0 and (w < min(ERBIJ, t.laden // 50 * 50) or nu - s.gestopt < WEER_NA):
                 continue
             if w:
                 uit[t.id] = -w
-                ruimte -= w
+                ruimte[f] -= w
             else:
                 s.gestopt = nu
         return uit

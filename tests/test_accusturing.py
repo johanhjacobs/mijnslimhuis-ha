@@ -13,6 +13,7 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClien
 
 from custom_components.mijnslimhuis import accusturing as S
 from custom_components.mijnslimhuis.const import DOMAIN
+from custom_components.mijnslimhuis.p1 import Phases
 from custom_components.mijnslimhuis.zendure import ZendureFout, lees
 
 from .conftest import setup
@@ -250,6 +251,14 @@ async def test_measures_how_fast_a_battery_follows(huis):
     await huis.sturing.overnemen()
     await huis.loop(60)
     huis.vraag = 1000
+    meet = huis.meet
+
+    def met_fases():
+        meet()
+        for f, w in (("l1", huis.vraag), ("l2", -huis.klein.w), ("l3", -huis.groot.w)):
+            huis.hass.states.async_set(f"sensor.{f}", str(w), {"unit_of_measurement": "W"})
+
+    huis.meet = met_fases
 
     def w(zen):                                        # begint na 3 s, daarna 100 W per seconde
         doel, wacht = zen.p["outputLimit"] if zen.p["acMode"] == 2 else -zen.p["inputLimit"], 3
@@ -268,8 +277,13 @@ async def test_measures_how_fast_a_battery_follows(huis):
         huis.meet()
         uitslag.append(huis.groot.w + huis.klein.w)
 
-    with patch.object(Zen, "w", property(w)), patch.object(S.asyncio, "sleep", seconde):
+    fases = Phases(tuple({"name": f.upper(), "plus": f"sensor.{f}", "minus": None} for f in ("l1", "l2", "l3")))
+    with patch.object(Zen, "w", property(w)), patch.object(S.asyncio, "sleep", seconde), patch.object(S, "discover_phases", return_value=fases):
+        met_fases()
         await huis.sturing._meet_alles()
+        assert {b.k[S.NAAM]: huis.sturing.fases[b.id] for b in huis.sturing.batterijen} == {"Klein": "L2", "Groot": "L3"}
+        assert huis.sturing._fasen().grens == 5000
+    assert huis.sturing._fasen() is None                # zonder fases op de meter telt het totaal
     s = [b["snelheid"] for b in huis.sturing.toestand()["batterijen"]]
     assert all(x[k]["wacht"] == pytest.approx(3, abs=1) and x[k]["helling"] == pytest.approx(100, abs=15) for x in s for k in ("laden", "ontladen"))
     assert max(uitslag) <= 950 and min(uitslag) >= -S.MEET_WATT               # nooit meer dan het huis vraagt

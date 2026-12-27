@@ -167,3 +167,16 @@ def test_a_small_battery_does_not_flutter_when_the_house_leaves_little_room():
     net = p.loop(3600, lambda s: 2450 + 150 * (s % 40 < 12) - 400 * (s % 900 < 400), N.LADEN)
     keer = sum((a == 0) != (b == 0) for a, b in zip(zetten, zetten[1:]))
     assert keer <= 9 and sum(x > N.NET_MAX + 50 for x in net) < 200
+
+
+def test_a_limit_per_phase_only_looks_at_the_phase_of_the_battery():
+    r = N.NulRegeling([GROOT, KLEIN])
+    van = {"groot": "L3", "klein": "L2"}
+
+    def stap(nu, l1, l2, l3, w=(0, 0)):
+        metingen = {"groot": N.Meting(50, w[0]), "klein": N.Meting(50, w[1])}
+        return r.stap(nu, l1 + l2 + l3, metingen, N.LADEN, fasen=N.Fasen({"L1": l1, "L2": l2, "L3": l3}, van, 5000))
+
+    assert stap(0, 4500, 200, 300) == {"groot": -2400, "klein": -1000}      # een drukke L1 remt niet
+    assert stap(4, 4500, 1200, 2700, (-2400, -1000)) == {"groot": -2400, "klein": -1000}
+    assert stap(8, 0, 1200, 5900, (-2400, -1000)) == {"groot": -1500, "klein": -1000}   # het huis vraagt 3500 W op L3
