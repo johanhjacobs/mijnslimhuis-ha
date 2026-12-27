@@ -301,7 +301,7 @@ class MshStroomprijzenCard extends LitElement {
 
   _negAlerts(D) {
     const p = this._negSlots(D);
-    return negAlerts(this.hass, p.sell, p.buy, D.neg, this._config.battery);
+    return negAlerts(this.hass, p.sell, p.buy, D.neg, { battery: this._config.battery, solar: this._config.solar_energy });
   }
 
   /** Stijl voor een prijs onder nul: gevuld vlak in de waarschuwingskleur. */

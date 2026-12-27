@@ -51,9 +51,17 @@ export const negPeriods = (slots) => {
   }
   return out;
 };
+/** Is de zon op? Uit de eerstvolgende zonsopkomst en -ondergang; een dag eerder of later scheelt maar een paar minuten. */
+const sunUp = (hass, t) => {
+  const DAY = 86400000, a = hass.states["sun.sun"]?.attributes, rise = Date.parse(a?.next_rising), set = Date.parse(a?.next_setting);
+  const mod = (x) => ((x % DAY) + DAY) % DAY;
+  return !rise || !set || mod(t - rise) < mod(set - rise);
+};
 /** Meldingen op Start en Stroomprijzen: gevuld als het nu zo is, met alleen een rand als het nog komt.
-    Die over verkopen is er alleen met een thuisbatterij; zonder batterij is de strook onder de grafiek genoeg. */
-export const negAlerts = (hass, sellSlots, buySlots, colours, battery) => {
+    Zonder thuisbatterij valt er alleen overdag iets te verkopen, van de zonnepanelen: de melding over verkopen gaat dan
+    alleen over die uren. */
+export const negAlerts = (hass, sellSlots, buySlots, colours, { battery, solar }) => {
+  const selling = battery ? sellSlots : solar ? sellSlots.filter((x) => sunUp(hass, x.s) || sunUp(hass, x.e - 1)) : [];
   const f = timeFmt(hass), now = Date.now(), today = f.day(now);
   const end = (t) => (f.hm(t) === "00:00" ? "24:00" : f.hm(t));
   const make = (kind, slots, icon, title, soon, tip) => {
@@ -65,7 +73,7 @@ export const negAlerts = (hass, sellSlots, buySlots, colours, battery) => {
       <span><b>${on ? title : `${soon} ${day} ${f.hm(p.s)}–${end(p.e)}`}</b>
         ${on ? `Tot ${end(p.e)}. ` : ""}${tip} Laagste prijs ${fx(p.min)} ct.</span></div>`;
   };
-  return [!battery ? nothing : make("sell", sellSlots, "mdi:transmission-tower-off", "Verkopen kost nu geld", "Verkopen kost geld:", "Gebruik je stroom liever zelf."),
+  return [make("sell", selling, "mdi:transmission-tower-off", "Verkopen kost nu geld", "Verkopen kost geld:", "Gebruik je stroom liever zelf."),
     make("buy", buySlots, "mdi:cash-plus", "Stroom gebruiken levert nu geld op", "Stroom gebruiken levert geld op:", "Goed moment om te laden, wassen of verwarmen.")];
 };
 /** Strook onder een prijsgrafiek van s tot e: een regel voor verkoop en een voor inkoop, alleen als ze onder nul komen. */

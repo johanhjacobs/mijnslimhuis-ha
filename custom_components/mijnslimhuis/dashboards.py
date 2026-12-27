@@ -151,7 +151,7 @@ def build_prijzen(r: Resolver, admin_id: str | None = None) -> dict[str, Any]:
     else:
         card = {
             **_prijzen_kaart(r),
-            "battery": r("sensor", "msh_battery_power"),          # zonder batterij geen melding dat verkopen geld kost
+            "battery": r("sensor", "msh_battery_power"),          # zonder batterij: melding over verkopen alleen als de zon op is
             "link": STROOMTARIEVEN_PAGE,
             # knopje "Herschik blokken" (zelfde knop als op Systeem), alleen voor beheer
             "blocks_reset": r("button", "msh_button_blocks_reset"), "admin_id": admin_id,
