@@ -473,13 +473,14 @@ def bericht(b: Beeld) -> Bericht | None:
 # ---- vooruitkijken ----
 
 def verloop(b: Beeld, soort: str, wanneer: str = BEHALVE_ROOD, uren: int = 3, klaar_om: str = KLAAR_NIET,
-            doel: dict[str, float] | None = None) -> list[tuple[datetime, datetime, str, str]]:
+            doel: dict[str, float] | None = None, inhalen: datetime | None = None) -> list[tuple[datetime, datetime, str, str]]:
     """Wat het apparaat gaat doen zolang de prijzen bekend zijn: (begin, eind, stand, reden). Precies dezelfde
-    regels als nu, dus de tijdlijn op het dashboard klopt altijd. Eigen zon is niet te voorspellen en telt niet mee."""
+    regels als nu, dus de tijdlijn op het dashboard klopt altijd. Eigen zon is niet te voorspellen en telt niet mee.
+    inhalen: tot wanneer de verwarming nu aan het inhalen is, zie warmte."""
     uit: list[tuple[datetime, datetime, str, str]] = []
     straks = [p for p in b.prijzen if p.eind > b.nu]
     grenzen = sorted({max(p.begin, b.nu) for p in straks} | {p.eind for p in straks} | {
-        t for x in (*b.groen, *b.rood) for t in (x.begin, x.eind) if straks and b.nu < t < straks[-1].eind})
+        t for x in (*b.groen, *b.rood) for t in (x.begin, x.eind) if straks and b.nu < t < straks[-1].eind} | ({inhalen} if inhalen and straks else set()))
     for van, tot in zip(grenzen, grenzen[1:]):
         dan = replace(b, nu=van)
         if soort in VERBRUIKERS:
@@ -487,7 +488,7 @@ def verloop(b: Beeld, soort: str, wanneer: str = BEHALVE_ROOD, uren: int = 3, kl
         elif soort == VAATWASSER:
             d = vaatwasser(dan)
         elif soort == WARMTE:
-            d = warmte(dan, doel)
+            d = warmte(dan, doel, inhalen=inhalen if inhalen and van < inhalen else None)
         elif soort == BATTERIJ:
             d = batterij(dan)
         elif soort == SEINTJE:

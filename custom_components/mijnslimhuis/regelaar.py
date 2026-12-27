@@ -885,10 +885,11 @@ class Regelaar:
     @staticmethod
     def _tijdlijn(r: Regel, b: Beeld) -> list[list[str]]:
         """Wat er de komende uren gebeurt. Alleen opnieuw rekenen bij een nieuw kwartier, prijzen, blokken of keuze."""
-        sleutel = (int(b.nu.timestamp()) // 900, b.prijzen, b.groen, b.rood, b.verwacht, r.uren, r.klaar_om)
+        inhalen = r.besluit.tot if r.besluit and r.besluit.reden == "inhalen" else None
+        sleutel = (int(b.nu.timestamp()) // 900, b.prijzen, b.groen, b.rood, b.verwacht, r.uren, r.klaar_om, inhalen)
         if r.lijn is None or r.lijn[0] != sleutel:
             r.lijn = (sleutel, [[v.isoformat(), t.isoformat(), stand, reden] for v, t, stand, reden in
-                                regels.verloop(b, r.soort, r.wanneer, r.uren, r.klaar_om, r.doelen())])
+                                regels.verloop(b, r.soort, r.wanneer, r.uren, r.klaar_om, r.doelen(), inhalen)])
         return r.lijn[1]
 
     def nu_signaal(self) -> str:

@@ -249,7 +249,8 @@ class MshKioskCard extends LitElement {
         const g = num(d.doel), diff = g !== null && Math.abs(g) <= 10;
         const deg = g === null || (diff && !g) ? "" : ` ${diff && g > 0 ? "+" : ""}${String(g).replace(".", ",").replace("-", "−")} °C`;
         const up = (d.verloop || []).find((v) => ms(v[0]) === t)?.[2];
-        if (stand === "hoger") set(`Extra warm${deg}`, later ? `tot ${this._when(t, true)}` : "", good);
+        if (stand === "hoger" && /warme water gaat/.test(d.tekst || "")) set("Wacht even", "warm water gaat voor");
+        else if (stand === "hoger") set(`Extra warm${deg}`, later ? `tot ${this._when(t, true)}` : "", good);
         else if (stand === "lager") set(`Zuinig${deg}`, later ? `tot ${this._when(t, true)}` : "", bad);
         else set(`Gewoon${deg}`, later && up ? `${up === "hoger" ? "extra warm" : "zuinig"} ${at}` : "", "", up === "hoger");
       } else if (a.soort === "seintje") set(stand === "aan" ? "Goed moment" : "Wacht", later ? (stand === "aan" ? `tot ${this._when(t, true)}` : at) : "", stand === "aan" ? good : "");

@@ -786,6 +786,8 @@ async def test_heating_makes_up_for_the_time_hot_water_took(samen):
     assert "warme water" not in samen.verwarming().besluit.tekst
     assert await samen.samen("heating", 10) == (R.HOGER, "inhalen")
     tot = samen.verwarming().besluit.tot
+    begin, eind = samen.regelaar.toestand(samen.verwarming())["verloop"][:2]
+    assert begin[2:] == [R.HOGER, "inhalen"] and begin[1] == tot.isoformat() and eind[2:] == [R.NORMAAL, "gewoon"]
     assert timedelta(minutes=118) < tot - samen.dag["t"] - timedelta(hours=4) - timedelta(minutes=30) < timedelta(minutes=122)
     assert await samen.samen("heating", 30) == (R.NORMAAL, "gewoon")
     assert samen.verwarming().inhalen is None

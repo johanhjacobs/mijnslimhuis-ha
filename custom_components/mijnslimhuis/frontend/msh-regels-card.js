@@ -120,7 +120,7 @@ class MshRegelsCard extends LitElement {
     if (reden === "inkoop_negatief") return { bg: neg.buy };
     if (stand === "beperkt") return { bg: neg.sellBar };
     if (stand === "uit" || stand === "lager") return { bg: reden === "rood" ? kleur.d2 : kleur.n, dun: true };
-    if (["groen", "nacht", "zon", "bezig"].includes(reden)) return { bg: kleur.g2 };
+    if (["groen", "nacht", "zon", "bezig", "afmaken", "inhalen"].includes(reden)) return { bg: kleur.g2 };
     return { bg: kleur.n };
   }
 
