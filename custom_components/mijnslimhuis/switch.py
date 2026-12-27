@@ -11,7 +11,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import MshConfigEntry, MshData
-from .const import CONF_DYNAMIC_PRICE, CONF_PRICE_VAT_SELL, CONF_SHOW_HOUSE_POWER, CONF_SMART_RULES, DOMAIN
+from .const import CONF_DYNAMIC_PRICE, CONF_KIOSK, CONF_PRICE_VAT_SELL, CONF_SHOW_HOUSE_POWER, CONF_SMART_RULES, DOMAIN
 from .prices import PriceCoordinator
 from .regel_entiteiten import voeg_toe
 
@@ -226,7 +226,8 @@ async def async_setup_entry(
          Battery24hSwitch(entry.runtime_data),
          OptionSwitch(entry, entry.runtime_data, CONF_SHOW_HOUSE_POWER, True, "mdi:home-lightning-bolt"),
          OptionSwitch(entry, entry.runtime_data, CONF_DYNAMIC_PRICE, False, "mdi:cash-clock"),
-         OptionSwitch(entry, entry.runtime_data, CONF_SMART_RULES, False, "mdi:auto-mode")]
+         OptionSwitch(entry, entry.runtime_data, CONF_SMART_RULES, False, "mdi:auto-mode"),
+         OptionSwitch(entry, entry.runtime_data, CONF_KIOSK, False, "mdi:tablet-dashboard")]
     )
     data = entry.runtime_data
     voeg_toe("switch", data.regelaar, data.hub, async_add_entities)

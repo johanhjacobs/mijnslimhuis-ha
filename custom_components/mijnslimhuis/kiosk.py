@@ -85,6 +85,12 @@ def is_kiosk(user: User) -> bool:
     return any(c.auth_provider_type == "homeassistant" and str(c.data.get("username", "")).lower() == USERNAME for c in user.credentials)
 
 
+async def async_had_kiosk(hass: HomeAssistant) -> bool:
+    """Is er op de pagina Kiosk al eens een kiosk gemaakt?"""
+    user = await _async_find(hass)
+    return user is not None and isinstance((await async_user_store(hass, user.id)).data.get(USER_DATA_KEY), dict)
+
+
 async def async_kiosk_mag(hass: HomeAssistant, user: User) -> bool:
     """Mag de kiosk bij slimme regels ingrijpen? Zijn wachtwoord is simpel, dus nooit als hij ook van buitenshuis in kan."""
     if not user.local_only:
@@ -180,7 +186,7 @@ def async_setup_kiosk_acties(hass: HomeAssistant) -> None:
     def _wekker() -> Wekker:
         wekker = hass.data.get(WEKKER)
         if wekker is None or not wekker.o["enabled"]:
-            raise ServiceValidationError("De kiosk staat uit. Zet hem aan op de pagina Kiosk.")
+            raise ServiceValidationError("De kiosk staat uit. Zet hem aan op het dashboard Systeem, en daarna op de pagina Kiosk.")
         return wekker
 
     @callback

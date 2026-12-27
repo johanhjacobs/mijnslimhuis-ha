@@ -253,12 +253,15 @@ class MshSysteemCard extends LitElement {
     </section>`;
   }
 
-  /** Verwijzing naar de eigen beheerpagina van de kiosk (alleen HA-admins). */
+  /** Kiosk aan of uit, en de weg naar de eigen beheerpagina (alleen HA-admins). */
   _kioskBox() {
-    if (!this.hass.user?.is_admin || !this.hass.panels?.["slimhuis-kiosk-beheer"]) return nothing;
+    const c = this._config;
+    if (!this.hass.user?.is_admin || !this._st(c.kiosk)) return nothing;
     return html`<section class="box hid"><h2>Kiosk</h2>
       <p class="txt">Een tablet aan de muur met de stroomprijs, het verbruik van nu en de slimme regels.</p>
-      <div class="btns"><button class="btn" @click=${() => navigate("/slimhuis-kiosk-beheer")}><ha-icon icon="mdi:tablet-dashboard"></ha-icon>Kiosk instellen</button></div></section>`;
+      ${this._check(c.kiosk, "Kiosk", "In ontwikkeling, gebruik alleen in overleg met Johan.", "mdi:tablet-dashboard")}
+      ${this._on(c.kiosk) && this.hass.panels?.["slimhuis-kiosk-beheer"] ? html`<div class="btns"><button class="btn"
+        @click=${() => navigate("/slimhuis-kiosk-beheer")}><ha-icon icon="mdi:tablet-dashboard"></ha-icon>Kiosk instellen</button></div>` : nothing}</section>`;
   }
 
   // ---------- kolommen ----------

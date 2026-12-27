@@ -14,6 +14,7 @@ PHASE_FUSES = ["25", "35"]
 DEFAULT_PHASE_FUSE = "25"
 DEFAULT_ADMIN_USER = "admin"
 CONF_SMART_RULES = "smart_rules"            # slimme regels: in ontwikkeling, standaard uit
+CONF_KIOSK = "kiosk"                        # tablet aan de muur: in ontwikkeling, standaard uit
 
 # Dynamische stroomprijs (Nord Pool, NL)
 CONF_DYNAMIC_PRICE = "dynamic_price"

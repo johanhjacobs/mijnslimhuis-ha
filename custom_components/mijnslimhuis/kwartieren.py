@@ -50,6 +50,7 @@ SIGNAL_KWARTIEREN = f"{DOMAIN}_kwartieren"
 KWARTIER = 900
 VENSTER = 300                       # de statistiek van Home Assistant gaat per 5 minuten
 MAX_KWH = 14.0                      # per kwartier; 3x80 A is 13,8 kWh, meer is een sprong in de meterstand
+STIL = 86400                        # seconden; langer niets van één omvormer of batterij: niet op hem wachten
 MAX_DAGEN = 32                      # zoveel tegelijk op te vragen
 SOORTEN = ("inkoop", "verkoop", "zon", "batterij_uit", "batterij_in")
 PRIJZEN = ("beursprijs", "inkoopprijs", "verkoopprijs", "leverancier", "afrekening")
@@ -73,6 +74,16 @@ def verdeel(standen: dict[int, tuple[float, ...]]) -> Kwh:
         for i in range(n):
             uit[a + i * KWARTIER] = (round(max(sum(stappen), 0.0) / n, 6), n > 1)
     return uit
+
+
+def vul_aan(standen: dict[int, float], grenzen: set[int], tot: int) -> dict[int, float]:
+    """Eén omvormer of batterij die er (nog) niet is, mag de andere niet ophouden: zijn stand blijft dan gelijk.
+    's Nachts zwijgt een omvormer gewoon, dus na de laatste stand geldt dat pas als hij langer dan een dag stil is."""
+    if not standen:
+        return dict.fromkeys(grenzen, 0.0) if grenzen and tot - min(grenzen) > STIL else {}
+    eerst, laatst = min(standen), max(standen)
+    voor = {t: standen[eerst] for t in grenzen if t < eerst}
+    return {**voor, **standen, **({t: standen[laatst] for t in grenzen if t > laatst} if tot - laatst > STIL else {})}
 
 
 class Opslag:
@@ -213,6 +224,9 @@ class Kwartieren:
         uit: dict[str, Kwh] = {}
         for soort, ids in bronnen.items():
             if tellers := [standen[i] for i in ids if i in bekend]:
+                if len(tellers) > 1 and soort not in ("inkoop", "verkoop"):    # tarief 1 en 2 komen altijd samen
+                    binnen = {t for t in grenzen if t >= vanaf[soort]}
+                    tellers = [vul_aan(s, binnen, tot) for s in tellers]
                 uit[soort] = verdeel({t: tuple(s[t] for s in tellers) for t in grenzen
                                       if t >= vanaf[soort] and all(t in s for s in tellers)})
         return uit

@@ -251,6 +251,9 @@
       },
       "smart_rules": {
         "name": "Slimme regels gebruiken"
+      },
+      "kiosk": {
+        "name": "Kiosk gebruiken"
       }
     },
     "select": {

@@ -300,6 +300,8 @@ De integratie praat met de Supervisor via `aiohasupervisor`, de client die Home 
 
 ### Kiosk (tablet aan de muur)
 
+De kiosk is in ontwikkeling en staat standaard uit: een beheerder zet hem aan op **Systeem**, alleen in overleg met Mijn Slim Huis. Daarna komt de pagina **Kiosk** in de zijbalk.
+
 Een tablet aan de muur krijgt een eigen gebruiker `kiosk` met een simpel wachtwoord. Die gebruiker kan alleen vanaf het thuisnetwerk inloggen en kan niets bedienen, behalve ingrijpen bij een slimme regel. Een beheerder maakt hem aan op de pagina **Kiosk** in de zijbalk (alleen voor beheerders) en stelt daar alles in, met een voorbeeld ernaast. Log op de tablet in op het lokale adres dat op die pagina staat, niet op het adres voor buitenshuis.
 
 Het kioskdashboard vult precies het scherm. Wat erop staat kies je zelf:
@@ -398,6 +400,7 @@ Home Assistant bewaart details ongeveer tien dagen en daarna alleen uurtotalen. 
 | Backup maken, Herstarten, Uitzetten, Nu bijwerken | button |
 | Beheer op afstand toestaan, Beheervelden ook voor familie tonen, 's Nachts automatisch bijwerken | switch |
 | Slimme regels gebruiken (in ontwikkeling, standaard uit, alleen in overleg met Mijn Slim Huis) | switch |
+| Kiosk gebruiken (in ontwikkeling, standaard uit, alleen in overleg met Mijn Slim Huis) | switch |
 | Advies voor de thuisbatterij: hoeveel kWh laden uit het net, wanneer bewaren en wanneer het huis voorzien. Kijkt alleen mee en stuurt niets aan (met slimme regels, dynamische prijzen en een batterij in Energie) | sensor, number |
 | Thuisbatterijen regelen (Zendure SolarFlow met lokale API, na *Thuisbatterij toevoegen* bij slimme regels): nul op de meter, twee batterijen in tegenfase en het laadplan. Korte pieken slaat hij over; is stroom duurder dan gemiddeld, dan volgt hij wat langer duurt, met een grens aan wat daarbij naar het net gaat. Bij laden uit het net blijft de inkoop onder een grens die je zelf instelt (standaard 5000 W). Meldt de meter elke fase en weet hij na *Snelheid meten* op welke fase elke batterij zit, dan geldt de grens per fase (5000 W bij 25 A, 7000 W bij 35 A). *Snelheid meten* laat zien hoe snel een batterij volgt. Standaard uit; met *Regelen overnemen* op Slimme regels gaan automatiseringen die dezelfde batterijen aansturen uit, met *Teruggeven* weer aan | sensor |
 | 24 uur toegang geven, Tijdelijke toegang nu stoppen; Tijdelijke toegang tot | button; sensor |

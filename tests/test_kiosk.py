@@ -6,18 +6,20 @@ from homeassistant.components.frontend import DATA_PANELS
 from homeassistant.components.frontend.storage import async_user_store
 from homeassistant.components.lovelace.const import LOVELACE_DATA
 from homeassistant.core import Context
-from homeassistant.exceptions import Unauthorized
+from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 
 from custom_components.mijnslimhuis.dashboards import URL_KIOSK, URL_KIOSK_BEHEER
 from custom_components.mijnslimhuis.kiosk import DEFAULTS, USER_DATA_KEY
+from custom_components.mijnslimhuis.kiosk_wekken import WEKKER
 
 from .conftest import setup
 
 
 @pytest.fixture
 async def call(hass, entry, admin, local_auth, hass_ws_client):
+    hass.config_entries.async_update_entry(entry, options={"kiosk": True})
     await setup(hass, entry)
     client = await hass_ws_client(hass)
 
@@ -92,6 +94,7 @@ async def test_kiosk_dashboards(hass, entry, admin):
     """Het scherm zelf staat bij niemand in de zijbalk, de beheerpagina alleen bij beheerders."""
     assert await async_setup_component(hass, "lovelace", {})
     assert await async_setup_component(hass, "frontend", {})
+    hass.config_entries.async_update_entry(entry, options={"kiosk": True})
     await setup(hass, entry)
     scherm, beheer = (hass.data[DATA_PANELS][u] for u in (URL_KIOSK, URL_KIOSK_BEHEER))
     assert scherm.sidebar_title is None and not scherm.require_admin
@@ -129,3 +132,33 @@ async def test_needs_admin(hass, entry, hass_ws_client, hass_read_only_access_to
     for what, data in (("get", {}), ("create", {"password": "1234"}), ("password", {"password": "1234"}), ("set", {})):
         await client.send_json_auto_id({"type": f"mijnslimhuis/kiosk/{what}", **data})
         assert (await client.receive_json())["error"]["code"] == "unauthorized"
+
+
+async def test_option_off_shows_nothing(hass, entry, admin):
+    """Standaard uit: na het bijwerken ziet niemand iets van de kiosk, ook de beheerder niet."""
+    assert await async_setup_component(hass, "lovelace", {})
+    assert await async_setup_component(hass, "frontend", {})
+    await setup(hass, entry)
+
+    def panelen():
+        return {URL_KIOSK, URL_KIOSK_BEHEER} & set(hass.data[DATA_PANELS])
+
+    knop = er.async_get(hass).async_get_entity_id("switch", "mijnslimhuis", "msh_switch_kiosk")
+    assert not panelen() and WEKKER not in hass.data and "kiosk" not in entry.options and hass.states.get(knop).state == "off"
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call("mijnslimhuis", "kiosk_bericht", {"titel": "Hoi"}, blocking=True)
+    for stand in ("on", "off"):
+        await hass.services.async_call("switch", f"turn_{stand}", {"entity_id": knop}, blocking=True)
+        await hass.async_block_till_done()
+        assert bool(panelen()) is (WEKKER in hass.data) is (stand == "on")
+
+
+async def test_existing_kiosk_stays_on_after_the_update(hass, entry, call):
+    """Wie al een kiosk had voordat de optie er was, houdt hem. Uitzetten blijft daarna uit."""
+    await call("create", password="1234")
+    hass.config_entries.async_update_entry(entry, options={})
+    for opties in ({"kiosk": True}, {"kiosk": False}):
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        assert entry.options == opties and (WEKKER in hass.data) is opties["kiosk"]
+        hass.config_entries.async_update_entry(entry, options={"kiosk": False})

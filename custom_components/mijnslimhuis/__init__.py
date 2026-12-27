@@ -15,7 +15,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
-from .const import CONF_DYNAMIC_PRICE, CONF_SMART_RULES, DOMAIN
+from .const import CONF_DYNAMIC_PRICE, CONF_KIOSK, CONF_SMART_RULES, DOMAIN
 from .access import AccessManager
 from .accusturing import AccuSturing, accus, async_setup_accu_ws
 from .coordinator import SystemCoordinator
@@ -23,7 +23,7 @@ from .energy_link import async_link_energy_dashboard, async_repair_energy_dashbo
 from .dashboards import async_remove_dashboards, async_setup_dashboards
 from .hub import MshHub
 from .laadadvies import LaadAdviseur, geschikt
-from .kiosk import async_complete_options, async_setup_kiosk_acties, async_setup_kiosk_ws, async_start_wekker
+from .kiosk import async_complete_options, async_had_kiosk, async_setup_kiosk_acties, async_setup_kiosk_ws, async_start_wekker
 from .kwartieren import Kwartieren, async_setup_kwartieren_actie
 from .nordpool import async_setup_nordpool
 from .prices import PriceCoordinator
@@ -68,6 +68,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
     if CONF_SMART_RULES not in entry.options and entry.subentries:
         # al apparaten gekoppeld met een proefversie van voor deze optie: dan staat hij aan
         hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_SMART_RULES: True})
+    if CONF_KIOSK not in entry.options and await async_had_kiosk(hass):
+        # al een kiosk gemaakt met een beta van voor deze optie: dan staat hij aan
+        hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_KIOSK: True})
     integration = await async_get_integration(hass, DOMAIN)
     hub = MshHub(hass, entry, str(integration.version))
     await hub.async_load_solar_signs()
@@ -124,8 +127,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
     entry.async_on_unload(await async_setup_dashboards(hass, entry, access.async_admin_user_id))
     async_setup_sidebar_ws(hass)
     async_setup_kiosk_ws(hass)
-    await async_complete_options(hass)
-    entry.async_on_unload(await async_start_wekker(hass))
+    if entry.options.get(CONF_KIOSK):
+        await async_complete_options(hass)
+        entry.async_on_unload(await async_start_wekker(hass))
     await async_apply_default_sidebar(hass)
     await async_link_energy_dashboard(hass)
     entry.async_on_unload(async_setup_hourly_weather(hass, entry))

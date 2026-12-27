@@ -15,6 +15,7 @@ AVOND = "2026-12-25 20:00:00+01:00"
 @pytest.fixture
 async def kiosk(hass, entry, admin, local_auth, hass_ws_client, freezer):
     await hass.config.async_set_time_zone("Europe/Amsterdam")
+    hass.config_entries.async_update_entry(entry, options={"kiosk": True})
     await setup(hass, entry)
     client = await hass_ws_client(hass)                 # eerst inloggen, daarna pas de klok verzetten
     freezer.move_to(AVOND)

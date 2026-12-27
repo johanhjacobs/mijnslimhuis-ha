@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch
 from homeassistant.components.recorder import get_instance
 from homeassistant.components.recorder.db_schema import States, StatesMeta
 from homeassistant.components.recorder.models import StatisticMeanType
-from homeassistant.components.recorder.db_schema import StatisticsShortTerm
+from homeassistant.components.recorder.db_schema import StatisticsMeta, StatisticsShortTerm
 from homeassistant.components.recorder.util import session_scope
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.setup import async_setup_component
@@ -15,7 +15,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.components.recorder.common import async_wait_recording_done, do_adhoc_statistics
 
 from custom_components.mijnslimhuis.const import DOMAIN, STROOMTARIEVEN_URL
-from custom_components.mijnslimhuis.kwartieren import KWARTIER, MAX_KWH, Opslag, verdeel
+from custom_components.mijnslimhuis.kwartieren import KWARTIER, MAX_KWH, STIL, Opslag, verdeel, vul_aan
 
 from .conftest import setup
 from .test_prices import CATALOG, _nordpool, _state
@@ -69,6 +69,36 @@ def test_what_is_saved_stays(tmp_path):
     [r] = o.lees(0, 9000)
     assert (r["inkoop"], r["verkoop"], r["inkoopprijs"], r["geschat"]) == (0.3, 0.0, 0.25, "inkoop")
     assert o.laatste(["inkoop", "zon"]) == {"inkoop": 900, "zon": None}
+
+
+def test_one_silent_inverter_does_not_hold_up_the_other():
+    dag = STIL // KWARTIER
+    grenzen = {i * KWARTIER for i in range(dag + 3)}
+    tot = max(grenzen)
+    assert vul_aan({}, grenzen, tot) == dict.fromkeys(grenzen, 0.0)                  # al dagen weg
+    assert vul_aan({}, {0, 900}, 900) == {}                                          # net weg: nog even wachten
+    assert vul_aan({0: 5.0}, grenzen, tot) == dict.fromkeys(grenzen, 5.0)            # viel in deze periode uit
+    laat = {tot - 900: 7.0, tot: 7.5}
+    assert vul_aan(laat, grenzen, tot) == {**dict.fromkeys(grenzen, 7.0), **laat}    # nieuw, of weer terug
+    nacht = {0: 5.0, 900: 5.1}
+    assert vul_aan(nacht, {0, 900, 1800, 2700}, 2700) == nacht                       # 's nachts stil: afwachten
+
+
+async def test_solar_is_saved_when_one_inverter_is_gone(recorder_mock, hass, admin, aioclient_mock, freezer, bronnen):
+    zon = [{"type": "solar", "stat_energy_from": i} for i in ("sensor.accu_uit", "sensor.accu_in")]
+    # accu_in heeft wel een statistiek, maar geen enkele recente stand
+    def wis():
+        with session_scope(hass=hass) as s:
+            i = s.query(StatisticsMeta).filter_by(statistic_id="sensor.accu_in").one().id
+            s.query(StatisticsShortTerm).filter_by(metadata_id=i).delete()
+
+    with patch("custom_components.mijnslimhuis.kwartieren.async_energy_sources", AsyncMock(return_value=[])):
+        e, _ = await _start(hass, freezer, aioclient_mock, van=GRENS - timedelta(days=3))
+    await get_instance(hass).async_add_executor_job(wis)
+    with patch("custom_components.mijnslimhuis.kwartieren.async_energy_sources", AsyncMock(return_value=zon)):
+        await e.runtime_data.kwartieren.async_bijwerken()
+    rijen = (await _vraag(hass))["kwartieren"]
+    assert len(rijen) == 43 and all(r["zon"] == pytest.approx(0.03) and "zon" not in r["geschat"] for r in rijen)
 
 
 # ---- in Home Assistant ----

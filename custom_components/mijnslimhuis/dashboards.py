@@ -22,6 +22,7 @@ from . import koppelen
 from .const import (
     CHART_BOTH,
     CONF_DYNAMIC_PRICE,
+    CONF_KIOSK,
     CONF_PRICE_START_CHART,
     DOMAIN,
     STROOMTARIEVEN_PAGE,
@@ -98,7 +99,8 @@ def build_systeem(r: Resolver, admin_id: str | None, phases: Phases = Phases()) 
               auto_updates="msh_switch_auto_updates", show_house="msh_switch_show_house_power",
               dynamic_price="msh_switch_dynamic_price", vat_sell="msh_switch_price_vat_sell",
               colourblind="msh_switch_colourblind", festive="msh_switch_festive",
-              show_phases="msh_switch_show_phases", smart_rules="msh_switch_smart_rules"),
+              show_phases="msh_switch_show_phases", smart_rules="msh_switch_smart_rules",
+              kiosk="msh_switch_kiosk"),
         # alleen met een batterij: anders valt er niets te tonen
         "show_battery_24h": r("switch", "msh_switch_show_battery_24h") if r("sensor", "msh_battery_power") else None,
         **ids("button", access_start="msh_button_temp_access_start", access_stop="msh_button_temp_access_stop",
@@ -320,10 +322,11 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
 
         boards = [
             (URL_START, "Start", "mdi:home-circle", build_start_, False),
-            (URL_KIOSK, None, None, build_kiosk_, False),
-            (URL_KIOSK_BEHEER, "Kiosk", "mdi:tablet-dashboard", build_kiosk_beheer_, True),
             (URL_SYSTEEM, "Systeem", "mdi:cog-outline", build_systeem_, False),
         ]
+        if entry.options.get(CONF_KIOSK):
+            boards += [(URL_KIOSK, None, None, build_kiosk_, False),
+                       (URL_KIOSK_BEHEER, "Kiosk", "mdi:tablet-dashboard", build_kiosk_beheer_, True)]
         if entry.options.get(CONF_DYNAMIC_PRICE):
             boards.append((URL_PRIJZEN, "Stroomprijzen", "mdi:chart-bar", build_prijzen_, False))
         if regelaar and (entry.options.get(CONF_DYNAMIC_PRICE) or apparaten):
@@ -331,7 +334,7 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
             boards.append((URL_REGELS, "Slimme regels", "mdi:auto-mode", build_regels_, not apparaten))
         await _async_register_cards(hass)
         for url in set(ALLE_URLS) - {b[0] for b in boards}:
-            _remove_board(hass, lovelace.dashboards, url)   # dynamische prijzen of slimme regels uitgezet
+            _remove_board(hass, lovelace.dashboards, url)   # dynamische prijzen, slimme regels of kiosk uitgezet
         for url, title, icon, build, alleen_beheer in boards:
             existing = lovelace.dashboards.get(url)
             paneel = hass.data.get(frontend.DATA_PANELS, {}).get(url)

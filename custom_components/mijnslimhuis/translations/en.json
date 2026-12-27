@@ -251,6 +251,9 @@
       },
       "smart_rules": {
         "name": "Use smart rules"
+      },
+      "kiosk": {
+        "name": "Use kiosk"
       }
     },
     "select": {
