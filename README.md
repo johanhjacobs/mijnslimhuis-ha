@@ -96,6 +96,8 @@ Komt een prijs onder nul, dan staat dat op Start en Stroomprijzen bovenaan, ook 
 
 ### Kosten
 
+Standaard uit; het beheer-account zet *Kosten tonen* aan op Systeem. Dan komt Kosten in de zijbalk en het blok *Stroomcontract* op Systeem. De kwartieren worden altijd bewaard, dus wie het later aanzet ziet ook de tijd ervoor.
+
 Wat de stroom kost, per dag, per maand en per jaar; tik op een dag voor de kwartieren. Er is een slimme meter (HomeWizard of DSMR) voor nodig, geen dynamisch contract. De bewoner vult bij *Stroomcontract* op Systeem per ingangsdatum zijn contract in: vast of variabel (enkel, of normaal en dal, met terugleververgoeding en terugleverkosten) of dynamisch, met de vaste kosten per maand en de vermindering energiebelasting. Een nieuw tarief is een nieuwe regel, dus eerdere kosten veranderen niet mee.
 
 - Normaal en dal komen van de tellers in de meter zelf. Geeft de meter ze niet apart door, dan geldt dal van 23:00 tot 07:00 en in het weekend, en dat staat erbij.
@@ -409,6 +411,7 @@ Home Assistant bewaart details ongeveer tien dagen en daarna alleen uurtotalen. 
 | Backup maken, Herstarten, Uitzetten, Nu bijwerken | button |
 | Beheer op afstand toestaan, Beheervelden ook voor familie tonen, 's Nachts automatisch bijwerken | switch |
 | Slimme regels gebruiken (in ontwikkeling, standaard uit, alleen in overleg met Mijn Slim Huis) | switch |
+| Kosten tonen (standaard uit) | switch |
 | Kiosk gebruiken (in ontwikkeling, standaard uit, alleen in overleg met Mijn Slim Huis) | switch |
 | Advies voor de thuisbatterij: hoeveel kWh laden uit het net, wanneer bewaren en wanneer het huis voorzien. Kijkt alleen mee en stuurt niets aan (met slimme regels, dynamische prijzen en een batterij in Energie) | sensor, number |
 | Thuisbatterijen regelen (Zendure SolarFlow met lokale API, na *Thuisbatterij toevoegen* bij slimme regels): nul op de meter, twee batterijen in tegenfase en het laadplan. Korte pieken slaat hij over; is stroom duurder dan gemiddeld, dan volgt hij wat langer duurt, met een grens aan wat daarbij naar het net gaat. Bij laden uit het net blijft de inkoop onder een grens die je zelf instelt (standaard 5000 W). Meldt de meter elke fase en weet hij na *Snelheid meten* op welke fase elke batterij zit, dan geldt de grens per fase (5000 W bij 25 A, 7000 W bij 35 A). *Snelheid meten* laat zien hoe snel een batterij volgt. Standaard uit; met *Regelen overnemen* op Slimme regels gaan automatiseringen die dezelfde batterijen aansturen uit, met *Teruggeven* weer aan | sensor |

@@ -252,6 +252,9 @@
       "smart_rules": {
         "name": "Use smart rules"
       },
+      "costs": {
+        "name": "Show costs"
+      },
       "kiosk": {
         "name": "Use kiosk"
       }

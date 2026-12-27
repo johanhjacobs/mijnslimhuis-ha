@@ -139,6 +139,12 @@ async def test_family_fills_in_a_contract_and_sees_the_costs(
     assert await async_setup_component(hass, "lovelace", {})
     e, _ = await _start(hass, freezer, aioclient_mock)
     boards = hass.data[LOVELACE_DATA].dashboards
+    # standaard uit: geen dashboard en geen blok, wel het vinkje; de kwartieren zijn er al
+    kaart = (await boards[URL_SYSTEEM].async_load(False))["views"][0]["cards"][0]
+    assert URL_KOSTEN not in boards and kaart["contracten"] is False
+    assert hass.states.get(kaart["costs"]).state == "off"
+    await hass.services.async_call("switch", "turn_on", {"entity_id": kaart["costs"]}, blocking=True)
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert URL_KOSTEN in boards
     assert (await boards[URL_SYSTEEM].async_load(False))["views"][0]["cards"][0]["contracten"] is True
     c = await _client(hass, hass_ws_client, "system-users")
@@ -166,6 +172,9 @@ async def test_family_fills_in_a_contract_and_sees_the_costs(
     # na een herstart staat het er nog
     assert await hass.config_entries.async_reload(e.entry_id)
     assert (await _ws(c, type="contracten/lees"))["result"]["contracten"][0]["inkoop_dal"] == 0.20
+    await hass.services.async_call("switch", "turn_off", {"entity_id": kaart["costs"]}, blocking=True)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert URL_KOSTEN not in boards
 
 
 async def test_dynamic_customer_sees_costs_right_away(recorder_mock, hass, admin, aioclient_mock, freezer, hass_ws_client):
@@ -191,4 +200,4 @@ async def test_no_costs_without_a_meter(hass, entry, admin):
     assert await async_setup_component(hass, "lovelace", {})
     await setup(hass, entry)
     assert URL_KOSTEN not in hass.data[LOVELACE_DATA].dashboards
-    assert build_systeem(lambda d, u: None, None)["views"][0]["cards"][0]["contracten"] is False
+    assert build_systeem(lambda d, u: "switch.x", None)["views"][0]["cards"][0]["costs"] is None

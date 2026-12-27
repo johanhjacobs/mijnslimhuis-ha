@@ -21,6 +21,7 @@ from homeassistant.helpers.json import json_bytes, json_fragment
 from . import koppelen
 from .const import (
     CHART_BOTH,
+    CONF_COSTS,
     CONF_DYNAMIC_PRICE,
     CONF_KIOSK,
     CONF_PRICE_START_CHART,
@@ -87,7 +88,8 @@ def build_start(r: Resolver, chart: str = CHART_BOTH, phases: Phases = Phases())
     })
 
 
-def build_systeem(r: Resolver, admin_id: str | None, phases: Phases = Phases(), kosten: bool = False) -> dict[str, Any]:
+def build_systeem(r: Resolver, admin_id: str | None, phases: Phases = Phases(),
+                  meter: bool = False, kosten: bool = False) -> dict[str, Any]:
     """Dashboard Systeem: één eigen kaart (custom:msh-systeem-card). Beheervelden ziet alleen het
     beheer-account, of iedereen als 'beheervelden tonen' aan staat; dat regelt de kaart zelf."""
     def ids(domain: str, **keys: str) -> dict[str, str | None]:
@@ -97,7 +99,8 @@ def build_systeem(r: Resolver, admin_id: str | None, phases: Phases = Phases(), 
         "type": f"custom:{SYSTEEM_CARD}", "admin_id": admin_id,
         "logo": f"{CARDS_URL}/logo.svg", "logo_dark": f"{CARDS_URL}/logo-donker.svg", "help_mail": HELP_MAIL,
         "phases_found": len(phases.items), "phases_disabled": phases.disabled,
-        "contracten": kosten,                            # blok Stroomcontract: tarieven voor het dashboard Kosten
+        # vinkje voor het dashboard Kosten (beheerveld), en als het aan staat het blok Stroomcontract met de tarieven
+        "costs": r("switch", "msh_switch_costs") if meter else None, "contracten": kosten,
         **ids("switch", remote_access="msh_switch_remote_access", show_admin="msh_switch_show_admin_fields",
               auto_updates="msh_switch_auto_updates", show_house="msh_switch_show_house_power",
               dynamic_price="msh_switch_dynamic_price", vat_sell="msh_switch_price_vat_sell",
@@ -309,10 +312,11 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
             return build_start(_resolver(hass), entry.options.get(CONF_PRICE_START_CHART, CHART_BOTH), phases())
 
         # zonder slimme meter of recorder zijn er geen kwartieren, en dus ook geen kosten
-        kosten = entry.runtime_data.kosten is not None and entry.runtime_data.hub.p1 is not None
+        meter = entry.runtime_data.kosten is not None and entry.runtime_data.hub.p1 is not None
+        kosten = meter and bool(entry.options.get(CONF_COSTS))
 
         async def build_systeem_() -> dict[str, Any]:
-            return build_systeem(_resolver(hass), await admin_user_id(), phases(), kosten)
+            return build_systeem(_resolver(hass), await admin_user_id(), phases(), meter, kosten)
 
         async def build_kosten_() -> dict[str, Any]:
             return build_kosten()
@@ -351,7 +355,7 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
             boards.append((URL_REGELS, "Slimme regels", "mdi:auto-mode", build_regels_, not apparaten))
         await _async_register_cards(hass)
         for url in set(ALLE_URLS) - {b[0] for b in boards}:
-            _remove_board(hass, lovelace.dashboards, url)   # dynamische prijzen, slimme regels of kiosk uitgezet, of geen meter meer
+            _remove_board(hass, lovelace.dashboards, url)   # dynamische prijzen, slimme regels, kiosk of kosten uitgezet
         for url, title, icon, build, alleen_beheer in boards:
             existing = lovelace.dashboards.get(url)
             paneel = hass.data.get(frontend.DATA_PANELS, {}).get(url)

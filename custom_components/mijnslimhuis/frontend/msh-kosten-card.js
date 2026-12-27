@@ -100,7 +100,7 @@ class MshKostenCard extends LitElement {
     const vak = (kleur, naam, bedrag, sub) => html`<div class="cijfer"><span class="lab"><i style="background:${kleur}"></i>${naam}</span>
       <span class="mid">${bekend ? bedrag : "–"}</span><span class="sub">${sub}</span></div>`;
     return html`<div class="cijfers">
-      <div class="cijfer samen"><span class="lab">${netto(t) < 0 ? "Samen verdiend" : "Samen"}</span><span class="big">${bekend ? euro(Math.abs(netto(t))) : "–"}</span></div>
+      <div class="cijfer samen"><span class="lab">${netto(t) < 0 ? "Samen verdiend" : "Samen"}${bekend && !this._data.contracten ? ", met dynamische prijzen" : ""}</span><span class="big">${bekend ? euro(Math.abs(netto(t))) : "–"}</span></div>
       ${vak(BUY, "Inkoop", euro(t.inkoop_eur), `${kwh(t.inkoop)} kWh`)}
       ${vak(SELL, "Verkoop", euro(-t.verkoop_eur), `${kwh(t.verkoop)} kWh`)}
       ${vak(VASTE, "Vaste kosten", euro(t.vast_eur), t.vast_eur < 0 ? "vermindering is hoger" : t.vast_eur ? "na vermindering" : "niet ingevuld")}
@@ -112,10 +112,15 @@ class MshKostenCard extends LitElement {
     const d = this._data, uit = [];
     const uren = (n) => (n < 4 ? `${n * 15} minuten` : `${fx(n / 4, n % 4 && n < 40 ? 1 : 0)} uur`);
     const knop = html`<button class="link" @click=${() => navigate(this._config.systeem_url || "/slimhuis-systeem")}>Naar Stroomcontract op Systeem</button>`;
-    if (!d.contracten && !d.dynamisch_aan) uit.push(html`<b>Vul je tarieven in.</b> Dan zie je hier ook wat je stroom kost. ${knop}`);
-    else if (t.zonder_tarief) {
-      uit.push(html`<b>Van ${uren(t.zonder_tarief)} is de prijs niet bekend.</b> Die tellen niet mee in de bedragen. ${d.contracten ? "Controleer de ingangsdatum van je contract. " : ""}${knop}`);
-    } else if (!d.contracten) uit.push(html`<b>Vaste kosten tellen nog niet mee.</b> Vul ze in bij je contract. ${knop}`);
+    if (!d.contracten) {
+      // zonder contract rekenen we met de bewaarde dynamische prijzen: bij een vast of variabel contract klopt dat niet
+      uit.push(t.kwartieren > t.zonder_tarief
+        ? html`<b>Deze bedragen zijn gerekend met dynamische prijzen.</b> Heb je een vast of variabel contract, dan kloppen ze niet. Vul je contract in, dan tellen ook de vaste kosten mee. ${knop}`
+        : html`<b>Vul je contract in.</b> Dan zie je hier ook wat je stroom kost. ${knop}`);
+    }
+    if (t.zonder_tarief && (d.contracten || t.kwartieren > t.zonder_tarief)) {
+      uit.push(html`<b>Van ${uren(t.zonder_tarief)} is de prijs niet bekend.</b> Die tellen niet mee in de bedragen. ${d.contracten ? html`Controleer de ingangsdatum van je contract. ${knop}` : nothing}`);
+    }
     if (t.ontbreekt) uit.push(html`<b>Van ${uren(t.ontbreekt)} zijn er geen metingen.</b> Het echte bedrag is dus hoger of lager.`);
     if (t.geschat) uit.push(html`Van ${uren(t.geschat)} is het verbruik geschat: het totaal klopt, de verdeling over de kwartieren niet precies.`);
     if (t.klok) uit.push(html`Je meter geeft normaal en dal niet apart door. We rekenen dal van 23:00 tot 07:00 en in het weekend.`);

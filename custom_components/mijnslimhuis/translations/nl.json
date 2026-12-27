@@ -252,6 +252,9 @@
       "smart_rules": {
         "name": "Slimme regels gebruiken"
       },
+      "costs": {
+        "name": "Kosten tonen"
+      },
       "kiosk": {
         "name": "Kiosk gebruiken"
       }
