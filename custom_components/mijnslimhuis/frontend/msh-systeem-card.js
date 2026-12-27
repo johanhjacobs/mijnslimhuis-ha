@@ -404,13 +404,14 @@ class MshSysteemCard extends LitElement {
       <div class="col">${this._mijnSlimHuis()}${this._sidebar()}${this._kioskBox()}</div>
       <div class="col">${this._settings()}${this._config.contracten ? html`<msh-contracten .hass=${this.hass}></msh-contracten>` : nothing}</div>
       <div class="col">${this._computer()}</div>
-    </div></div>`;
+    </div>${this._config.versie ? html`<div class="versie">Mijn Slim Huis ${this._config.versie}</div>` : nothing}</div>`;
   }
 
   static styles = [baseStyles, css`
     .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
     .col { display: flex; flex-direction: column; gap: 16px; }
     .col:empty { display: none; }
+    .versie { margin-top: 16px; text-align: center; font-size: 12px; color: var(--secondary-text-color); }
     .logo { display: block; padding: 2px 0 4px; }
     .logo img { width: 100%; max-width: 300px; height: auto; display: block; }
     .txt { font-size: 14px; line-height: 1.45; margin: 14px 0; color: var(--primary-text-color); }

@@ -1,5 +1,6 @@
 """Dashboards Start en Systeem."""
 import json
+from pathlib import Path
 
 from homeassistant.components.frontend import DATA_PANELS
 from homeassistant.components.lovelace.const import LOVELACE_DATA
@@ -100,6 +101,15 @@ def test_systeem_is_one_card_that_knows_the_admin():
         "switch.dyn", "number.op", "button.uit", "select.lev")
     assert card["logo"] == "/mijnslimhuis_static/logo.svg" and card["logo_dark"].endswith("logo-donker.svg") and card["help_mail"].startswith("mailto:")
     json.dumps(build_systeem(lambda d, u: None, None))
+
+
+async def test_systeem_shows_the_running_version(hass, entry, admin):
+    assert await async_setup_component(hass, "lovelace", {}) and await async_setup_component(hass, "frontend", {})
+    await setup(hass, entry)
+    await hass.async_block_till_done()
+    cfg = await hass.data[LOVELACE_DATA].dashboards[URL_SYSTEEM].async_load(False)
+    manifest = Path(__file__).parents[1] / "custom_components/mijnslimhuis/manifest.json"
+    assert cfg["views"][0]["cards"][0]["versie"] == json.loads(manifest.read_text())["version"]
 
 
 def test_phases_on_start_and_the_admin_option_on_systeem():
