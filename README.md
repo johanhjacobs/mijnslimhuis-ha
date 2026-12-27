@@ -6,7 +6,7 @@
 
 <p align="center">
   Eén integratie die van een kale Home Assistant een compleet, Nederlandstalig energiedashboard maakt:<br>
-  wat je huis nu doet, wat de zon brengt, wat stroom kost en hoe het met de computer gaat.
+  wat je huis nu doet, wat de zon brengt, wat je stroom kost en hoe het met de computer gaat.
 </p>
 
 <p align="center">
@@ -37,7 +37,7 @@
 Mijn Slim Huis de Kempen installeert Home Assistant bij mensen thuis. Deze integratie levert alles wat zo'n installatie nodig heeft in één onderdeel: sensoren, dashboards, beheer en updates. Een nieuwe versie komt bij iedereen vanzelf goed aan.
 
 - **Niets in te stellen voor de bewoner.** P1-meter, zonnepanelen en batterij komen uit het Energiedashboard van Home Assistant.
-- **Eigen dashboards.** Start, Stroomprijzen en Systeem zijn eigen kaarten (Lit, zelfgetekende SVG). Geen ApexCharts, card-mod of andere losse kaarten nodig.
+- **Eigen dashboards.** Start, Stroomprijzen, Kosten en Systeem zijn eigen kaarten (Lit, zelfgetekende SVG). Geen ApexCharts, card-mod of andere losse kaarten nodig.
 - **Voorspelbaar.** De integratie gebruikt precies wat in het Energiedashboard staat en gaat niet zelf gokken.
 - **Veilig beheer op afstand.** Het beheer-account is met één schakelaar dicht te zetten, of 24 uur open voor onderhoud.
 - **Alles in het Nederlands**, met prijzen in ct/kWh met komma en tijden als 04:00–05:00.
@@ -52,6 +52,7 @@ Mijn Slim Huis de Kempen installeert Home Assistant bij mensen thuis. Deze integ
 - [Dynamische stroomprijzen](#dynamische-stroomprijzen)
 - [Goedkoopste en duurste blokken in automations](#goedkoopste-en-duurste-blokken-in-automations)
 - [Beheer op afstand en updates](#beheer-op-afstand-en-updates)
+- [In ontwikkeling](#in-ontwikkeling): slimme regels, thuisbatterijen regelen en de kiosk
 - [Entiteiten](#entiteiten)
 - [Problemen oplossen](#problemen-oplossen)
 - [Ontwikkelen](#ontwikkelen)
@@ -78,15 +79,15 @@ Wat er nu gebeurt, de afgelopen 24 uur, de stroomprijs en de zon.
 - **Zon**: opgewekt vandaag, nog verwacht en morgen, met per uur gemeten tegenover verwacht.
 - **Fases** (standaard uit, beheerveld op Systeem): inkoop en verkoop van nu per fase (L1, L2, L3), als de P1-meter dat doorgeeft. Tik erop voor het verloop van alle fases in één grafiek (1, 6 of 24 uur), met een lichte band tot de hoogste en laagste meting zodat korte pieken zichtbaar blijven; tik op L1, L2 of L3 in de legenda om een fase te verbergen. De balk is vol bij 5000 W (zekering 25 A) of 7000 W (35 A, te kiezen op Systeem) en wordt daarboven rood. Bij een DSMR-meter staan de fasesensoren standaard uit; zet ze eerst aan bij het apparaat.
 
-| Geschiedenis | Afgelopen 24 uur | Zon |
+| Geschiedenis | Afgelopen 24 uur, met thuisbatterij | Zon |
 |:---:|:---:|:---:|
-| <img src="docs/images/start-historie.webp" alt="Historievenster" width="260"> | <img src="docs/images/start-24-uur.webp" alt="Afgelopen 24 uur" width="260"> | <img src="docs/images/start-zon.webp" alt="Zon vandaag, gemeten en verwacht per uur" width="260"> |
+| <img src="docs/images/start-historie.webp" alt="Historievenster" width="260"> | <img src="docs/images/start-24-uur-batterij.webp" alt="Afgelopen 24 uur: overdag laden uit de zon, 's avonds en 's nachts ontladen voor het huis" width="260"> | <img src="docs/images/start-zon.webp" alt="Zon vandaag, gemeten en verwacht per uur" width="260"> |
 
 ### Stroomprijzen
 
 Voor wie een dynamisch contract heeft. Bovenaan de prijs van nu, dan de goedkoopste (groen) en duurste (rood) blokken van 1 tot 6 uur op één tijdlijn met het verloop van de inkoopprijs erboven en het rendement ernaast (hoeveel procent goedkoper groen is dan rood), grafieken voor vandaag en morgen met de zon erboven, de cijfers van de dag en de prijsopbouw als watervaltrap. Onder 600 px breed schakelt de kaart naar een eenvoudiger telefoonindeling.
 
-Komt een prijs onder nul, dan staat dat op Start en Stroomprijzen bovenaan, ook al vooraf zodra de prijzen bekend zijn, en is het gemarkeerd onder de grafiek: magenta gestreept als verkopen geld kost, turquoise als stroom gebruiken geld oplevert. Zonder thuisbatterij gaat de melding bovenaan over verkopen alleen over de uren dat de zon op is. Met kleurenblind-vriendelijke kleuren is verkoop zwart-wit gestreept. De integratie stuurt batterijen niet aan.
+Komt een prijs onder nul, dan staat dat op Start en Stroomprijzen bovenaan, ook al vooraf zodra de prijzen bekend zijn, en is het gemarkeerd onder de grafiek: magenta gestreept als verkopen geld kost, turquoise als stroom gebruiken geld oplevert. Zonder thuisbatterij gaat de melding bovenaan over verkopen alleen over de uren dat de zon op is. Met kleurenblind-vriendelijke kleuren is verkoop zwart-wit gestreept. De melding schakelt zelf niets.
 
 <p align="center">
   <img src="docs/images/stroomprijzen.webp" alt="Dashboard Stroomprijzen op de computer" width="620">
@@ -96,9 +97,15 @@ Komt een prijs onder nul, dan staat dat op Start en Stroomprijzen bovenaan, ook 
 
 ### Kosten
 
+Wat de stroom echt kost, per dag, per maand en per jaar, met elk soort contract.
+
+| Per maand | Per kwartier | Contract |
+|:---:|:---:|:---:|
+| <img src="docs/images/kosten-maand.webp" alt="Kosten van een maand, met een balk per dag" width="260"> | <img src="docs/images/kosten-dag.webp" alt="Kosten van een dag per kwartier" width="260"> | <img src="docs/images/kosten-contract.webp" alt="Stroomcontracten per ingangsdatum op Systeem" width="260"> |
+
 Standaard uit; de bewoner of het beheer-account zet *Kosten tonen* aan op Systeem. Dan komt Kosten in de zijbalk en het blok *Stroomcontract* op Systeem. De kwartieren worden altijd bewaard, dus wie het later aanzet ziet ook de tijd ervoor.
 
-Wat de stroom kost, per dag, per maand en per jaar; tik op een dag voor de kwartieren. Er is een slimme meter (HomeWizard of DSMR) voor nodig, geen dynamisch contract. De bewoner vult bij *Stroomcontract* op Systeem per ingangsdatum zijn contract in: vast of variabel (enkel, of normaal en dal, met terugleververgoeding en terugleverkosten) of dynamisch, met per maand de vaste leveringskosten, de netbeheerkosten en de vermindering energiebelasting. Een nieuw tarief is een nieuwe regel, dus eerdere kosten veranderen niet mee. De knop *Tarieven invullen* op Systeem vult ook lege vaste leveringskosten en de vermindering in bij het dynamische contract dat nu geldt; netbeheerkosten vult de bewoner zelf in.
+Tik op een dag voor de kwartieren. Er is een slimme meter (HomeWizard of DSMR) voor nodig, geen dynamisch contract. De bewoner vult bij *Stroomcontract* op Systeem per ingangsdatum zijn contract in: vast of variabel (enkel, of normaal en dal, met terugleververgoeding en terugleverkosten) of dynamisch, met per maand de vaste leveringskosten, de netbeheerkosten en de vermindering energiebelasting. Een nieuw tarief is een nieuwe regel, dus eerdere kosten veranderen niet mee. De knop *Tarieven invullen* op Systeem vult ook lege vaste leveringskosten en de vermindering in bij het dynamische contract dat nu geldt; netbeheerkosten vult de bewoner zelf in.
 
 - Normaal en dal komen van de tellers in de meter zelf. Geeft de meter ze niet apart door, dan geldt dal van 23:00 tot 07:00 en in het weekend, en dat staat erbij.
 - Bij een dynamisch contract geldt de prijs die bij elk kwartier bewaard is.
@@ -309,7 +316,53 @@ De entiteit-id's hierboven zijn die van een Nederlandstalige installatie; zoek z
 
 De integratie praat met de Supervisor via `aiohasupervisor`, de client die Home Assistant zelf levert.
 
+### Zijbalk
+
+Voor een gebruiker die nog geen zijbalk heeft ingesteld, zet de integratie eenmalig **Start, Energie, Systeem** bovenaan en verbergt ze Mediabrowser en Takenlijst (voor niet-beheerders ook Logboek en Geschiedenis). Wat een gebruiker zelf instelt blijft ongemoeid. Een beheerder past de zijbalk van een ander aan in het blok Zijbalk op Systeem.
+
+## In ontwikkeling
+
+Deze onderdelen zitten in de integratie maar staan **standaard uit**. Aanzetten kan op Systeem, maar doe dat alleen in overleg met Mijn Slim Huis. Ze kunnen nog veranderen.
+
+### Slimme regels
+
+Laat apparaten vanzelf draaien als stroom goedkoop is. Geen AI, maar vaste regels die je kunt navertellen: aan in een groen blok, uit in een rood blok, en aan als er genoeg eigen zon over is.
+
+| Apparaat | Wat de regel doet |
+|---|---|
+| Boiler | uit in een rood blok |
+| Auto | laden in een groen blok, naar keuze klaar op een vaste tijd |
+| Vaatwasser (Home Connect) | start in een groen blok, nadat iemand hem heeft klaargezet |
+| Verwarming of warm water (elektrisch) | iets warmer in een groen blok, iets zuiniger in een rood blok |
+| Zonnepanelen | niet verkopen als dat geld kost |
+| Thuisbatterij | laden uit het net als inkoop onder nul is |
+| Seintje op de telefoon | bericht dat het een goed moment is voor de was |
+| Ander apparaat | aan of uit volgens de blokken |
+
+- Koppelen doet de beheerder op de pagina van de integratie met *Slim apparaat toevoegen*. Er zijn dynamische stroomprijzen voor nodig.
+- Een nieuw apparaat begint op **Meekijken**: het dashboard Slimme regels laat zien wat er zou gebeuren, maar er wordt nog niets geschakeld.
+- Bij uitzetten of verwijderen gaat alles terug naar hoe het stond.
+- Koppel nooit een koelkast, vriezer, medisch apparaat, cv-pomp of netwerkapparatuur.
+
+### Thuisbatterijen regelen
+
+De batterij levert aan het huis en niet aan het net: er wordt **niet gehandeld** in stroom. Laden uit het net gebeurt alleen als die stroom later een duurder uur vervangt, en het verschil groter is dan het verlies en de slijtage.
+
+- **Advies**: hoeveel kWh laden uit het net, wanneer bewaren en wanneer het huis voorzien. Laden uit het net laat ruimte voor zon die boven de *Zon-drempel* van Systeem uitkomt. Het advies kijkt alleen mee en stuurt niets aan. Nodig: slimme regels, dynamische prijzen en een batterij in het Energiedashboard.
+- **Zelf regelen** (na *Thuisbatterij toevoegen*, apart aan te zetten): nul op de meter, het laadplan volgen, en twee batterijen samen laten werken. Korte pieken slaat hij over. Is stroom duurder dan gemiddeld, dan volgt hij wat langer duurt; daarbij kan er even een beetje naar het net gaan, met een grens eraan. Bij een korte onderbreking, zoals een wolk, blijft hij op een laag pitje klaarstaan. Levert een batterij minder dan gevraagd, dan springt de andere bij.
+- **Grens op de inkoop**: bij laden uit het net blijft de inkoop onder een grens die je zelf instelt (standaard 5000 W). Meldt de meter elke fase en is na *Snelheid meten* bekend op welke fase elke batterij zit, dan geldt de grens per fase (5000 W bij 25 A, 7000 W bij 35 A).
+- **Overnemen en teruggeven**: *Regelen overnemen* op Slimme regels zet automatiseringen uit die dezelfde batterijen aansturen; *Teruggeven* zet ze weer aan.
+
+| Batterij | Hoe | Stand |
+|---|---|---|
+| Zendure SolarFlow | lokale API | in gebruik bij de eerste test |
+| Marstek Venus E versie 1 of 2 | kastje van Mijn Slim Huis op de RS485-poort; regelt weer zelf als Home Assistant of de wifi wegvalt | gebouwd, nog niet op een echte batterij getest |
+
 ### Kiosk (tablet aan de muur)
+
+<p align="center">
+  <img src="docs/images/kiosk.webp" alt="Kioskdashboard: stroom is nu duur, met wanneer het goedkoper wordt, het verbruik van nu, de slimme regels en het prijsverloop" width="700">
+</p>
 
 De kiosk is in ontwikkeling en staat standaard uit: een beheerder zet hem aan op **Systeem**, alleen in overleg met Mijn Slim Huis. Daarna komt de pagina **Kiosk** in de zijbalk.
 
@@ -357,10 +410,6 @@ Wanneer het scherm aan moet zijn, verschilt per huis. Dat regel je met een eigen
 | actie `mijnslimhuis.kiosk_wekken` | zet het scherm aan; herhaal hem elke halve minuut, en de kiosk houdt het scherm zelf aan; stop je ermee, dan gaat het vanzelf uit na het automatisch slot |
 | actie `mijnslimhuis.kiosk_bericht` | zet een `titel` en `tekst` in de strook onderaan het scherm, naar keuze met `geluid` en `wekken` |
 | gebeurtenis `mijnslimhuis_bericht` | een slimme regel heeft iets te melden, met `soort`, `apparaat`, `titel` en `tekst` |
-
-### Zijbalk
-
-Voor een gebruiker die nog geen zijbalk heeft ingesteld, zet de integratie eenmalig **Start, Energie, Systeem** bovenaan en verbergt ze Mediabrowser en Takenlijst (voor niet-beheerders ook Logboek en Geschiedenis). Wat een gebruiker zelf instelt blijft ongemoeid. Een beheerder past de zijbalk van een ander aan in het blok Zijbalk op Systeem.
 
 ## Entiteiten
 
@@ -413,8 +462,8 @@ Home Assistant bewaart details ongeveer tien dagen en daarna alleen uurtotalen. 
 | Slimme regels gebruiken (in ontwikkeling, standaard uit, alleen in overleg met Mijn Slim Huis) | switch |
 | Kosten tonen (standaard uit) | switch |
 | Kiosk gebruiken (in ontwikkeling, standaard uit, alleen in overleg met Mijn Slim Huis) | switch |
-| Advies voor de thuisbatterij: hoeveel kWh laden uit het net, wanneer bewaren en wanneer het huis voorzien. Laden uit het net laat ruimte voor zon die boven de *Zon-drempel* van Systeem uitkomt. Kijkt alleen mee en stuurt niets aan (met slimme regels, dynamische prijzen en een batterij in Energie) | sensor, number |
-| Thuisbatterijen regelen (Zendure SolarFlow met lokale API, of Marstek Venus E versie 1 of 2 met het kastje van Mijn Slim Huis op de RS485-poort; na *Thuisbatterij toevoegen* bij slimme regels): nul op de meter, twee batterijen in tegenfase en het laadplan. Korte pieken slaat hij over; is stroom duurder dan gemiddeld, dan volgt hij wat langer duurt, met een grens aan wat daarbij naar het net gaat. Bij een korte onderbreking, zoals een wolk, blijft hij op een laag pitje klaarstaan in plaats van te stoppen. Levert een batterij minder dan gevraagd, dan springt de andere bij. Bij laden uit het net blijft de inkoop onder een grens die je zelf instelt (standaard 5000 W). Meldt de meter elke fase en weet hij na *Snelheid meten* op welke fase elke batterij zit, dan geldt de grens per fase (5000 W bij 25 A, 7000 W bij 35 A). *Snelheid meten* laat zien hoe snel een batterij volgt. Standaard uit; met *Regelen overnemen* op Slimme regels gaan automatiseringen die dezelfde batterijen aansturen uit, met *Teruggeven* weer aan. Een Marstek regelt na teruggeven weer zelf, ook als Home Assistant of de wifi wegvalt | sensor |
+| Advies voor de thuisbatterij (met slimme regels, dynamische prijzen en een batterij in Energie; kijkt alleen mee) | sensor, number |
+| Thuisbatterijen regelen (in ontwikkeling, standaard uit; zie [Thuisbatterijen regelen](#thuisbatterijen-regelen)) | sensor |
 | 24 uur toegang geven, Tijdelijke toegang nu stoppen; Tijdelijke toegang tot | button; sensor |
 | Dynamische stroomprijzen tonen, Huisverbruik tonen, Feestelijk, Batterij tonen in Afgelopen 24 uur, Fases op Start tonen | switch |
 | Huis in energiestroom, Zekering per fase | select |
@@ -442,12 +491,16 @@ custom_components/mijnslimhuis/
 ├── __init__.py, hub.py          opstarten, het apparaat, bronnen zoeken
 ├── p1.py, battery.py, calc.py   P1, batterij, rekenwerk (zon, huisverbruik)
 ├── energy_link.py               Energiedashboard lezen en herstellen
-├── kwartieren.py                kWh en prijs per kwartier bewaren
-├── prices.py, tarieven.py       Nord Pool, stroomtarieven.json, blokken
+├── kwartieren.py, kosten.py     kWh en prijs per kwartier bewaren, contracten en kosten
+├── prices.py, tarieven.py, blokken.py   Nord Pool, stroomtarieven.json, groene en rode blokken
+├── regels.py, regelaar.py, koppelen.py, vaatwasser.py, ingrijpen.py   slimme regels
+├── laadplan.py, laadadvies.py   advies voor de thuisbatterij
+├── nulregeling.py, accusturing.py, zendure.py, marstek.py   thuisbatterijen regelen
+├── kiosk.py, kiosk_wekken.py    kiosk
 ├── access.py, updates.py, updater.py, system.py   beheer, updates, Supervisor
 ├── dashboards.py, sidebar.py, weer.py             dashboards, zijbalk, Met.no
 ├── sensor.py, binary_sensor.py, switch.py, select.py, number.py, button.py
-└── frontend/                    eigen kaarten (Lit): Start, Stroomprijzen, Systeem
+└── frontend/                    eigen kaarten (Lit): Start, Stroomprijzen, Kosten, Systeem, Slimme regels, Kiosk
 ```
 
 De kaarten worden door de integratie zelf geserveerd op `/mijnslimhuis_static/` en als module in de frontend geladen. Lit staat gebundeld in `frontend/lit.js`; hoe je die opnieuw maakt staat bovenin het bestand.
@@ -460,11 +513,11 @@ uv pip install --python .venv/bin/python -r requirements_test.txt
 .venv/bin/python -m pytest
 ```
 
-De tests laden de integratie in een echte Home Assistant, met een echt gebruikersaccount, het echte entiteitenregister en tijdsprongen. Ze raken geen echte Supervisor, Cloudflare of P1-meter. De testomgeving draait in het Engels: zoek entiteiten op via het register, niet op hun Nederlandse id. In GitHub Actions draaien hassfest, de HACS-controle en de tests bij elke push.
+De tests laden de integratie in een echte Home Assistant, met een echt gebruikersaccount, het echte entiteitenregister en tijdsprongen. Ze raken geen echte Supervisor, Cloudflare of P1-meter. De testomgeving draait in het Engels: zoek entiteiten op via het register, niet op hun Nederlandse id. In GitHub Actions draaien hassfest, de Marketplace-controle en de tests bij elke push.
 
 ### Releases
 
-- **Beta**: zet `version` in `manifest.json` op bijvoorbeeld `0.23.32-beta.1` en push naar `main`. De release-workflow maakt meteen een pre-release. De Marketplace toont die alleen met *Pre-release* aan, dus bewoners zien hem niet. Gebruik niet de korte vorm `0.23.32b1`: Home Assistant ziet `b2` niet als nieuwer dan `b1`, en de officiële versie niet als nieuwer dan de beta, dus dan verschijnt er geen update. Ga niet boven `beta.9`; hoog daarna de patch op. Van de beta's na de laatste officiële versie blijven alleen de nieuwste 5 releases staan; de workflow ruimt de rest op (tags blijven), want de Marketplace leest maar 30 releases.
+- **Beta**: zet `version` in `manifest.json` op bijvoorbeeld `0.23.32-beta.1` en push naar `main`. De release-workflow maakt meteen een pre-release. De Marketplace toont die alleen met *Pre-release* aan, dus bewoners zien hem niet. Gebruik niet de korte vorm `0.23.32b1`: Home Assistant ziet `b2` niet als nieuwer dan `b1`, en de officiële versie niet als nieuwer dan de beta, dus dan verschijnt er geen update. Van de beta's na de laatste officiële versie blijven alleen de nieuwste 5 releases staan; de workflow ruimt de rest op (tags blijven), want de Marketplace leest maar 30 releases.
 - **Officiële release**: een versie zonder `-beta`, via een pull request. Zodra Validate op `main` groen is, zet de workflow de tag `v<versie>` en maakt hij de release. Bij elke installatie verschijnt dan een update; na het bijwerken is een herstart nodig.
 
 ## Licentie
