@@ -273,12 +273,13 @@ class MshRegelsCard extends LitElement {
     zon = rond(zon); over = rond(over);
     const tijd = (b, e) => `${f.hm(b)} tot ${f.hm(e)}`, uit = [], grens = `boven jouw Zon-drempel van ${a.zon_drempel}\u00a0W`;
     if (stuk.length) {
-      uit.push(`Van ${stuk.map(([b, e]) => tijd(b, e)).join(" en van ")} komt de zon ${grens}. Dan is het ongeveer ${kwh(zon)}: ${over > 0 ? `${kwh(rond(zon - over))} voor je huis en ${kwh(over)} voor de batterij` : "alles voor je huis"}.`);
+      uit.push(`Van ${stuk.map(([b, e]) => tijd(b, e)).join(" en van ")} komt er ongeveer ${kwh(zon)} zon. ${over > 0 ? `Je huis gebruikt daarvan ${kwh(rond(zon - over))} (jouw Zon-drempel van ${a.zon_drempel}\u00a0W), ${kwh(over)} is voor de batterij` : "Dat is voor je huis"}.`);
     } else uit.push(`De zon komt niet ${grens}${a.zon_accu > 0 ? "" : " en is voor je huis"}.`);
     // eerst vol geladen en dan toch zon erbij: dat past omdat het huis er tussendoor stroom uit haalt
     const vol = deel.findIndex((d) => d.stand === "laden"), eerst = vol >= 0 && stuk.length && deel.slice(vol).find((d) => d.stand === "huis" && d.v < stuk[0][0]);
     if (a.zon_verkoop > 0) uit.push(`${kwh(a.zon_verkoop)} past er niet meer bij en verkoop je.`);
     else if (over > 0 && eerst) uit.push(`Dat past erbij, want van ${tijd(eerst.v, eerst.t)} draait je huis op de batterij.`);
+    if (stuk.length) uit.push("De zon buiten die uren gaat ook naar je huis.");
     return uit.join(" ");
   }
   /** Het plan in gewone zinnen. Een korte pauze (tot anderhalf uur) laten we uit de lijst, die staat wel in de balk. */
@@ -359,7 +360,7 @@ class MshRegelsCard extends LitElement {
       ${!st ? nothing : html`<div class="part"><h3>Het plan</h3>${deel.length ? html`${this._accuBalk(deel, a.zonuren)}${this._accuLijst(deel)}
         <p class="waarom">${a.uit_net > 0 ? `Goedkoop laden (${kwh(a.uit_net)}) scheelt je ongeveer ${euro(a.voordeel)}.` : `Dit scheelt je ongeveer ${euro(a.voordeel)}.`}</p>`
         : html`<p class="waarom">${a.tot ? "Stroom is de komende uren bijna overal even duur, dus extra laden loont niet. De batterij bewaart zon die over is en helpt je huis." : a.tekst}</p>`}
-        ${a.zon > 0 ? html`<div class="stuk zonnig"><i style="background:${SUN}"></i><span class="grow">Zon: ongeveer ${kwh(a.zon)}<div class="hint">${this._accuZon(a, deel, kwh)}</div></span></div>` : nothing}
+        ${a.zon > 0 ? html`<div class="stuk zonnig"><i style="background:${SUN}"></i><span class="grow">Zon (schatting): ongeveer ${kwh(a.zon)}<div class="hint">${this._accuZon(a, deel, kwh)}</div></span></div>` : nothing}
         ${a.tot ? html`<p class="hint">Verbruik van je huis: ongeveer ${kwh(a.verbruik)}. Zon en verbruik zijn schattingen tot ${timeFmt(this.hass).when(ms(a.tot)).replace("-", "\u2011").replace(" ", "\u00a0")}.</p>` : nothing}</div>`}
       ${this._admin ? this._accuBeheer(regelt) : nothing}
     </section>`;
