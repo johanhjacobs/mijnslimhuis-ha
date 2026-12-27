@@ -157,7 +157,7 @@ class MshKioskBeheerCard extends LitElement {
       ${this._select("Tablet", o.wake_tablet, [["", list.length ? "Niet gebruiken" : "Geen tablet gevonden"], ...list], (v) => this._set("wake_tablet", v))}
       ${o.wake_tablet ? html`<div class="field"><span class="grow">Scherm nu</span><span class="sel">${this._k.awake ? "aan" : "uit"}</span></div>
         ${this._k.hold ? html`<div class="field"><span class="grow">Scherm aan houden</span><span class="sel">${
-          { film: "actief", stroom: "actief, zonder tik", nee: "lukt nu niet, tik een keer op de tablet" }[this._k.hold]}</span></div>` : nothing}
+          { beide: "actief", film: "actief", stroom: "actief, zonder tik", nee: "lukt nu niet, tik een keer op de tablet" }[this._k.hold]}</span></div>` : nothing}
         <div class="btns"><button class="btn" ?disabled=${this._trying} @click=${async () => { this._trying = true; await this._try(); this._trying = false; this.requestUpdate(); }}><ha-icon icon="mdi:bell-ring-outline"></ha-icon>Proefbericht</button></div>${this._note("try")}
         ${this._k.screen ? html`<msh-scherm .hass=${this.hass} .entity=${this._k.screen}></msh-scherm>` : nothing}
         <p class="hint">De tablet gaat vanzelf uit en gaat aan met een melding. Zet daarvoor op de iPad: Instellingen, Toegankelijkheid, Begeleide toegang,

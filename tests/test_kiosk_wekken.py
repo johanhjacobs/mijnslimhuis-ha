@@ -1,6 +1,7 @@
 """Het scherm van de kiosk wekken met een actie, en berichten tonen, zonder onnodige meldingen."""
 import pytest
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed, async_mock_service
 
 from custom_components.mijnslimhuis.const import EVENT_BERICHT
@@ -82,12 +83,14 @@ async def test_stays_on_while_asked(kiosk):
     assert not kiosk.pushes
     assert kiosk.wekker.async_teken(True, "tik", "film")["keep"]
     await kiosk.actie("wekken")
-    kiosk.wekker.async_weg()                            # de pagina meldt zelf dat het scherm uitgaat
+    await kiosk.call("away")                            # een ander dan de kiosk telt niet
+    assert kiosk.wekker.in_beeld
+    kiosk.wekker.async_weg("stroom", 90)                # de pagina meldt zelf dat het scherm uitgaat
     assert not kiosk.wekker.in_beeld and not kiosk.pushes
     await kiosk.verder(10)
     assert kiosk.geluid == ["none"]
     await kiosk.verder(10, scherm=True)
-    assert kiosk.wekker.waardoor == {"waardoor": "automatisering"}
+    assert kiosk.wekker.waardoor == {"waardoor": "automatisering", "aanhouden": "stroom", "geladen": 90}
     await kiosk.verder(120, scherm=True)                # alarm aan: niemand vraagt meer, dus mag hij uit
     assert not kiosk.wekker.async_teken(True)["keep"]
     kiosk.wekker.async_weg()
@@ -229,3 +232,13 @@ async def test_screen_sensor_remembers_why(hass, kiosk):
     await kiosk.call("try")
     await kiosk.verder(10, scherm=True)
     assert stand()[:2] == ("on", "proefbericht")
+
+
+async def test_keep_after_restart(kiosk):
+    """Net na een herstart weet niemand nog of het scherm aan moet: dan verandert de pagina niets."""
+    kiosk.wekker.gestart = dt_util.utcnow()
+    assert kiosk.wekker.async_teken(True)["keep"] is None
+    await kiosk.verder(160, scherm=True)
+    assert kiosk.wekker.async_teken(True)["keep"] is False
+    await kiosk.actie("wekken")
+    assert kiosk.wekker.async_teken(True)["keep"] is True

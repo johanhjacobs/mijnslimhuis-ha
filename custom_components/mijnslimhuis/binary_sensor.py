@@ -242,7 +242,7 @@ class KioskScherm(BinarySensorEntity):
         return w.scherm if (w := self.hass.data.get(WEKKER)) is not None else None
 
     @property
-    def extra_state_attributes(self) -> dict[str, str]:
+    def extra_state_attributes(self) -> dict[str, Any]:
         return dict(w.waardoor) if (w := self.hass.data.get(WEKKER)) is not None else {}
 
 

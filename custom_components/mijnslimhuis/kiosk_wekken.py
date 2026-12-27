@@ -79,6 +79,8 @@ class Wekker:
         self.klonk: str | None = None                  # wie het laatste geluid speelde: pagina of melding
         self.laatste_geluid: dict[str, Any] | None = None  # hoe het laatste geluid ging, voor de beheerpagina
         self.vast: str | None = None                   # waarmee de pagina het scherm nu aan houdt, zie msh-wakker.js
+        self.geladen = 0                               # seconden sinds de pagina geladen is
+        self.gestart = dt_util.utcnow()
         self.mag_geluid: str | None = None             # laat de tablet geluid toe: altijd, tik (tot herladen) of nee
         self.scherm: bool | None = None                # aan of uit, voor de sensor met geschiedenis (None: nog niet bekend)
         self.waardoor: dict[str, str] = {}             # waarom het scherm aanging
@@ -227,11 +229,11 @@ class Wekker:
             self._meteen = async_call_later(self.hass, METEEN_NA, self._weer_aan)
 
     @callback
-    def async_weg(self) -> None:
+    def async_weg(self, vast: str | None = None, geladen: int = 0) -> None:
         """De pagina zegt zelf dat het scherm uitgaat. Dat scheelt wachten tot het volgende teken uitblijft."""
         if not self.scherm:
             return
-        self.teken = None
+        self.teken, self.vast, self.geladen = None, vast, geladen
         if self._uit is not None:
             self._uit()
         self._scherm_uit(dt_util.utcnow())
@@ -239,17 +241,24 @@ class Wekker:
     def _moet_aan(self) -> bool:
         return self.aan_het_werk and self.gevraagd is not None and dt_util.utcnow() - self.gevraagd < AANHOUDEN
 
+    def _houd_aan(self) -> bool | None:
+        """Voor de pagina. Net gestart en nog niets gehoord van de automatisering: weten we niet, dan verandert de pagina niets."""
+        if self.gevraagd is None and dt_util.utcnow() - self.gestart < AANHOUDEN * 2:
+            return None
+        return self._moet_aan()
+
     @callback
     def _weer_aan(self, _nu: datetime) -> None:
         """Het automatisch slot ging af terwijl een automatisering het scherm aan wil: meteen weer wekken."""
         self._meteen = None
         if self.in_beeld or not self._moet_aan():
             return
-        self.pogingen, self._aanhouden, self._reden = 0, True, {"waardoor": "automatisering"}
+        self.pogingen, self._aanhouden, self._reden = 0, True, {
+            "waardoor": "automatisering", "aanhouden": self.vast or "niet gevraagd", "geladen": self.geladen}
         self._wek(luid=False)
 
     @callback
-    def async_teken(self, app: bool, geluid: str | None = None, vast: str | None = None) -> dict[str, Any]:
+    def async_teken(self, app: bool, geluid: str | None = None, vast: str | None = None, geladen: int = 0) -> dict[str, Any]:
         """De pagina is in beeld. Antwoord: welk bericht hoort op het scherm."""
         nu = dt_util.utcnow()
         if app:                                        # een browser elders als kiosk zegt niets over de tablet
@@ -257,11 +266,11 @@ class Wekker:
             if self.pogingen and self.gewekt is not None:
                 self.uitslag = {"seconds": round((nu - self.gewekt).total_seconds()), "sound": self._met_geluid}
             self.teken, self.pogingen, self.mag_geluid = nu, 0, geluid
-            self.vast = vast
+            self.vast, self.geladen = vast, geladen
             if self._luid is not None:
                 self._luid()
                 self._luid = None
         b = self.bericht
         if b is not None and nu - b.sinds > BERICHT_GELDIG:
             b = self.bericht = None
-        return {"note": None if b is None else b.voor_pagina(), "keep": self._moet_aan()}
+        return {"note": None if b is None else b.voor_pagina(), "keep": self._houd_aan()}

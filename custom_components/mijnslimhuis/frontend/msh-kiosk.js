@@ -18,6 +18,7 @@ const BACK_AFTER = 2 * MIN;       // zo lang niet aangeraakt: terug naar het eer
 const HOLD = 3000, CORNER = 120;  // linksboven zo lang vasthouden: kioskmodus even uit
 const TAPS = 5, TAPS_IN = 3000;   // of zo vaak snel tikken
 const PAUSE_IDLE = 5 * MIN;       // daarna weer aan zodra het scherm zo lang niet is aangeraakt
+const KEEP_KEY = "mijnslimhuis_kiosk_aan", KEEP_FOR = 10 * MIN;
 const BEAT = 10000;               // zo vaak laten weten dat het scherm aan is (kiosk_wekken.py)
 const NOTE_ICONS = { vaatwasser: "mdi:dishwasher", seintje: "mdi:cellphone-message" };
 const RELOAD_HOUR = 4;            // elke nacht herladen, zodat een update van de kaarten aankomt
@@ -26,10 +27,18 @@ let opts = null, timer = null, paused = false, home = true, swapped = 0, swap = 
 let touched = 0;                  // laatst aangeraakt
 let beat = 0, shown = null, note = null, listening = false, chime = null, primed = false, free = null, hint = null, silent = false;   // laatste teken aan Home Assistant, laatst getoonde bericht
 // silent: het laatste bericht bleef stil. primed: na een tik mag het geluid, tot de pagina herlaadt. free: de tablet laat geluid altijd toe (null: nog niet geprobeerd)
-let keep = false;                 // Home Assistant wil dat het scherm aan blijft (kiosk_wekken)
+let keep = false, keepAt = 0;     // Home Assistant wil dat het scherm aan blijft (kiosk_wekken), en wanneer we dat het laatst hoorden
 let leaving = false;              // de pagina gaat weg (herladen), het scherm blijft aan
 const reload = () => { leaving = true; location.reload(); };
 const loaded = Date.now();
+// Herladen of herstart Home Assistant, dan blijft de laatste afspraak nog even staan. Anders is het scherm in die tijd al uit.
+try { const at = +sessionStorage.getItem(KEEP_KEY); if (loaded - at < KEEP_FOR) { keep = true; keepAt = at; } } catch (e) { /* privévenster */ }
+function setKeep(v) {                                  // null: Home Assistant is net gestart en weet het nog niet
+  if (v === null || v === undefined) return;
+  keep = v; keepAt = v ? Date.now() : 0;
+  try { if (v) sessionStorage.setItem(KEEP_KEY, String(keepAt)); else sessionStorage.removeItem(KEEP_KEY); } catch (e) { /* privévenster */ }
+}
+const holding = () => ({ hold: keep ? wakkerDoor() : undefined, age: Math.round((Date.now() - loaded) / 1000) });
 
 const ha = () => document.querySelector("home-assistant");
 const hass = () => ha()?.hass;
@@ -84,7 +93,7 @@ const inApp = () => !!(window.webkit?.messageHandlers?.externalBus || window.ext
 /** Het scherm gaat uit: zeg dat meteen, want het kan zijn dat het aan moet blijven. Niet bij herladen. */
 function sendAway() {
   if (!opts?.enabled || !inApp() || leaving || !hass()?.connected) return;
-  hass().callWS({ type: "mijnslimhuis/kiosk/away" }).catch(() => { /* al weg: dan merkt Home Assistant het na 25 s */ });
+  hass().callWS({ type: "mijnslimhuis/kiosk/away", ...holding() }).catch(() => { /* al weg: dan merkt Home Assistant het na 25 s */ });
 }
 
 /** Laat Home Assistant weten dat het scherm aan is. Slaapt de tablet, dan loopt dit niet en kan hij gewekt worden. */
@@ -93,8 +102,8 @@ async function sendBeat() {
   beat = Date.now();
   listen();
   try {
-    const r = await hass().callWS({ type: "mijnslimhuis/kiosk/alive", app: inApp(), sound: soundState(), hold: keep ? wakkerDoor() : undefined });
-    keep = !!r.keep;
+    const r = await hass().callWS({ type: "mijnslimhuis/kiosk/alive", app: inApp(), sound: soundState(), ...holding() });
+    setKeep(r.keep);
     if (renew(r.version)) return;                      // een bericht komt na het herladen
     if (r.note && r.note.id !== shown) showNote(r.note);
   } catch (e) { /* geen verbinding of nog niet gestart: volgende keer weer */ }
@@ -253,6 +262,7 @@ function strip(icon, title, text, sound) {
 function tick() {
   const now = Date.now(), d = new Date(now);
   if (now - beat > BEAT) sendBeat();
+  if (keep && now - keepAt > KEEP_FOR) keep = false;       // zo lang niets gehoord
   houdWakker(keep && !!opts?.enabled, !!chime && !chime.paused);
   if (paused && now - touched > PAUSE_IDLE) { paused = false; home = false; }
   askTap();

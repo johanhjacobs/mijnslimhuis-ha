@@ -70,6 +70,7 @@ OPTIONS: dict[str, tuple[Any, Any]] = {
     "note_for": (20, vol.All(int, vol.Range(5, 600))),         # seconden
 }
 DEFAULTS: dict[str, Any] = {k: v[0] for k, v in OPTIONS.items()}
+HOLD = ["beide", "film", "stroom", "nee"]                    # waarmee de pagina het scherm aan houdt (msh-wakker.js)
 PASSWORD = vol.All(str, vol.Length(min=MIN_PASSWORD))
 
 
@@ -276,7 +277,7 @@ async def ws_set(hass: HomeAssistant, connection: websocket_api.ActiveConnection
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/kiosk/alive", vol.Optional("app", default=False): bool,
                                   vol.Optional("sound"): vol.In(["altijd", "tik", "nee"]),
-                                  vol.Optional("hold"): vol.In(["film", "stroom", "nee"])})
+                                  vol.Optional("hold"): vol.In(HOLD), vol.Optional("age", default=0): vol.Coerce(int)})
 @websocket_api.async_response
 async def ws_alive(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Teken van de tablet dat het scherm aan is. Alleen van de kiosk zelf."""
@@ -285,10 +286,11 @@ async def ws_alive(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
         connection.send_error(msg["id"], websocket_api.ERR_NOT_ALLOWED, "Alleen voor de kiosk")
         return
     version = (await async_get_integration(hass, DOMAIN)).version
-    connection.send_result(msg["id"], {**wekker.async_teken(msg["app"], msg.get("sound"), msg.get("hold")), "version": str(version)})
+    connection.send_result(msg["id"], {**wekker.async_teken(msg["app"], msg.get("sound"), msg.get("hold"), msg["age"]), "version": str(version)})
 
 
-@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/kiosk/away"})
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/kiosk/away",
+                                  vol.Optional("hold"): vol.In(HOLD), vol.Optional("age", default=0): vol.Coerce(int)})
 @websocket_api.async_response
 async def ws_away(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """De tablet gaat slapen."""
@@ -296,7 +298,7 @@ async def ws_away(hass: HomeAssistant, connection: websocket_api.ActiveConnectio
     if user is None or wekker is None or connection.user.id != user.id:
         connection.send_error(msg["id"], websocket_api.ERR_NOT_ALLOWED, "Alleen voor de kiosk")
         return
-    wekker.async_weg()
+    wekker.async_weg(msg.get("hold"), msg["age"])
     connection.send_result(msg["id"])
 
 
