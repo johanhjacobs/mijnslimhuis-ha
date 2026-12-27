@@ -44,8 +44,8 @@ jobs:
       - name: Starten op de nieuwste Home Assistant
         if: steps.v.outputs.skip != 'true'
         run: |
-          pip install -q homeassistant
-          python tests/opstart/start.py
+          python -m venv /tmp/ha && /tmp/ha/bin/pip install -q homeassistant     # zonder venv start hij niet
+          /tmp/ha/bin/python tests/opstart/start.py
       - name: Release maken als die nog niet bestaat
         if: steps.v.outputs.skip != 'true'
         env:

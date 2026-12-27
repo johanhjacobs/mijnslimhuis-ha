@@ -52,5 +52,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.14"
-      - run: pip install homeassistant
-      - run: python tests/opstart/start.py
+      - run: python -m venv /tmp/ha && /tmp/ha/bin/pip install -q homeassistant     # zonder venv start hij niet
+      - run: /tmp/ha/bin/python tests/opstart/start.py
