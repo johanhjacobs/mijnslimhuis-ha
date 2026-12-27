@@ -379,6 +379,15 @@ Voor een gebruiker die nog geen zijbalk heeft ingesteld, zet de integratie eenma
 | Btw over teruglevering, Kleurenblind-vriendelijke kleuren | switch | |
 | Tarieven van Mijn Slim Huis invullen, Blokschema opnieuw plannen, Dynamische prijzen ophalen bij mijnslimhuis.nl | button | de laatste alleen op de apparaatpagina |
 
+**Kwartieren** (bij iedereen met een slimme meter)
+
+| Wat | Opmerking |
+|---|---|
+| sensor `Kwartieren bewaard tot` | attributen `vanaf`, `kwartieren`, `geschat` en `zonder_prijs` |
+| actie `mijnslimhuis.kwartieren` | geeft de bewaarde kwartieren en de totalen van een periode (`van`, `tot`), hooguit 32 dagen tegelijk; ook via de REST API met `?return_response` |
+
+Home Assistant bewaart details ongeveer tien dagen en daarna alleen uurtotalen. Daarom bewaart de integratie per kwartier blijvend de kWh inkoop, verkoop, zon en batterij, met de beursprijs. Staan de dynamische stroomprijzen aan, dan ook je eigen inkoop- en verkoopprijs van dat moment. De eerste keer wordt aangevuld wat Home Assistant nog heeft. Stond Home Assistant of de slimme meter uit, dan wordt het verbruik gelijk verdeeld over de gemiste kwartieren, met `geschat` erbij. De eigen prijs is per kWh: vaste kosten en de vermindering energiebelasting zitten er niet in. De gegevens blijven in Home Assistant, in `.storage/mijnslimhuis.kwartieren.db`, gaan mee in de backup en blijven staan als je de integratie verwijdert.
+
 **Systeem en beheer**
 
 | Entiteit | Soort |
@@ -418,6 +427,8 @@ custom_components/mijnslimhuis/
 ├── __init__.py, hub.py          opstarten, het apparaat, bronnen zoeken
 ├── p1.py, battery.py, calc.py   P1, batterij, rekenwerk (zon, huisverbruik)
 ├── energy_link.py               Energiedashboard lezen en herstellen
+├── kwartieren.py               kWh en prijs per kwartier bewaren
+├── kwartieren.py                kWh en prijs per kwartier bewaren
 ├── prices.py, tarieven.py       Nord Pool, stroomtarieven.json, blokken
 ├── access.py, updates.py, updater.py, system.py   beheer, updates, Supervisor
 ├── dashboards.py, sidebar.py, weer.py             dashboards, zijbalk, Met.no

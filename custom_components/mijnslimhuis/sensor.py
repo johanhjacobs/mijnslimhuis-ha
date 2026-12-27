@@ -15,6 +15,7 @@ from homeassistant.components.sensor import (
 from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfEnergy, UnitOfInformation, UnitOfPower, UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import (
     TrackStates,
@@ -31,6 +32,7 @@ from . import updates as upd
 from .const import DOMAIN, RES_HOUR
 from .coordinator import SystemCoordinator
 from .hub import MshHub
+from .kwartieren import KWARTIER, SIGNAL_KWARTIEREN, Kwartieren
 from .prices import BLOCK_HOURS, CHEAP, EXPENSIVE, PriceCoordinator, Slot, hourly, local_today
 from .laad_entiteiten import voeg_advies_toe, voeg_sturing_toe
 from .regel_entiteiten import voeg_toe
@@ -483,6 +485,41 @@ class AccessUntilSensor(SensorEntity):
         self.async_on_remove(self._access.async_add_listener(self.async_write_ha_state))
 
 
+class KwartierenSensor(SensorEntity):
+    """Tot wanneer inkoop en verkoop per kwartier bewaard zijn (zie kwartieren.py)."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_translation_key = "quarters_saved"
+    _attr_icon = "mdi:database-clock"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, kwartieren: Kwartieren, hub: MshHub) -> None:
+        self._kwartieren = kwartieren
+        self._attr_unique_id = "msh_quarters_saved"
+        self._attr_device_info = hub.device_info
+
+    @property
+    def available(self) -> bool:
+        return self._kwartieren.stand is not None
+
+    @property
+    def native_value(self) -> datetime | None:
+        laatste = (self._kwartieren.stand or {}).get("laatste")
+        return None if laatste is None else dt_util.utc_from_timestamp(laatste + KWARTIER)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        s = self._kwartieren.stand or {}
+        eerste = s.get("eerste")
+        return {"vanaf": None if eerste is None else dt_util.as_local(dt_util.utc_from_timestamp(eerste)).isoformat(),
+                "kwartieren": s.get("aantal"), "geschat": s.get("geschat"), "zonder_prijs": s.get("zonder_prijs")}
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_KWARTIEREN, self.async_write_ha_state))
+
+
 class DynamicPriceSensor(CoordinatorEntity[PriceCoordinator], SensorEntity):
     """Stroomprijs nu (EUR/kWh, inkoop of verkoop), met de prijzen van vandaag en morgen."""
 
@@ -652,6 +689,8 @@ async def async_setup_entry(
     for uid in () if data.prices else ("msh_dynamic_price", "msh_dynamic_price_sell", *BLOCK_SENSOR_IDS):
         if (eid := reg.async_get_entity_id("sensor", DOMAIN, uid)) is not None:
             reg.async_remove(eid)
+    if data.kwartieren is not None:
+        async_add_entities([KwartierenSensor(data.kwartieren, data.hub)])
     if data.prices is not None:
         async_add_entities([DynamicPriceSensor(data.prices, data.hub, sell) for sell in (False, True)])
         async_add_entities([PriceBlockSensor(data.prices, data.hub, k, h)

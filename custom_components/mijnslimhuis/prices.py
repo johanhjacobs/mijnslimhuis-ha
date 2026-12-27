@@ -93,6 +93,20 @@ def nordpool_entry(hass: HomeAssistant) -> ConfigEntry | None:
     return next((e for e in loaded if AREA in (e.data.get("areas") or [])), loaded[0] if loaded else None)
 
 
+async def async_fetch_day(hass: HomeAssistant, np_entry: ConfigEntry, day: date) -> list[Slot]:
+    """De beursprijzen van één dag uit de Nord Pool-integratie."""
+    response = await hass.services.async_call(
+        NORDPOOL, "get_prices_for_date",
+        {"config_entry": np_entry.entry_id, "date": day.isoformat(), "areas": [AREA], "currency": "EUR"},
+        blocking=True, return_response=True,
+    )
+    return parse((response or {}).get(AREA))
+
+
+def slot_at(slots: list[Slot], when: datetime) -> Slot | None:
+    return next((s for s in slots if s.start <= when < s.end), None)
+
+
 def hourly(slots: list[Slot], price: Any) -> list[tuple[datetime, float]]:
     """Gemiddelde prijs per heel uur (voor 'goedkoopste uur')."""
     hours: dict[datetime, list[float]] = {}
@@ -335,12 +349,7 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
         return resolve(dict(self.config_entry.options), self.catalog.catalog, day or local_today())
 
     async def _fetch(self, np_entry: ConfigEntry, day: date) -> list[Slot]:
-        response = await self.hass.services.async_call(
-            NORDPOOL, "get_prices_for_date",
-            {"config_entry": np_entry.entry_id, "date": day.isoformat(), "areas": [AREA], "currency": "EUR"},
-            blocking=True, return_response=True,
-        )
-        return parse((response or {}).get(AREA))
+        return await async_fetch_day(self.hass, np_entry, day)
 
     async def _async_update_data(self) -> dict[date, list[Slot]]:
         now = dt_util.utcnow()
@@ -382,6 +391,21 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
         self._older = {d: s for d, s in self._older.items() if s and d >= today - timedelta(days=10)}
         await self._plan_blocks(np_entry, today)
         return dict(self._cache)
+
+    async def async_kwartierprijs(self, start: datetime) -> dict[str, Any] | None:
+        """Beursprijs en eindprijzen van het kwartier dat dan begint, om te bewaren. None als de beursprijs ontbreekt."""
+        self._follow_catalog()                           # een nieuw tarief per 1 januari geldt meteen om middernacht
+        if (slots := self._cache.get(local_today(start))) is None:
+            if (np_entry := nordpool_entry(self.hass)) is None:
+                return None
+            slots = await self._slots_for(np_entry, local_today(start))
+        tariffs = self.tariffs(local_today(start))
+        billed = per_hour(slots) if tariffs.resolution == RES_HOUR else slots
+        market, slot = slot_at(slots, start), slot_at(billed, start)
+        if market is None or slot is None:
+            return None
+        return {"beursprijs": market.market, "inkoopprijs": self.buy(slot), "verkoopprijs": self.sell(slot),
+                "leverancier": tariffs.supplier, "afrekening": tariffs.resolution}
 
     # ---- voor de sensoren ----
     def current(self, now: datetime | None = None) -> Slot | None:

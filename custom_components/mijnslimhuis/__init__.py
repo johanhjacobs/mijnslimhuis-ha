@@ -24,6 +24,7 @@ from .dashboards import async_remove_dashboards, async_setup_dashboards
 from .hub import MshHub
 from .laadadvies import LaadAdviseur, geschikt
 from .kiosk import async_complete_options, async_setup_kiosk_acties, async_setup_kiosk_ws, async_start_wekker
+from .kwartieren import Kwartieren, async_setup_kwartieren_actie
 from .nordpool import async_setup_nordpool
 from .prices import PriceCoordinator
 from .ingrijpen import async_setup_ingrijpen
@@ -49,6 +50,7 @@ class MshData:
     nazorg: Regelaar | None = None                     # optie net uitgezet: alles terug naar gewoon
     laadadvies: LaadAdviseur | None = None             # thuisbatterij, het laadplan
     accusturing: AccuSturing | None = None             # gekoppelde batterijen; regelt pas na overnemen
+    kwartieren: Kwartieren | None = None               # kWh en prijs per kwartier bewaren
 
 
 type MshConfigEntry = ConfigEntry[MshData]
@@ -58,6 +60,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async_setup_kiosk_acties(hass)
     async_setup_ingrijpen(hass)
     async_setup_accu_ws(hass)
+    async_setup_kwartieren_actie(hass)
     return True
 
 
@@ -89,6 +92,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
         regelaar = Regelaar(hass, entry, hub, prices, mag=slim)
         await regelaar.async_start()
     entry.runtime_data = MshData(hub, coordinator, access, updater, prices, regelaar if slim else None, None if slim else regelaar)
+    if "recorder" in hass.config.components:
+        entry.runtime_data.kwartieren = Kwartieren(hass, entry, hub, prices)
+        entry.runtime_data.kwartieren.async_start()
     if slim and accus(entry):
         entry.runtime_data.accusturing = AccuSturing(hass, entry, hub)
         await entry.runtime_data.accusturing.async_start()

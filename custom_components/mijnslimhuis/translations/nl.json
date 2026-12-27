@@ -158,6 +158,9 @@
           "meten": "Meet de snelheid van de batterijen",
           "anders": "Gestopt: iets anders stuurt ook"
         }
+      },
+      "quarters_saved": {
+        "name": "Kwartieren bewaard tot"
       }
     },
     "binary_sensor": {
@@ -766,6 +769,20 @@
         "soort": {
           "name": "Soort",
           "description": "Bepaalt het plaatje, bijvoorbeeld vaatwasser. Mag leeg blijven."
+        }
+      }
+    },
+    "kwartieren": {
+      "name": "Kwartieren opvragen",
+      "description": "Geeft de bewaarde inkoop en verkoop per kwartier, met de prijs van dat kwartier en de totalen. Hooguit 32 dagen tegelijk.",
+      "fields": {
+        "van": {
+          "name": "Van",
+          "description": "Begin van de periode."
+        },
+        "tot": {
+          "name": "Tot",
+          "description": "Einde van de periode. Leeg: tot nu."
         }
       }
     }

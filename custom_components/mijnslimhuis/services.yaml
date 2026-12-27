@@ -24,3 +24,15 @@ kiosk_bericht:
       example: vaatwasser
       selector:
         text:
+
+kwartieren:
+  fields:
+    van:
+      required: true
+      example: "2027-01-01 00:00:00"
+      selector:
+        datetime:
+    tot:
+      example: "2027-02-01 00:00:00"
+      selector:
+        datetime:

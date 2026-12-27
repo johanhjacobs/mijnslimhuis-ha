@@ -158,6 +158,9 @@
           "meten": "Measuring battery speed",
           "anders": "Stopped: something else is controlling too"
         }
+      },
+      "quarters_saved": {
+        "name": "Quarters saved until"
       }
     },
     "binary_sensor": {
@@ -766,6 +769,20 @@
         "soort": {
           "name": "Kind",
           "description": "Sets the picture, for example vaatwasser (dishwasher). May be left empty."
+        }
+      }
+    },
+    "kwartieren": {
+      "name": "Get quarters",
+      "description": "Returns the saved import and export per quarter of an hour, with that quarter's price and the totals. At most 32 days at a time.",
+      "fields": {
+        "van": {
+          "name": "From",
+          "description": "Start of the period."
+        },
+        "tot": {
+          "name": "Until",
+          "description": "End of the period. Empty: until now."
         }
       }
     }
