@@ -54,7 +54,6 @@ OPTIONS: dict[str, tuple[Any, Any]] = {
     "hours": (3, vol.All(int, vol.In(BLOCK_HOURS))),           # lengte van het blok in het prijsvlak
     "ct": (True, bool),
     "tint": (False, bool),                                     # hele scherm in de kleur van de prijs
-    "tips": (True, bool),
     "control": (True, bool),                                   # tik op een apparaat: zelf ingrijpen (ingrijpen.py)
     "alert": (True, bool),                                     # bericht als een apparaat begint
     "clock": (True, bool),

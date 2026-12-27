@@ -116,7 +116,7 @@ class MshKioskCard extends LitElement {
       .map((b) => ({ s: ms(b.begin), e: ms(b.eind), k, maybe: !!b.verwacht }))));
   }
 
-  /** Wat het prijsvlak laat zien: {word, bg, fg, until, tip, next: [{word, bg, fg, s, e, maybe}]}. */
+  /** Wat het prijsvlak laat zien: {word, bg, fg, until, next: [{word, bg, fg, s, e, maybe}]}. */
   _moment() {
     const c = this._config, o = this._o, now = Date.now(), dark = this._dark, cb = this._st(c.colourblind)?.state === "on";
     const L = this._levels, neg = negColours(dark, cb), buy = this._slots(c.buy);
@@ -131,28 +131,24 @@ class MshKioskCard extends LitElement {
     // stappen vooruit: na een blok is het weer gewoon, tot het volgende blok
     const steps = parts.flatMap((p, i) => (parts[i + 1]?.s <= p.e ? [p] : [p, { s: p.e, e: parts[i + 1]?.s ?? null, k: "plain", maybe: p.maybe }]));
     const next = (o.price_by === "prijs" ? parts : steps).filter((p) => p.s > now).slice(0, 2).map((p) => ({ ...look(p.k), ...p }));
-    const m = { ...look(cur?.k || (o.price_by === "prijs" ? "n" : "plain")), until: cur?.e ?? null, next,
-      tip: ["cheap", "g2"].includes(cur?.k) ? "Goed moment om te wassen, te koken of te laden"
-        : ["dear", "d2"].includes(cur?.k) ? "Wacht nog even met grote apparaten" : "" };
+    const m = { ...look(cur?.k || (o.price_by === "prijs" ? "n" : "plain")), until: cur?.e ?? null, next };
     // onder nul gaat voor: dat is belangrijker dan het blok
     const at = (id) => this._slots(id).find((p) => p.s <= now && now < p.e);
     const under = (p) => p && Math.round(p.v * 10) < 0;
-    if (under(at(c.buy))) Object.assign(m, { word: "Stroom levert geld op", bg: neg.buy, fg: neg.buyText, until: null, tip: "Zet alles aan wat je wilt" });
-    else if (under(at(c.sell))) Object.assign(m, { word: "Verkopen kost geld", bg: neg.sell, fg: neg.sellText, until: null, tip: "Gebruik je zonnestroom zelf" });
+    if (under(at(c.buy))) Object.assign(m, { word: "Stroom levert geld op", bg: neg.buy, fg: neg.buyText, until: null });
+    else if (under(at(c.sell))) Object.assign(m, { word: "Verkopen kost geld", bg: neg.sell, fg: neg.sellText, until: null });
     return m;
   }
 
   _price(m) {
     if (!m) return nothing;
     const c = this._config, buy = this._num(c.buy), sell = this._num(c.sell);
-    const long = Math.max(...m.word.split(" ").map((w) => w.length), 6), lines = m.word.includes(" ") ? 3 : 1;
+    const long = Math.max(...m.word.split(" ").map((w) => w.length), 6), lines = m.word.includes(" ") ? 2 : 1;
     const big = this._o.size >= 180, next = m.next;   // grote cijfers: alleen wat er echt toe doet
     return html`<section class="t price ${big ? "big" : ""}" style="background:${m.bg};color:${m.fg}" @click=${() => this._open("prijzen")}><div class="in">
-      ${big ? nothing : html`<span class="s">Stroom is nu</span>`}
       <b class="word" style="--c:${long};--l:${lines}">${m.word}</b>
       <span class="m">${m.until && !(big && next.length) ? html`<span class="tot">tot ${this._when(m.until, true)}</span>` : nothing}${this._o.ct && buy !== null
         ? html`<span class="ct">${fx(buy * 100)} ct${sell !== null ? html`<span class="s"> · verkoop ${fx(sell * 100)}</span>` : nothing}</span>` : nothing}</span>
-      ${this._o.tips && m.tip && !big ? html`<span class="s tip">${m.tip}</span>` : nothing}
       <span class="rek"></span>
       ${next.length ? html`<div class="next" style="--w:${Math.max(...next.map((n) => n.word.length))}">${next.map((n) => html`<span class="s ${n.maybe ? "maybe" : ""}" style="background:${n.bg};color:${n.fg}">
         <b>${n.word}</b>vanaf ${this._from(n)}</span>`)}</div>` : nothing}
@@ -428,7 +424,7 @@ class MshKioskCard extends LitElement {
     // [groei, vlak]; wat uit staat of niets te melden heeft valt weg
     const some = (list) => list.filter(([, x]) => x !== nothing);
     const nu = [6, on("nu") ? this._now(hass) : nothing], price = [5, on("prijs") ? this._price(moment) : nothing];
-    const rule = [Math.max(1.9, 1.5 * Math.min(MAX_REGELS, rules.length)), on("regels") ? this._rulesTile(rules) : nothing];
+    const rule = [1.5 * (rules.length < 3 ? rules.length + 1 : Math.max(5, Math.min(MAX_REGELS, rules.length))), on("regels") ? this._rulesTile(rules) : nothing];
     const low = [[1.7, on("zon") ? this._solar() : nothing], [o.sensors.length > 3 ? 2.8 : 1.7, on("sensoren") ? this._sensors() : nothing]];
     const row = (g, list) => (list.length ? html`<div class="r x${list.length}" style="flex-grow:${g}">${list.map(([, x]) => x)}</div>` : nothing);
     const col = (list) => html`<div class="c">${list.map(([g, x]) => html`<div class="h" style="flex-grow:${g}">${x}</div>`)}</div>`;
@@ -464,15 +460,13 @@ class MshKioskCard extends LitElement {
     .in { height: 100%; display: flex; flex-direction: column; }
     /* elk cijfer: zo groot als de schuif zegt, maar nooit groter dan het vlak (--c = aantal tekens) */
     .price .in { padding: 4cqh 5cqw; gap: 1.5cqh; }
-    .price .word { font-weight: 700; letter-spacing: -.01em; font-size: min(calc(40px * var(--z)), calc(24cqh / var(--l)), calc(88cqw / var(--c) / .6)); line-height: 1.02; }
-    .price .s { font-size: min(calc(17px * var(--z)), 7.5cqh, 4.6cqw); } .price .m { font-size: min(calc(30px * var(--z)), 12cqh, 7cqw); font-weight: 500; }
+    .price .word { font-weight: 700; letter-spacing: -.01em; font-size: min(calc(40px * var(--z)), calc(27cqh / var(--l)), calc(88cqw / var(--c) / .6)); line-height: 1.02; }
+    .price .s { font-size: min(calc(17px * var(--z)), 10cqh, 4.6cqw); } .price .m { font-size: min(calc(30px * var(--z)), 17cqh, 7cqw); font-weight: 500; }
     /* grote cijfers: de prijs zelf groter dan het woord, op een eigen regel */
     .price.big .in { padding: 3cqh 5cqw; } .price.big .word { font-size: min(calc(28px * var(--z)), calc(20cqh / var(--l)), calc(70cqw / var(--c) / .6)); } .price.big .m { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .5em; font-size: min(calc(20px * var(--z)), 9cqh, 6cqw); }
     .price.big .ct { order: -1; flex-basis: 100%; margin: 0 !important; font-size: min(calc(56px * var(--z)), 32cqh, 19cqw); font-weight: 600; line-height: 1.05; white-space: nowrap; }
     .price.big .ct .s { font-size: min(calc(20px * var(--z)), 9cqh, 5cqw); }
     .price .ct { font-variant-numeric: tabular-nums; } .price .m .ct:not(:first-child) { margin-left: .5em; } .price .m .s { font-weight: 400; }
-    /* laag vlak, want er staan veel slimme regels onder: alleen wat er echt toe doet */
-    @container (min-aspect-ratio: 19/10) { .price:not(.big) .in > .s { display: none; } .price .word { font-size: min(calc(40px * var(--z)), calc(27cqh / var(--l)), calc(88cqw / var(--c) / .6)); } .price .m { font-size: min(calc(30px * var(--z)), 17cqh, 7cqw); } .price .s { font-size: min(calc(17px * var(--z)), 10cqh, 4.6cqw); } }
     .rek { flex: 1; }
     /* woord in een vaste kolom, dan staan de tijden recht onder elkaar */
     .next { display: grid; gap: min(6px, 1.5cqh); justify-content: start; font-variant-numeric: tabular-nums; }
