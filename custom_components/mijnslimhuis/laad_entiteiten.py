@@ -46,7 +46,7 @@ class LaadAdvies(_Basis, SensorEntity):
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = STANDEN
     # uit_net, voordeel en laadniveau gaan wel mee: daarmee is later te vergelijken met wat de batterij echt deed
-    _unrecorded_attributes = frozenset({"tekst", "verloop", "tot"})
+    _unrecorded_attributes = frozenset({"tekst", "verloop", "tot", "zonuren"})
 
     @property
     def native_value(self) -> str:

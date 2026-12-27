@@ -13,6 +13,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
@@ -20,6 +21,7 @@ from homeassistant.util import dt as dt_util
 from . import laadplan, nulregeling
 from .accusturing import AccuSturing
 from .battery import async_energy_sources
+from .const import CONF_SOLAR_THRESHOLD, DEFAULT_SOLAR_THRESHOLD, SIGNAL_SOLAR_THRESHOLD
 from .hub import MshHub
 from .laadplan import Accu, Plan, Uur
 from .prices import PriceCoordinator, local_today
@@ -28,6 +30,7 @@ from .solar_forecast import forecast_watts, hourly
 _LOGGER = logging.getLogger(__name__)
 
 LADEN, BEWAREN, HUIS, ZELF, ONBEKEND = "laden", "bewaren", "huis", "zelf", "onbekend"
+LEEG = "leeg"                                          # alleen in het verloop: er zit niets meer in, wachten op laden
 STANDEN = [LADEN, BEWAREN, HUIS, ZELF, ONBEKEND]
 STAND = {laadplan.LADEN: LADEN, laadplan.BEWAREN: BEWAREN, laadplan.HUIS: HUIS, laadplan.ZON: ZELF, laadplan.STIL: ZELF}
 
@@ -156,6 +159,7 @@ class LaadAdviseur:
             async_at_started(self.hass, self._tik),
             async_track_time_interval(self.hass, self._tik, ELKE),
             self.prices.async_add_listener(self.reken),
+            async_dispatcher_connect(self.hass, SIGNAL_SOLAR_THRESHOLD, self.reken),
         ]
 
     @callback
@@ -182,6 +186,10 @@ class LaadAdviseur:
     def zet_instelling(self, i: Instelling, waarde: float) -> None:
         self.hass.config_entries.async_update_entry(self.entry, options={**self.entry.options, i.sleutel: waarde})
         self.reken()
+
+    def drempel(self) -> float:
+        """Zon-drempel van Systeem (W): wat dit huis gewoonlijk gebruikt. Zon daarboven is voor de batterij."""
+        return float(self.entry.options.get(CONF_SOLAR_THRESHOLD, DEFAULT_SOLAR_THRESHOLD))
 
     def accu(self) -> Accu | None:
         inhoud, laden, ontladen, onder, boven, rendement, _ = (self.instelling(i) for i in INSTELLINGEN)
@@ -233,7 +241,7 @@ class LaadAdviseur:
             klok = dt_util.as_local(uur).hour
             zon = verwacht.get(uur, 0.0) / 1000 if verwacht else self._zon.get(klok, 0.0)
             uit.append(Uur(begin, delen[-1][3], sum(d[0] * d[1] for d in delen) / duur, sum(d[0] * d[2] for d in delen) / duur,
-                           (self._verbruik or {}).get(klok, 0.0) * duur, zon * duur))
+                           (self._verbruik or {}).get(klok, 0.0) * duur, zon * duur, self.drempel() / 1000 * duur))
         return uit
 
     # ---- rekenen ----
@@ -290,12 +298,18 @@ class LaadAdviseur:
         stand = STAND[plan.stappen[0].wat] if plan.loont else ZELF
         verloop: list[list[Any]] = []
         for s in plan.stappen if plan.loont else ():
-            wat = STAND[s.wat]
+            wat = LEEG if s.wat == laadplan.STIL and s.voorraad <= laadplan.KLEIN else STAND[s.wat]
             if verloop and verloop[-1][2] == wat:
                 verloop[-1][1], verloop[-1][3] = s.uur.eind.isoformat(), round(accu.procent(s.voorraad))
             else:
                 verloop.append([s.uur.begin.isoformat(), s.uur.eind.isoformat(), wat, round(accu.procent(s.voorraad))])
+        drempel = self.drempel()
+        naar_huis, naar_accu = sum(u.meteen for u in uren), sum(s.zon for s in plan.stappen)
         return stand, {
+            "zon_huis": round(naar_huis, 1), "zon_accu": round(naar_accu, 1),
+            "zon_verkoop": round(sum(u.zon for u in uren) - naar_huis - naar_accu, 1),
+            "zon_drempel": round(drempel),
+            "zonuren": [[u.begin.isoformat(), round(u.zon, 2)] for u in uren if u.zon / u.duur * 1000 > drempel],
             "tekst": tekst(plan, accu), "uit_net": round(plan.uit_net, 1), "voordeel": round(plan.voordeel, 2),
             "laadniveau": niveau, "verbruik": round(sum(u.verbruik for u in uren), 1), "zon": round(sum(u.zon for u in uren), 1),
             "tot": uren[-1].eind.isoformat(), "verloop": verloop,

@@ -72,6 +72,13 @@ async def test_advice_with_real_prices_and_statistics(recorder_mock, bronnen, hu
     assert huis.entry.options["battery_capacity"] == 5 and adviseur.accu().capaciteit == 5
     await huis.dienst("number", "set_value", "msh_number_battery_capacity", value=0)
     assert adviseur.accu().capaciteit == 10
+
+    # de Zon-drempel van Systeem is wat het huis gewoonlijk gebruikt: zon daarboven telt als over
+    assert adviseur.uren(dt_util.utcnow())[-1].nominaal == 1.0 and st.attributes["zonuren"] == []
+    await huis.dienst("number", "set_value", "msh_number_solar_threshold", value=200)
+    st = h.states.get(huis.eid("sensor", "msh_battery_advice"))
+    assert adviseur.uren(dt_util.utcnow())[-1].nominaal == 0.2
+    assert st.attributes["zon_drempel"] == 200 and st.attributes["zonuren"] and st.attributes["zon_accu"] > 0
     assert "input_select" not in opdrachten and set(opdrachten) <= {"number", "nordpool"}
 
     # optie uit: geen advies en geen instellingen meer

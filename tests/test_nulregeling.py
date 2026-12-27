@@ -48,10 +48,25 @@ def test_the_small_one_takes_short_changes_and_the_big_one_does_not_turn():
     p = Proef(GROOT, KLEIN)
     p.loop(300, -1500)                                                 # zon: de grote laadt
     assert p.w["groot"] < -1300 and p.w["klein"] == 0
-    p.loop(120, 700)                                                   # wolk: de kleine springt bij
+    p.loop(180, 700)                                                   # wolk: de kleine springt bij
     assert p.w["groot"] == 0 and p.w["klein"] == pytest.approx(650, abs=30) and p.r.hoofdrichting == -1
-    p.loop(120, -1500)
+    p.loop(180, -1500)
     assert p.w["groot"] < -1300 and p.w["klein"] == 0
+
+
+@pytest.mark.parametrize("duur", [False, True])
+def test_clouds_and_a_dryer_do_not_make_them_start_and_stop(duur):
+    p = Proef(GROOT, KLEIN)
+    p.loop(300, -1500, duur=duur)
+    stil = []
+    for _ in range(10):                                                # steeds 80 s vraag tussen de zon door
+        for watt in (600, -1500):
+            for _ in range(80):
+                p.loop(1, watt, duur=duur)
+                stil.append(p.w["groot"] == 0)
+    assert not any(stil) and p.w["klein"] == 0 and p.r.hoofdrichting == -1
+    p.loop(400, 0, duur=duur)                                          # niets te doen: dan stopt hij wel
+    assert not any(p.w.values())
 
 
 def test_the_big_one_turns_when_it_lasts():
@@ -61,7 +76,7 @@ def test_the_big_one_turns_when_it_lasts():
     assert p.r.hoofdrichting == 1 and p.w["groot"] > 1800
     p = Proef(GROOT, N.Toestel("klein", 3, 1000, 800, 60, 100))       # de kleine is leeg
     p.loop(300, -1500)
-    p.loop(200, 500)
+    p.loop(300, 500)
     assert p.w["groot"] == pytest.approx(450, abs=30)
 
 
