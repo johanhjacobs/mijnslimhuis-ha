@@ -5,6 +5,7 @@
 # Handmatig een tag pushen (git tag v0.x.y && git push origin v0.x.y) werkt ook nog.
 # Beta (bijv. 0.23.32-beta.1, niet 0.23.32b1: dan ziet de Marketplace de volgende beta niet): bij de push naar main een pre-release, zonder op
 # Validate te wachten, zodra hij start op de nieuwste Home Assistant. HACS toont die alleen met de schakelaar Pre-release aan; klanten zien hem niet.
+# De release notes zijn WIJZIGINGEN.md. Werk verzamelen gebeurt op de tak volgende: daar komt geen versie van.
 name: Release
 on:
   workflow_run:
@@ -58,9 +59,9 @@ jobs:
             echo "Release $TAG bestaat al, niets te doen."
           else
             if [ "$BETA" = true ]; then
-              gh release create "$TAG" --target "$SHA" --title "$TAG (beta)" --generate-notes --prerelease
+              gh release create "$TAG" --target "$SHA" --title "$TAG (beta)" --notes-file WIJZIGINGEN.md --prerelease
             else
-              gh release create "$TAG" --target "$SHA" --title "$TAG" --generate-notes
+              gh release create "$TAG" --target "$SHA" --title "$TAG" --notes-file WIJZIGINGEN.md
             fi
           fi
       # De Marketplace leest alleen de nieuwste 30 releases. Staan er meer beta's boven de laatste
