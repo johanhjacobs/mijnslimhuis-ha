@@ -135,7 +135,7 @@ async def test_take_over_and_give_back(huis):
     await huis.loop(60)
     assert huis.sturing.stand == S.REGELT and huis.groot.w == 550 and huis.klein.w == 0 and huis.groot.p["smartMode"] == 1
     huis.vraag = -1200
-    await huis.loop(60)
+    await huis.loop(120)
     assert huis.klein.w == -1200 and huis.groot.w == 0                       # tegenfase
     await huis.sturing.teruggeven()
     assert huis.aan() == {"regelt", "modus", "wekt_de_regelaar", "dagrapport", "lamp"} and huis.klein.w == huis.groot.w == 0

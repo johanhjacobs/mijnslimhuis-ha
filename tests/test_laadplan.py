@@ -58,13 +58,15 @@ def test_sun_above_the_nominal_use_keeps_room_even_when_the_average_use_is_highe
     _klopt(ruim, ACCU, 10)
     over = 0.4 + 0.5 + 0.1
     assert max(s.voorraad for s in vol.stappen[:6]) == pytest.approx(ACCU.ruimte)
-    assert max(s.voorraad for s in ruim.stappen[:6]) == pytest.approx(ACCU.ruimte - over * 0.8)
+    # wat hij voor de zon aan het huis levert maakt al een deel van de ruimte
+    ervoor = sum(s.huis for s in ruim.stappen[6:8])
+    assert max(s.voorraad for s in ruim.stappen[:6]) == pytest.approx(ACCU.ruimte - over * 0.8 + ervoor) and 0.4 < ervoor < 0.501
     assert sum(s.zon for s in ruim.stappen) == pytest.approx(over)
     # zon bewaren betekent niet dat het huis intussen de batterij leeg mag trekken
     assert [ruim.stappen[i].wat for i in (8, 9, 10)] == [L.BEWAREN] * 3
     # wat verkoop opbrengt telt niet mee, en betaalt het net ons om te laden dan mag hij vol
     assert L.maak([replace(u, nominaal=0.5, verkoop=0.17) for u in uren], ACCU, 10).uit_net == pytest.approx(ruim.uit_net)
-    assert L.plafond([replace(uren[0], inkoop=-0.01), *uren[1:]], ACCU) == ACCU.ruimte
+    assert L.plafond([replace(uren[0], inkoop=-0.01), *uren[1:]], ACCU, [0] * 24) == ACCU.ruimte
 
 
 def test_saves_the_battery_for_the_most_expensive_hours():

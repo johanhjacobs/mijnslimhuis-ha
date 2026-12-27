@@ -147,16 +147,18 @@ def waarden(uren: list[Uur], a: Accu, rest: float) -> list[Waarden]:
     return uit[::-1]
 
 
-def plafond(uren: list[Uur], a: Accu) -> float:
+def plafond(uren: list[Uur], a: Accu, levert: list[float]) -> float:
     """Tot hoever we uit het net laden in het eerste van deze uren: de zon die op de eerstvolgende zonnedag over is moet er
-    nog bij passen. Betaalt het net ons om te laden, dan mag hij vol."""
-    over, stil = 0.0, 0.0
-    for u in uren:
+    nog bij passen. Wat de batterij voor en tussen de zon aan het huis levert (`levert`, kWh per uur) maakt zelf al ruimte,
+    maar niet meer dan het huis gewoonlijk gebruikt. Betaalt het net ons om te laden, dan mag hij vol."""
+    erbij = nodig = stil = 0.0
+    for u, kwh in zip(uren, levert):
         stil = 0.0 if u.over > NUL else stil + u.duur
-        if over > 0 and stil >= NACHT:
+        if nodig > 0 and stil >= NACHT:
             break
-        over += min(u.over, a.laden * u.duur) * a.rendement
-    return a.ruimte if not uren or uren[0].inkoop < 0 else max(0.0, a.ruimte - over)
+        erbij += min(u.over, a.laden * u.duur) * a.rendement - min(kwh, u.nominaal)
+        nodig = max(nodig, erbij)
+    return a.ruimte if not uren or uren[0].inkoop < 0 else max(0.0, a.ruimte - nodig)
 
 
 def _stap(u: Uur, a: Accu, voorraad: float, w: Waarden, tot: float) -> Stap:
@@ -176,6 +178,14 @@ def _stap(u: Uur, a: Accu, voorraad: float, w: Waarden, tot: float) -> Stap:
         houden = sum(k for k, eur in w if eur > waard + NUL)
         eruit = min(kan_uit, max(0.0, voorraad - houden))
     return Stap(u, (totaal - van_zon) / a.rendement, van_zon / a.rendement, eruit, voorraad - eruit)
+
+
+def _loop(uren: list[Uur], a: Accu, voorraad: float, w: list[Waarden], tot: list[float]) -> list[Stap]:
+    uit: list[Stap] = []
+    for u, waard, hoogst in zip(uren, w, tot):
+        uit.append(_stap(u, a, voorraad, waard, hoogst))
+        voorraad = uit[-1].voorraad
+    return uit
 
 
 def vanzelf(uren: list[Uur], a: Accu, voorraad: float) -> list[Stap]:
@@ -205,10 +215,10 @@ def maak(uren: list[Uur], a: Accu, laadniveau: float) -> Plan:
         return Plan((), 0.0, False)
     # wat overblijft is voorzichtig geteld: zoveel als het goedkoopste uur. Zo laden we nooit voor een dag die we niet kennen
     rest = max(0.0, min(u.inkoop for u in uren) - SLIJTAGE)
-    voorraad, stappen = begin, []
-    for i, (u, w) in enumerate(zip(uren, waarden(uren, a, rest))):
-        stappen.append(_stap(u, a, voorraad, w, plafond(uren[i:], a)))
-        voorraad = stappen[-1].voorraad
+    w = waarden(uren, a, rest)
+    stappen = _loop(uren, a, begin, w, [a.ruimte] * len(uren))           # eerst zonder ruimte voor zon: wat levert hij dan?
+    levert = [s.huis for s in stappen]
+    stappen = _loop(uren, a, begin, w, [plafond(uren[i:], a, levert[i:]) for i in range(len(uren))])
     voordeel = kosten(gewoon, rest) - kosten(stappen, rest)
     slijtage = SLIJTAGE * (sum(s.huis for s in stappen) - sum(s.huis for s in gewoon))
     if voordeel - slijtage < MINSTENS:

@@ -29,6 +29,7 @@ TERUGKIJK_DUUR = 40                                    # s; duur: de middelste v
 TERUG_MAX, TERUG_PER_UUR = 100, 200                    # Wh; meer batterijstroom naar het net, dan weer gewoon regelen
 KLEINST = 25                                           # W; minder is stoppen
 BEGIN_NA = 8                                           # s; zo lang moet het duren voor een batterij begint
+SLUIMER, SLUIMER_LANG = 30, 90                          # W, en hoeveel s een batterij zo klaar blijft staan voor hij stopt
 DRAAI_NA = 60                                          # s; zo lang kan niemand helpen, dan draait de grote om
 DRAAI_NA_DEELS = 180                                   # s; de andere helpt al, maar het is niet genoeg
 RUST = 60                                              # s; zo lang blijft een batterij minstens in zijn richting
@@ -80,6 +81,7 @@ class NulRegeling:
     _hoofd: int = 0                                    # richting van de grootste
     _vraag_sinds: dict[int, float] = field(default_factory=dict)
     _tekort_sinds: float | None = None
+    _sluimert_sinds: float | None = None               # er is even niets te doen, één batterij blijft klaar staan
     _was: deque[tuple[float, dict[str, float]]] = field(default_factory=lambda: deque(maxlen=60))    # (tijd, vermogen per batterij)
     _per_fase: deque[tuple[float, dict[str, float]]] = field(default_factory=lambda: deque(maxlen=30))   # vraag van het huis per fase
     _vragen: deque[tuple[float, float]] = field(default_factory=lambda: deque(maxlen=30))   # (tijd, vraag van het huis)
@@ -100,7 +102,7 @@ class NulRegeling:
         for s in self._s.values():
             s.zet = 0
         self._vraag_sinds.clear()
-        self._tekort_sinds = None
+        self._tekort_sinds = self._sluimert_sinds = None
         return {t.id: 0 for t in self.toestellen}
 
     def stap(self, nu: float, net: float, metingen: Mapping[str, Meting], mag: str = NOM, doel: float = 100,
@@ -129,7 +131,7 @@ class NulRegeling:
         self._tel_terug(nu, min(max(0.0, -net), max(0.0, toen)))
         if mag == LADEN:
             self._vraag_sinds.clear()
-            self._tekort_sinds = None
+            self._tekort_sinds = self._sluimert_sinds = None
             uit = self._uit_het_net(nu, mee, metingen, doel, net_max, fasen)
         else:
             uit = self._nul(nu, mee, vraag, mag, duur and not self._te_veel)
@@ -189,14 +191,29 @@ class NulRegeling:
             for andere in (1, -1):
                 if andere != kant:
                     self._vraag_sinds.pop(andere, None)
-            if not kant or abs(vraag) < BEGIN or nu - self._vraag_sinds.setdefault(kant, nu) < BEGIN_NA:
-                return {}
+            if not kant or abs(vraag) < BEGIN or nu - self._vraag_sinds.setdefault(kant, nu) < BEGIN_NA or bezig:
+                return self._even_niets(nu, mee, mag)
         if bezig * kant > 0 and abs(nodig - abs(bezig)) <= MARGE and not self._klopt_niet(mee, mag):
             return {t.id: self._s[t.id].zet for t in mee}                # goed genoeg, niet blijven bijstellen
         if nodig < KLEINST or (kant > 0 and mag == BEWAREN):
             self._tekort_sinds = None
-            return {}
+            return self._even_niets(nu, mee, mag)
+        self._sluimert_sinds = None
         return self._verdeel(nu, mee, kant, nodig)
+
+    def _even_niets(self, nu: float, mee: list[Toestel], mag: str) -> dict[str, int]:
+        """Een wolk, of een droger die even uit is: niet meteen stoppen en weer starten. De batterij die het meeste deed blijft
+        op een laag pitje klaar staan. Dat spaart de schakelaars, en als het verder gaat is hij er meteen weer bij."""
+        bezig = [t for t in mee if self._s[t.id].zet]
+        if not bezig or self._klopt_niet(mee, mag):
+            self._sluimert_sinds = None
+            return {}
+        if self._sluimert_sinds is None:
+            self._sluimert_sinds = nu
+        if nu - self._sluimert_sinds >= SLUIMER_LANG:
+            return {}
+        t = max(bezig, key=lambda t: abs(self._s[t.id].zet))
+        return {t.id: SLUIMER if self._s[t.id].zet > 0 else -SLUIMER}
 
     def _klopt_niet(self, mee: list[Toestel], mag: str) -> bool:
         """Een batterij doet iets wat niet meer mag: leeg, vol, of er mag niets meer uit."""
