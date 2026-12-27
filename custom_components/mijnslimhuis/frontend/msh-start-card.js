@@ -258,7 +258,8 @@ class MshStartCard extends LitElement {
     return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${r} ${r} 0 ${(t1 - t0) * 240 > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
   }
 
-  /** Wijzer van min tot max; de boog kleurt van `zero` tot de waarde in `colour`. */
+  /** Wijzer van min tot max; de boog kleurt van nul tot de waarde in `colour`. De hele boog is net als het balkje altijd
+   *  5000 W, dus vanuit het midden 2500 W per kant (Johan 27-12). */
   // rim: kleuren van de zachte binnenrand, [links van nul, rechts van nul]; zonder rim de hele rand in `colour`.
   _gauge(label, v, min, max, colour, unit = "W", text = null, ends = ["0", "5 kW"], key = "", icon = null, info = null, infoLeft = false, rim = null) {
     const T = (x) => Math.min(1, Math.max(0, (x - min) / (max - min)));
@@ -302,7 +303,7 @@ class MshStartCard extends LitElement {
     const net = this._num(c.net);
     if (c.net && net !== null) {
       const ct = this._ctNow(net >= 0 ? c.buy : c.sell);   // prijs van nu linksboven (verkoop) of rechtsboven (inkoop), niet onder 10 W
-      tiles.push(this._gauge(net >= 0 ? "Inkoop nu" : "Verkoop nu", net, -MAX_W, MAX_W, Math.round(net) === 0 ? ZERO : net >= 0 ? BUY : SELL_TEXT,
+      tiles.push(this._gauge(net >= 0 ? "Inkoop nu" : "Verkoop nu", net, -MAX_W / 2, MAX_W / 2, Math.round(net) === 0 ? ZERO : net >= 0 ? BUY : SELL_TEXT,
         "W", null, ["verkoop", "inkoop"], "net", ICON.grid, Math.abs(net) >= 10 && ct !== null ? `${fx(ct, 1)} ct` : null, net < 0, [SELL_TEXT, BUY]));   // prijs aan de kant van inkoop of verkoop; zachte binnenrand per kant in zijn kleur
     }
     const sun = this._num(c.solar);
@@ -310,7 +311,7 @@ class MshStartCard extends LitElement {
     const bat = this._num(c.battery), soc = this._num(c.soc);
     if (c.battery && bat !== null) {
       const what = Math.abs(bat) < 10 ? "Batterij" : bat < 0 ? "Batterij laadt" : "Batterij ontlaadt";
-      tiles.push(this._gauge(what, -bat, -MAX_W, MAX_W, Math.round(bat) === 0 ? ZERO : bat < 0 ? BATT_CHARGE : BATT_DISCHARGE,
+      tiles.push(this._gauge(what, -bat, -MAX_W / 2, MAX_W / 2, Math.round(bat) === 0 ? ZERO : bat < 0 ? BATT_CHARGE : BATT_DISCHARGE,
         "W", null, ["ontladen", "laden"], "bat", ICON.battery, soc !== null ? `${Math.round(soc)}%` : null, true, [BATT_DISCHARGE, BATT_CHARGE]));   // laadniveau linksboven, laden rechts
     } else if (c.soc && soc !== null) {
       tiles.push(this._gauge("Batterij", soc, 0, 100, BATT_DISCHARGE, "%", String(Math.round(soc)), ["0", "100"], "soc", ICON.battery));
