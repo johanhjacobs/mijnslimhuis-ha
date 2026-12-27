@@ -155,13 +155,15 @@ class TariffsButton(ButtonEntity):
 class TariffsFillButton(ButtonEntity):
     """Voor de klant: de opslagen van de gekozen leverancier opnieuw invullen met de tarieven van
     mijnslimhuis.nl (het al opgehaalde bestand). Overschrijft eigen getallen; daarna volgen ze weer
-    automatisch nieuwe tarieven, tot de klant ze opnieuw aanpast."""
+    automatisch nieuwe tarieven, tot de klant ze opnieuw aanpast. Lege vaste kosten in het stroomcontract
+    (dashboard Kosten) gaan mee."""
 
     _attr_has_entity_name = True
     _attr_name = "Tarieven van Mijn Slim Huis invullen"
     _attr_icon = "mdi:auto-fix"
 
     def __init__(self, data: MshData, prices: PriceCoordinator) -> None:
+        self._data = data
         self._prices = prices
         self._attr_unique_id = "msh_button_tariffs_fill"
         self._attr_device_info = data.hub.device_info
@@ -173,6 +175,8 @@ class TariffsFillButton(ButtonEntity):
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="tariffs_no_supplier")
         self._prices.apply_catalog(everything=True)
         await self._prices.async_refresh()
+        if self._data.kosten is not None:
+            await self._data.kosten.async_vul_aan()
 
 
 class BlocksResetButton(ButtonEntity):

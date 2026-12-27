@@ -1,5 +1,6 @@
 """Kosten per kwartier, dag en maand, en de contracten die de bewoner invult."""
 from datetime import date, datetime, timedelta
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -13,8 +14,10 @@ from custom_components.mijnslimhuis.kwartieren import Opslag
 from custom_components.mijnslimhuis.tarieven import Tariffs, buy_price, sell_price
 
 from homeassistant.components.lovelace.const import LOVELACE_DATA
+from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 
+from .test_prices import CATALOG
 from .test_kwartieren import DYNAMISCH, _eigen_map, _enable_custom_integrations, _start, bronnen  # noqa: F401
 
 NL = ZoneInfo("Europe/Amsterdam")
@@ -214,3 +217,23 @@ def test_buy_and_sell_price_belong_together(inkoop, verkoop):
     t = Tariffs(0.02, 0.02, 0.11085, 21, False, "Zonneplan")
     assert any(round(buy_price(m / 1e5, t) * 100, 1) == inkoop and round(sell_price(m / 1e5, t) * 100, 1) == verkoop
                for m in range(0, 20000, 5))
+
+
+async def test_fill_button_only_fills_what_is_empty(recorder_mock, hass, admin, aioclient_mock, freezer):
+    tarieven = {**CATALOG, "leveranciers": [{**CATALOG["leveranciers"][0], "vaste_kosten_maand": 6.25}]}
+    with patch.dict(CATALOG, tarieven):
+        e, _ = await _start(hass, freezer, aioclient_mock, costs=True, **DYNAMISCH)
+    kosten, nu = e.runtime_data.kosten, {**DYN, "vanaf": "2026-12-27"}
+    knop = er.async_get(hass).async_get_entity_id("button", DOMAIN, "msh_button_tariffs_fill")
+
+    async def na_de_knop(*lijst):
+        await kosten.async_bewaar(list(lijst))
+        await hass.services.async_call("button", "press", {"entity_id": knop}, blocking=True)
+        return [(c["vast_maand"], c["netbeheer_maand"], c["vermindering_maand"]) for c in kosten.contracten]
+
+    assert await na_de_knop({**VAST, "vanaf": "2026-12-01"}, nu) == [(None, None, None), (6.25, None, 52.41)]
+    assert await na_de_knop({**nu, "vast_maand": 0, "netbeheer_maand": 45.85, "vermindering_maand": 50}) == [(0, 45.85, 50)]
+    assert await na_de_knop({**nu, "naam": "Andere Leverancier"}) == [(None, None, 52.41)]
+    assert await na_de_knop({**nu, "naam": "groen stroom"}) == [(6.25, None, 52.41)]
+    assert await na_de_knop({**VAST, "vanaf": "2026-12-01"}, DYN) == [(None, None, None)] * 2      # nu nog vast
+    assert await na_de_knop() == []

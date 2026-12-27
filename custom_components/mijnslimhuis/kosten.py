@@ -25,7 +25,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_DYNAMIC_PRICE, CONF_PRICE_SUPPLIER, DOMAIN
+from .const import CONF_COSTS, CONF_DYNAMIC_PRICE, CONF_PRICE_SUPPLIER, DOMAIN
 from .kwartieren import KWARTIER, Kwartieren
 
 _LOGGER = logging.getLogger(__name__)
@@ -219,6 +219,22 @@ class Kosten:
         jaar = min(max(vandaag.year, min(VERMINDERING)), max(VERMINDERING))
         return {"soort": DYNAMISCH if self.dynamisch_aan else VAST, "leverancier": s.naam if s else "",
                 "vast_maand": s.vaste_kosten_maand if s else None, "vermindering_maand": round(VERMINDERING[jaar] / 12, 2)}
+
+    async def async_vul_aan(self) -> None:
+        """De knop Tarieven invullen op Systeem: ook lege vaste kosten invullen in het contract dat nu geldt.
+        Alleen bij een dynamisch contract, en wat er al staat (ook een nul) blijft staan. Netbeheerkosten verschillen
+        per netbeheerder en aansluiting, die weten we niet."""
+        c = contract_op(self.contracten, dt_util.now().date())
+        if c is None or c["soort"] != DYNAMISCH or not self.entry.options.get(CONF_COSTS):
+            return
+        v, nieuw = self.voorstel(), dict(c)
+        if c["vermindering_maand"] is None:
+            nieuw["vermindering_maand"] = v["vermindering_maand"]
+        zelfde = c["naam"].strip().casefold() in ("", v["leverancier"].casefold())
+        if c["vast_maand"] is None and v["leverancier"] and zelfde:   # niet de kosten van een andere leverancier
+            nieuw["vast_maand"] = v["vast_maand"]
+        if nieuw != c:
+            await self.async_bewaar([nieuw if x is c else x for x in self.contracten])
 
     async def _lees(self, van: date, tot: date) -> tuple[list[dict[str, Any]], int | None, int]:
         zone = dt_util.get_default_time_zone()

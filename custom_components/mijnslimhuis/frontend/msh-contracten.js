@@ -35,6 +35,9 @@ class MshContracten extends LitElement {
     try { this._d = await this.hass.callWS({ type: "mijnslimhuis/contracten/lees" }); } catch (e) { this._d = { fout: e?.message || String(e) }; }
   }
 
+  /** Na de knop Tarieven invullen. Staat het formulier open, dan blijft staan wat daar is getypt. */
+  ververs() { return this._laad(); }
+
   async _bewaar(lijst) {
     try {
       const r = await this.hass.callWS({ type: "mijnslimhuis/contracten/bewaar", contracten: lijst });
@@ -101,7 +104,7 @@ class MshContracten extends LitElement {
       : html`<p class="hint">De prijs per kWh komt vanzelf uit Stroomprijzen, met de opslagen die je hierboven bij Stroomprijzen hebt ingesteld.</p>
         ${this._d.dynamisch_aan ? nothing : html`<p class="hint let">Zet daarvoor eerst Dynamische stroomprijzen tonen aan.</p>`}`}
       ${this._veld("vast_maand")}${this._veld("netbeheer_maand")}${this._veld("vermindering_maand")}
-      <p class="hint">Alleen voor stroom, inclusief btw. Wat je leeg laat, telt niet mee. De vermindering energiebelasting gaat van je kosten af. Netbeheerkosten heten op je contract soms bedragen voor diensten van de distributiesysteembeheerder.</p>
+      <p class="hint">Alleen voor stroom, inclusief btw. Wat je leeg laat, telt niet mee. De vermindering energiebelasting gaat van je kosten af. Netbeheerkosten verschillen per netbeheerder en aansluiting. Je vindt ze op je contract of rekening, soms als bedragen voor diensten van de distributiesysteembeheerder.</p>
       ${this._fout ? html`<p class="hint let" role="alert">${this._fout}</p>` : nothing}
       <div class="btns"><button class="btn" @click=${() => this._klaar()}><ha-icon icon="mdi:check"></ha-icon>Opslaan</button>
         <button class="btn quiet" @click=${() => { this._f = null; this._fout = ""; }}>Annuleren</button></div>
@@ -113,6 +116,8 @@ class MshContracten extends LitElement {
     const prijs = c.soort === "dynamisch" ? "dynamisch, prijs van het moment"
       : `inkoop ${ct(c.inkoop)}${c.inkoop_dal !== null ? ` / dal ${ct(c.inkoop_dal)}` : ""}, verkoop ${ct((c.verkoop || 0) - (c.verkoopkosten || 0))}${
         c.verkoop_dal !== null ? ` / dal ${ct(c.verkoop_dal - (c.verkoopkosten || 0))}` : ""}`;
+    const leeg = [["vast_maand", "vaste leveringskosten"], ["netbeheer_maand", "netbeheerkosten"], ["vermindering_maand", "vermindering energiebelasting"]]
+      .filter(([k]) => c[k] === null).map(([, naam]) => naam);
     if (this._weg === c.vanaf) {
       return html`<div class="ask"><span>Contract vanaf ${datum(c.vanaf)} weghalen? De kosten van die periode worden dan opnieuw berekend met het contract ervoor.</span>
         <span class="btns"><button class="btn danger" @click=${() => this._bewaar(this._d.contracten.filter((x) => x !== c))}>Ja, weghalen</button>
@@ -120,7 +125,8 @@ class MshContracten extends LitElement {
         ${this._fout ? html`<span class="hint let">${this._fout}</span>` : nothing}</div>`;
     }
     return html`<div class="item"><span class="grow"><span>${volgende ? `${datum(c.vanaf)} tot ${datum(volgende.vanaf)}` : `Vanaf ${datum(c.vanaf)}`}${c.naam ? html` <b>${c.naam}</b>` : nothing}</span>
-        <span class="hint">${prijs}</span></span>
+        <span class="hint">${prijs}</span>
+        ${leeg.length ? html`<span class="hint">Nog leeg: ${leeg.join(", ")}</span>` : nothing}</span>
       <button class="ib" aria-label="Aanpassen" title="Aanpassen" @click=${() => this._open(c)}><ha-icon icon="mdi:pencil-outline"></ha-icon></button>
       <button class="ib" aria-label="Weghalen" title="Weghalen" @click=${() => { this._weg = c.vanaf; this._fout = ""; }}><ha-icon icon="mdi:delete-outline"></ha-icon></button></div>`;
   }

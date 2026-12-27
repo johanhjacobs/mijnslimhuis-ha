@@ -82,7 +82,9 @@ class MshSysteemCard extends LitElement {
     if (!this._st(id)) return nothing;
     const press = async () => {
       this._ask = null;
-      if (await this._call(id, "button", "press")) this._flash(id, "Gedaan.");
+      if (!await this._call(id, "button", "press")) return;
+      this._flash(id, "Gedaan.");
+      if (id === this._config.tariffs_fill) this.renderRoot.querySelector("msh-contracten")?.ververs();
     };
     if (this._ask === id) {
       return html`<div class="ask"><span>${confirm}</span>
@@ -331,7 +333,8 @@ class MshSysteemCard extends LitElement {
           ${n({ entity: c.solar_threshold, name: "Zon-drempel", unit: "W", step: 100, decimals: 0, icon: "mdi:solar-power-variant" })}
           ${this._check(c.colourblind, "Kleurenblind-vriendelijke kleuren", "", "mdi:eye-outline")}
           <div class="btns">
-            ${this._button(c.tariffs_fill, "Tarieven invullen", "mdi:auto-fix", "De opslagen voor je leverancier opnieuw invullen met de tarieven van Mijn Slim Huis? Getallen die je zelf hebt aangepast worden overschreven.")}
+            ${this._button(c.tariffs_fill, "Tarieven invullen", "mdi:auto-fix", `De opslagen voor je leverancier opnieuw invullen met de tarieven van Mijn Slim Huis? Getallen die je zelf hebt aangepast worden overschreven.${
+              c.contracten ? " Lege vaste kosten in je stroomcontract worden ook ingevuld." : ""}`)}
           </div>${this._note(c.tariffs_fill)}
           ${adm && this._st(c.blocks_reset) ? html`<div class="part ${this._hid}"><div class="btns">
             ${this._button(c.blocks_reset, "Blokken opnieuw plannen", "mdi:calendar-refresh", "Alle goedkoopste en duurste blokken vergeten en opnieuw kiezen? Ook blokken die nu lopen.")}
