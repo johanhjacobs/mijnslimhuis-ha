@@ -77,6 +77,7 @@ class Supplier:
     geldig_vanaf: date | None = None
     bron: str | None = None
     resolutie: str | None = None    # "uur" of "kwartier"; None = onbekend
+    vaste_kosten_maand: float | None = None   # vaste leveringskosten, EUR per maand incl. btw; None = onbekend
 
 
 @dataclass
@@ -154,6 +155,7 @@ def parse_catalog(raw: Any) -> Catalog:
             terugleveropslag=_num(e.get("terugleveropslag")) or 0.0,
             btw_teruglevering=bool(e.get("btw_teruglevering", True)),
             geldig_vanaf=since, bron=e.get("bron"), resolutie=_resolution(e.get("resolutie")),
+            vaste_kosten_maand=_num(e.get("vaste_kosten_maand")),
         ))
     cat.bijgewerkt = raw.get("bijgewerkt")
     try:

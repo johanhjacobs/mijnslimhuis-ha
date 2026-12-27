@@ -52,7 +52,8 @@ VENSTER = 300                       # de statistiek van Home Assistant gaat per 
 MAX_KWH = 14.0                      # per kwartier; 3x80 A is 13,8 kWh, meer is een sprong in de meterstand
 STIL = 86400                        # seconden; langer niets van één omvormer of batterij: niet op hem wachten
 MAX_DAGEN = 32                      # zoveel tegelijk op te vragen
-SOORTEN = ("inkoop", "verkoop", "zon", "batterij_uit", "batterij_in")
+# *_dal is het deel van inkoop en verkoop dat de meter op daltarief telde (al meegeteld in inkoop en verkoop)
+SOORTEN = ("inkoop", "verkoop", "zon", "batterij_uit", "batterij_in", "inkoop_dal", "verkoop_dal")
 PRIJZEN = ("beursprijs", "inkoopprijs", "verkoopprijs", "leverancier", "afrekening")
 
 Kwh = dict[int, tuple[float, bool]]  # begin van het kwartier -> (kWh, geschat)
@@ -101,6 +102,10 @@ class Opslag:
             f"CREATE TABLE IF NOT EXISTS kwartier (start INTEGER PRIMARY KEY, {kwh}, beursprijs REAL, "
             "inkoopprijs REAL, verkoopprijs REAL, leverancier TEXT, afrekening TEXT, geschat TEXT NOT NULL DEFAULT '')"
         )
+        kolommen = {r["name"] for r in db.execute("PRAGMA table_info(kwartier)")}
+        for soort in SOORTEN:                            # bestand van een oudere versie: nieuwe kolommen erbij
+            if soort not in kolommen:
+                db.execute(f"ALTER TABLE kwartier ADD COLUMN {soort} REAL")
         return closing(db)
 
     def laatste(self, soorten: Iterable[str]) -> dict[str, int | None]:
@@ -118,7 +123,7 @@ class Opslag:
                     db.execute("INSERT OR IGNORE INTO kwartier (start) VALUES (?)", (start,))
                     db.execute(
                         f"UPDATE kwartier SET {soort} = ?, geschat = trim(geschat || ?) WHERE start = ? AND {soort} IS NULL",
-                        (kwh, f" {soort}" if geschat else "", start))
+                        (kwh, f" {soort}" if geschat and not soort.endswith("_dal") else "", start))
 
     def zonder_prijs(self, vanaf: int) -> list[int]:
         with self._open() as db:
@@ -188,6 +193,7 @@ class Kwartieren:
         uit: dict[str, list[str]] = {s: [] for s in SOORTEN}
         if self.hub.p1:
             uit["inkoop"], uit["verkoop"] = list(self.hub.p1.energy_import), list(self.hub.p1.energy_export)
+            uit["inkoop_dal"], uit["verkoop_dal"] = list(self.hub.p1.dal_import), list(self.hub.p1.dal_export)
         for bron in await async_energy_sources(self.hass) or []:
             for soort, veld, sleutel in (("zon", "solar", "stat_energy_from"), ("batterij_uit", "battery", "stat_energy_from"),
                                          ("batterij_in", "battery", "stat_energy_to")):
@@ -214,7 +220,8 @@ class Kwartieren:
 
         alle = {i for ids in bronnen.values() for i in ids}
         bekend = set(get_metadata(self.hass, statistic_ids=alle))
-        begin = min(vanaf.values())
+        # een teller die (nog) niets in de statistiek heeft, mag niet elke ronde alles opnieuw laten lezen
+        begin = min((vanaf[s] for s, ids in bronnen.items() if bekend.intersection(ids)), default=tot)
         rijen = statistics_during_period(
             self.hass, dt_util.utc_from_timestamp(begin - VENSTER), dt_util.utc_from_timestamp(tot), bekend, "5minute",
             {"energy": "kWh"}, {"sum"}) if bekend else {}

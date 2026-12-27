@@ -58,7 +58,7 @@ Mijn Slim Huis de Kempen installeert Home Assistant bij mensen thuis. Deze integ
 
 ## Dashboards
 
-De integratie zet drie dashboards in de zijbalk. Ze worden bij het openen samengesteld uit de entiteiten van die installatie, zijn alleen-lezen voor de bewoner en worden met elke nieuwe versie vanzelf bijgewerkt. Een onderdeel verschijnt alleen als de gegevens ervoor er zijn: zonder batterij geen batterijmeter, zonder dynamisch contract geen prijzen.
+De integratie zet haar dashboards in de zijbalk. Ze worden bij het openen samengesteld uit de entiteiten van die installatie, zijn alleen-lezen voor de bewoner en worden met elke nieuwe versie vanzelf bijgewerkt. Een onderdeel verschijnt alleen als de gegevens ervoor er zijn: zonder batterij geen batterijmeter, zonder dynamisch contract geen prijzen.
 
 De uitleg voor bewoners staat in de [handleiding op mijnslimhuis.nl](https://mijnslimhuis.nl/handleiding).
 
@@ -93,6 +93,15 @@ Komt een prijs onder nul, dan staat dat op Start en Stroomprijzen bovenaan, ook 
   &nbsp;
   <img src="docs/images/stroomprijzen-telefoon.webp" alt="Dashboard Stroomprijzen op de telefoon" width="250">
 </p>
+
+### Kosten
+
+Wat de stroom kost, per dag, per maand en per jaar; tik op een dag voor de kwartieren. Er is een slimme meter (HomeWizard of DSMR) voor nodig, geen dynamisch contract. De bewoner vult bij *Stroomcontract* op Systeem per ingangsdatum zijn contract in: vast of variabel (enkel, of normaal en dal, met terugleververgoeding en terugleverkosten) of dynamisch, met de vaste kosten per maand en de vermindering energiebelasting. Een nieuw tarief is een nieuwe regel, dus eerdere kosten veranderen niet mee.
+
+- Normaal en dal komen van de tellers in de meter zelf. Geeft de meter ze niet apart door, dan geldt dal van 23:00 tot 07:00 en in het weekend, en dat staat erbij.
+- Bij een dynamisch contract geldt de prijs die bij elk kwartier bewaard is.
+- Ontbrekende metingen, geschat verbruik en kwartieren zonder prijs staan bovenaan vermeld.
+- Niet meegerekend: gas, salderen (tot 2027) en bonussen van de leverancier.
 
 ### Systeem
 

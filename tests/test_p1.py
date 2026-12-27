@@ -22,6 +22,15 @@ async def test_homewizard_p1_found_by_unique_id(hass):
     assert p1.power_plus == (pwr.entity_id,)
 
 
+async def test_low_tariff_counter_of_homewizard(hass):
+    for key in ("import", "export", "import_t1", "import_t2", "export_t1", "export_t2"):
+        _add(hass, "homewizard", f"HWE-P1_abc_total_power_{key}_kwh", key)
+    _add(hass, "homewizard", "HWE-P1_abc_active_power_w", "power")
+    p1 = discover_p1(hass)
+    assert (p1.energy_import, p1.energy_export) == (("sensor.import",), ("sensor.export",))
+    assert (p1.dal_import, p1.dal_export) == (("sensor.import_t1",), ("sensor.export_t1",))
+
+
 async def test_homewizard_kwh_meter_is_not_a_p1(hass):
     """Een HomeWizard kWh-meter op de omvormer mag niet als hoofdmeter gelden."""
     _add(hass, "homewizard", "HWE-KWH1_abc123_total_power_import_kwh", "kwh_import")
