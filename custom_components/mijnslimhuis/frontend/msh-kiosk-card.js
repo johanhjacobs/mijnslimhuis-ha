@@ -423,7 +423,8 @@ class MshKioskCard extends LitElement {
     const main = cols ? html`<div class="r two" style="flex-grow:8">${col(left)}${col(right)}</div>`
       : [row(5 * Math.max(1, o.size / 150), some([price, nu])), row(1.6 + 0.8 * Math.min(4, rules.length || 1), some([rule, ...low]))];
     const empty = !left.length && !right.length && course === nothing;
-    return html`<div class="k ${dark ? "dark" : ""}" style="--z:${o.size / 100};${o.tint && moment ? `--bg:color-mix(in srgb, ${moment.bg} 45%, ${dark ? "#101214" : "#fff"})` : ""}">
+    // de prijskleur alleen op het hoofdscherm: de schermen na een tik houden de gewone achtergrond (--bg)
+    return html`<div class="k ${dark ? "dark" : ""}" style="--z:${o.size / 100};${o.tint && moment ? `background:color-mix(in srgb, ${moment.bg} 45%, ${dark ? "#101214" : "#fff"})` : ""}">
       ${this._top()}
       ${main}
       ${course === nothing ? nothing : html`<div class="r" style="flex-grow:${cols ? 1.5 : 2}">${course}</div>`}
