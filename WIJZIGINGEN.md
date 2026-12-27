@@ -6,3 +6,9 @@ beta en van de officiële versie. Per wijziging meteen een regel erbij. Na een o
 ### Slimme regels (in ontwikkeling)
 
 - **Eén warmtepomp voor warm water en verwarming.** Een warmtepomp doet één ding tegelijk, en het warme water gaat voor. Moet de verwarming daardoor wachten in een groen blok, dan haalt hij die tijd daarna in. Dat stopt als het huis warm genoeg is of als stroom duurder wordt. Een Luxtronik-warmtepomp (zoals Alpha Innotec) wordt vanzelf herkend.
+
+### Kiosk (tablet aan de muur)
+
+- **Meer slimme regels op het scherm.** Er passen nu vier tot zes apparaten op, met een kleiner prijsvlak. Wat bezig is staat bovenaan, daarna staan ze op volgorde van tijd. Heb je er meer, dan zie je de rest na een tik.
+- **Duidelijker waar het nu is in het prijsverloop.** Het verloop begint op het hele uur en een driehoekje wijst aan waar het nu is. Kwartieren die voorbij zijn, zijn lichter.
+- Lange namen zoals "Verwarming afwijking" passen nu helemaal, en bij een afwijking van nul staat er gewoon "Gewoon".
