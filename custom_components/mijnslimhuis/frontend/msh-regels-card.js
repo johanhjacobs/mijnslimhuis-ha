@@ -261,7 +261,7 @@ class MshRegelsCard extends LitElement {
     const st = this._st(id);
     if (!st) return nothing;
     const { min, max, step, unit_of_measurement: eenheid } = st.attributes;
-    return html`<div class="field"><span class="grow">${ACCU_VELD[i]}${i === 0 ? html`<div class="hint">0 = zoals in Energie</div>` : i === 6 ? html`<div class="hint">Huis en batterijen samen. De batterijen laden langzamer als het huis veel vraagt.</div>` : nothing}${this._note(id)}</span>
+    return html`<div class="field"><span class="grow">${ACCU_VELD[i]}${i === 0 ? html`<div class="hint">0 = zoals in Energie</div>` : i === 6 ? html`<div class="hint">Huis en batterijen samen. De batterijen laden langzamer als het huis veel vraagt. Dit geldt tot bekend is op welke fase elke batterij zit; dan telt de zekering per fase en verdwijnt dit veld. Kies daarvoor <b>Snelheid meten</b>.</div>` : nothing}${this._note(id)}</span>
       <span class="gr"><input type="number" inputmode="decimal" aria-label=${ACCU_VELD[i]} min=${min} max=${max} step=${step} .value=${OFF.includes(st.state) ? "" : String(Number(st.state))}
         @change=${(e) => this._zetAccu(id, e.target)}>${eenheid}</span></div>`;
   }
