@@ -39,6 +39,7 @@ RESULTAAT_WAARDE = "resultaat_waarde"                  # is dat een thermostaat:
 GEMETEN, INGESTELD = "gemeten", "ingesteld"
 PANELEN_MANIER, BERICHT_NAAR = "manier", "bericht_naar"
 TOESTEL = "toestel"                                    # bij Home Connect: id van het apparaat
+VERWARMING = "Verwarming"                              # standaardnaam bij het koppelen
 WARM_WATER = "hot_water"                               # zo noemt Luxtronik het als de warmtepomp warm water maakt
 KLAARZETTEN, REMOTE, KNOPJE = "klaarzetten", "remote", "knop"   # vaatwasser: waaraan zien we een nieuwe vaat? Leeg = remote
 
@@ -178,6 +179,17 @@ def bezig_sensor(hass: HomeAssistant, k: dict[str, Any]) -> str | None:
 def warm_water_bezig(hass: HomeAssistant, k: dict[str, Any]) -> bool:
     st = hass.states.get(bezig_sensor(hass, k) or "")
     return st is not None and st.state == WARM_WATER
+
+
+def is_afwijking(k: dict[str, Any]) -> bool:
+    """Verwarming: zijn de drie getallen een verschil, zoals 0,5 en -1 bij een groep thermostaten, en geen temperatuur?
+    Niemand stookt op 10 graden of lager, dus aan de getallen zelf is dat te zien."""
+    return k[SOORT] == WARMTE and DOEL_GEWOON in k and all(abs(float(k[v])) <= 10 for v in DOEL.values())
+
+
+def weergavenaam(k: dict[str, Any], naam: str) -> str:
+    """Hoe het apparaat overal heet. Alleen onze eigen standaardnaam vullen we aan; een zelfgekozen naam blijft staan."""
+    return f"{VERWARMING} afwijking" if naam == VERWARMING and is_afwijking(k) else naam
 
 
 def waarde_nu(hass: HomeAssistant, entiteit: str) -> float | None:

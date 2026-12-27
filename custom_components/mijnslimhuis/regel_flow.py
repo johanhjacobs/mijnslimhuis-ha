@@ -18,14 +18,14 @@ from .const import CONF_DYNAMIC_PRICE, CONF_SMART_RULES
 from .koppelen import (
     AAN_UIT, ACTIES_IN, ACTIES_UIT, ALLEEN_ALS, BERICHT_NAAR, DOEL, DOEL_GEWOON, ENTITEIT, EXTRA, EXTRA_WAARDE,
     GEMETEN, GETAL, GRADEN_HOGER, GRADEN_LAGER, HOOGSTE, INGESTELD, KEUZE, KLAARZETTEN, KNOP, KNOPJE, LAAGSTE, NAAM, PANELEN_MANIER,
-    REMOTE, RESULTAAT, RESULTAAT_WAARDE, SOORT, TERUG_KNOP, TOESTEL, VERMOGEN, WAARDE_IN, WAARDE_UIT, WANNEER, WARM, domein,
-    grenzen, resultaat, voorstel, waarde_nu, zelfde,
+    REMOTE, RESULTAAT, RESULTAAT_WAARDE, SOORT, TERUG_KNOP, TOESTEL, VERMOGEN, VERWARMING, WAARDE_IN, WAARDE_UIT, WANNEER, WARM, domein,
+    grenzen, resultaat, voorstel, waarde_nu, weergavenaam, zelfde,
 )
 from .vaatwasser import HOME_CONNECT, NODIG, entiteiten, vaatwassers
 
 EIGEN_ACTIES = "eigen_acties"                          # alleen een vinkje in het scherm, wordt niet bewaard
 NAMEN = {
-    regels.BOILER: "Boiler", regels.AUTO: "Laadpaal", regels.APPARAAT: "Apparaat", regels.WARMTE: "Verwarming",
+    regels.BOILER: "Boiler", regels.AUTO: "Laadpaal", regels.APPARAAT: "Apparaat", regels.WARMTE: VERWARMING,
     regels.ZON: "Zonnepanelen", regels.BATTERIJ: "Thuisbatterij", regels.SEINTJE: "Seintje op de telefoon",
     regels.VAATWASSER: "Vaatwasser",
 }
@@ -373,7 +373,8 @@ class SlimApparaatFlow(ConfigSubentryFlow):
 
     # ---- opslaan ----
     def _klaar(self) -> SubentryFlowResult:
+        titel = weergavenaam(self._k, self._k[NAAM])
         if self.source == SOURCE_RECONFIGURE:
             return self.async_update_and_abort(
-                self._get_entry(), self._get_reconfigure_subentry(), title=self._k[NAAM], data=self._k)
-        return self.async_create_entry(title=self._k[NAAM], data=self._k)
+                self._get_entry(), self._get_reconfigure_subentry(), title=titel, data=self._k)
+        return self.async_create_entry(title=titel, data=self._k)

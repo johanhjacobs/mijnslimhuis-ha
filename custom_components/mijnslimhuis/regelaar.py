@@ -182,6 +182,7 @@ class Regelaar:
                     self._oud.append(self._lees(Regel(sid, oud["titel"], oud["koppeling"]), oud))
                     r.gezet, r.geheugen, r.voor, r.hand, r.zon_aan, r.al_uit = None, None, None, None, False, False
                     r.nieuwe_vaat, r.sla_over, r.afmaken, r.graden = False, None, None, _graden_uit(k)
+            r.titel = koppelen.weergavenaam(r.nu, sub.title)
             self.regels[sid] = r
         for sid, oud in bekend.items():
             self._oud.append(self._lees(Regel(sid, oud["titel"], oud["koppeling"]), oud))

@@ -706,3 +706,46 @@ async def test_finishing_never_lasts_for_hours_and_only_watches_when_asked(pomp)
     for _ in range(18):
         waar = await pomp.doet("hot_water", 10)
     assert waar == (50, "gewoon")
+
+
+# ---- verwarming met een afwijking (groep thermostaten) heet ook zo ----
+
+AFWIJKING = {**WATER, K.NAAM: "Verwarming", K.DOEL_GROEN: 0.5, K.DOEL_GEWOON: 0, K.DOEL_ROOD: -1}
+
+
+@pytest.mark.parametrize(("k", "naam"), [
+    (AFWIJKING, "Verwarming afwijking"),
+    ({**AFWIJKING, K.NAAM: "Vloer boven"}, "Vloer boven"),                                   # zelfgekozen naam blijft staan
+    ({**AFWIJKING, K.DOEL_GROEN: 21, K.DOEL_GEWOON: 20, K.DOEL_ROOD: 19}, "Verwarming"),     # echte temperaturen
+    ({**WARMTE, K.NAAM: "Verwarming"}, "Verwarming"),
+])
+async def test_heating_offset_is_named_as_such_everywhere(huis, k, naam):
+    from custom_components.mijnslimhuis.dashboards import URL_KIOSK
+    assert await async_setup_component(huis.hass, "lovelace", {})
+    await huis.start(k, kiosk=True)
+    assert huis.regel().titel == naam
+    status = huis.eid("sensor", f"msh_regel_{huis.regel().id}_status")
+    assert huis.hass.states.get(status).name.startswith(naam)
+    apparaten = dr.async_entries_for_config_entry(dr.async_get(huis.hass), huis.entry.entry_id)
+    assert [x.name for x in apparaten if (DOMAIN, f"regel_{huis.regel().id}") in x.identifiers] == [naam]
+    for url in (URL_REGELS, "slimhuis-kiosk"):
+        config = await huis.hass.data[LOVELACE_DATA].dashboards[url].async_load(False)
+        assert f'"naam": "{naam}"' in json.dumps(config)
+
+
+async def test_heating_offset_gets_its_name_when_coupled(huis):
+    await huis.start()
+    huis.hass.states.async_set("number.groepsoffset", "0", {"min": -5, "max": 5, "step": 0.5})
+    flows = huis.hass.config_entries.subentries
+    res = await _loop(huis, "warmte", {K.NAAM: "Verwarming", K.ENTITEIT: "number.groepsoffset"},
+                      {K.DOEL_GROEN: 0.5, K.DOEL_GEWOON: 0, K.DOEL_ROOD: -1}, {})
+    assert res["type"] == "create_entry" and res["title"] == "Verwarming afwijking"
+    await huis.hass.async_block_till_done()
+    sid = huis.regel().id
+    huis.hass.states.async_set("number.temperatuur", "20", {"min": 5, "max": 30, "step": 0.5})
+    res = await flows.async_init((huis.entry.entry_id, SUBENTRY), context={"source": "reconfigure", "subentry_id": sid})
+    for stap in ({K.NAAM: "Verwarming", K.ENTITEIT: "number.temperatuur"}, {K.DOEL_GROEN: 21, K.DOEL_GEWOON: 20, K.DOEL_ROOD: 19}, {}):
+        res = await flows.async_configure(res["flow_id"], stap)
+    assert res["reason"] == "reconfigure_successful"
+    await huis.hass.async_block_till_done()
+    assert huis.regel().titel == "Verwarming"
