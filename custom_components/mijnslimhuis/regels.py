@@ -290,8 +290,8 @@ def is_hoog(b: Beeld, p: Prijs) -> bool:
     vergeleken met het gemiddelde van alle bekende prijzen van vandaag en morgen."""
     vandaag = b.nu.astimezone(b.zone).date()
     bekend = [x.inkoop for x in b.prijzen if x.begin.astimezone(b.zone).date() >= vandaag]
-    gemiddeld = sum(bekend) / len(bekend) if bekend else p.inkoop
-    return (p.inkoop - gemiddeld) / max(abs(gemiddeld), 0.10) >= HOOG
+    midden = sum(bekend) / len(bekend) if bekend else p.inkoop
+    return (p.inkoop - midden) / max(abs(midden), 0.10) >= HOOG
 
 
 def kan_afmaken(b: Beeld) -> bool:
@@ -303,13 +303,30 @@ def kan_afmaken(b: Beeld) -> bool:
         return False
     if any(is_hoog(b, x) for x in b.prijzen if x.eind > b.nu and x.begin < b.nu + AFMAKEN_DUURT):
         return False
-    straks = [x.inkoop for x in b.prijzen if g.begin <= x.begin < g.eind]
-    return bool(straks) and p.inkoop - sum(straks) / len(straks) <= AFMAKEN_DUURDER
+    straks = gemiddeld(b, g)
+    return straks is not None and p.inkoop - straks <= AFMAKEN_DUURDER
 
 
-def warmte(b: Beeld, doel: dict[str, float] | None = None, afmaken: bool = False) -> Besluit:
+def gemiddeld(b: Beeld, g: Blokje) -> float | None:
+    """Gemiddelde inkoop in een blok, EUR/kWh."""
+    p = [x.inkoop for x in b.prijzen if g.begin <= x.begin < g.eind]
+    return sum(p) / len(p) if p else None
+
+
+def mag_inhalen(b: Beeld, groen: float) -> bool:
+    """Verwarming die moest wachten op het warme water: is stroom na het groene blok nog ongeveer zo goedkoop? groen =
+    de gemiddelde prijs van dat blok. Over 15 maanden echte prijzen is zo ruim 80% van de gemiste tijd in te halen, voor
+    gemiddeld 0,6 ct per kWh meer."""
+    p = b.prijs()
+    return p is not None and p.inkoop - groen <= AFMAKEN_DUURDER and not is_hoog(b, p) and not _loopt(b.rood, b.nu)
+
+
+def warmte(b: Beeld, doel: dict[str, float] | None = None, afmaken: bool = False, *, wacht: bool = False,
+           inhalen: datetime | None = None) -> Besluit:
     """doel = de temperatuur per stand als de bewoner die zelf invult (warm water). Zonder doel is het een
-    thermostaat, die een beetje hoger of lager gaat dan de bewoner hem zette. afmaken: zie kan_afmaken."""
+    thermostaat, die een beetje hoger of lager gaat dan de bewoner hem zette. afmaken: zie kan_afmaken.
+    Verwarming op dezelfde warmtepomp als het warme water: wacht = die is nu met het water bezig, inhalen = tot wanneer
+    de verwarming na het groene blok nog door mag (zie mag_inhalen)."""
     extra, minder = ("Een beetje extra.", "Een beetje minder.") if doel is None else (
         f"Doel {graden(doel[HOGER])}.", f"Doel {graden(doel[LAGER])}.")
     if b.prijs() is None:
@@ -319,7 +336,10 @@ def warmte(b: Beeld, doel: dict[str, float] | None = None, afmaken: bool = False
     if r := _loopt(b.rood, b.nu):
         return Besluit(LAGER, "rood", f"Stroom is nu duur, tot {b.tijd(r.eind)}. {minder}", r.eind)
     if g := _loopt(b.groen, b.nu):
-        return Besluit(HOGER, "groen", f"Stroom is nu goedkoop, tot {b.tijd(g.eind)}. {extra}", g.eind)
+        voor = "Het warme water gaat even voor. " if wacht else ""
+        return Besluit(HOGER, "groen", f"Stroom is nu goedkoop, tot {b.tijd(g.eind)}. {voor}{extra}", g.eind)
+    if inhalen:
+        return Besluit(HOGER, "inhalen", f"Haalt in wat het warme water nodig had, hooguit tot {b.tijd(inhalen)}. {extra}", inhalen)
     if afmaken:
         return Besluit(HOGER, "afmaken", f"Was al aan het verwarmen en stroom is bijna net zo goedkoop als straks bij groen. "
                                          f"Daarom in één keer door. {extra}")

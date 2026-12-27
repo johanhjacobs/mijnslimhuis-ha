@@ -749,3 +749,81 @@ async def test_heating_offset_gets_its_name_when_coupled(huis):
     assert res["reason"] == "reconfigure_successful"
     await huis.hass.async_block_till_done()
     assert huis.regel().titel == "Verwarming"
+
+
+# ---- verwarming en warm water op één warmtepomp: het water gaat voor, de verwarming haalt het in ----
+
+@pytest.fixture
+def samen(pomp):
+    """Warm water en een groepsoffset op dezelfde warmtepomp; groen duurt van uur 4 tot 6."""
+    pomp.hass.states.async_set("number.groep", "0", {"min": -5, "max": 5})
+    pomp.warm = {**AFWIJKING, K.ENTITEIT: "number.groep"}
+    pomp.verwarming = lambda: next(r for r in pomp.regelaar.regels.values() if r.k[K.ENTITEIT] == "number.groep")
+
+    async def doet(wat, minuten=1):
+        for _ in range(int(minuten)):
+            await pomp.doet(wat)
+        return pomp.verwarming().besluit.stand, pomp.verwarming().besluit.reden
+
+    pomp.samen = doet
+    pomp.dag["nu"] = 0.30                              # vooraf te duur om het water in één keer af te maken
+    return pomp
+
+
+async def _tot_groen(h):
+    await h.start(h.k, h.warm)
+    await h.doet("no_request", 240)
+    assert (h.verwarming().besluit.stand, h.verwarming().besluit.reden) == (R.HOGER, "groen")
+
+
+async def test_heating_makes_up_for_the_time_hot_water_took(samen):
+    samen.dag["straks"] = 0.205
+    await _tot_groen(samen)
+    assert "warmtepomp als" in samen.regelaar.toestand(samen.verwarming())["koppeling"]
+    assert await samen.samen("hot_water", 30) == (R.HOGER, "groen")
+    assert "Het warme water gaat even voor." in samen.verwarming().besluit.tekst
+    assert await samen.samen("heating", 85) == (R.HOGER, "groen")
+    assert "warme water" not in samen.verwarming().besluit.tekst
+    assert await samen.samen("heating", 10) == (R.HOGER, "inhalen")
+    tot = samen.verwarming().besluit.tot
+    assert timedelta(minutes=118) < tot - samen.dag["t"] - timedelta(hours=4) - timedelta(minutes=30) < timedelta(minutes=122)
+    assert await samen.samen("heating", 30) == (R.NORMAAL, "gewoon")
+    assert samen.verwarming().inhalen is None
+
+
+async def test_heating_stops_making_up_when_the_house_is_warm(samen):
+    samen.dag["straks"] = 0.205
+    await _tot_groen(samen)
+    await samen.samen("hot_water", 60)
+    assert await samen.samen("no_request", 65) == (R.NORMAAL, "gewoon")      # niets gevraagd: niets in te halen
+
+
+@pytest.mark.parametrize("dag", [{"straks": 0.30}, {"straks": 0.205, "rood": 6}])
+async def test_heating_does_not_make_up_when_expensive_or_red(samen, dag):
+    samen.dag.update(dag)
+    await _tot_groen(samen)
+    await samen.samen("hot_water", 60)
+    stand, reden = await samen.samen("heating", 62)
+    assert reden == ("rood" if "rood" in dag else "gewoon") and stand != R.HOGER
+
+
+async def test_no_hot_water_or_another_device_means_nothing_to_make_up(samen):
+    samen.dag["straks"] = 0.205
+    samen.warm[K.DEELT] = False                        # de beheerder zegt: een ander toestel
+    await _tot_groen(samen)
+    await samen.samen("hot_water", 30)
+    assert "warme water" not in samen.verwarming().besluit.tekst and samen.verwarming().inhalen is None
+    assert await samen.samen("heating", 92) == (R.NORMAAL, "gewoon")
+
+
+async def test_coupling_heating_asks_about_the_shared_heat_pump(pomp):
+    await pomp.start(pomp.k)
+    pomp.hass.states.async_set("number.groep", "0", {"min": -5, "max": 5, "step": 0.5})
+    res = await _loop(pomp, "warmte", {K.NAAM: "Verwarming", K.ENTITEIT: "number.groep"},
+                      {K.DOEL_GROEN: 0.5, K.DOEL_GEWOON: 0, K.DOEL_ROOD: -1}, {K.DEELT: False})
+    assert res["type"] == "create_entry" and res["data"][K.DEELT] is False
+
+
+async def test_a_heating_offset_of_the_heat_pump_itself_is_not_hot_water(pomp):
+    await pomp.start({**AFWIJKING, K.ENTITEIT: pomp.doel})
+    assert K.bezig_sensor(pomp.hass, pomp.regel().nu) is None

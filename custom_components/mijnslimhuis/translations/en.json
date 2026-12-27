@@ -690,10 +690,12 @@
           "title": "What does it achieve?",
           "description": "Choose the sensor that shows it works. It then appears on the smart rules dashboard and in one chart with the control. May be left empty.",
           "data": {
-            "resultaat": "Result"
+            "resultaat": "Result",
+            "deelt_warmtepomp": "Same heat pump as the hot water"
           },
           "data_description": {
-            "resultaat": "For example the power or energy of a plug, or the measured temperature for hot water. A thermostat already measures this itself."
+            "resultaat": "For example the power or energy of a plug, or the measured temperature for hot water. A thermostat already measures this itself.",
+            "deelt_warmtepomp": "A heat pump does one thing at a time and hot water goes first. Heating time missed in a green block is made up afterwards."
           }
         },
         "resultaat_waarde": {

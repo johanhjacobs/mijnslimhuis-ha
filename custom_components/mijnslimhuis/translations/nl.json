@@ -690,10 +690,12 @@
           "title": "Wat levert het op?",
           "description": "Kies de sensor waaraan je ziet dat het werkt. Die staat dan op het dashboard Slimme regels en samen met de sturing in de grafiek. Mag leeg blijven.",
           "data": {
-            "resultaat": "Resultaat"
+            "resultaat": "Resultaat",
+            "deelt_warmtepomp": "Zelfde warmtepomp als het warme water"
           },
           "data_description": {
-            "resultaat": "Bijvoorbeeld het vermogen of de energie van een stekker, of bij warm water de gemeten temperatuur. Een thermostaat meet zelf al."
+            "resultaat": "Bijvoorbeeld het vermogen of de energie van een stekker, of bij warm water de gemeten temperatuur. Een thermostaat meet zelf al.",
+            "deelt_warmtepomp": "Een warmtepomp doet één ding tegelijk en het warme water gaat voor. Wat de verwarming daardoor in een groen blok mist, haalt hij daarna in."
           }
         },
         "resultaat_waarde": {

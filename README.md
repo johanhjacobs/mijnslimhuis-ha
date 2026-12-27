@@ -341,6 +341,7 @@ Laat apparaten vanzelf draaien als stroom goedkoop is. Geen AI, maar vaste regel
 
 - Koppelen doet de beheerder op de pagina van de integratie met *Slim apparaat toevoegen*. Er zijn dynamische stroomprijzen voor nodig.
 - Een nieuw apparaat begint op **Meekijken**: het dashboard Slimme regels laat zien wat er zou gebeuren, maar er wordt nog niets geschakeld.
+- Maakt één warmtepomp het warme water en de verwarming (herkend bij Luxtronik), dan gaat het warme water voor. Wat de verwarming daardoor in een groen blok mist, haalt hij daarna in, zolang stroom ongeveer even goedkoop blijft en het huis nog warmte vraagt.
 - Bij uitzetten of verwijderen gaat alles terug naar hoe het stond.
 - Koppel nooit een koelkast, vriezer, medisch apparaat, cv-pomp of netwerkapparatuur.
 
