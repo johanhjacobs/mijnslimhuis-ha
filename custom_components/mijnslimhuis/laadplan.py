@@ -7,7 +7,8 @@ vervangt, en het verschil groter is dan wat er bij laden en ontladen verloren ga
 Zo rekenen we (van achter naar voren door de uren, `waarden`): wat is elke kWh in de batterij waard? De meest waardevolle
 gaat naar het duurste uur, de volgende naar het uur daarna, en zo verder tot de batterij op is. Kost laden in een uur
 minder dan zo'n kWh straks waard is, dan laden we hem. Daarmee is de uitkomst voor deze verwachting de goedkoopste die er
-is, en ruimte vrijhouden voor zon en bewaren voor de dure uren volgen er vanzelf uit.
+is, en bewaren voor de dure uren volgt er vanzelf uit. Eén ding gaat voor: zon die over is moet er altijd nog bij passen
+(`plafond`). Over is wat boven het gewone verbruik van het huis uitkomt, de Zon-drempel op Systeem.
 
 De voorraad telt in kWh die er nog uit komt: het verlies zit helemaal aan de kant van het laden.
 """
@@ -19,6 +20,7 @@ import math
 
 SLIJTAGE = 0.02                        # EUR per kWh die de batterij levert (aanname)
 MINSTENS = 0.10                        # EUR; levert een plan minder op, dan regelt de batterij zichzelf
+NACHT = 6                              # uren zonder zon over: daarna begint een nieuwe zonnedag
 NUL = 1e-6
 KLEIN = 0.05                           # kWh; minder is geen laden of leveren
 
@@ -35,18 +37,25 @@ class Uur:
     verkoop: float
     verbruik: float
     zon: float = 0.0
+    nominaal: float = math.inf         # kWh; meer zon dan dit gebruikt het huis niet meteen, ook al is het gemiddelde hoger
 
     @property
     def duur(self) -> float:
         return (self.eind - self.begin).total_seconds() / 3600
 
     @property
+    def meteen(self) -> float:
+        """Zon die het huis meteen gebruikt. Het verbruik is een gemiddelde met pieken erin, zoals een warmtepomp die even
+        draait. Daarom kan er in hetzelfde uur zon over zijn en op een ander moment stroom tekort."""
+        return min(self.zon, self.verbruik, self.nominaal)
+
+    @property
     def tekort(self) -> float:
-        return max(0.0, self.verbruik - self.zon)
+        return self.verbruik - self.meteen
 
     @property
     def over(self) -> float:
-        return max(0.0, self.zon - self.verbruik)
+        return self.zon - self.meteen
 
 
 @dataclass(frozen=True)
@@ -84,8 +93,8 @@ class Stap:
     def wat(self) -> str:
         if self.net > KLEIN:
             return LADEN
-        if self.zon > KLEIN:
-            return ZON
+        if self.zon > KLEIN:           # zon gaat er bij bewaren ook in, maar dan komt er niets uit
+            return BEWAREN if self.huis <= KLEIN < self.uur.tekort else ZON
         if self.huis > KLEIN:
             return HUIS
         return BEWAREN if self.voorraad > KLEIN and self.uur.tekort > NUL else STIL
@@ -109,9 +118,10 @@ def _opties(u: Uur, a: Accu) -> tuple[float, float, Waarden]:
     """(kWh die het huis kan gebruiken, wat dat per kWh oplevert, manieren om te laden met hun prijs)."""
     r, kan = a.rendement, a.laden * u.duur * a.rendement
     van_zon = min(kan, u.over * r)
-    laden = [(van_zon, u.verkoop / r), (kan - van_zon, u.inkoop / r)]
+    # zon die over is gaat altijd voor: wat verkoop op zou leveren telt niet mee, alleen of verkoop geld kost
+    laden = [(van_zon, min(0.0, u.verkoop, u.inkoop) / r), (kan - van_zon, u.inkoop / r)]
     # is inkoop onder nul, dan is stroom van het net beter dan uit de batterij
-    return min(a.ontladen * u.duur, u.tekort), min(u.inkoop - SLIJTAGE, u.inkoop / r), sorted(laden, key=lambda x: x[1])
+    return min(a.ontladen * u.duur, u.tekort), min(u.inkoop - SLIJTAGE, u.inkoop / r), laden
 
 
 def _knip(w: Waarden, van: float, tot: float) -> Waarden:
@@ -137,24 +147,34 @@ def waarden(uren: list[Uur], a: Accu, rest: float) -> list[Waarden]:
     return uit[::-1]
 
 
-def _stap(u: Uur, a: Accu, voorraad: float, w: Waarden) -> Stap:
+def plafond(uren: list[Uur], a: Accu) -> float:
+    """Tot hoever we uit het net laden in het eerste van deze uren: de zon die op de eerstvolgende zonnedag over is moet er
+    nog bij passen. Betaalt het net ons om te laden, dan mag hij vol."""
+    over, stil = 0.0, 0.0
+    for u in uren:
+        stil = 0.0 if u.over > NUL else stil + u.duur
+        if over > 0 and stil >= NACHT:
+            break
+        over += min(u.over, a.laden * u.duur) * a.rendement
+    return a.ruimte if not uren or uren[0].inkoop < 0 else max(0.0, a.ruimte - over)
+
+
+def _stap(u: Uur, a: Accu, voorraad: float, w: Waarden, tot: float) -> Stap:
     kan_uit, waard, laden = _opties(u, a)
-    begin, geladen = voorraad, {}
+    begin, vol = voorraad, a.ruimte                                     # de eerste manier van laden is zon, de tweede het net
     for kwh, kost in laden:
         doel = sum(k for k, eur in w if eur > kost + NUL)              # tot hier is een kWh straks meer waard
-        erbij = min(kwh, max(0.0, min(doel, a.ruimte) - voorraad))
-        geladen[kost] = geladen.get(kost, 0.0) + erbij
-        voorraad += erbij
-    eruit = 0.0
-    if voorraad - begin <= NUL:
-        houden = sum(k for k, eur in w if eur > waard + NUL)
-        eruit = min(kan_uit, max(0.0, voorraad - houden))
-    # goedkoopste eerst: van zon en van het net uit elkaar halen
+        erbij = min(kwh, max(0.0, min(doel, vol) - voorraad))
+        voorraad, vol = voorraad + erbij, tot
+    # zon eerst: van zon en van het net uit elkaar halen
     totaal, van_zon = voorraad - begin, 0.0
     if totaal > NUL:
         zon_kwh = min(a.laden * u.duur * a.rendement, u.over * a.rendement)
-        zon_eerst = u.verkoop <= u.inkoop
-        van_zon = min(totaal, zon_kwh) if zon_eerst else max(0.0, totaal - (a.laden * u.duur * a.rendement - zon_kwh))
+        van_zon = min(totaal, zon_kwh)
+    eruit = 0.0
+    if totaal - van_zon <= NUL:        # niet leveren terwijl hij uit het net laadt
+        houden = sum(k for k, eur in w if eur > waard + NUL)
+        eruit = min(kan_uit, max(0.0, voorraad - houden))
     return Stap(u, (totaal - van_zon) / a.rendement, van_zon / a.rendement, eruit, voorraad - eruit)
 
 
@@ -186,8 +206,8 @@ def maak(uren: list[Uur], a: Accu, laadniveau: float) -> Plan:
     # wat overblijft is voorzichtig geteld: zoveel als het goedkoopste uur. Zo laden we nooit voor een dag die we niet kennen
     rest = max(0.0, min(u.inkoop for u in uren) - SLIJTAGE)
     voorraad, stappen = begin, []
-    for u, w in zip(uren, waarden(uren, a, rest)):
-        stappen.append(_stap(u, a, voorraad, w))
+    for i, (u, w) in enumerate(zip(uren, waarden(uren, a, rest))):
+        stappen.append(_stap(u, a, voorraad, w, plafond(uren[i:], a)))
         voorraad = stappen[-1].voorraad
     voordeel = kosten(gewoon, rest) - kosten(stappen, rest)
     slijtage = SLIJTAGE * (sum(s.huis for s in stappen) - sum(s.huis for s in gewoon))

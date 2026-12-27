@@ -28,7 +28,6 @@ const REGELT = { uit: ["Mijn Slim Huis regelt de batterijen niet", ""], regelt: 
   accu_weg: ["Mijn Slim Huis regelt, maar mist een batterij", "Controleer of de batterij aan staat en wifi heeft."],
   anders: ["Gestopt met regelen", "Iets anders stuurt deze batterijen ook aan, en twee regelaars werken elkaar tegen. Zet dat eerst uit en neem het dan opnieuw over."] };
 REGELT.meten = ["Mijn Slim Huis meet hoe snel de batterijen volgen", "Dat duurt een paar minuten. Daarna gaat het regelen vanzelf verder."];
-const MAG = { nom: "houdt de meter op nul", bewaren: "bewaart de lading voor duurdere uren", laden: "laadt uit het net" };
 const ACCU_VELD = ["Inhoud van de batterij", "Laadvermogen", "Ontlaadvermogen", "Ondergrens", "Bovengrens", "Rendement", "Hoogste inkoop bij laden uit het net"];
 const KORT = 6;                                         // zoveel regels van het logboek meteen zichtbaar
 
@@ -350,7 +349,7 @@ class MshRegelsCard extends LitElement {
         <p class="waarom">${a.uit_net > 0 ? `Goedkoop laden (${kwh(a.uit_net)}) scheelt je ongeveer ${euro(a.voordeel)}.` : `Dit scheelt je ongeveer ${euro(a.voordeel)}.`}</p>`
         : html`<p class="waarom">${a.tot ? "Stroom is de komende uren bijna overal even duur, dus extra laden loont niet. De batterij bewaart zon die over is en helpt je huis." : a.tekst}</p>`}
         ${a.zon > 0 ? html`<div class="stuk zonnig"><i style="background:${SUN}"></i><span class="grow">Zon: ongeveer ${kwh(a.zon)}<div class="hint">${this._accuZon(a)} ${a.zon_huis >= a.zon ? "Die gebruikt je huis meteen" : [a.zon_huis > 0 && `${kwh(a.zon_huis)} gebruikt je huis meteen`,
-          a.zon_accu > 0 && `${kwh(a.zon_accu)} gaat in de batterij`, a.zon_verkoop > 0 && `${kwh(a.zon_verkoop)} verkoop je`].filter(Boolean).join(", ")}.</div></span></div>` : nothing}
+          a.zon_accu > 0 && `voor ${kwh(a.zon_accu)} blijft ruimte in de batterij`, a.zon_verkoop > 0 && `${kwh(a.zon_verkoop)} verkoop je`].filter(Boolean).join(", ")}.</div></span></div>` : nothing}
         ${a.tot ? html`<p class="hint">Verbruik van je huis: ongeveer ${kwh(a.verbruik)}. Zon en verbruik zijn schattingen tot ${timeFmt(this.hass).when(ms(a.tot)).replace("-", "\u2011").replace(" ", "\u00a0")}.</p>` : nothing}</div>`}
       ${this._admin ? this._accuBeheer(regelt) : nothing}
     </section>`;
