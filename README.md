@@ -427,7 +427,6 @@ custom_components/mijnslimhuis/
 ├── __init__.py, hub.py          opstarten, het apparaat, bronnen zoeken
 ├── p1.py, battery.py, calc.py   P1, batterij, rekenwerk (zon, huisverbruik)
 ├── energy_link.py               Energiedashboard lezen en herstellen
-├── kwartieren.py               kWh en prijs per kwartier bewaren
 ├── kwartieren.py                kWh en prijs per kwartier bewaren
 ├── prices.py, tarieven.py       Nord Pool, stroomtarieven.json, blokken
 ├── access.py, updates.py, updater.py, system.py   beheer, updates, Supervisor
