@@ -23,6 +23,10 @@ class P1Sources:
     energy_export: tuple[str, ...]
     power_plus: tuple[str, ...]   # afname (W of kW)
     power_minus: tuple[str, ...]  # teruglevering (alleen DSMR heeft die apart)
+    # De teller voor daltarief (in Nederland altijd tarief 1). De meter schakelt zelf om, dus dit klopt ook in
+    # Brabant en Limburg (dal vanaf 21:00) en op feestdagen. Leeg als de meter geen aparte tellers doorgeeft.
+    dal_import: tuple[str, ...] = ()
+    dal_export: tuple[str, ...] = ()
 
     @property
     def watched(self) -> tuple[str, ...]:
@@ -34,6 +38,8 @@ _HW_KEYS = {
     "import": "total_power_import_kwh",
     "export": "total_power_export_kwh",
     "power": "active_power_w",
+    "import_dal": "total_power_import_t1_kwh",
+    "export_dal": "total_power_export_t1_kwh",
 }
 _DSMR_KEYS = {
     "used1": "electricity_used_tariff_1",
@@ -77,6 +83,8 @@ def discover_p1(hass: HomeAssistant) -> P1Sources | None:
             (hw["export"],) if hw.get("export") else (),
             (hw["power"],),
             (),
+            (hw["import_dal"],) if hw.get("import_dal") else (),
+            (hw["export_dal"],) if hw.get("export_dal") else (),
         )
     if ds.get("used1") and ds.get("used2") and ds.get("usage"):
         return P1Sources(
@@ -85,6 +93,8 @@ def discover_p1(hass: HomeAssistant) -> P1Sources | None:
             tuple(x for x in (ds.get("deliv1"), ds.get("deliv2")) if x),
             (ds["usage"],),
             (ds["delivery"],) if ds.get("delivery") else (),
+            (ds["used1"],),
+            (ds["deliv1"],) if ds.get("deliv1") else (),
         )
 
     # Terugval op bekende namen
@@ -106,6 +116,8 @@ def discover_p1(hass: HomeAssistant) -> P1Sources | None:
             tuple(e for e in _LEGACY_DSMR["deliv"] if has(e)),
             (_LEGACY_DSMR["usage"],),
             (_LEGACY_DSMR["delivery"],) if has(_LEGACY_DSMR["delivery"]) else (),
+            _LEGACY_DSMR["used"][:1],
+            tuple(e for e in _LEGACY_DSMR["deliv"][:1] if has(e)),
         )
     return None
 

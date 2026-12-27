@@ -41,7 +41,8 @@ URL_PRIJZEN = "slimhuis-stroomprijzen"
 URL_REGELS = "slimhuis-regels"
 URL_KIOSK = "slimhuis-kiosk"                    # het scherm zelf, niet in de zijbalk
 URL_KIOSK_BEHEER = "slimhuis-kiosk-beheer"     # alle keuzes voor de kiosk, alleen voor beheerders
-ALLE_URLS = (URL_START, URL_SYSTEEM, URL_PRIJZEN, URL_REGELS, URL_KIOSK, URL_KIOSK_BEHEER)
+URL_KOSTEN = "slimhuis-kosten"
+ALLE_URLS = (URL_START, URL_SYSTEEM, URL_PRIJZEN, URL_KOSTEN, URL_REGELS, URL_KIOSK, URL_KIOSK_BEHEER)
 # Eigen kaarten (frontend/), door de integratie zelf geserveerd en als module in de frontend geladen.
 CARDS_URL = "/mijnslimhuis_static"
 CARDS_DIR = Path(__file__).parent / "frontend"
@@ -49,10 +50,11 @@ PRICES_CARD = "msh-stroomprijzen-card"
 START_CARD = "msh-start-card"
 SYSTEEM_CARD = "msh-systeem-card"
 REGELS_CARD = "msh-regels-card"
+KOSTEN_CARD = "msh-kosten-card"
 KIOSK_CARD = "msh-kiosk-card"
 KIOSK_BEHEER_CARD = "msh-kiosk-beheer-card"
 KIOSK_MODULE = "msh-kiosk"            # geen kaart: kioskmodus, doet alleen iets voor gebruiker kiosk
-CARDS = (PRICES_CARD, START_CARD, SYSTEEM_CARD, REGELS_CARD, KIOSK_CARD, KIOSK_BEHEER_CARD)
+CARDS = (PRICES_CARD, START_CARD, SYSTEEM_CARD, KOSTEN_CARD, REGELS_CARD, KIOSK_CARD, KIOSK_BEHEER_CARD)
 HELP_MAIL = "mailto:info@mijnslimhuis.nl?subject=Hulp%20nodig%20met%20Home%20Assistant"
 
 # Zoekt een entiteit-id bij (domein, unique_id van deze integratie); None als hij niet bestaat.
@@ -85,7 +87,7 @@ def build_start(r: Resolver, chart: str = CHART_BOTH, phases: Phases = Phases())
     })
 
 
-def build_systeem(r: Resolver, admin_id: str | None, phases: Phases = Phases()) -> dict[str, Any]:
+def build_systeem(r: Resolver, admin_id: str | None, phases: Phases = Phases(), kosten: bool = False) -> dict[str, Any]:
     """Dashboard Systeem: één eigen kaart (custom:msh-systeem-card). Beheervelden ziet alleen het
     beheer-account, of iedereen als 'beheervelden tonen' aan staat; dat regelt de kaart zelf."""
     def ids(domain: str, **keys: str) -> dict[str, str | None]:
@@ -95,6 +97,7 @@ def build_systeem(r: Resolver, admin_id: str | None, phases: Phases = Phases()) 
         "type": f"custom:{SYSTEEM_CARD}", "admin_id": admin_id,
         "logo": f"{CARDS_URL}/logo.svg", "logo_dark": f"{CARDS_URL}/logo-donker.svg", "help_mail": HELP_MAIL,
         "phases_found": len(phases.items), "phases_disabled": phases.disabled,
+        "contracten": kosten,                            # blok Stroomcontract: tarieven voor het dashboard Kosten
         **ids("switch", remote_access="msh_switch_remote_access", show_admin="msh_switch_show_admin_fields",
               auto_updates="msh_switch_auto_updates", show_house="msh_switch_show_house_power",
               dynamic_price="msh_switch_dynamic_price", vat_sell="msh_switch_price_vat_sell",
@@ -153,6 +156,12 @@ def build_prijzen(r: Resolver, admin_id: str | None = None) -> dict[str, Any]:
         view = {"type": "panel", "cards": [card]}
     return {"title": "Stroomprijzen",
             "views": [{"title": "Stroomprijzen", "path": "stroomprijzen", "icon": "mdi:chart-bar", **view}]}
+
+
+def build_kosten() -> dict[str, Any]:
+    """Dashboard Kosten: één eigen kaart (custom:msh-kosten-card) die alles bij de integratie opvraagt (kosten.py)."""
+    return _panel("Kosten", "kosten", "mdi:currency-eur", {
+        "type": f"custom:{KOSTEN_CARD}", "systeem_url": f"/{URL_SYSTEEM}"})
 
 
 def build_kiosk(r: Resolver, apparaten: list[dict[str, str]], options: dict[str, Any]) -> dict[str, Any]:
@@ -299,8 +308,14 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
         async def build_start_() -> dict[str, Any]:
             return build_start(_resolver(hass), entry.options.get(CONF_PRICE_START_CHART, CHART_BOTH), phases())
 
+        # zonder slimme meter of recorder zijn er geen kwartieren, en dus ook geen kosten
+        kosten = entry.runtime_data.kosten is not None and entry.runtime_data.hub.p1 is not None
+
         async def build_systeem_() -> dict[str, Any]:
-            return build_systeem(_resolver(hass), await admin_user_id(), phases())
+            return build_systeem(_resolver(hass), await admin_user_id(), phases(), kosten)
+
+        async def build_kosten_() -> dict[str, Any]:
+            return build_kosten()
 
         async def build_prijzen_() -> dict[str, Any]:
             return build_prijzen(_resolver(hass), await admin_user_id())
@@ -329,12 +344,14 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
                        (URL_KIOSK_BEHEER, "Kiosk", "mdi:tablet-dashboard", build_kiosk_beheer_, True)]
         if entry.options.get(CONF_DYNAMIC_PRICE):
             boards.append((URL_PRIJZEN, "Stroomprijzen", "mdi:chart-bar", build_prijzen_, False))
+        if kosten:
+            boards.append((URL_KOSTEN, "Kosten", "mdi:currency-eur", build_kosten_, False))
         if regelaar and (entry.options.get(CONF_DYNAMIC_PRICE) or apparaten):
             # nog niets gekoppeld: alleen de beheerder ziet het dashboard, met uitleg hoe je begint
             boards.append((URL_REGELS, "Slimme regels", "mdi:auto-mode", build_regels_, not apparaten))
         await _async_register_cards(hass)
         for url in set(ALLE_URLS) - {b[0] for b in boards}:
-            _remove_board(hass, lovelace.dashboards, url)   # dynamische prijzen, slimme regels of kiosk uitgezet
+            _remove_board(hass, lovelace.dashboards, url)   # dynamische prijzen, slimme regels of kiosk uitgezet, of geen meter meer
         for url, title, icon, build, alleen_beheer in boards:
             existing = lovelace.dashboards.get(url)
             paneel = hass.data.get(frontend.DATA_PANELS, {}).get(url)

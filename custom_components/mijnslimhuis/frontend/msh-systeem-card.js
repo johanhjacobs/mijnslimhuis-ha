@@ -2,6 +2,7 @@
 // Aan/uit is een vierkantje met vinkje; getallen hebben − en + knoppen; knoppen met gevolgen vragen eerst "Zeker?".
 import { LitElement, html, nothing, css } from "./lit.js";
 import { num, ms, fx, timeFmt, baseStyles, followConfig, navigate } from "./msh-common.js";
+import "./msh-contracten.js";
 
 const GOOD = "#4fae7f", BAD = "#d9604a", WAIT = "#e3b341";
 const OFF = ["unknown", "unavailable", ""];
@@ -395,7 +396,7 @@ class MshSysteemCard extends LitElement {
     if (!this.hass || !this._config) return nothing;
     return html`<div class="page"><div class="cols">
       <div class="col">${this._mijnSlimHuis()}${this._sidebar()}${this._kioskBox()}</div>
-      <div class="col">${this._settings()}</div>
+      <div class="col">${this._settings()}${this._config.contracten ? html`<msh-contracten .hass=${this.hass}></msh-contracten>` : nothing}</div>
       <div class="col">${this._computer()}</div>
     </div></div>`;
   }
