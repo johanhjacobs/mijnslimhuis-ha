@@ -99,7 +99,7 @@ def build_systeem(r: Resolver, admin_id: str | None, phases: Phases = Phases(),
         "type": f"custom:{SYSTEEM_CARD}", "admin_id": admin_id,
         "logo": f"{CARDS_URL}/logo.svg", "logo_dark": f"{CARDS_URL}/logo-donker.svg", "help_mail": HELP_MAIL,
         "phases_found": len(phases.items), "phases_disabled": phases.disabled,
-        # vinkje voor het dashboard Kosten (beheerveld), en als het aan staat het blok Stroomcontract met de tarieven
+        # vinkje voor het dashboard Kosten (ook voor familie), en als het aan staat het blok Stroomcontract met de tarieven
         "costs": r("switch", "msh_switch_costs") if meter else None, "contracten": kosten,
         **ids("switch", remote_access="msh_switch_remote_access", show_admin="msh_switch_show_admin_fields",
               auto_updates="msh_switch_auto_updates", show_house="msh_switch_show_house_power",

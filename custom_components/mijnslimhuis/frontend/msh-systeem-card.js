@@ -339,9 +339,9 @@ class MshSysteemCard extends LitElement {
           ${adm && this._st(c.blocks_reset) ? html`<div class="part ${this._hid}"><div class="btns">
             ${this._button(c.blocks_reset, "Blokken opnieuw plannen", "mdi:calendar-refresh", "Alle goedkoopste en duurste blokken vergeten en opnieuw kiezen? Ook blokken die nu lopen.")}
           </div>${this._note(c.blocks_reset)}</div>` : nothing}` : nothing}` : nothing}
-      ${adm && this._st(c.costs) ? html`<div class="part ${this._hid}">
+      ${this._st(c.costs) ? html`
         <div class="ghd">Kosten</div>
-        ${this._check(c.costs, "Kosten tonen", "Dashboard Kosten in de zijbalk, en hieronder een blok Stroomcontract om de tarieven in te vullen.", "mdi:currency-eur")}</div>` : nothing}
+        ${this._check(c.costs, "Kosten tonen", "Dashboard Kosten in de zijbalk, en hieronder een blok Stroomcontract om de tarieven in te vullen.", "mdi:currency-eur")}` : nothing}
       ${this._st(c.smart_rules) && (this._st(c.dynamic_price)?.state !== "off" || this._on(c.smart_rules)) ? html`
         <div class="ghd">Slimme regels</div>
         ${this._check(c.smart_rules, "Slimme regels", "In ontwikkeling, gebruik alleen in overleg met Johan.", "mdi:auto-mode")}` : nothing}
