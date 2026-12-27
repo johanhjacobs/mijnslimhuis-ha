@@ -32,7 +32,9 @@ BEGIN_NA = 8                                           # s; zo lang moet het dur
 DRAAI_NA = 60                                          # s; zo lang kan niemand helpen, dan draait de grote om
 DRAAI_NA_DEELS = 180                                   # s; de andere helpt al, maar het is niet genoeg
 RUST = 60                                              # s; zo lang blijft een batterij minstens in zijn richting
-NET_MAX = 5000                                         # W inkoop waar we bij laden uit het net onder blijven (één fase van 25 A)
+NET_MAX = 5000                                         # W inkoop waar we bij laden uit het net onder blijven, tenzij anders ingesteld
+RUIMTE_KIJK = 20                                       # s; bij laden uit het net telt de hoogste vraag van zo lang
+ERBIJ, WEER_NA = 300, 120                              # W ruimte voor een batterij (weer) gaat laden, en s na het stoppen
 SPELING = 2                                            # %; leeg of vol, dan pas weer meedoen als er zoveel bij of af is
 
 
@@ -57,6 +59,7 @@ class _Stand:
     zet: int = 0                                       # W dat we vragen
     richting: int = 0                                  # 1 ontladen, -1 laden, 0 nog niets gedaan
     sinds: float = float("-inf")                       # laatste keer omgedraaid
+    gestopt: float = float("-inf")                     # laatste keer dat hij stopte met laden uit het net
     leeg: bool = False
     vol: bool = False
 
@@ -91,12 +94,12 @@ class NulRegeling:
         return {t.id: 0 for t in self.toestellen}
 
     def stap(self, nu: float, net: float, metingen: Mapping[str, Meting], mag: str = NOM, doel: float = 100,
-             leeftijd: float = 0, duur: bool = False) -> dict[str, int]:
+             leeftijd: float = 0, duur: bool = False, net_max: float = NET_MAX) -> dict[str, int]:
         """Wat elke bereikbare batterij moet doen. nu in seconden, net in W, doel in % (alleen bij laden uit het net).
 
         leeftijd: hoeveel seconden geleden de meter dit mat. Een batterij is dan alweer verder, dus tellen we op wat hij
         toen deed. Zonder dat gaat de regeling slingeren bij een meter die maar af en toe iets meldt.
-        duur: stroom is nu duurder dan gemiddeld.
+        duur: stroom is nu duurder dan gemiddeld. net_max: W inkoop waar laden uit het net onder blijft.
         """
         mee = [t for t in self.toestellen if t.id in metingen]
         for t in self.toestellen:
@@ -107,11 +110,12 @@ class NulRegeling:
         self._was.append((nu, sum(metingen[t.id].vermogen for t in mee)))
         toen = min(self._was, key=lambda x: abs(x[0] - (nu - leeftijd)))[1]
         vraag = net + toen                                               # wat het huis vraagt zonder deze batterijen
+        self._vragen.append((nu, vraag))
         self._tel_terug(nu, min(max(0.0, -net), max(0.0, toen)))
         if mag == LADEN:
             self._vraag_sinds.clear()
             self._tekort_sinds = None
-            uit = self._uit_het_net(mee, metingen, vraag, doel)
+            uit = self._uit_het_net(nu, mee, metingen, doel, net_max)
         else:
             uit = self._nul(nu, mee, vraag, mag, duur and not self._te_veel)
         for t in mee:
@@ -134,22 +138,27 @@ class NulRegeling:
         s.vol = soc >= t.boven or (s.vol and soc > t.boven - SPELING)
 
     # ---- laden uit het net ----
-    def _uit_het_net(self, mee: list[Toestel], metingen: Mapping[str, Meting], vraag: float, doel: float) -> dict[str, int]:
-        ruimte = max(0.0, NET_MAX - vraag)
+    def _uit_het_net(self, nu: float, mee: list[Toestel], metingen: Mapping[str, Meting], doel: float, net_max: float) -> dict[str, int]:
+        """De grootste krijgt de ruimte het eerst. Minder kan meteen, meer pas als de ruimte er even is, en een batterij die
+        moest stoppen wacht even. Anders schakelt een kleine batterij steeds aan en uit."""
+        ruimte = max(0.0, net_max - max(v for t, v in self._vragen if nu - t <= RUIMTE_KIJK))
         uit = {}
         for t in mee:
             if self._s[t.id].vol or metingen[t.id].soc >= doel:
                 continue
-            w = int(min(t.laden, ruimte) // 50 * 50)
+            s, w = self._s[t.id], int(min(t.laden, ruimte) // 50 * 50)
+            if s.zet >= 0 and (w < min(ERBIJ, t.laden // 50 * 50) or nu - s.gestopt < WEER_NA):
+                continue
             if w:
                 uit[t.id] = -w
                 ruimte -= w
+            else:
+                s.gestopt = nu
         return uit
 
     # ---- nul op de meter ----
     def _nul(self, nu: float, mee: list[Toestel], vraag: float, mag: str, duur: bool) -> dict[str, int]:
         bezig = sum(self._s[t.id].zet for t in mee)
-        self._vragen.append((nu, vraag))
         laatst = sorted(v for t, v in self._vragen if nu - t <= (TERUGKIJK_DUUR if duur else TERUGKIJK))
         vraag = laatst[len(laatst) // 2 if duur else 0]
         ontladen, laden = (DUUR_ONTLADEN, DUUR_LADEN) if duur else (DOEL_ONTLADEN, DOEL_LADEN)

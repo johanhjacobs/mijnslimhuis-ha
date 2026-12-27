@@ -361,6 +361,9 @@
       },
       "battery_efficiency": {
         "name": "Battery: efficiency"
+      },
+      "battery_grid_limit": {
+        "name": "Battery: maximum grid power while charging"
       }
     }
   },

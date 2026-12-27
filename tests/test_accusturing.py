@@ -227,9 +227,17 @@ async def test_follows_the_plan_and_sets_the_limits(huis):
         def duur(self):
             return False
 
+        def net_max(self):
+            return grens
+
+    grens = 5000
+
     huis.sturing.advies = Advies()
     await huis.loop(20)
     assert huis.groot.w == -2400 and huis.klein.w == -1000 - 1000 and huis.groot.p["minSoc"] == 200      # samen onder 5000 W
+    grens = 3600
+    await huis.loop(8)
+    assert huis.groot.w == -2400 and huis.klein.w == -600
     huis.groot.soc = huis.klein.soc = 80
     await huis.loop(20)
     assert huis.groot.w == huis.klein.w == 0

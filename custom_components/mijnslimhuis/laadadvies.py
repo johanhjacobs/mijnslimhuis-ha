@@ -57,6 +57,7 @@ INSTELLINGEN = (
     Instelling("battery_min", 10, 0, 90, 1, "%"),
     Instelling("battery_max", 100, 20, 100, 1, "%"),
     Instelling("battery_efficiency", 80, 40, 100, 1, "%"),
+    Instelling("battery_grid_limit", nulregeling.NET_MAX, 1000, 50000, 100, "W"),   # bij laden uit het net
 )
 
 Gemiddeld = dict[int, float]                           # uur van de dag -> kWh
@@ -183,7 +184,7 @@ class LaadAdviseur:
         self.reken()
 
     def accu(self) -> Accu | None:
-        inhoud, laden, ontladen, onder, boven, rendement = (self.instelling(i) for i in INSTELLINGEN)
+        inhoud, laden, ontladen, onder, boven, rendement, _ = (self.instelling(i) for i in INSTELLINGEN)
         if self.sturing is not None:
             return self.sturing.accu(rendement / 100)
         inhoud = inhoud or self.hub.battery_capacity()
@@ -259,6 +260,10 @@ class LaadAdviseur:
                         return nulregeling.LADEN, procent
                     return (nulregeling.BEWAREN if stand == BEWAREN else nulregeling.NOM), 100
         return nulregeling.NOM, 100
+
+    def net_max(self) -> float:
+        """Hoogste inkoop waar laden uit het net onder blijft."""
+        return self.instelling(INSTELLINGEN[-1])
 
     def duur(self) -> bool:
         """Is stroom nu duurder dan gemiddeld vandaag? Levert terugleveren niets op, dan nooit."""

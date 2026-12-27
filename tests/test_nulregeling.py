@@ -153,3 +153,17 @@ def test_cheap_sun_goes_into_the_battery_and_not_to_the_grid():
     p = Proef(GROOT, KLEIN)
     p.loop(300, -1500)
     assert _terug(p.loop(3600, lambda s: -1500 + 2000 * (s % 300 < 30))) < 15
+
+
+def test_a_small_battery_does_not_flutter_when_the_house_leaves_little_room():
+    p, zetten, was = Proef(GROOT, KLEIN), [], N.NulRegeling.stap
+
+    def stap(self, *a):
+        uit = was(self, *a)
+        zetten.append(uit["klein"])
+        return uit
+
+    p.r.stap = stap.__get__(p.r)
+    net = p.loop(3600, lambda s: 2450 + 150 * (s % 40 < 12) - 400 * (s % 900 < 400), N.LADEN)
+    keer = sum((a == 0) != (b == 0) for a, b in zip(zetten, zetten[1:]))
+    assert keer <= 9 and sum(x > N.NET_MAX + 50 for x in net) < 200

@@ -27,7 +27,7 @@ const REGELT = { uit: ["Mijn Slim Huis regelt de batterijen niet", ""], regelt: 
   anders: ["Gestopt met regelen", "Iets anders stuurt deze batterijen ook aan, en twee regelaars werken elkaar tegen. Zet dat eerst uit en neem het dan opnieuw over."] };
 REGELT.meten = ["Mijn Slim Huis meet hoe snel de batterijen volgen", "Dat duurt een paar minuten. Daarna gaat het regelen vanzelf verder."];
 const MAG = { nom: "houdt de meter op nul", bewaren: "bewaart de lading voor duurdere uren", laden: "laadt uit het net" };
-const ACCU_VELD = ["Inhoud van de batterij", "Laadvermogen", "Ontlaadvermogen", "Ondergrens", "Bovengrens", "Rendement"];
+const ACCU_VELD = ["Inhoud van de batterij", "Laadvermogen", "Ontlaadvermogen", "Ondergrens", "Bovengrens", "Rendement", "Hoogste inkoop bij laden uit het net"];
 const KORT = 6;                                         // zoveel regels van het logboek meteen zichtbaar
 
 class MshRegelsCard extends LitElement {
@@ -261,7 +261,7 @@ class MshRegelsCard extends LitElement {
     const st = this._st(id);
     if (!st) return nothing;
     const { min, max, step, unit_of_measurement: eenheid } = st.attributes;
-    return html`<div class="field"><span class="grow">${ACCU_VELD[i]}${i === 0 ? html`<div class="hint">0 = zoals in Energie</div>` : nothing}${this._note(id)}</span>
+    return html`<div class="field"><span class="grow">${ACCU_VELD[i]}${i === 0 ? html`<div class="hint">0 = zoals in Energie</div>` : i === 6 ? html`<div class="hint">Huis en batterijen samen. De batterijen laden langzamer als het huis veel vraagt.</div>` : nothing}${this._note(id)}</span>
       <span class="gr"><input type="number" inputmode="decimal" aria-label=${ACCU_VELD[i]} min=${min} max=${max} step=${step} .value=${OFF.includes(st.state) ? "" : String(Number(st.state))}
         @change=${(e) => this._zetAccu(id, e.target)}>${eenheid}</span></div>`;
   }
@@ -316,7 +316,7 @@ class MshRegelsCard extends LitElement {
       ${this._accuBalk(d.verloop, kleur)}
       ${d.tot ? html`<p class="hint">Gerekend tot ${timeFmt(this.hass).when(ms(d.tot))}, met ${kwh(d.verbruik)} verbruik en ${kwh(d.zon)} zon.${actief ? "" : " Er wordt niets aangestuurd."}</p>` : nothing}
       ${this._accuRegelt()}
-      ${this._admin ? html`<div class="part ${this._hid}">${(c.accu_instellingen || []).map((id, i) => (regelt && i < 5 ? nothing : this._accuVeld(id, i)))}</div>` : nothing}
+      ${this._admin ? html`<div class="part ${this._hid}">${(c.accu_instellingen || []).map((id, i) => ((regelt ? i < 5 : i > 5) ? nothing : this._accuVeld(id, i)))}</div>` : nothing}
     </section>`;
   }
 

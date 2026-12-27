@@ -319,7 +319,7 @@ class AccuSturing:
         if kant > 0:
             ruimte, mag = net - nulregeling.DOEL_ONTLADEN, soc > b.k[ONDER] + MEET_RUIMTE
         else:
-            ruimte, mag = nulregeling.NET_MAX - net, soc < b.k[BOVEN] - MEET_RUIMTE
+            ruimte, mag = self._net_max() - net, soc < b.k[BOVEN] - MEET_RUIMTE
         watt = int(min(ruimte, MEET_WATT, b.k[ONTLADEN if kant > 0 else LADEN]))
         if not mag or watt < MEET_MIN:
             return None
@@ -336,10 +336,13 @@ class AccuSturing:
         await asyncio.sleep(1)
         await asyncio.gather(*(x.lees() for x in self.batterijen))
         net = self._net()[0]
-        if self._breek_af or b.mis or net is None or net > nulregeling.NET_MAX + 500:
+        if self._breek_af or b.mis or net is None or net > self._net_max() + 500:
             raise ZendureFout("afgebroken" if self._breek_af else "de meter of een batterij viel weg, of er is te veel verbruik")
 
     # ---- meten ----
+    def _net_max(self) -> float:
+        return self.advies.net_max() if self.advies else nulregeling.NET_MAX
+
     def _net(self) -> tuple[float | None, float]:
         """(W op de meter, hoeveel seconden geleden gemeld). None als de meter te lang niets zei."""
         w, p1 = self.hub.net_power(), self.hub.p1
@@ -407,7 +410,7 @@ class AccuSturing:
             self.stand = ACCU_WEG if any(b.weg for b in self.batterijen) else REGELT
             self.mag, doel = self.advies.nu() if self.advies else (nulregeling.NOM, 100.0)
             self.duur = self.advies.duur() if self.advies else False
-            wil = self.regeling.stap(nu, net, mee, self.mag, doel, oud, self.duur)
+            wil = self.regeling.stap(nu, net, mee, self.mag, doel, oud, self.duur, self._net_max())
         await asyncio.gather(*(self._stuur(b, wil[b.id], nu) for b in self.batterijen if b.id in wil))
 
     async def _stuur(self, b: _Batterij, watt: int, nu: float) -> None:

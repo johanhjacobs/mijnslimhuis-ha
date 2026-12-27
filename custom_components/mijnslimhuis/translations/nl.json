@@ -361,6 +361,9 @@
       },
       "battery_efficiency": {
         "name": "Batterij: rendement"
+      },
+      "battery_grid_limit": {
+        "name": "Batterij: hoogste inkoop bij laden"
       }
     }
   },
