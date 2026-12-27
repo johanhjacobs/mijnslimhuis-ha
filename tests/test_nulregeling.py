@@ -184,7 +184,7 @@ def test_expensive_goes_down_quickly_but_ignores_a_short_dip():
 
 @pytest.mark.parametrize("duur", [False, True])
 @pytest.mark.parametrize("anders", [80, -80])
-def test_close_to_the_target_it_moves_in_small_steps(duur, anders):
+def test_close_to_the_target_it_moves_half_the_way(duur, anders):
     p = Proef(GROOT, KLEIN, helling=1000)
     p.loop(300, 900, duur=duur)
     was, stappen = p.zet["groot"], []
@@ -192,7 +192,9 @@ def test_close_to_the_target_it_moves_in_small_steps(duur, anders):
         p.loop(4, 900 + anders, duur=duur)
         stappen.append(p.zet["groot"] - was)
         was = p.zet["groot"]
-    assert {abs(s) for s in stappen} == {0, 10} and abs(p.net[-1] - (0 if duur else 50)) <= 25
+    stappen = [abs(s) for s in stappen if s]
+    assert stappen[0] == pytest.approx(40, abs=13) and stappen[1] == pytest.approx(stappen[0] / 2, abs=2)
+    assert abs(p.net[-1] - (0 if duur else 50)) <= 25
 
 
 @pytest.mark.parametrize(("aan", "uit"), [(11, 9), (6, 4), (25, 8), (15, 15)])
