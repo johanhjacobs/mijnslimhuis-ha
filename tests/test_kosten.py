@@ -97,6 +97,7 @@ def test_what_is_missing_or_estimated_is_counted():
     dagen = per_dag(rijen, controleer([DYN]), date(2027, 1, 1), date(2027, 2, 1), NL, rijen[0]["start"], a + 40 * KWARTIER)
     [d] = dagen                                                          # dagen zonder gegevens komen er niet in
     assert (d["begin"], d["kwartieren"], d["ontbreekt"], d["geschat"], d["zonder_tarief"]) == ("2027-01-05", 30, 2, 1, 30)
+    assert (d["inkoop"], d["inkoop_zonder"], d["voor_contract"]) == (30, 30, 30)       # DYN begint pas in februari
     # een hele dag weg telt wel, met zijn vaste kosten
     c = controleer([{**VAST, "vast_maand": 31}])
     dagen = per_dag([_rij(a), _rij(a + 2 * 86400)], c, date(2027, 1, 1), date(2027, 2, 1), NL, a, a + 2 * 86400 + KWARTIER)
@@ -127,6 +128,17 @@ def test_older_file_gets_the_new_columns(tmp_path):
     o.bewaar_kwh({"inkoop_dal": {900: (0.4, False)}})
     [r] = o.lees(0, 9000)
     assert (r["inkoop"], r["inkoop_dal"]) == (0.5, 0.4)
+
+
+def test_kwh_without_a_price_is_kept_apart():
+    """Zoals bij Johan op 27-12-2026: het contract gaat halverwege de maand in."""
+    a = _ts(2027, 1, 30)
+    rijen = [_rij(a, 2.0, 1.0, prijs=0.1), _rij(_ts(2027, 2, 1), 3.0, 0.5, prijs=0.1), _rij(_ts(2027, 2, 1, 0, 15), 1.0)]
+    d, _, n = per_dag(rijen, controleer([DYN]), date(2027, 1, 30), date(2027, 2, 2), NL, a, _ts(2027, 2, 1, 0, 30))
+    assert (d["inkoop_zonder"], d["verkoop_zonder"], d["voor_contract"], d["inkoop_eur"]) == (2, 1, 1, 0)
+    # wel een contract, maar bij dat kwartier is geen prijs bewaard
+    assert (n["inkoop"], n["inkoop_zonder"], n["zonder_tarief"], n["voor_contract"]) == (4, 1, 1, 0)
+    assert n["inkoop_eur"] == pytest.approx(0.3)
 
 
 # ---- in Home Assistant ----
@@ -193,6 +205,19 @@ async def test_dynamic_customer_sees_costs_right_away(recorder_mock, hass, admin
     assert d["dag"]["inkoop_eur"] == pytest.approx(sum(k["inkoop"] * k["inkoopprijs"] for k in d["kwartieren"]))
     v = (await _ws(c, type="contracten/lees"))["result"]["voorstel"]
     assert (v["soort"], v["leverancier"]) == ("dynamisch", "Groen Stroom")
+
+
+async def test_reduction_saved_per_year_becomes_per_month_after_the_update(
+        recorder_mock, hass, admin, aioclient_mock, freezer, hass_storage):
+    """De opslag van beta.39 en beta.40, met de getallen van Johan."""
+    hass_storage["mijnslimhuis.contracten"] = {"version": 1, "minor_version": 1, "key": "mijnslimhuis.contracten", "data": {
+        "contracten": [{"vanaf": "2026-12-27", "soort": "dynamisch", "naam": "Zonneplan", "inkoop": None, "inkoop_dal": None,
+                        "verkoop": None, "verkoop_dal": None, "verkoopkosten": None, "vast_maand": 6.25,
+                        "netbeheer_maand": 45.85, "vermindering_jaar": 628.96}]}}
+    e, _ = await _start(hass, freezer, aioclient_mock, **DYNAMISCH)
+    [c] = e.runtime_data.kosten.contracten
+    assert c["vermindering_maand"] == 52.41 and "vermindering_jaar" not in c
+    assert sum(vaste_kosten(c, date(2027, 1, d)) for d in range(1, 32)) == pytest.approx(-0.31)
 
 
 async def test_the_kiosk_can_not_change_contracts(recorder_mock, hass, admin, aioclient_mock, freezer, hass_ws_client, monkeypatch):

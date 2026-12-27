@@ -15,6 +15,11 @@ const iso = (d) => d.toISOString().slice(0, 10);
 const plusDag = (i, n) => { const d = D(i); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
 const plusMaand = (i, n) => { const d = D(i); return iso(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1))); };
 const dagNaam = (i) => { const d = D(i); return `${WEEK[d.getUTCDay()]} ${d.getUTCDate()} ${MAANDEN[d.getUTCMonth()]}`; };
+const datum = (i) => { const [j, m, d] = i.split("-").map(Number); return `${d}-${m}-${j}`; };
+/** Is er voor (een deel van) deze dag of periode een bedrag? Ontbreken alle metingen, dan zijn er alleen vaste kosten. */
+const bekend = (d) => d.kwartieren > d.zonder_tarief || (!d.kwartieren && d.vast_eur !== 0);
+/** De kWh die bij het bedrag horen; is er geen enkel bedrag, dan alles. */
+const kwhBij = (d, soort) => d[soort] - (bekend(d) ? d[`${soort}_zonder`] : 0);
 const netto = (d) => d.inkoop_eur - d.verkoop_eur + d.vast_eur;
 
 class MshKostenCard extends LitElement {
@@ -96,13 +101,14 @@ class MshKostenCard extends LitElement {
   }
 
   _cijfers(t) {
-    const bekend = t.kwartieren > t.zonder_tarief || t.vast_eur;
+    const weet = bekend(t);
     const vak = (kleur, naam, bedrag, sub) => html`<div class="cijfer"><span class="lab"><i style="background:${kleur}"></i>${naam}</span>
-      <span class="mid">${bekend ? bedrag : "–"}</span><span class="sub">${sub}</span></div>`;
+      <span class="mid">${weet ? bedrag : "–"}</span><span class="sub">${sub}</span></div>`;
     return html`<div class="cijfers">
-      <div class="cijfer samen"><span class="lab">${netto(t) < 0 ? "Samen verdiend" : "Samen"}${bekend && !this._data.contracten ? ", met dynamische prijzen" : ""}</span><span class="big">${bekend ? euro(Math.abs(netto(t))) : "–"}</span></div>
-      ${vak(BUY, "Inkoop", euro(t.inkoop_eur), `${kwh(t.inkoop)} kWh`)}
-      ${vak(SELL, "Verkoop", euro(-t.verkoop_eur), `${kwh(t.verkoop)} kWh`)}
+      <div class="cijfer samen"><span class="lab">${netto(t) < 0 ? "Samen verdiend" : "Samen"}${!weet ? "" : !this._data.contracten ? ", met dynamische prijzen"
+        : t.voor_contract ? `, vanaf ${datum(this._data.vanaf)}` : ""}</span><span class="big">${weet ? euro(Math.abs(netto(t))) : "–"}</span></div>
+      ${vak(BUY, "Inkoop", euro(t.inkoop_eur), `${kwh(kwhBij(t, "inkoop"))} kWh`)}
+      ${vak(SELL, "Verkoop", euro(-t.verkoop_eur), `${kwh(kwhBij(t, "verkoop"))} kWh`)}
       ${vak(VASTE, "Vaste kosten", euro(t.vast_eur), t.vast_eur < 0 ? "vermindering is hoger" : t.vast_eur ? "na vermindering" : "niet ingevuld")}
     </div>`;
   }
@@ -118,9 +124,11 @@ class MshKostenCard extends LitElement {
         ? html`<b>Deze bedragen zijn gerekend met dynamische prijzen.</b> Heb je een vast of variabel contract, dan kloppen ze niet. Vul je contract in, dan tellen ook de vaste kosten mee. ${knop}`
         : html`<b>Vul je contract in.</b> Dan zie je hier ook wat je stroom kost. ${knop}`);
     }
-    if (t.zonder_tarief && (d.contracten || t.kwartieren > t.zonder_tarief)) {
-      uit.push(html`<b>Van ${uren(t.zonder_tarief)} is de prijs niet bekend.</b> Die tellen niet mee in de bedragen. ${d.contracten ? html`Controleer de ingangsdatum van je contract. ${knop}` : nothing}`);
-    }
+    const buiten = `De ${kwh(t.inkoop_zonder)} kWh inkoop${t.verkoop_zonder >= 0.005 ? ` en ${kwh(t.verkoop_zonder)} kWh verkoop` : ""} zonder prijs ${
+      bekend(t) ? "tellen niet mee in de bedragen hierboven" : "hebben dus nog geen bedrag"}.`;
+    if (t.voor_contract) uit.push(html`<b>Vóór ${datum(d.vanaf)} is er geen contract ingevuld.</b> ${buiten} Voeg je vorige contract toe, dan rekenen we die dagen ook uit. ${knop}`);
+    else if (t.zonder_tarief && (d.contracten || bekend(t))) uit.push(html`<b>Van ${uren(t.zonder_tarief)} is de prijs niet bekend.</b> ${buiten}
+      ${d.contracten && !d.dynamisch_aan ? html`Zet Dynamische stroomprijzen tonen aan op Systeem. ${knop}` : nothing}`);
     if (t.ontbreekt) uit.push(html`<b>Van ${uren(t.ontbreekt)} zijn er geen metingen.</b> Het echte bedrag is dus hoger of lager.`);
     if (t.geschat) uit.push(html`Van ${uren(t.geschat)} is het verbruik geschat: het totaal klopt, de verdeling over de kwartieren niet precies.`);
     if (t.klok) uit.push(html`Je meter geeft normaal en dal niet apart door. We rekenen dal van 23:00 tot 07:00 en in het weekend.`);
@@ -152,11 +160,13 @@ class MshKostenCard extends LitElement {
     return html`<div class="plot"><div class="yax" style="height:${hoogte}px">${lijnen.map((v) => html`<span style="top:${y(v)}px">${euro(v, dec)}</span>`)}</div>
       <div class="area"><svg viewBox="0 0 ${W} ${hoogte}" preserveAspectRatio="none" style="height:${hoogte}px" class=${klik ? "klik" : ""} role="img" aria-label=${label}
         @pointermove=${wijs} @pointerdown=${wijs} @pointerup=${los} @pointercancel=${los} @pointerleave=${los} @click=${() => klik && this._hover !== null && klik(this._hover)}>
+        <defs><pattern id="geen" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="8" fill="var(--secondary-text-color)"></rect></pattern></defs>
         ${lijnen.map((v) => svg`<line x1="0" x2=${W} y1=${y(v)} y2=${y(v)} stroke="var(--msh-line)" stroke-width=${v === 0 ? 1.5 : 1} vector-effect="non-scaling-stroke"></line>`)}
         ${H.map((h, i) => {
           if (!h) return nothing;
           let hoog = 0, laag = 0;
           const x = (i + tussen) * bw, w = bw * (1 - 2 * tussen);
+          if (h.leeg) return svg`<rect x=${x} width=${w} y=${top} height=${hoogte - 2 * top} fill="url(#geen)" opacity=${this._hover === i ? 0.4 : 0.18}></rect>`;
           return svg`<g opacity=${this._hover !== null && this._hover !== i ? 0.45 : 1}>${h.delen.map(([v, kleur]) => {
             if (!v) return nothing;
             const van = v > 0 ? hoog : laag, naar = van + v;
@@ -167,8 +177,9 @@ class MshKostenCard extends LitElement {
         <div class="xax">${assen.map(([deel, t]) => html`<span style="left:${deel * 100}%">${t}</span>`)}</div></div></div>`;
   }
 
-  _legenda(t, extra = nothing) {
-    return html`<div class="legend">
+  _legenda(t, extra = nothing, geen = false) {
+    if (geen === "alles") return html`<div class="legend"><span><i class="geen"></i>geen prijs</span></div>`;
+    return html`<div class="legend">${geen ? html`<span><i class="geen"></i>geen prijs</span>` : nothing}
       <span><i style="background:${BUY}"></i>inkoop ${euro(t.inkoop_eur)}</span><span><i style="background:${SELL}"></i>verkoop ${euro(-t.verkoop_eur)}</span>
       ${t.vast_eur ? html`<span><i style="background:${VASTE}"></i>vast ${euro(t.vast_eur)}</span>` : nothing}${extra}</div>`;
   }
@@ -183,24 +194,23 @@ class MshKostenCard extends LitElement {
     const plek = new Map(items.map((d) => [d.begin, d])), tot = plusMaand(z.begin, jaar ? 12 : 1), H = [];
     for (let b = z.begin; b < tot; b = jaar ? plusMaand(b, 1) : plusDag(b, 1)) {
       const d = plek.get(b);
-      H.push(d ? { d, netto: netto(d), delen: [[d.inkoop_eur, BUY], [d.vast_eur, VASTE], [-d.verkoop_eur, SELL]] } : null);
+      H.push(d ? { d, leeg: !bekend(d), netto: netto(d), delen: [[d.inkoop_eur, BUY], [d.vast_eur, VASTE], [-d.verkoop_eur, SELL]] } : null);
     }
     const open = (d) => this._ga(jaar ? "maand" : "dag", d.begin), hv = this._hover !== null ? H[this._hover]?.d : null;
     const naam = (d) => (jaar ? MAANDEN[D(d.begin).getUTCMonth()] : dagNaam(d.begin));
     const assen = H.map((_, i) => [(i + 0.5) / H.length, jaar ? MAANDEN[i][0].toUpperCase() : i + 1]).filter((_, i) => jaar || i === 0 || (i + 1) % 5 === 0);
-    const bekend = (d) => d.kwartieren > d.zonder_tarief || d.vast_eur;
     const teken = (d) => (d.ontbreekt || d.zonder_tarief ? html`<span class="onv" title="Niet compleet">*</span>` : nothing);
     return html`<section class="box">${this._kop()}${this._cijfers(t)}</section>
       ${this._meldingen(t, z.begin)}
-      <section class="box"><div class="head"><h2>${jaar ? "Per maand" : "Per dag"}${hv ? html`<span class="tip">${naam(hv)}: ${euro(netto(hv))}</span>` : nothing}</h2>${this._legenda(hv || t,
-        html`<span><i class="lijn"></i>samen</span>`)}</div>
+      <section class="box"><div class="head"><h2>${jaar ? "Per maand" : "Per dag"}${hv ? html`<span class="tip">${naam(hv)}: ${bekend(hv) ? euro(netto(hv)) : `geen prijs, ${kwh(hv.inkoop)} kWh inkoop`}</span>` : nothing}</h2>${this._legenda(hv || t,
+        html`<span><i class="lijn"></i>samen</span>`, hv ? !bekend(hv) && "alles" : !bekend(t) ? "alles" : items.some((d) => !bekend(d)))}</div>
         ${this._staven(H, { assen, streep: true, label: `Kosten ${jaar ? "per maand" : "per dag"} in ${this._titel()}`, klik: (i) => H[i] && open(H[i].d) })}
         <p class="hint">Tik op een ${jaar ? "maand voor de dagen" : "dag voor de kwartieren"}.</p></section>
       <section class="box"><div class="tabel" role="table">
         <div class="rij kop" role="row"><span>${jaar ? "Maand" : "Dag"}</span><span>Inkoop</span><span>Verkoop</span><span class="breed">Vast</span><span>Samen</span></div>
         ${[...items].reverse().map((d) => html`<button class="rij" role="row" @click=${() => open(d)}><span>${naam(d)}${teken(d)}</span>
-          <span>${bekend(d) ? euro(d.inkoop_eur) : "–"}<small>${kwh(d.inkoop)} kWh</small></span><span>${bekend(d) ? euro(-d.verkoop_eur) : "–"}<small>${kwh(d.verkoop)} kWh</small></span>
-          <span class="breed">${euro(d.vast_eur)}</span><span class="s">${bekend(d) ? euro(netto(d)) : "–"}</span></button>`)}
+          <span>${bekend(d) ? euro(d.inkoop_eur) : "–"}<small>${kwh(kwhBij(d, "inkoop"))} kWh</small></span><span>${bekend(d) ? euro(-d.verkoop_eur) : "–"}<small>${kwh(kwhBij(d, "verkoop"))} kWh</small></span>
+          <span class="breed">${bekend(d) ? euro(d.vast_eur) : "–"}</span><span class="s">${bekend(d) ? euro(netto(d)) : html`<span class="gp">geen prijs</span>`}</span></button>`)}
       </div>${items.some((d) => d.ontbreekt || d.zonder_tarief) ? html`<p class="hint">* niet compleet: er ontbreken metingen of prijzen.</p>` : nothing}</section>`;
   }
 
@@ -210,7 +220,7 @@ class MshKostenCard extends LitElement {
     const { dag: t, kwartieren: K, van, tot, z } = this._data, f = timeFmt(this.hass);
     if (!t) return html`<section class="box">${this._kop()}<p class="leeg">Hier zijn nog geen metingen van.</p></section>`;
     const n = Math.round((tot - van) / KWARTIER), H = Array(n).fill(null);
-    for (const k of K) H[(k.start - van) / KWARTIER] = { k, netto: k.inkoop_eur - k.verkoop_eur, delen: [[k.inkoop_eur, BUY], [-k.verkoop_eur, SELL]] };
+    for (const k of K) H[(k.start - van) / KWARTIER] = { k, leeg: !k.bekend, netto: k.inkoop_eur - k.verkoop_eur, delen: [[k.inkoop_eur, BUY], [-k.verkoop_eur, SELL]] };
     const tijd = (k) => `${f.hm(k.start * 1000)}–${f.hm((k.start + KWARTIER) * 1000)}`;
     const hv = this._hover !== null ? H[this._hover]?.k : null;
     const assen = []; for (let i = 0; i < n; i += 4) { const u = f.hour((van + i * KWARTIER) * 1000); if (u % 6 === 0) assen.push([i / n, f.hm((van + i * KWARTIER) * 1000)]); }
@@ -219,11 +229,11 @@ class MshKostenCard extends LitElement {
     return html`<section class="box">${this._kop()}${this._cijfers(t)}</section>
       ${this._meldingen(t, z.begin)}
       <section class="box"><div class="head"><h2>Per kwartier${hv ? html`<span class="tip">${tijd(hv)}</span>` : nothing}</h2>${this._legenda(deel, hv && hv.bekend
-        ? html`<span>${kwh(hv.inkoop || 0)} kWh in, ${ct(hv.inkoopprijs)} ct</span><span>${kwh(hv.verkoop || 0)} kWh uit, ${ct(hv.verkoopprijs)} ct</span>` : nothing)}</div>
+        ? html`<span>${kwh(hv.inkoop || 0)} kWh in, ${ct(hv.inkoopprijs)} ct</span><span>${kwh(hv.verkoop || 0)} kWh uit, ${ct(hv.verkoopprijs)} ct</span>` : nothing, hv ? !hv.bekend && "alles" : !bekend(t) ? "alles" : t.zonder_tarief > 0)}</div>
         ${this._staven(H, { assen, label: `Kosten per kwartier op ${dagNaam(z.begin)}` })}</section>
       <section class="box"><div class="tabel dag" role="table"><div class="rij kop" role="row"><span>Kwartier</span><span>Inkoop</span><span>Verkoop</span><span>Samen</span></div>
         ${[...K].reverse().map((k) => html`<div class="rij" role="row"><span>${f.hm(k.start * 1000)}<span class="breed">–${f.hm((k.start + KWARTIER) * 1000)}</span>${k.geschat ? html`<small>geschat</small>` : nothing}</span><span>${cel(k, "inkoop")}</span><span>${cel(k, "verkoop")}</span>
-          <span class="s">${k.bekend ? euro(k.inkoop_eur - k.verkoop_eur) : "–"}</span></div>`)}</div></section>`;
+          <span class="s">${k.bekend ? euro(k.inkoop_eur - k.verkoop_eur) : html`<span class="gp">geen prijs</span>`}</span></div>`)}</div></section>`;
   }
 
   render() {
@@ -252,6 +262,8 @@ class MshKostenCard extends LitElement {
     .link { font: inherit; font-size: 14px; border: 0; background: transparent; padding: 0; text-decoration: underline; }
     .tip { font-weight: 400; margin-left: 10px; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
     .legend .lijn { height: 3px; vertical-align: 3px; background: var(--primary-text-color); } .legend { font-variant-numeric: tabular-nums; }
+    .legend .geen { background: repeating-linear-gradient(135deg, var(--secondary-text-color) 0 2px, transparent 2px 4px); opacity: .6; }
+    .gp { font-weight: 400; font-size: 13px; color: var(--secondary-text-color); }
     .plot { display: flex; gap: 8px; margin-top: 14px; } .area { flex: 1; }
     .yax { position: relative; width: 58px; flex: none; font-size: 11.5px; color: var(--secondary-text-color); }
     .yax span { position: absolute; right: 0; transform: translateY(-50%); white-space: nowrap; font-variant-numeric: tabular-nums; }

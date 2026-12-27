@@ -141,7 +141,7 @@ def _middernacht(dag: date, zone: tzinfo) -> int:
 
 
 SOMMEN = ("inkoop", "verkoop", "inkoop_eur", "verkoop_eur", "vast_eur", "kwartieren", "ontbreekt", "geschat",
-          "zonder_tarief", "klok")
+          "zonder_tarief", "klok", "voor_contract", "inkoop_zonder", "verkoop_zonder")
 
 
 def per_dag(rijen: list[dict[str, Any]], contracten: list[dict[str, Any]], van: date, tot: date, zone: tzinfo,
@@ -170,7 +170,11 @@ def per_dag(rijen: list[dict[str, Any]], contracten: list[dict[str, Any]], van: 
             d["verkoop_eur"] += k["verkoop_eur"]
             d["kwartieren"] += 1
             d["geschat"] += "inkoop" in r["geschat"]
-            d["zonder_tarief"] += not k["bekend"]
+            if not k["bekend"]:                          # deze kWh horen niet bij het bedrag
+                d["zonder_tarief"] += 1
+                d["voor_contract"] += bool(contracten) and c is None
+                d["inkoop_zonder"] += r["inkoop"] or 0
+                d["verkoop_zonder"] += r["verkoop"] or 0
             d["klok"] += k["klok"]
         d["ontbreekt"] = max((min(b, einde) - max(a, eerste)) // KWARTIER - d["kwartieren"], 0)
         uit.append(d)
@@ -260,7 +264,8 @@ class Kosten:
 
         items = await self.hass.async_add_executor_job(werk)
         return {"items": items, "eerste": None if eerste is None else datetime.fromtimestamp(eerste, zone).date().isoformat(),
-                "contracten": len(contracten), "dynamisch_aan": self.dynamisch_aan}
+                "contracten": len(contracten), "vanaf": contracten[0]["vanaf"] if contracten else None,
+                "dynamisch_aan": self.dynamisch_aan}
 
     async def async_dag(self, dag: date) -> dict[str, Any]:
         rijen, eerste, einde = await self._lees(dag, dag + timedelta(days=1))
@@ -269,7 +274,7 @@ class Kosten:
         dagen = per_dag(rijen, self.contracten, dag, dag + timedelta(days=1), zone, eerste, einde)
         return {
             "dag": dagen[0] if dagen else None, "contract": c, "contracten": len(self.contracten),
-            "dynamisch_aan": self.dynamisch_aan,
+            "vanaf": self.contracten[0]["vanaf"] if self.contracten else None, "dynamisch_aan": self.dynamisch_aan,
             "van": _middernacht(dag, zone), "tot": _middernacht(dag + timedelta(days=1), zone),
             "kwartieren": [{
                 "start": r["start"], **{s: r[s] for s in ("inkoop", "verkoop", "zon", "batterij_uit", "batterij_in")},
