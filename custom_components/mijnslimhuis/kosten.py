@@ -31,7 +31,7 @@ from .kwartieren import KWARTIER, Kwartieren
 _LOGGER = logging.getLogger(__name__)
 
 VAST, DYNAMISCH = "vast", "dynamisch"
-# vermindering energiebelasting per aansluiting per jaar, incl. btw (als voorstel; de klant kan het aanpassen)
+# vermindering energiebelasting per aansluiting per jaar, incl. btw; als voorstel per maand, zoals op een contract
 VERMINDERING = {2026: 628.96, 2027: 628.69}
 MAX_DAGEN = 370
 MAX_CONTRACTEN = 100
@@ -62,13 +62,20 @@ CONTRACT = vol.Schema({
     vol.Optional("verkoopkosten", default=None): vol.Any(None, _bedrag(0, 5)),   # terugleverkosten, EUR/kWh
     vol.Optional("vast_maand", default=None): _MAAND,                       # vaste leveringskosten
     vol.Optional("netbeheer_maand", default=None): _MAAND,
-    vol.Optional("vermindering_jaar", default=None): vol.Any(None, _bedrag(0, 5000)),
+    vol.Optional("vermindering_maand", default=None): _MAAND,               # vermindering energiebelasting
 })
 
 
 def controleer(lijst: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Op volgorde van ingangsdatum. Gooit vol.Invalid als er iets niet klopt."""
-    uit = sorted((CONTRACT(c) for c in lijst), key=lambda c: c["vanaf"])
+    def per_maand_(c: dict[str, Any]) -> dict[str, Any]:
+        if "vermindering_jaar" not in c:                 # zo bewaarden 0.23.32-beta.39 en beta.40 het
+            return c
+        jaar = c["vermindering_jaar"]
+        return {**{k: v for k, v in c.items() if k != "vermindering_jaar"},
+                "vermindering_maand": None if jaar is None else round(float(jaar) / 12, 2)}
+
+    uit = sorted((CONTRACT(per_maand_(c)) for c in lijst), key=lambda c: c["vanaf"])
     if len({c["vanaf"] for c in uit}) != len(uit):
         raise vol.Invalid("Er zijn twee contracten met dezelfde ingangsdatum.")
     if any(c["soort"] == VAST and c["inkoop"] is None for c in uit):
@@ -92,8 +99,7 @@ def vaste_kosten(c: dict[str, Any] | None, dag: date) -> float:
         return 0.0
     volgende = (dag.replace(day=1) + timedelta(days=32)).replace(day=1)
     dagen_maand = (volgende - dag.replace(day=1)).days
-    dagen_jaar = (date(dag.year + 1, 1, 1) - date(dag.year, 1, 1)).days
-    return ((c["vast_maand"] or 0) + (c["netbeheer_maand"] or 0)) / dagen_maand - (c["vermindering_jaar"] or 0) / dagen_jaar
+    return ((c["vast_maand"] or 0) + (c["netbeheer_maand"] or 0) - (c["vermindering_maand"] or 0)) / dagen_maand
 
 
 def _deel_dal(r: dict[str, Any], soort: str, moment: datetime) -> tuple[float, bool]:
@@ -212,7 +218,7 @@ class Kosten:
         s = prices.catalog.catalog.supplier(self.entry.options.get(CONF_PRICE_SUPPLIER), vandaag) if prices else None
         jaar = min(max(vandaag.year, min(VERMINDERING)), max(VERMINDERING))
         return {"soort": DYNAMISCH if self.dynamisch_aan else VAST, "leverancier": s.naam if s else "",
-                "vast_maand": s.vaste_kosten_maand if s else None, "vermindering_jaar": VERMINDERING[jaar]}
+                "vast_maand": s.vaste_kosten_maand if s else None, "vermindering_maand": round(VERMINDERING[jaar] / 12, 2)}
 
     async def _lees(self, van: date, tot: date) -> tuple[list[dict[str, Any]], int | None, int]:
         zone = dt_util.get_default_time_zone()

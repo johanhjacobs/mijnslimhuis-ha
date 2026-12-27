@@ -10,6 +10,7 @@ from custom_components.mijnslimhuis.dashboards import URL_KOSTEN, URL_SYSTEEM, b
 from custom_components.mijnslimhuis.kosten import (
     KWARTIER, contract_op, controleer, dal_volgens_klok, per_dag, per_maand, reken, vaste_kosten)
 from custom_components.mijnslimhuis.kwartieren import Opslag
+from custom_components.mijnslimhuis.tarieven import Tariffs, buy_price, sell_price
 
 from homeassistant.components.lovelace.const import LOVELACE_DATA
 from homeassistant.setup import async_setup_component
@@ -67,12 +68,16 @@ def test_the_contract_of_that_day_counts():
 
 
 def test_fixed_costs_add_up_to_the_month_and_the_year():
-    c = controleer([{**VAST, "vast_maand": 7, "netbeheer_maand": 40, "vermindering_jaar": 365}])[0]
+    c = controleer([{**VAST, "vast_maand": 7, "netbeheer_maand": 40, "vermindering_maand": 30}])[0]
     feb = [vaste_kosten(c, date(2027, 2, d)) for d in range(1, 29)]
-    assert sum(feb) == pytest.approx(47 - 28)
+    assert sum(feb) == pytest.approx(17)
     jaar = [vaste_kosten(c, date(2027, 1, 1) + timedelta(days=i)) for i in range(365)]
-    assert sum(jaar) == pytest.approx(12 * 47 - 365)
+    assert sum(jaar) == pytest.approx(12 * 17)
     assert vaste_kosten(None, date(2027, 1, 1)) == 0
+    # bewaard door beta.39 of beta.40, toen nog per jaar
+    [oud] = controleer([{**VAST, "vermindering_jaar": 628.69}])
+    assert oud["vermindering_maand"] == 52.39 and "vermindering_jaar" not in oud
+    assert controleer([{**VAST, "vermindering_jaar": None}])[0]["vermindering_maand"] is None
 
 
 @pytest.mark.parametrize(("dag", "aantal"), [(date(2027, 3, 28), 92), (date(2027, 3, 29), 96), (date(2027, 10, 31), 100)])
@@ -149,7 +154,7 @@ async def test_family_fills_in_a_contract_and_sees_the_costs(
     assert (await boards[URL_SYSTEEM].async_load(False))["views"][0]["cards"][0]["contracten"] is True
     c = await _client(hass, hass_ws_client, "system-users")
     voor = (await _ws(c, type="contracten/lees"))["result"]
-    assert voor["contracten"] == [] and voor["voorstel"]["soort"] == "vast" and voor["voorstel"]["vermindering_jaar"] == 628.96
+    assert voor["contracten"] == [] and voor["voorstel"]["soort"] == "vast" and voor["voorstel"]["vermindering_maand"] == 52.41
     periode = {"type": "kosten/periode", "van": "2026-12-01", "tot": "2027-01-01"}
     [d] = (await _ws(c, **periode))["result"]["items"]
     assert d["zonder_tarief"] == d["kwartieren"] == 42 and d["ontbreekt"] == 0
@@ -201,3 +206,11 @@ async def test_no_costs_without_a_meter(hass, entry, admin):
     await setup(hass, entry)
     assert URL_KOSTEN not in hass.data[LOVELACE_DATA].dashboards
     assert build_systeem(lambda d, u: "switch.x", None)["views"][0]["cards"][0]["costs"] is None
+
+
+@pytest.mark.parametrize(("inkoop", "verkoop"), [(24.1, 11.1), (13.6, 2.4), (20.4, 8.1), (27.3, 13.7)])
+def test_buy_and_sell_price_belong_together(inkoop, verkoop):
+    """Nagerekend van een echt scherm op 27-12-2026: Zonneplan, met de energiebelasting van 2026 (in 2027 is die 0,44 ct lager)."""
+    t = Tariffs(0.02, 0.02, 0.11085, 21, False, "Zonneplan")
+    assert any(round(buy_price(m / 1e5, t) * 100, 1) == inkoop and round(sell_price(m / 1e5, t) * 100, 1) == verkoop
+               for m in range(0, 20000, 5))

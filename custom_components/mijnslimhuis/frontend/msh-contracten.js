@@ -13,7 +13,7 @@ const VELDEN = {
   verkoop: ["Vergoeding voor verkoop", ...CT], verkoop_dal: ["Vergoeding voor verkoop, dal", ...CT],
   verkoopkosten: ["Kosten voor verkoop", ...CT],
   vast_maand: ["Vaste leveringskosten per maand", ...EUR], netbeheer_maand: ["Netbeheerkosten per maand", ...EUR],
-  vermindering_jaar: ["Vermindering energiebelasting per jaar", ...EUR],
+  vermindering_maand: ["Vermindering energiebelasting per maand", ...EUR],
 };
 const PER_KWH = ["inkoop", "inkoop_dal", "verkoop", "verkoop_dal", "verkoopkosten"];
 /** Getal zoals getypt ("24,5") naar een getal; null als het leeg is, NaN als het geen getal is. */
@@ -48,7 +48,7 @@ class MshContracten extends LitElement {
     const l = this._d.contracten, v = this._d.voorstel, vorige = l[l.length - 1];
     const basis = c || {
       vanaf: l.length ? vandaag() : `${vandaag().slice(0, 7)}-01`, soort: vorige?.soort || v.soort, naam: vorige ? "" : v.leverancier,
-      netbeheer_maand: vorige?.netbeheer_maand ?? null, vast_maand: vorige ? null : v.vast_maand, vermindering_jaar: v.vermindering_jaar,
+      netbeheer_maand: vorige?.netbeheer_maand ?? null, vast_maand: vorige ? null : v.vast_maand, vermindering_maand: v.vermindering_maand,
     };
     const tekst = {};
     for (const [k, [, , dec, maal]] of Object.entries(VELDEN)) tekst[k] = toon(basis[k] === null || basis[k] === undefined ? null : basis[k] * maal, dec);
@@ -61,7 +61,8 @@ class MshContracten extends LitElement {
     if (!f.vanaf) { this._fout = "Vul de ingangsdatum in."; return; }
     for (const [k, [naam, , , maal]] of Object.entries(VELDEN)) {
       const weg = PER_KWH.includes(k) && (f.soort !== "vast" || (k.endsWith("_dal") && !f.dal));
-      const v = weg ? null : lees(f.tekst[k]);
+      let v = weg ? null : lees(f.tekst[k]);
+      if (k === "vermindering_maand" && v) v = Math.abs(v);       // op een contract staat hij vaak met een min
       if (Number.isNaN(v)) { this._fout = `${naam}: dit is geen getal.`; return; }
       c[k] = v === null ? null : Math.round(v * 1e6 / maal) / 1e6;
     }
@@ -99,8 +100,8 @@ class MshContracten extends LitElement {
         <p class="hint">Op je contract heten deze laatste terugleververgoeding en terugleverkosten.</p>`
       : html`<p class="hint">De prijs per kWh komt vanzelf uit Stroomprijzen, met de opslagen die je hierboven bij Stroomprijzen hebt ingesteld.</p>
         ${this._d.dynamisch_aan ? nothing : html`<p class="hint let">Zet daarvoor eerst Dynamische stroomprijzen tonen aan.</p>`}`}
-      ${this._veld("vast_maand")}${this._veld("netbeheer_maand")}${this._veld("vermindering_jaar")}
-      <p class="hint">Alleen voor stroom, inclusief btw. Wat je leeg laat, telt niet mee. De vermindering energiebelasting gaat van je kosten af.</p>
+      ${this._veld("vast_maand")}${this._veld("netbeheer_maand")}${this._veld("vermindering_maand")}
+      <p class="hint">Alleen voor stroom, inclusief btw. Wat je leeg laat, telt niet mee. De vermindering energiebelasting gaat van je kosten af. Netbeheerkosten heten op je contract soms bedragen voor diensten van de distributiesysteembeheerder.</p>
       ${this._fout ? html`<p class="hint let" role="alert">${this._fout}</p>` : nothing}
       <div class="btns"><button class="btn" @click=${() => this._klaar()}><ha-icon icon="mdi:check"></ha-icon>Opslaan</button>
         <button class="btn quiet" @click=${() => { this._f = null; this._fout = ""; }}>Annuleren</button></div>
