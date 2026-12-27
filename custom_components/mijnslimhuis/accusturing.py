@@ -8,12 +8,15 @@ Veilig bij storing:
 - een batterij is weg: de andere gaat door, en wat de weggevallen batterij doet zien we vanzelf op de meter
 - iets anders stuurt dezelfde batterij: we stoppen en zeggen het, want twee regelaars werken elkaar tegen
 - Home Assistant stopt of de integratie herlaadt: alle batterijen op nul. Valt de stroom van Home Assistant weg, dan kan dat
-  niet; de batterij houdt dan haar laatste opdracht en stopt zelf op haar onder- of bovengrens.
+  niet; een Zendure houdt dan haar laatste opdracht en stopt zelf op haar onder- of bovengrens.
+- een Marstek regelt weer zelf zodra wij loslaten of stoppen. Valt Home Assistant weg, dan merkt het kastje
+  aan de batterij dat na 30 seconden zelf
 """
 from __future__ import annotations
 
 import asyncio
 from collections import deque
+from collections.abc import Iterable
 from dataclasses import asdict
 from datetime import timedelta
 import json
@@ -36,6 +39,7 @@ from . import calc, nulregeling
 from .const import CONF_PHASE_FUSE, DEFAULT_PHASE_FUSE, DOMAIN
 from .hub import MshHub
 from .laadplan import Accu
+from .marstek import Marstek, herken
 from .nulregeling import Fasen, Meting, NulRegeling, Toestel
 from .p1 import discover_phases
 from .zendure import RUST, Rapport, Zendure, ZendureFout, opdracht, snelheid
@@ -45,6 +49,7 @@ _LOGGER = logging.getLogger(__name__)
 SUBENTRY = "thuisbatterij"
 NAAM, ADRES, SN, INHOUD, LADEN, ONTLADEN, ONDER, BOVEN = (
     "naam", "adres", "sn", "inhoud", "laden", "ontladen", "onder", "boven")
+MERK, MARSTEK = "merk", "marstek"                      # zonder merk is het een Zendure
 
 ELKE = timedelta(seconds=4)
 RUSTIG = 8                                             # staat het uit, dan maar elke zoveelste keer lezen
@@ -93,12 +98,32 @@ def _stuurt(actie: dict[str, Any]) -> bool:
     return "zendure" in dienst.lower() or "zendure" in doel.lower()
 
 
-def automatiseringen(hass: HomeAssistant) -> list[dict[str, str]]:
-    """Automatiseringen die aan staan en een Zendure aansturen, en die alleen zulke automatiseringen aan- of uitzetten."""
+def _wijst_aan(config: Any, wie: set[str]) -> bool:
+    """Stuurt een actie hierin iets aan wat bij een van deze ids hoort? Alleen lezen, in een voorwaarde of bericht, telt niet."""
+    if isinstance(config, list):
+        return any(_wijst_aan(x, wie) for x in config)
+    if not isinstance(config, dict):
+        return False
+    if not {"condition", "trigger", "platform"} & config.keys() and {"action", "service", "device_id"} & config.keys():
+        if "marstek" in str(config.get("action") or config.get("service") or "").lower():
+            return True
+        doel = [config.get("target"), config.get("entity_id"), config.get("device_id")]
+        if isinstance(config.get("data"), dict):
+            doel.append(config["data"].get("entity_id"))
+        if any(f'"{w}"' in json.dumps(doel, default=str) for w in wie):
+            return True
+    return any(_wijst_aan(x, wie) for x in config.values() if isinstance(x, (list, dict)))
+
+
+def automatiseringen(hass: HomeAssistant, marsteks: Iterable[str] = (), zendure: bool = True) -> list[dict[str, str]]:
+    """Automatiseringen die aan staan en een gekoppelde batterij aansturen, en die alleen zulke automatiseringen aan- of uitzetten."""
     component = hass.data.get("automation")
     alle = {e.entity_id: _acties((e.raw_config or {}).get("actions") or (e.raw_config or {}).get("action") or [])
             for e in (component.entities if component else ()) if getattr(e, "raw_config", None)}
-    mee = {i for i, acties in alle.items() if any(_stuurt(a) for a in acties)}
+    mee = {i for i, acties in alle.items() if zendure and any(_stuurt(a) for a in acties)}
+    if wie := {x for sn in marsteks for x in herken(hass, sn)}:
+        mee |= {e.entity_id for e in component.entities if e.entity_id in alle
+                and _wijst_aan(e.raw_config.get("actions") or e.raw_config.get("action") or [], wie)} if component else set()
     for i, acties in alle.items():
         doelen: set[str] = set()
         for a in acties:
@@ -112,7 +137,7 @@ def automatiseringen(hass: HomeAssistant) -> list[dict[str, str]]:
 class _Batterij:
     def __init__(self, hass: HomeAssistant, sid: str, k: dict[str, Any]) -> None:
         self.id, self.k = sid, k
-        self.api = Zendure(async_get_clientsession(hass), k[ADRES])
+        self._verbind(hass)
         self.toestel = Toestel(sid, k[INHOUD], int(k[LADEN]), int(k[ONTLADEN]), k[ONDER], k[BOVEN])
         self.rapport: Rapport | None = None
         self.mis = 0
@@ -120,6 +145,9 @@ class _Batterij:
         self.gezet_om = float("-inf")
         self.grenzen_om = float("-inf")
         self.anders: deque[float] = deque(maxlen=ANDERS_KEER)
+
+    def _verbind(self, hass: HomeAssistant) -> None:
+        self.api: Any = Zendure(async_get_clientsession(hass), self.k[ADRES])
 
     @property
     def weg(self) -> bool:
@@ -154,6 +182,10 @@ class _Batterij:
         _LOGGER.warning("%s kon niet op nul gezet worden", self.k[NAAM])
         return False
 
+    async def los(self) -> bool:
+        """Wij regelen niet meer. Een Zendure blijft dan stil staan."""
+        return await self.rust()
+
     def ander_stuurt(self, nu: float) -> bool:
         """Staat er steeds iets anders ingesteld dan wij vroegen? Een enkele keer is een herstart van de batterij."""
         r = self.rapport
@@ -178,10 +210,43 @@ class _Batterij:
             await self.api.schrijf(k[SN], {"smartMode": 1, **anders})
 
 
+class _Marstek(_Batterij):
+    """Een Marstek kan ook zelf regelen. Laten we hem los, dan doet hij dat weer."""
+
+    def _verbind(self, hass: HomeAssistant) -> None:
+        self.api = Marstek(hass, self.k[SN])
+
+    async def zet(self, watt: int) -> None:
+        await self.api.vermogen(watt)
+        self.gezet, self.gezet_om = watt, monotonic()
+
+    async def rust(self) -> bool:
+        for _ in range(3):
+            try:
+                await self.zet(0)
+            except ZendureFout:
+                continue
+            return True
+        _LOGGER.warning("%s kon niet op nul gezet worden", self.k[NAAM])
+        return False
+
+    async def los(self) -> bool:
+        self.gezet = None
+        try:
+            await self.api.teruggeven()
+        except ZendureFout as err:
+            _LOGGER.warning("%s: %s. Het kastje geeft de batterij binnen een halve minuut zelf terug.", self.k[NAAM], err)
+            return False
+        return True
+
+    async def grenzen(self, nu: float) -> None:
+        """De grenzen in de batterij blijven zoals ze zijn, want die gelden ook als hij weer zelf regelt."""
+
+
 class AccuSturing:
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, hub: MshHub) -> None:
         self.hass, self.entry, self.hub = hass, entry, hub
-        self.batterijen = [_Batterij(hass, i, k) for i, k in accus(entry).items()]
+        self.batterijen = [(_Marstek if k.get(MERK) == MARSTEK else _Batterij)(hass, i, k) for i, k in accus(entry).items()]
         self.regeling = NulRegeling([b.toestel for b in self.batterijen])
         self.advies: Any = None                        # LaadAdviseur, als er prijzen zijn
         self.stand = UIT
@@ -226,7 +291,7 @@ class AccuSturing:
         async with self._slot:
             if self.aan:
                 self.regeling.stil()
-                await asyncio.gather(*(b.rust() for b in self.batterijen))
+                await asyncio.gather(*(b.los() for b in self.batterijen))
 
     async def _bewaar(self) -> None:
         await self._store.async_save({"aan": self.aan, "uitgezet": self.uitgezet, "stand": self.stand if self.stand == ANDERS else UIT,
@@ -241,6 +306,10 @@ class AccuSturing:
             functie()
 
     # ---- overnemen en teruggeven ----
+    def automatiseringen(self) -> list[dict[str, str]]:
+        marsteks = [b.k[SN] for b in self.batterijen if isinstance(b, _Marstek)]
+        return automatiseringen(self.hass, marsteks, len(marsteks) < len(self.batterijen))
+
     async def overnemen(self) -> None:
         if self.aan:
             return
@@ -250,7 +319,7 @@ class AccuSturing:
                 raise ZendureFout(f"Niet bereikbaar: {', '.join(weg)}. Er is niets veranderd.")
             if self._net()[0] is None:
                 raise ZendureFout("De slimme meter meldt nu niets. Er is niets veranderd.")
-            erbij = [a["id"] for a in automatiseringen(self.hass)]
+            erbij = [a["id"] for a in self.automatiseringen()]
             self.uitgezet = list(dict.fromkeys([*self.uitgezet, *erbij]))
             await self._bewaar()                       # eerst onthouden, dan pas uitzetten
             if erbij:
@@ -258,6 +327,7 @@ class AccuSturing:
             for b in self.batterijen:
                 b.anders.clear()
             if not all(await asyncio.gather(*(b.rust() for b in self.batterijen))):
+                await asyncio.gather(*(b.los() for b in self.batterijen if isinstance(b, _Marstek)))
                 await self._weer_aan()
                 raise ZendureFout("Een batterij neemt geen opdracht aan. Alles staat weer zoals het was.")
             self.regeling.stil()
@@ -271,7 +341,7 @@ class AccuSturing:
             was, self.aan, self.stand = self.aan, False, UIT
             self.regeling.stil()
             if was:
-                await asyncio.gather(*(b.rust() for b in self.batterijen))
+                await asyncio.gather(*(b.los() for b in self.batterijen))
             for b in self.batterijen:
                 b.gezet = None
             await self._weer_aan()
@@ -425,7 +495,7 @@ class AccuSturing:
             _LOGGER.warning("Iets anders stuurt ook een thuisbatterij aan. Mijn Slim Huis stopt met regelen.")
             self.aan, self.stand = False, ANDERS       # is er echt een ander, dan neemt die het zo over
             self.regeling.stil()
-            await asyncio.gather(*(b.rust() for b in self.batterijen))
+            await asyncio.gather(*(b.los() for b in self.batterijen))
             for b in self.batterijen:
                 b.gezet = None
             await self._bewaar()
@@ -463,7 +533,7 @@ class AccuSturing:
             "batterijen": [{
                 "naam": b.k[NAAM], "bereikbaar": not b.weg, "laadniveau": b.rapport.soc if b.rapport else None,
                 "vermogen": round(b.rapport.vermogen) if b.rapport else None, "snelheid": self.snelheden.get(b.id),
-                "fase": self.fases.get(b.id),
+                "fase": self.fases.get(b.id), **({MERK: MARSTEK} if isinstance(b, _Marstek) else {}),
             } for b in self.batterijen],
         }
 
@@ -487,7 +557,7 @@ async def ws_batterij(hass: HomeAssistant, connection: websocket_api.ActiveConne
     except ZendureFout as err:
         connection.send_error(msg["id"], "failed", str(err))
         return
-    connection.send_result(msg["id"], {"automatiseringen": automatiseringen(hass)})
+    connection.send_result(msg["id"], {"automatiseringen": sturing.automatiseringen()})
 
 
 @callback

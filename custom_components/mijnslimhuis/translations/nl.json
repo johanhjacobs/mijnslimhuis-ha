@@ -713,16 +713,25 @@
       },
       "abort": {
         "staat_uit": "Slimme regels staan uit. Ze zijn in ontwikkeling: gebruik ze alleen in overleg met Johan. Aanzetten kan op het dashboard Systeem.",
-        "reconfigure_successful": "De batterij is gewijzigd."
+        "reconfigure_successful": "De batterij is gewijzigd.",
+        "geen_kastje": "Geen kastje gevonden dat een Marstek kan aansturen. Zit het kastje in Home Assistant, dan heeft het nog de oude firmware die alleen uitleest."
       },
       "error": {
         "niet_bereikbaar": "Op dit adres antwoordt geen Zendure. Controleer het adres, en of de lokale API van de batterij aan staat.",
         "al_gekoppeld": "Deze batterij is al gekoppeld.",
         "naam_leeg": "Vul een naam in.",
-        "grenzen": "De bovengrens moet minstens 10% boven de ondergrens liggen."
+        "grenzen": "De bovengrens moet minstens 10% boven de ondergrens liggen.",
+        "kastje_zwijgt": "Het kastje heeft nu geen contact met de batterij. Controleer de kabel en probeer het opnieuw."
       },
       "step": {
         "user": {
+          "title": "Welk merk?",
+          "menu_options": {
+            "zendure": "Zendure SolarFlow, via het eigen netwerk",
+            "marstek": "Marstek Venus E, via het kastje van Mijn Slim Huis"
+          }
+        },
+        "zendure": {
           "title": "Welke batterij?",
           "description": "Voor een Zendure SolarFlow met lokale API. Koppelen verandert niets aan de batterij: regelen begint pas als je dat op Slimme regels aanzet.",
           "data": {
@@ -732,9 +741,28 @@
             "adres": "Bijvoorbeeld 192.168.1.50. Geef de batterij in je router een vast adres."
           }
         },
+        "marstek": {
+          "title": "Welke batterij?",
+          "description": "Koppelen verandert niets aan de batterij: regelen begint pas als je dat op Slimme regels aanzet.",
+          "data": {
+            "sn": "Kastje aan de batterij"
+          }
+        },
         "batterij": {
           "title": "Klopt dit?",
           "description": "Gevonden: {model}, nu {soc}% vol. Vermogen en grenzen komen uit de batterij; vul de inhoud zelf in.",
+          "data": {
+            "naam": "Naam",
+            "inhoud": "Inhoud",
+            "laden": "Laden, hoogstens",
+            "ontladen": "Ontladen, hoogstens",
+            "onder": "Ondergrens",
+            "boven": "Bovengrens"
+          }
+        },
+        "batterij_marstek": {
+          "title": "Klopt dit?",
+          "description": "Gevonden: {model}, nu {soc}% vol. De gegevens komen uit de batterij. Kies alleen meer dan 800 W als een elektricien de aansluiting heeft goedgekeurd.",
           "data": {
             "naam": "Naam",
             "inhoud": "Inhoud",

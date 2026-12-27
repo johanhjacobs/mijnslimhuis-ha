@@ -329,6 +329,8 @@ async def test_link_a_battery(huis):
     await huis.start()
     h, start = huis.hass, huis.hass.config_entries.subentries
     f = await start.async_init((huis.entry.entry_id, S.SUBENTRY), context={"source": "user"})
+    assert f["type"] is FlowResultType.MENU
+    f = await start.async_configure(f["flow_id"], {"next_step_id": "zendure"})
     assert f["type"] is FlowResultType.FORM
     f = await start.async_configure(f["flow_id"], {S.ADRES: "10.0.0.1"})
     assert f["errors"] == {S.ADRES: "al_gekoppeld"}

@@ -28,6 +28,12 @@ const REGELT = { uit: ["Mijn Slim Huis regelt de batterijen niet", ""], regelt: 
   accu_weg: ["Mijn Slim Huis regelt, maar mist een batterij", "Controleer of de batterij aan staat en wifi heeft."],
   anders: ["Gestopt met regelen", "Iets anders stuurt deze batterijen ook aan, en twee regelaars werken elkaar tegen. Zet dat eerst uit en neem het dan opnieuw over."] };
 REGELT.meten = ["Mijn Slim Huis meet hoe snel de batterijen volgen", "Dat duurt een paar minuten. Daarna gaat het regelen vanzelf verder."];
+/** Eén Marstek: die regelt weer zelf als Mijn Slim Huis stopt. */
+const MARSTEK = { ...REGELT, uit: ["Mijn Slim Huis regelt de batterij niet", ""], regelt: ["Mijn Slim Huis regelt de batterij", ""],
+  meter_weg: ["De batterij staat stil", REGELT.meter_weg[1]],
+  accu_weg: ["Controleer het kastje bij de batterij", "Heeft het stroom en wifi, en zitten de kabels vast? Verder hoef je niets te doen."],
+  anders: ["Gestopt met regelen", "Iets anders stuurt deze batterij ook aan, en twee regelaars werken elkaar tegen. Zet dat eerst uit en neem het dan opnieuw over."],
+  meten: ["Mijn Slim Huis meet hoe snel de batterij volgt", REGELT.meten[1]] };
 const ACCU_VELD = ["Inhoud van de batterij", "Laadvermogen", "Ontlaadvermogen", "Ondergrens", "Bovengrens", "Rendement", "Hoogste inkoop bij laden uit het net"];
 const KORT = 6;                                         // zoveel regels van het logboek meteen zichtbaar
 
@@ -325,20 +331,21 @@ class MshRegelsCard extends LitElement {
   }
   /** Voor de beheerder: techniek, overnemen of teruggeven en de instellingen. Dichtgeklapt zolang alles gewoon loopt. */
   _accuBeheer(st) {
-    const c = this._config, id = c.accu_regelt, d = st?.attributes || {}, vraag = this._accuVraag, aan = st && !["uit", "anders"].includes(st.state);
+    const c = this._config, id = c.accu_regelt, d = st?.attributes || {}, vraag = this._accuVraag, marstek = (d.batterijen || []).some((b) => b.merk), aan = st && !["uit", "anders"].includes(st.state);
     const deel = (naam, s) => (s ? `${naam} ${s.helling} W per seconde${s.wacht >= 1 ? `, na ${Math.round(s.wacht)} s` : ""}` : `${naam} niet gemeten`);
     return html`<details class="part ${this._hid}" ?open=${!aan}><summary>Beheer van de batterij</summary>
       ${(d.batterijen || []).map((b) => html`<div class="field"><span class="grow">${b.naam}${b.fase ? ` op ${b.fase}` : ""}
-        <div class="hint">${b.snelheid ? `Snelheid: ${deel("laden", b.snelheid.laden)}; ${deel("ontladen", b.snelheid.ontladen)}` : "Snelheid nog niet gemeten"}</div></span></div>`)}
+        <div class="hint">${b.snelheid ? `Snelheid: ${deel("laden", b.snelheid.laden)}; ${deel("ontladen", b.snelheid.ontladen)}` : "Snelheid nog niet gemeten"}${b.merk ? html`<br>Via het kastje op de RS485-poort` : nothing}</div></span></div>`)}
       ${(c.accu_instellingen || []).map((x, i) => ((st ? i < 5 || (i === 6 && d.per_fase) : i > 5) ? nothing : this._accuVeld(x, i)))}
       ${!st ? nothing : vraag ? html`<p class="waarom">${vraag.length ? html`Deze automatiseringen gaan uit, zodat er maar één regelt: <b>${vraag.map((a) => a.naam).join(", ")}</b>. Bij teruggeven gaan ze weer aan.`
-        : "Er zijn geen automatiseringen gevonden die deze batterijen aansturen."} Regelt de app van de batterij ook, zet dat dan daar uit.</p>
+        : "Er zijn geen automatiseringen gevonden die deze batterijen aansturen."} ${marstek ? "Zet eerst in de Marstek-app de AI-functie uit en kies zelfverbruik." : "Regelt de app van de batterij ook, zet dat dan daar uit."}</p>
         <div class="btns"><button class="btn" ?disabled=${this._accuBezig} @click=${() => this._accuDoe("overnemen")}><ha-icon icon="mdi:check"></ha-icon>Ja, neem over</button>
           <button class="btn quiet" @click=${() => { this._accuVraag = null; this.requestUpdate(); }}>Nee</button></div>`
       : html`<div class="btns">${aan ? nothing : html`<button class="btn" ?disabled=${this._accuBezig} @click=${() => this._accuDoe("bekijk")}><ha-icon icon="mdi:auto-mode"></ha-icon>Regelen overnemen</button>`}
           ${st.state === "regelt" ? html`<button class="btn quiet" ?disabled=${this._accuBezig} @click=${() => this._accuDoe("snelheid")}><ha-icon icon="mdi:speedometer"></ha-icon>Snelheid meten</button>` : nothing}
           ${aan || (d.uitgezet || []).length ? html`<button class="btn quiet" ?disabled=${this._accuBezig} @click=${() => this._accuDoe("teruggeven")}><ha-icon icon="mdi:undo"></ha-icon>Teruggeven</button>` : nothing}</div>
-          ${(d.uitgezet || []).length ? html`<p class="hint">Teruggeven zet Mijn Slim Huis uit en deze ${d.uitgezet.length} eigen automatiseringen weer aan: ${d.uitgezet.join(", ")}.</p>` : nothing}`}
+          ${(d.uitgezet || []).length ? html`<p class="hint">Teruggeven zet Mijn Slim Huis uit en deze ${d.uitgezet.length} eigen automatiseringen weer aan: ${d.uitgezet.join(", ")}.</p>` : nothing}
+          ${marstek && aan ? html`<p class="hint">Na teruggeven regelt de Marstek weer zelf. Gebruikte je de AI-functie van Marstek, zet die dan weer aan in de Marstek-app.</p>` : nothing}`}
       ${this._note(id)}</details>`;
   }
   _accu() {
@@ -346,9 +353,10 @@ class MshRegelsCard extends LitElement {
     if (!st && !regelt) return nothing;
     const a = st?.attributes || {}, r = regelt?.attributes || {}, actief = regelt && !["uit", "anders"].includes(regelt.state), loopt = regelt?.state === "regelt" || regelt?.state === "accu_weg";
     const deel = this._accuDelen(a.verloop), accus = r.batterijen || [];
-    const [kop, uitleg, wat] = loopt ? this._accuNu(r) : actief ? [...REGELT[regelt.state], ""]
+    const teksten = accus.length === 1 && accus[0].merk ? MARSTEK : REGELT, kwijt = teksten === MARSTEK && regelt.state === "accu_weg";
+    const [kop, uitleg, wat] = kwijt ? ["Geen contact met de batterij", "Mijn Slim Huis kan de batterij nu niet regelen. Zodra er weer contact is, gaat het vanzelf verder.", ""] : loopt ? this._accuNu(r) : actief ? [...teksten[regelt.state], ""]
       : [st && st.state !== "onbekend" ? `Zou nu: ${PLAN[deel[0]?.stand || st.state].toLowerCase()}` : "Thuisbatterij", "Mijn Slim Huis stuurt de batterij nog niet aan.", ""];
-    const mis = ["accu_weg", "anders"].includes(regelt?.state) ? REGELT[regelt.state] : null;
+    const mis = ["accu_weg", "anders"].includes(regelt?.state) ? teksten[regelt.state] : null;
     const euro = (x) => `€ ${x.toFixed(2).replace(".", ",")}`, kwh = (x) => `${String(x).replace(".", ",")}\u00a0kWh`, vol = a.laadniveau ?? (accus.length === 1 ? accus[0].laadniveau : null);
     const doet = (b) => (!b.bereikbaar ? "niet bereikbaar" : Math.abs(b.vermogen) < 15 ? "staat stil" : `${b.vermogen > 0 ? "levert" : "laadt"} ${Math.abs(b.vermogen)} W`);
     return html`<section class="box app">
@@ -357,7 +365,7 @@ class MshRegelsCard extends LitElement {
       <p class="waarom">${uitleg}</p>
       ${mis ? html`<div class="alert warn"><ha-icon icon="mdi:alert-outline"></ha-icon><span><b>${mis[0]}.</b> ${mis[1]}</span></div>` : nothing}
       ${accus.length > 1 ? html`<div class="accus">${accus.map((b) => html`<div><span class="grow">${b.naam}</span><span class="doet">${doet(b)}</span><span class="niveau"><i style="width:${b.laadniveau ?? 0}%"></i></span><b>${b.laadniveau ?? "?"}%</b></div>`)}</div>` : nothing}
-      ${!st ? nothing : html`<div class="part"><h3>Het plan</h3>${deel.length ? html`${this._accuBalk(deel, a.zonuren)}${this._accuLijst(deel)}
+      ${!st || kwijt ? nothing : html`<div class="part"><h3>Het plan</h3>${deel.length ? html`${this._accuBalk(deel, a.zonuren)}${this._accuLijst(deel)}
         <p class="waarom">${a.uit_net > 0 ? `Goedkoop laden (${kwh(a.uit_net)}) scheelt je ongeveer ${euro(a.voordeel)}.` : `Dit scheelt je ongeveer ${euro(a.voordeel)}.`}</p>`
         : html`<p class="waarom">${a.tot ? "Stroom is de komende uren bijna overal even duur, dus extra laden loont niet. De batterij bewaart zon die over is en helpt je huis." : a.tekst}</p>`}
         ${a.zon > 0 ? html`<div class="stuk zonnig"><i style="background:${SUN}"></i><span class="grow">Zon (schatting): ongeveer ${kwh(a.zon)}<div class="hint">${this._accuZon(a, deel, kwh)}</div></span></div>` : nothing}

@@ -713,16 +713,25 @@
       },
       "abort": {
         "staat_uit": "Smart rules are off. They are in development: only use them in consultation with Johan. Turn them on on the System dashboard.",
-        "reconfigure_successful": "The battery has been changed."
+        "reconfigure_successful": "The battery has been changed.",
+        "geen_kastje": "No box found that can control a Marstek. If the box is in Home Assistant, it still has the old firmware that only reads."
       },
       "error": {
         "niet_bereikbaar": "No Zendure answers at this address. Check the address and whether the local API of the battery is on.",
         "al_gekoppeld": "This battery is already linked.",
         "naam_leeg": "Enter a name.",
-        "grenzen": "The upper limit must be at least 10% above the lower limit."
+        "grenzen": "The upper limit must be at least 10% above the lower limit.",
+        "kastje_zwijgt": "The box has no contact with the battery right now. Check the cable and try again."
       },
       "step": {
         "user": {
+          "title": "Which brand?",
+          "menu_options": {
+            "zendure": "Zendure SolarFlow, over your own network",
+            "marstek": "Marstek Venus E, with the Mijn Slim Huis box"
+          }
+        },
+        "zendure": {
           "title": "Which battery?",
           "description": "For a Zendure SolarFlow with local API. Linking changes nothing: control only starts when you turn it on under Smart rules.",
           "data": {
@@ -732,9 +741,28 @@
             "adres": "For example 192.168.1.50. Give the battery a fixed address in your router."
           }
         },
+        "marstek": {
+          "title": "Which battery?",
+          "description": "Linking changes nothing on the battery: control only starts when you turn it on under Smart rules.",
+          "data": {
+            "sn": "Box on the battery"
+          }
+        },
         "batterij": {
           "title": "Is this right?",
           "description": "Found: {model}, now {soc}% full. Power and limits come from the battery; enter the capacity yourself.",
+          "data": {
+            "naam": "Name",
+            "inhoud": "Capacity",
+            "laden": "Charging, at most",
+            "ontladen": "Discharging, at most",
+            "onder": "Lower limit",
+            "boven": "Upper limit"
+          }
+        },
+        "batterij_marstek": {
+          "title": "Is this right?",
+          "description": "Found: {model}, now {soc}% full. The values come from the battery. Only choose more than 800 W if an electrician has approved the connection.",
           "data": {
             "naam": "Name",
             "inhoud": "Capacity",
