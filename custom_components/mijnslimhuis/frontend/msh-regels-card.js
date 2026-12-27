@@ -1,7 +1,7 @@
 // Mijn Slim Huis: dashboard Slimme regels als één kaart. Per gekoppeld apparaat: wat het nu doet, waarom, en wat het
 // de komende uren gaat doen. Rekenen gebeurt in de integratie (regels.py); de kaart tekent alleen.
 import { LitElement, html, nothing, css } from "./lit.js";
-import { ms, timeFmt, levelColours, negColours, baseStyles, followConfig, navigate } from "./msh-common.js";
+import { BATT_CHARGE, BATT_DISCHARGE, SUN, ms, timeFmt, levelColours, negColours, baseStyles, followConfig, navigate } from "./msh-common.js";
 import { laadHistorie, historieVenster, historieStyles, resultaatNu, soortMeting, verbruikVandaag } from "./msh-historie.js";
 
 const OFF = ["unknown", "unavailable", ""];
@@ -20,7 +20,9 @@ const VERBRUIKERS = ["boiler", "auto", "apparaat"];
 /** Vaatwasser: kort wat hij doet, naar de reden. De rest is "Wacht". */
 const VAAT = { bezig: "Bezig", groen: "Start", inkoop_negatief: "Start", wacht: "Wacht op groen", geen_prijs: "Wacht op prijzen", overgeslagen: "Deze keer niet", doe_deur_dicht: "Doe de deur dicht", remote_moet_aan: "Zet Start op afstand aan", opstarten: "Even wachten",
   onbekend: "Niet bereikbaar" };
-const ACCU = { laden: "Laden uit het net", bewaren: "Bewaren", huis: "Huis voorzien", zelf: "Zelf regelen", onbekend: "Nog niet bekend" };
+/** Thuisbatterij, in de woorden van de bewoner: wat hij in een stuk van het plan doet. */
+const PLAN = { laden: "Laden op goedkope stroom", bewaren: "Bewaren voor duurdere uren", huis: "Je huis draait op de batterij",
+  zelf: "Zon opslaan, en je huis helpen", leeg: "Leeg, wacht op goedkope stroom" };
 const REGELT = { uit: ["Mijn Slim Huis regelt de batterijen niet", ""], regelt: ["Mijn Slim Huis regelt de batterijen", ""],
   start: ["Mijn Slim Huis begint met regelen", ""], meter_weg: ["De batterijen staan stil", "De slimme meter meldt niets. Zodra hij er weer is, gaat het regelen vanzelf verder."],
   accu_weg: ["Mijn Slim Huis regelt, maar mist een batterij", "Controleer of de batterij aan staat en wifi heeft."],
@@ -240,22 +242,44 @@ class MshRegelsCard extends LitElement {
   }
 
   // ---------- thuisbatterij: alleen meekijken ----------
-  _accuBalk(verloop, kleur) {
-    const f = timeFmt(this.hass), nu = Date.now();
-    const deel = (verloop || []).map(([v, t, stand, pct]) => ({ v: Math.max(ms(v), nu), t: ms(t), stand, pct })).filter((d) => d.t > nu);
+  _accuDelen(verloop) {
+    const nu = Date.now();
+    return (verloop || []).map(([v, t, stand, pct]) => ({ v: Math.max(ms(v), nu), t: ms(t), stand, pct })).filter((d) => d.t > nu);
+  }
+  _accuKleur(stand) { return { laden: BATT_CHARGE, huis: BATT_DISCHARGE, zelf: SUN }[stand] || "var(--msh-leeg)"; }
+  /** Tijdbalk met het plan, en erboven de verwachte zon per uur. */
+  _accuBalk(deel, zon) {
     if (!deel.length) return nothing;
-    const e = deel[deel.length - 1].t, pct = (t) => (t - nu) / (e - nu) * 100, merk = [];
+    const f = timeFmt(this.hass), nu = Date.now(), e = deel[deel.length - 1].t, pct = (t) => (t - nu) / (e - nu) * 100, merk = [];
     for (let t = Math.ceil(nu / 3600000) * 3600000; t < e; t += 3600000) if (f.hour(t) % 6 === 0) merk.push(t);
-    const eind = (t) => (f.hm(t) === "00:00" ? "24:00" : f.hm(t)), kl = { laden: kleur.g2, huis: kleur.d2 };
-    const zeg = (d) => `${f.hm(d.v)}–${eind(d.t)} ${ACCU[d.stand].toLowerCase()}, daarna ${d.pct}%`;
-    return html`<div class="lijn" role="img" aria-label=${deel.map(zeg).join("; ")}>
-      <div class="baan">${deel.map((d) => html`<i class=${d.stand === "bewaren" ? "dun" : ""} title=${zeg(d)}
-        style="left:${pct(d.v)}%;width:${pct(d.t) - pct(d.v)}%;background:${kl[d.stand] || kleur.n}"></i>`)}</div>
+    const uren = (zon || []).map(([v, k]) => [ms(v), k]).filter(([v]) => v + 3600000 > nu && v < e), hoog = Math.max(1, ...uren.map(([, k]) => k));
+    return html`<div class="lijn" aria-hidden="true">
+      ${uren.length ? html`<div class="zon">${uren.map(([v, k]) => html`<i style="left:${pct(Math.max(v, nu))}%;width:${pct(v + 3600000) - pct(Math.max(v, nu))}%;height:${k / hoog * 100}%"></i>`)}</div>` : nothing}
+      <div class="baan">${deel.map((d) => html`<i class=${["bewaren", "leeg"].includes(d.stand) ? "dun" : ""}
+        style="left:${pct(d.v)}%;width:${pct(d.t) - pct(d.v)}%;background:${this._accuKleur(d.stand)}"></i>`)}</div>
       <div class="uren"><span style="left:0" class="eerst">nu</span>${merk.filter((t) => pct(t) > 7 && pct(t) < 96).map((t) => html`<span
-        style="left:${pct(t)}%">${f.hour(t) === 0 ? f.wd(t) : f.hm(t)}</span>`)}</div>
-      <div class="legend"><span><i style="background:${kleur.g2}"></i>laden uit het net</span><span><i class="dun" style="background:${kleur.n}"></i>bewaren</span>
-        <span><i style="background:${kleur.d2}"></i>huis voorzien</span><span><i style="background:${kleur.n}"></i>zelf regelen</span></div>
-    </div>`;
+        style="left:${pct(t)}%">${f.hour(t) === 0 ? f.wd(t) : f.hm(t)}</span>`)}</div></div>`;
+  }
+  /** Wanneer de zon boven de Zon-drempel van Systeem komt. */
+  _accuZon(a) {
+    if (!a.zon_drempel) return "";
+    const f = timeFmt(this.hass), stuk = [];
+    for (const [v] of a.zonuren || []) {
+      const b = Math.max(ms(v), Date.now()), e = Math.floor(ms(v) / 3600000) * 3600000 + 3600000;
+      if (e <= b) continue;
+      if (stuk.length && stuk[stuk.length - 1][1] === ms(v)) stuk[stuk.length - 1][1] = e; else stuk.push([b, e]);
+    }
+    return stuk.length ? `Meer dan ${a.zon_drempel} W: ${stuk.map(([b, e]) => `${f.hm(b)}–${f.hm(e)}`).join(" en ")}.` : `Niet boven ${a.zon_drempel} W.`;
+  }
+  /** Het plan in gewone zinnen. Een onderbreking tot anderhalf uur laten we uit de lijst, die staat wel in de balk. */
+  _accuLijst(deel) {
+    const f = timeFmt(this.hass), eind = (t) => (f.hm(t) === "00:00" ? "24:00" : f.hm(t)), uit = [];
+    for (const d of deel) {
+      const vorig = uit[uit.length - 1];
+      if (vorig?.stand === d.stand) { vorig.t = d.t; vorig.pct = d.pct; } else if (uit.length && d.t - d.v <= 5400000 && d !== deel[deel.length - 1]) vorig.t = d.t; else uit.push({ ...d });
+    }
+    return html`<div class="plan">${uit.map((d, i) => html`<div class="stuk"><i class=${["bewaren", "leeg"].includes(d.stand) ? "leeg" : ""} style="background:${this._accuKleur(d.stand)}"></i>
+      <span class="tijd">${i === 0 ? `Tot ${eind(d.t)}` : `${f.hm(d.v)}–${eind(d.t)}`}</span><span class="grow">${PLAN[d.stand]}${d.stand === "laden" ? `, tot ${d.pct}%` : ""}</span></div>`)}</div>`;
   }
   _accuVeld(id, i) {
     const st = this._st(id);
@@ -279,44 +303,56 @@ class MshRegelsCard extends LitElement {
     } catch (e) { this._accuVraag = null; this._flash(id, `Lukt niet: ${e?.message || e}`); }
     this._accuBezig = false; this.requestUpdate();
   }
-  /** Gekoppelde batterijen: wat ze doen, en voor de beheerder overnemen of teruggeven. */
-  _accuRegelt() {
-    const id = this._config.accu_regelt, st = this._st(id);
-    if (!st || OFF.includes(st.state)) return nothing;
-    const d = st.attributes, [kop, uitleg] = REGELT[st.state], vraag = this._accuVraag, aan = !["uit", "anders"].includes(st.state);
-    const doet = (b) => (!b.bereikbaar ? "niet bereikbaar" : Math.abs(b.vermogen) < 15 ? "staat stil" : `${b.vermogen > 0 ? "levert" : "laadt"} ${Math.abs(b.vermogen)} W`);
-    const deel = (naam, s) => (s ? `${naam} ${s.helling} W per seconde${s.wacht >= 1 ? ` na ${Math.round(s.wacht)} s wachten` : ""}` : `${naam} niet gemeten`);
-    const snel = (b) => (b.snelheid ? html`<div class="hint">Snelheid: ${deel("laden", b.snelheid.laden)}, ${deel("ontladen", b.snelheid.ontladen)}</div>` : nothing);
-    return html`<div class="part"><p class="waarom"><b>${kop}</b>${d.mag ? html`: ${MAG[d.mag]}${d.mag === "nom" && d.duur ? " en volgt de pieken, want stroom is nu duur" : ""}` : nothing}.${uitleg ? html` ${uitleg}` : nothing}</p>
-      ${(d.batterijen || []).map((b) => html`<div class="field"><span class="grow">${b.naam}<div class="hint">${doet(b)}${b.fase ? `, op ${b.fase}` : ""}</div>${snel(b)}</span><span>${b.laadniveau ?? "?"}%</span></div>`)}
-      ${!this._admin ? nothing : vraag ? html`<p class="waarom">${vraag.length ? html`Deze automatiseringen gaan uit, zodat er maar één regelt: <b>${vraag.map((a) => a.naam).join(", ")}</b>. Bij teruggeven gaan ze weer aan.`
+  /** Wat de batterijen nu samen doen, uit de meting: [kop, uitleg, kleur]. */
+  _accuNu(d) {
+    const w = (d.batterijen || []).reduce((s, b) => s + (b.bereikbaar ? b.vermogen || 0 : 0), 0);
+    if (w > 15) return ["Je huis draait op de batterij", `${Math.round(w)} W komt nu uit de batterij${d.duur ? ", want stroom is duur" : ""}.`, "huis"];
+    if (w < -15 && d.mag === "laden") return ["Laadt op goedkope stroom", `Met ${Math.round(-w)} W. Je huis gebruikt het straks, als stroom duurder is.`, "laden"];
+    if (w < -15) return ["Slaat zonnestroom op", `Met ${Math.round(-w)} W. Je huis gebruikt het later zelf.`, "zelf"];
+    if (d.mag === "bewaren") return ["Bewaart stroom voor straks", "Later vandaag is stroom duurder. Dan gebruikt je huis de batterij.", ""];
+    return ["Staat klaar", "Er is nu geen zon over en de batterij hoeft niet te helpen.", ""];
+  }
+  /** Voor de beheerder: techniek, overnemen of teruggeven en de instellingen. Dichtgeklapt zolang alles gewoon loopt. */
+  _accuBeheer(st) {
+    const c = this._config, id = c.accu_regelt, d = st?.attributes || {}, vraag = this._accuVraag, aan = st && !["uit", "anders"].includes(st.state);
+    const deel = (naam, s) => (s ? `${naam} ${s.helling} W per seconde${s.wacht >= 1 ? `, na ${Math.round(s.wacht)} s` : ""}` : `${naam} niet gemeten`);
+    return html`<details class="part ${this._hid}" ?open=${!aan}><summary>Beheer van de batterij</summary>
+      ${(d.batterijen || []).map((b) => html`<div class="field"><span class="grow">${b.naam}${b.fase ? ` op ${b.fase}` : ""}
+        <div class="hint">${b.snelheid ? `Snelheid: ${deel("laden", b.snelheid.laden)}; ${deel("ontladen", b.snelheid.ontladen)}` : "Snelheid nog niet gemeten"}</div></span></div>`)}
+      ${(c.accu_instellingen || []).map((x, i) => ((st ? i < 5 || (i === 6 && d.per_fase) : i > 5) ? nothing : this._accuVeld(x, i)))}
+      ${!st ? nothing : vraag ? html`<p class="waarom">${vraag.length ? html`Deze automatiseringen gaan uit, zodat er maar één regelt: <b>${vraag.map((a) => a.naam).join(", ")}</b>. Bij teruggeven gaan ze weer aan.`
         : "Er zijn geen automatiseringen gevonden die deze batterijen aansturen."} Regelt de app van de batterij ook, zet dat dan daar uit.</p>
         <div class="btns"><button class="btn" ?disabled=${this._accuBezig} @click=${() => this._accuDoe("overnemen")}><ha-icon icon="mdi:check"></ha-icon>Ja, neem over</button>
           <button class="btn quiet" @click=${() => { this._accuVraag = null; this.requestUpdate(); }}>Nee</button></div>`
       : html`<div class="btns">${aan ? nothing : html`<button class="btn" ?disabled=${this._accuBezig} @click=${() => this._accuDoe("bekijk")}><ha-icon icon="mdi:auto-mode"></ha-icon>Regelen overnemen</button>`}
           ${st.state === "regelt" ? html`<button class="btn quiet" ?disabled=${this._accuBezig} @click=${() => this._accuDoe("snelheid")}><ha-icon icon="mdi:speedometer"></ha-icon>Snelheid meten</button>` : nothing}
           ${aan || (d.uitgezet || []).length ? html`<button class="btn quiet" ?disabled=${this._accuBezig} @click=${() => this._accuDoe("teruggeven")}><ha-icon icon="mdi:undo"></ha-icon>Teruggeven</button>` : nothing}</div>
-          ${(d.uitgezet || []).length ? html`<div class="hint">Bij teruggeven gaan weer aan: ${d.uitgezet.join(", ")}.</div>` : nothing}`}
-      ${this._note(id)}</div>`;
+          ${(d.uitgezet || []).length ? html`<p class="hint">Teruggeven zet Mijn Slim Huis uit en deze ${d.uitgezet.length} eigen automatiseringen weer aan: ${d.uitgezet.join(", ")}.</p>` : nothing}`}
+      ${this._note(id)}</details>`;
   }
-  _accu(kleur) {
-    const c = this._config, st = this._st(c.accu), regelt = this._st(c.accu_regelt);
-    if (!st || OFF.includes(st.state)) {
-      return !regelt ? nothing : html`<section class="box app"><div class="kop"><span class="rond"><ha-icon icon=${ICONS.batterij}></ha-icon></span>
-        <span class="naam"><h2>Thuisbatterij</h2></span></div>${this._accuRegelt()}</section>`;
-    }
-    const actief = regelt && !["uit", "anders", "unavailable", "unknown"].includes(regelt.state);
-    const d = st.attributes, kl = { laden: kleur.g2, huis: kleur.d2 }[st.state];
-    const kwh = (x) => `${String(x).replace(".", ",")} kWh`;
+  _accu() {
+    const c = this._config, ok = (e) => (e && !OFF.includes(e.state) ? e : null), st = ok(this._st(c.accu)), regelt = ok(this._st(c.accu_regelt));
+    if (!st && !regelt) return nothing;
+    const a = st?.attributes || {}, r = regelt?.attributes || {}, actief = regelt && !["uit", "anders"].includes(regelt.state), loopt = regelt?.state === "regelt" || regelt?.state === "accu_weg";
+    const deel = this._accuDelen(a.verloop), accus = r.batterijen || [];
+    const [kop, uitleg, wat] = loopt ? this._accuNu(r) : actief ? [...REGELT[regelt.state], ""]
+      : [st && st.state !== "onbekend" ? `Zou nu: ${PLAN[deel[0]?.stand || st.state].toLowerCase()}` : "Thuisbatterij", "Mijn Slim Huis stuurt de batterij nog niet aan.", ""];
+    const mis = ["accu_weg", "anders"].includes(regelt?.state) ? REGELT[regelt.state] : null;
+    const euro = (x) => `€ ${x.toFixed(2).replace(".", ",")}`, kwh = (x) => `${String(x).replace(".", ",")} kWh`, vol = a.laadniveau ?? (accus.length === 1 ? accus[0].laadniveau : null);
+    const doet = (b) => (!b.bereikbaar ? "niet bereikbaar" : Math.abs(b.vermogen) < 15 ? "staat stil" : `${b.vermogen > 0 ? "levert" : "laadt"} ${Math.abs(b.vermogen)} W`);
     return html`<section class="box app">
-      <div class="kop"><span class="rond" style=${kl ? `background:${kl};color:#fff` : ""}><ha-icon icon=${ICONS.batterij}></ha-icon></span>
-        <span class="naam"><h2>Thuisbatterij</h2><span class="stand">${st.state === "onbekend" ? ACCU.onbekend : actief ? ACCU[st.state] : `Zou nu: ${ACCU[st.state].toLowerCase()}`}</span></span>
-        ${actief ? nothing : html`<span class="tag"><ha-icon icon="mdi:eye-outline"></ha-icon>Kijkt mee</span>`}</div>
-      <p class="waarom">${d.tekst}</p>
-      ${this._accuBalk(d.verloop, kleur)}
-      ${d.tot ? html`<p class="hint">Gerekend tot ${timeFmt(this.hass).when(ms(d.tot))}, met ${kwh(d.verbruik)} verbruik en ${kwh(d.zon)} zon.${actief ? "" : " Er wordt niets aangestuurd."}</p>` : nothing}
-      ${this._accuRegelt()}
-      ${this._admin ? html`<div class="part ${this._hid}">${(c.accu_instellingen || []).map((id, i) => ((regelt ? i < 5 || (i === 6 && regelt.attributes.per_fase) : i > 5) ? nothing : this._accuVeld(id, i)))}</div>` : nothing}
+      <div class="kop"><span class="rond" style=${wat ? `background:${this._accuKleur(wat)};color:#fff` : ""}><ha-icon icon=${ICONS.batterij}></ha-icon></span>
+        <span class="naam"><h2>Thuisbatterij</h2><span class="stand">${kop}</span></span>${vol == null ? nothing : html`<span class="vol">${Math.round(vol)}%</span>`}</div>
+      <p class="waarom">${uitleg}</p>
+      ${mis ? html`<div class="alert warn"><ha-icon icon="mdi:alert-outline"></ha-icon><span><b>${mis[0]}.</b> ${mis[1]}</span></div>` : nothing}
+      ${accus.length > 1 ? html`<div class="accus">${accus.map((b) => html`<div><span class="grow">${b.naam}</span><span class="doet">${doet(b)}</span><span class="niveau"><i style="width:${b.laadniveau ?? 0}%"></i></span><b>${b.laadniveau ?? "?"}%</b></div>`)}</div>` : nothing}
+      ${!st ? nothing : html`<div class="part"><h3>Het plan</h3>${deel.length ? html`${this._accuBalk(deel, a.zonuren)}${this._accuLijst(deel)}
+        <p class="waarom">${a.uit_net > 0 ? `Goedkoop laden (${kwh(a.uit_net)}) scheelt je ongeveer ${euro(a.voordeel)}.` : `Dit scheelt je ongeveer ${euro(a.voordeel)}.`}</p>`
+        : html`<p class="waarom">${a.tot ? "Stroom is de komende uren bijna overal even duur, dus extra laden loont niet. De batterij bewaart zon die over is en helpt je huis." : a.tekst}</p>`}
+        ${a.zon > 0 ? html`<div class="stuk zonnig"><i style="background:${SUN}"></i><span class="grow">Zon: ongeveer ${kwh(a.zon)}<div class="hint">${this._accuZon(a)} ${a.zon_huis >= a.zon ? "Die gebruikt je huis meteen" : [a.zon_huis > 0 && `${kwh(a.zon_huis)} gebruikt je huis meteen`,
+          a.zon_accu > 0 && `${kwh(a.zon_accu)} gaat in de batterij`, a.zon_verkoop > 0 && `${kwh(a.zon_verkoop)} verkoop je`].filter(Boolean).join(", ")}.</div></span></div>` : nothing}
+        ${a.tot ? html`<p class="hint">Verbruik van je huis: ongeveer ${kwh(a.verbruik)}. Zon en verbruik zijn schattingen tot ${timeFmt(this.hass).when(ms(a.tot)).replace("-", "\u2011").replace(" ", "\u00a0")}.</p>` : nothing}</div>`}
+      ${this._admin ? this._accuBeheer(regelt) : nothing}
     </section>`;
   }
 
@@ -352,7 +388,7 @@ class MshRegelsCard extends LitElement {
       return html`<div class="page smal"><section class="box"><div class="head"><h2>Slimme regels</h2>${inOntwikkeling}</div>
         <p class="waarom">Er is nog niets gekoppeld. Klanten zien dit dashboard pas als er een apparaat gekoppeld is.</p>
         <p class="waarom">Tik op de knop en kies daar <b>Slim apparaat toevoegen</b>. Een nieuw apparaat kijkt eerst alleen mee.</p>
-        <div class="btns"><button class="btn" @click=${() => navigate(c.koppelen_url)}><ha-icon icon="mdi:link-variant-plus"></ha-icon>Apparaat koppelen</button></div></section>${this._accu(kleur)}</div>`;
+        <div class="btns"><button class="btn" @click=${() => navigate(c.koppelen_url)}><ha-icon icon="mdi:link-variant-plus"></ha-icon>Apparaat koppelen</button></div></section>${this._accu()}</div>`;
     }
     const nu = this._st(c.log)?.state, [icoon, tekst] = NU[nu] || NU.geen_prijs;
     const nk = { groen: kleur.g2, rood: kleur.d2, verkoop_onder_nul: neg.sell, inkoop_onder_nul: neg.buy }[nu];
@@ -361,7 +397,7 @@ class MshRegelsCard extends LitElement {
     return html`<div class="page">
       <div class="nu" style=${nk ? `background:${nk};color:${nt}` : ""}><ha-icon icon=${icoon}></ha-icon><b>${tekst}</b><span class="rek"></span>${inOntwikkeling}</div>
       ${uit ? html`<div class="alert warn"><ha-icon icon="mdi:pause-circle-outline"></ha-icon><span>Slimme regels staan uit. Alles staat gewoon.</span></div>` : nothing}
-      <div class="apps">${apps.map((a) => this._apparaat(a, kleur, neg))}${this._accu(kleur)}</div>
+      <div class="apps">${apps.map((a) => this._apparaat(a, kleur, neg))}${this._accu()}</div>
       <div class="legend"><span><i style="background:${kleur.g2}"></i>goedkoop, aan</span><span><i style="background:${kleur.n}"></i>gewoon</span>
         <span><i class="dun" style="background:${kleur.d2}"></i>duur, uit of minder</span><span><i class="dun" style="background:${kleur.n}"></i>wacht</span></div>
       <div class="onder">${this._logboek()}${this._admin ? this._beheer() : nothing}</div>
@@ -394,6 +430,18 @@ class MshRegelsCard extends LitElement {
     .uren { position: relative; height: 16px; margin-top: 3px; font-size: 11px; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
     .uren span { position: absolute; transform: translateX(-50%); white-space: nowrap; } .uren .eerst { transform: none; }
     .legend { padding: 0 4px; } .legend i.dun { height: 4px; vertical-align: 3px; }
+    .box.app { --msh-leeg: rgba(127, 127, 127, .4); }
+    .vol { font-size: 26px; font-weight: 500; font-variant-numeric: tabular-nums; }
+    .accus { margin-top: 12px; display: grid; gap: 8px; font-size: 14px; } .accus > div { display: flex; align-items: center; gap: 10px; }
+    .accus .doet { color: var(--secondary-text-color); font-size: 13px; } .accus b { font-weight: 500; width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
+    .niveau { width: 64px; height: 8px; border-radius: 4px; background: var(--msh-field); overflow: hidden; } .niveau i { display: block; height: 100%; background: #4db6ac; }
+    .zon { position: relative; height: 26px; margin-bottom: 3px; } .zon i { position: absolute; bottom: 0; min-height: 2px; background: #e3b341; box-shadow: inset -1px 0 0 var(--msh-card); border-radius: 2px 2px 0 0; }
+    .zonnig { margin-top: 8px; align-items: flex-start; } .zonnig i { margin-top: 5px; }
+    h3 { font-size: 15px; font-weight: 500; margin: 12px 0 0; }
+    .plan { margin-top: 10px; } .stuk { display: flex; align-items: baseline; gap: 10px; padding: 5px 0; font-size: 14px; line-height: 1.35; }
+    .stuk i { width: 10px; height: 10px; border-radius: 3px; flex: none; } .stuk i.leeg { height: 4px; transform: translateY(-3px); }
+    .tijd { width: 92px; flex: none; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
+    summary { cursor: pointer; font-size: 14px; padding: 12px 0; color: var(--secondary-text-color); } details .hint { margin: 8px 0 10px; }
     .bedien { margin-top: 6px; }
     .hid { background-image: linear-gradient(rgba(127, 127, 127, .2), rgba(127, 127, 127, .2)); }
     .part { margin: 14px 0 0; border-top: 1px solid var(--msh-line); }

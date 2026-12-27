@@ -20,6 +20,7 @@ from homeassistant.util import dt as dt_util
 from . import laadplan, nulregeling
 from .accusturing import AccuSturing
 from .battery import async_energy_sources
+from .const import CONF_SOLAR_THRESHOLD, DEFAULT_SOLAR_THRESHOLD
 from .hub import MshHub
 from .laadplan import Accu, Plan, Uur
 from .prices import PriceCoordinator, local_today
@@ -28,6 +29,7 @@ from .solar_forecast import forecast_watts, hourly
 _LOGGER = logging.getLogger(__name__)
 
 LADEN, BEWAREN, HUIS, ZELF, ONBEKEND = "laden", "bewaren", "huis", "zelf", "onbekend"
+LEEG = "leeg"                                          # alleen in het verloop: er zit niets meer in, wachten op laden
 STANDEN = [LADEN, BEWAREN, HUIS, ZELF, ONBEKEND]
 STAND = {laadplan.LADEN: LADEN, laadplan.BEWAREN: BEWAREN, laadplan.HUIS: HUIS, laadplan.ZON: ZELF, laadplan.STIL: ZELF}
 
@@ -290,12 +292,18 @@ class LaadAdviseur:
         stand = STAND[plan.stappen[0].wat] if plan.loont else ZELF
         verloop: list[list[Any]] = []
         for s in plan.stappen if plan.loont else ():
-            wat = STAND[s.wat]
+            wat = LEEG if s.wat == laadplan.STIL and s.voorraad <= laadplan.KLEIN else STAND[s.wat]
             if verloop and verloop[-1][2] == wat:
                 verloop[-1][1], verloop[-1][3] = s.uur.eind.isoformat(), round(accu.procent(s.voorraad))
             else:
                 verloop.append([s.uur.begin.isoformat(), s.uur.eind.isoformat(), wat, round(accu.procent(s.voorraad))])
+        drempel = float(self.entry.options.get(CONF_SOLAR_THRESHOLD, DEFAULT_SOLAR_THRESHOLD))
+        naar_huis, naar_accu = sum(min(u.zon, u.verbruik) for u in uren), sum(s.zon for s in plan.stappen)
         return stand, {
+            "zon_huis": round(naar_huis, 1), "zon_accu": round(naar_accu, 1),
+            "zon_verkoop": round(sum(u.zon for u in uren) - naar_huis - naar_accu, 1),
+            "zon_drempel": round(drempel),
+            "zonuren": [[u.begin.isoformat(), round(u.zon, 2)] for u in uren if u.zon / u.duur * 1000 > drempel],
             "tekst": tekst(plan, accu), "uit_net": round(plan.uit_net, 1), "voordeel": round(plan.voordeel, 2),
             "laadniveau": niveau, "verbruik": round(sum(u.verbruik for u in uren), 1), "zon": round(sum(u.zon for u in uren), 1),
             "tot": uren[-1].eind.isoformat(), "verloop": verloop,
