@@ -171,6 +171,17 @@ def test_when_power_is_expensive_it_follows_what_lasts_but_not_a_flash():
     assert sum(max(0, x) for x in duur) < 0.6 * sum(max(0, x) for x in gewoon) and _terug(gewoon) < _terug(duur) < 120
 
 
+def test_expensive_goes_down_quickly_but_ignores_a_short_dip():
+    p = Proef(GROOT, KLEIN, helling=1000)
+    p.loop(300, 2000, duur=True)
+    assert _terug(p.loop(60, 500, duur=True)) < 7                      # na een seconde of tien al omlaag
+    p.loop(300, 2000, duur=True)
+    p.loop(5, 1000, duur=True)
+    assert p.w["groot"] > 1900
+    p.loop(30, 2000, duur=True)
+    assert min(p.net[-30:]) > -30 and max(p.net[-30:]) < 50
+
+
 def test_expensive_never_becomes_selling():
     p = Proef(GROOT, KLEIN)
     p.loop(300, 300, duur=True)

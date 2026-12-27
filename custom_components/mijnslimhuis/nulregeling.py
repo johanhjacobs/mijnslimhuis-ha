@@ -10,6 +10,7 @@ elkaar in, en er gaat nooit bewust stroom uit een batterij naar het net.
 Een batterij kan een korte piek niet bijhouden: hij is pas op vermogen als de piek voorbij is. Daarom kijken we terug.
 Gewoon telt de laagste vraag van de laatste minuut, zodat er zo min mogelijk naar het net gaat en een korte piek voorbijgaat.
 Is stroom nu duur, dan telt de middelste vraag en mikken we lager: wat langer duurt volgt hij, en soms gaat er iets terug.
+Naar beneden volgt hij dan al na een paar seconden: ontladen stopt een batterij snel, en zo gaat er weinig naar het net.
 Hoeveel dat mag worden is begrensd, want de batterij is er voor het huis.
 """
 from __future__ import annotations
@@ -26,6 +27,7 @@ BEGIN = 100                                            # W; pas bij zoveel inkoo
 MARGE = 25                                             # W; dichter bij het doel niet bijstellen
 TERUGKIJK = 60                                         # s; gewoon: de laagste vraag van zo lang telt
 TERUGKIJK_DUUR = 30                                    # s; duur: de middelste vraag van zo lang telt
+OMLAAG_DUUR = 8                                        # s; duur: is de vraag al zo lang lager, dan meteen terug
 TERUG_MAX, TERUG_PER_UUR = 100, 200                    # Wh; meer batterijstroom naar het net, dan weer gewoon regelen
 KLEINST = 25                                           # W; minder is stoppen
 BEGIN_NA = 8                                           # s; zo lang moet het duren voor een batterij begint
@@ -201,6 +203,8 @@ class NulRegeling:
         bezig = sum(max(-s.kan, min(s.kan, s.zet)) for s in (self._s[t.id] for t in mee))
         laatst = sorted(v for t, v in self._vragen if nu - t <= (TERUGKIJK_DUUR if duur else TERUGKIJK))
         vraag = laatst[len(laatst) // 2 if duur else 0]
+        if duur:
+            vraag = min(vraag, max(v for t, v in self._vragen if nu - t <= OMLAAG_DUUR))
         ontladen, laden = (DUUR_ONTLADEN, DUUR_LADEN) if duur else (DOEL_ONTLADEN, DOEL_LADEN)
         kant = 1 if vraag > ontladen else -1 if vraag < laden else 0
         nodig = vraag - ontladen if kant > 0 else laden - vraag if kant < 0 else 0.0
