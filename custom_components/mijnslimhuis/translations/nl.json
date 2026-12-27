@@ -240,6 +240,9 @@
       "regel_nu_aan": {
         "name": "Nu toch aan"
       },
+      "show_battery_24h": {
+        "name": "Batterij tonen in Afgelopen 24 uur"
+      },
       "show_phases": {
         "name": "Fases op Start tonen"
       },

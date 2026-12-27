@@ -80,6 +80,7 @@ def build_start(r: Resolver, chart: str = CHART_BOTH, phases: Phases = Phases())
         "festive": r("switch", "msh_switch_festive"),
         "show_phases": r("switch", "msh_switch_show_phases"), "phases": list(phases.items),
         "phase_fuse": r("select", "msh_select_phase_fuse"),
+        "show_battery_24h": r("switch", "msh_switch_show_battery_24h"),
     })
 
 
@@ -98,6 +99,8 @@ def build_systeem(r: Resolver, admin_id: str | None, phases: Phases = Phases()) 
               dynamic_price="msh_switch_dynamic_price", vat_sell="msh_switch_price_vat_sell",
               colourblind="msh_switch_colourblind", festive="msh_switch_festive",
               show_phases="msh_switch_show_phases", smart_rules="msh_switch_smart_rules"),
+        # alleen met een batterij: anders valt er niets te tonen
+        "show_battery_24h": r("switch", "msh_switch_show_battery_24h") if r("sensor", "msh_battery_power") else None,
         **ids("button", access_start="msh_button_temp_access_start", access_stop="msh_button_temp_access_stop",
               updates_now="msh_button_updates_now", backup="msh_button_backup", reboot="msh_button_reboot",
               shutdown="msh_button_shutdown", tariffs_fill="msh_button_tariffs_fill",

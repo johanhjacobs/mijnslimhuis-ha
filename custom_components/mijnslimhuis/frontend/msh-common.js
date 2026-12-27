@@ -168,17 +168,21 @@ export const baseStyles = css`
   .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 `;
 
-/** Welke statistieken het Energiedashboard gebruikt: zon (alle omvormers), inkoop, verkoop en gas.
+/** Welke statistieken het Energiedashboard gebruikt: zon (alle omvormers), inkoop, verkoop, batterij (laden en ontladen) en gas.
  * Kent de oude netvorm (flow_from/flow_to-lijsten) en die van HA 2026.12 (stat_energy_from/_to in de bron).
  * Zo tonen onze grafieken precies wat het Energiedashboard toont, ook voor uren van vóór een update van
  * de integratie. Lukt het ophalen niet (geen Energiedashboard), dan null. */
 export async function energyStatIds(hass) {
   let prefs;
   try { prefs = await hass.callWS({ type: "energy/get_prefs" }); } catch (e) { return null; }
-  const out = { solar: [], import: [], export: [], gas: [] };
+  const out = { solar: [], import: [], export: [], charge: [], discharge: [], gas: [] };
   for (const s of prefs?.energy_sources || []) {
     if (s.type === "solar" && s.stat_energy_from) out.solar.push(s.stat_energy_from);
     if (s.type === "gas" && s.stat_energy_from) out.gas.push(s.stat_energy_from);
+    if (s.type === "battery") {           // van = uit de batterij, naar = erin
+      if (s.stat_energy_from) out.discharge.push(s.stat_energy_from);
+      if (s.stat_energy_to) out.charge.push(s.stat_energy_to);
+    }
     if (s.type !== "grid") continue;
     for (const f of s.flow_from || []) if (f.stat_energy_from) out.import.push(f.stat_energy_from);
     for (const f of s.flow_to || []) if (f.stat_energy_to) out.export.push(f.stat_energy_to);

@@ -112,6 +112,20 @@ def test_phases_on_start_and_the_admin_option_on_systeem():
     json.dumps([start, systeem])
 
 
+def test_battery_in_24h_option_only_with_a_battery():
+    has = {"msh_switch_show_battery_24h": "switch.bat24", "msh_battery_power": "sensor.bat"}
+    card = lambda ids: build_systeem(lambda d, u: ids.get(u), None)["views"][0]["cards"][0]  # noqa: E731
+    assert build_start(lambda d, u: has.get(u))["views"][0]["cards"][0]["show_battery_24h"] == "switch.bat24"
+    assert card(has)["show_battery_24h"] == "switch.bat24"
+    assert card({"msh_switch_show_battery_24h": "switch.bat24"})["show_battery_24h"] is None
+
+
+async def test_battery_in_24h_is_off_by_default(hass, entry, admin):
+    await setup(hass, entry)
+    eid = er.async_get(hass).async_get_entity_id("switch", "mijnslimhuis", "msh_switch_show_battery_24h")
+    assert hass.states.get(eid).state == "off"
+
+
 async def test_phases_switch_is_off_by_default(hass, entry, admin):
     await setup(hass, entry)
     eid = er.async_get(hass).async_get_entity_id("switch", "mijnslimhuis", "msh_switch_show_phases")

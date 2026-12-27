@@ -65,7 +65,7 @@ class MshStartCard extends LitElement {
   static properties = {
     hass: { attribute: false },
     _config: { state: true },
-    _stats: { state: true },              // {start, hours: [{t, sun, buy, sell}]} afgelopen 24 uur
+    _stats: { state: true },              // {start, battery, hours: [{t, sun, buy, sell, charge, discharge}]} afgelopen 24 uur
     _hover: { state: true },              // index in _stats.hours
     _gas: { state: true },                // {unit, hours: [{t, v}]} afgelopen 24 uur, of null zonder gas in Energie
     _gasHover: { state: true },           // index in _gas.hours
@@ -184,13 +184,15 @@ class MshStartCard extends LitElement {
     if (e) this._loadGas(e.gas, start, end);
     if (!sol.length && !imp.length) return;
     try {
-      const [S, I, E] = await Promise.all([sol, imp, exp].map((ids) => hourlyKwh(this.hass, ids, start, end, MAX_KWH)));
+      const cha = e?.charge || [], dis = e?.discharge || [];
+      const [S, I, E, C, D] = await Promise.all([sol, imp, exp, cha, dis].map((ids) => hourlyKwh(this.hass, ids, start, end, MAX_KWH)));
       const hours = [];
       for (let t = start; t < end; t += HOUR) {
         const sun = S.get(t) ?? 0, sell = E.get(t) ?? 0;
-        hours.push({ t, used: Math.max(0, sun - sell), buy: I.get(t) ?? 0, sell, sun, known: S.has(t) || I.has(t) || E.has(t) });
+        hours.push({ t, used: Math.max(0, sun - sell), buy: I.get(t) ?? 0, sell, sun,
+          charge: C.get(t) ?? 0, discharge: D.get(t) ?? 0, known: S.has(t) || I.has(t) || E.has(t) });
       }
-      this._stats = { start, hours };
+      this._stats = { start, battery: !!(cha.length || dis.length), hours };
     } catch (err) {
       console.warn("Mijn Slim Huis: statistieken niet op te halen", err);
     }
@@ -1085,7 +1087,12 @@ class MshStartCard extends LitElement {
     const st = this._stats, f = timeFmt(this.hass);
     if (!st) return html`<section class="box"><h2>Afgelopen 24 uur</h2><p class="sub">Laden…</p></section>`;
     const H = st.hours, W = 240, top = 4;
-    const up = Math.max(0.5, ...H.map((h) => h.used + h.buy)), down = Math.max(0, ...H.map((h) => h.sell));
+    // batterij erbij (vinkje op Systeem): ontladen boven de nullijn, laden eronder
+    const batt = st.battery && this._st(c.show_battery_24h)?.state === "on";
+    const parts = [["used", SUN, "zon", 1], ...(batt ? [["discharge", BATT_DISCHARGE, "ontladen", 1]] : []), ["buy", BUY, "inkoop", 1],
+      ["sell", SELL, "verkoop", -1], ...(batt ? [["charge", BATT_CHARGE, "laden", -1]] : [])];
+    const total = (h, side) => parts.reduce((a, [k, , , s]) => (s === side ? a + h[k] : a), 0);
+    const up = Math.max(0.5, ...H.map((h) => total(h, 1))), down = Math.max(0, ...H.map((h) => total(h, -1)));
     // zelfde stappen als altijd, maar nooit meer dan 6 streepjes (bij veel stroom 5, 10, 20)
     const tick = [up > 4 ? 2 : up > 2 ? 1 : 0.5, 5, 10, 20, 50].find((t) => (up + down) / t <= 6) || 100;
     const ymax = Math.ceil(up / tick) * tick, ymin = down ? -Math.ceil(down / tick) * tick : 0;
@@ -1093,24 +1100,20 @@ class MshStartCard extends LitElement {
     const bw = W / H.length;
     const bars = H.map((h, i) => {
       const x = i * bw + bw * 0.12, w = bw * 0.76, dim = this._hover !== null && this._hover !== i ? 0.45 : 1;
-      return svg`<g opacity=${dim}>
-        ${h.used > 0 ? svg`<rect x=${x} y=${y(h.used)} width=${w} height=${y(0) - y(h.used)} fill=${SUN}></rect>` : nothing}
-        ${h.buy > 0 ? svg`<rect x=${x} y=${y(h.used + h.buy)} width=${w} height=${y(h.used) - y(h.used + h.buy)} fill=${BUY}></rect>` : nothing}
-        ${h.sell > 0 ? svg`<rect x=${x} y=${y(0)} width=${w} height=${y(-h.sell) - y(0)} fill=${SELL}></rect>` : nothing}
-      </g>`;
+      const at = { 1: 0, "-1": 0 };       // stapelen vanaf de nullijn, omhoog en omlaag
+      return svg`<g opacity=${dim}>${parts.map(([k, colour, , side]) => {
+        if (!(h[k] > 0)) return nothing;
+        const from = at[side], to = at[side] = from + side * h[k];
+        return svg`<rect x=${x} y=${y(Math.max(from, to))} width=${w} height=${Math.abs(y(to) - y(from))} fill=${colour}></rect>`;
+      })}</g>`;
     });
     const hv = this._hover !== null ? H[this._hover] : null;
     const sum = (k) => H.reduce((a, h) => a + h[k], 0);
-    const legend = hv
-      ? html`<span class="tipline"><span><i style="background:${SUN}"></i>zon ${kwh(hv.used)} kWh</span>
-          <span><i style="background:${BUY}"></i>inkoop ${kwh(hv.buy)} kWh</span>
-          <span><i style="background:${SELL}"></i>verkoop ${kwh(hv.sell)} kWh</span></span>`
-      : html`<span><i style="background:${SUN}"></i>zon ${kwh(sum("used"))} kWh</span>
-          <span><i style="background:${BUY}"></i>inkoop ${kwh(sum("buy"))} kWh</span>
-          <span><i style="background:${SELL}"></i>verkoop ${kwh(sum("sell"))} kWh</span>`;
+    const items = parts.map(([k, colour, name]) => html`<span><i style="background:${colour}"></i>${name} ${kwh(hv ? hv[k] : sum(k))} kWh</span>`);
+    const legend = hv ? html`<span class="tipline">${items}</span>` : items;
     return html`<section class="box">
       <div class="head"><h2>Afgelopen 24 uur${hv ? html`<span class="tiptime">${f.hm(hv.t)}–${f.hm(hv.t + HOUR)}</span>` : nothing}</h2><div class="legend">${legend}</div></div>
-      ${this._plot24({ H, W, Hh, y, ymin, ymax, tick, bars, hover: "_hover", label: "Zon, inkoop en verkoop per uur, afgelopen 24 uur" })}
+      ${this._plot24({ H, W, Hh, y, ymin, ymax, tick, bars, hover: "_hover", label: `Zon, inkoop${batt ? ", verkoop en batterij" : " en verkoop"} per uur, afgelopen 24 uur` })}
     </section>`;
   }
 

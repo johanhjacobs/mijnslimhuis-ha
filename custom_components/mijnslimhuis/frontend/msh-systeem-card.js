@@ -288,12 +288,13 @@ class MshSysteemCard extends LitElement {
 
   _settings() {
     const c = this._config, adm = this._admin, dynOn = this._on(c.dynamic_price);
-    if (!c.show_house && !c.dynamic_price && !c.house_style && !c.festive) return nothing;
+    if (!c.show_house && !c.dynamic_price && !c.house_style && !c.festive && !c.show_battery_24h) return nothing;
     const n = (r) => this._number(r), s = (r) => this._select(r);
     return html`<section class="box">
       <h2>Instellingen</h2>
-      ${c.show_house || c.house_style || c.festive ? html`<div class="ghd">Start</div>
+      ${c.show_house || c.house_style || c.festive || c.show_battery_24h ? html`<div class="ghd">Start</div>
         ${c.show_house ? this._check(c.show_house, "Huisverbruik tonen", "", "mdi:home-lightning-bolt-outline") : nothing}
+        ${c.show_battery_24h ? this._check(c.show_battery_24h, "Batterij tonen in Afgelopen 24 uur", "", "mdi:home-battery-outline") : nothing}
         ${s({ entity: c.house_style, name: "Huis", icon: "mdi:home-variant-outline",
           labels: { modern: "Modern plat dak", hollands: "Hollands baksteen", schuur: "Schuurwoning", aanbouw: "Kap met aanbouw",
             bungalow: "Bungalow", kasteel: "Kasteel", tent: "Tent", wit: "Wit huis", blokjes: "Bouwsteentjes" } })}

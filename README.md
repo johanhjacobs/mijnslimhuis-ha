@@ -72,7 +72,7 @@ Wat er nu gebeurt, de afgelopen 24 uur, de stroomprijs en de zon.
 
 - **Nu** in drie weergaven (knopje rechtsboven, keuze per apparaat): getallen met een balkje, wijzers zoals in een auto, of de energiestroom als landschap met zonneboog, weer, maanfase en een huisje naar keuze (modern, Hollands baksteen, schuurwoning, kap met aanbouw, bungalow, kasteel, tent, wit huis of bouwsteentjes). Met *Feestelijk* aan staan er op bijzondere dagen Sinterklaas, een kerstboom, vuurwerk, de paashaas, de vlag op Koningsdag, een pompoen of een ligbedje bij het huis.
 - **Geschiedenis**: tik op een vermogen (in de energiestroom ook op de mast, de batterij, de zon, de maan of de zonnepanelen; in het vak Zon op de getallen) voor een venster met 6 uur, 24 uur of 7 dagen.
-- **Afgelopen 24 uur** per uur: opgewekt, ingekocht en verkocht, uit dezelfde statistieken als het Energiedashboard.
+- **Afgelopen 24 uur** per uur: opgewekt, ingekocht en verkocht, uit dezelfde statistieken als het Energiedashboard. Met *Batterij tonen in Afgelopen 24 uur* aan (Systeem, standaard uit) ook wat de batterij per uur laadde (onder de nullijn) en ontlaadde (erboven).
 - **Gas afgelopen 24 uur** per uur, als er een gasmeter in het Energiedashboard staat.
 - **Stroomprijs** van nu met prijsniveau en de goedkoopste 3 uur (alleen met dynamische prijzen).
 - **Zon**: opgewekt vandaag, nog verwacht en morgen, met per uur gemeten tegenover verwacht.
@@ -391,7 +391,7 @@ Voor een gebruiker die nog geen zijbalk heeft ingesteld, zet de integratie eenma
 | Advies voor de thuisbatterij: hoeveel kWh laden uit het net, wanneer bewaren en wanneer het huis voorzien. Kijkt alleen mee en stuurt niets aan (met slimme regels, dynamische prijzen en een batterij in Energie) | sensor, number |
 | Thuisbatterijen regelen (Zendure SolarFlow met lokale API, na *Thuisbatterij toevoegen* bij slimme regels): nul op de meter, twee batterijen in tegenfase en het laadplan. Korte pieken slaat hij over; is stroom duurder dan gemiddeld, dan volgt hij wat langer duurt, met een grens aan wat daarbij naar het net gaat. *Snelheid meten* laat zien hoe snel een batterij volgt. Standaard uit; met *Regelen overnemen* op Slimme regels gaan automatiseringen die dezelfde batterijen aansturen uit, met *Teruggeven* weer aan | sensor |
 | 24 uur toegang geven, Tijdelijke toegang nu stoppen; Tijdelijke toegang tot | button; sensor |
-| Dynamische stroomprijzen tonen, Huisverbruik tonen, Feestelijk, Fases op Start tonen | switch |
+| Dynamische stroomprijzen tonen, Huisverbruik tonen, Feestelijk, Batterij tonen in Afgelopen 24 uur, Fases op Start tonen | switch |
 | Huis in energiestroom, Zekering per fase | select |
 
 </details>
