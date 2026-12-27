@@ -9,6 +9,7 @@ opdracht vast. Het sjabloon van het kastje staat in mijnslimhuis-beheer (templat
 from __future__ import annotations
 
 import asyncio
+from contextlib import suppress
 from dataclasses import dataclass
 from time import monotonic
 from typing import Any
@@ -18,7 +19,6 @@ from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT, STATE_ON, STATE_UNAVAI
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
-from homeassistant.helpers.template import is_number
 
 from .zendure import Rapport, ZendureFout
 
@@ -80,8 +80,9 @@ class Marstek:
             st = self._hass.states.get(e.entity_id)
             if e.original_name and st and st.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN):
                 uit[e.original_name] = st.state
-                if (factor := EENHEID.get(st.attributes.get(ATTR_UNIT_OF_MEASUREMENT, ""))) and is_number(st.state):
-                    uit[e.original_name] = str(float(st.state) * factor)
+                if factor := EENHEID.get(st.attributes.get(ATTR_UNIT_OF_MEASUREMENT, "")):
+                    with suppress(ValueError):
+                        uit[e.original_name] = str(float(st.state) * factor)
         return uit
 
     def lees(self) -> Gegevens:
