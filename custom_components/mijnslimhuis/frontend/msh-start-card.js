@@ -1083,7 +1083,7 @@ class MshStartCard extends LitElement {
 
   _neg() { return negColours(!!this.hass.themes?.darkMode, this._st(this._config.colourblind)?.state === "on"); }
 
-  _warnings() { return negAlerts(this.hass, this._slots(this._config.sell), this._slots(this._config.buy), this._neg()); }
+  _warnings() { return negAlerts(this.hass, this._slots(this._config.sell), this._slots(this._config.buy), this._neg(), this._config.battery); }
 
   // ---------- afgelopen 24 uur ----------
 
