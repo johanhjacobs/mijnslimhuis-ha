@@ -25,7 +25,7 @@ DUUR_ONTLADEN, DUUR_LADEN = 0, -30                     # W op de meter; duur: li
 BEGIN = 100                                            # W; pas bij zoveel inkoop of verkoop beginnen
 MARGE = 25                                             # W; dichter bij het doel niet bijstellen
 TERUGKIJK = 60                                         # s; gewoon: de laagste vraag van zo lang telt
-TERUGKIJK_DUUR = 40                                    # s; duur: de middelste vraag van zo lang telt
+TERUGKIJK_DUUR = 30                                    # s; duur: de middelste vraag van zo lang telt
 TERUG_MAX, TERUG_PER_UUR = 100, 200                    # Wh; meer batterijstroom naar het net, dan weer gewoon regelen
 KLEINST = 25                                           # W; minder is stoppen
 BEGIN_NA = 8                                           # s; zo lang moet het duren voor een batterij begint
@@ -36,6 +36,7 @@ RUST = 60                                              # s; zo lang blijft een b
 NET_MAX = 5000                                         # W inkoop waar we bij laden uit het net onder blijven, tenzij anders ingesteld
 RUIMTE_KIJK = 20                                       # s; bij laden uit het net telt de hoogste vraag van zo lang
 ERBIJ, WEER_NA = 300, 120                              # W ruimte voor een batterij (weer) gaat laden, en s na het stoppen
+TEKORT, TEKORT_NA = 75, 20                             # W minder dan gevraagd, en zoveel s, dan kan de batterij nu niet meer
 SPELING = 2                                            # %; leeg of vol, dan pas weer meedoen als er zoveel bij of af is
 
 
@@ -72,6 +73,8 @@ class _Stand:
     gestopt: float = float("-inf")                     # laatste keer dat hij stopte met laden uit het net
     leeg: bool = False
     vol: bool = False
+    kan: float = float("inf")                          # W; zoveel haalt hij nu echt, een warme of bijna lege batterij levert minder
+    te_weinig_sinds: float | None = None
 
 
 @dataclass
@@ -121,6 +124,7 @@ class NulRegeling:
                 self._s[t.id].zet = 0
         for t in mee:
             self._grenzen(t, metingen[t.id].soc)
+            self._haalt(nu, self._s[t.id], metingen[t.id].vermogen)
         self._was.append((nu, {t.id: metingen[t.id].vermogen for t in mee}))
         per_accu = min(self._was, key=lambda x: abs(x[0] - (nu - leeftijd)))[1]
         toen = sum(per_accu.values())
@@ -139,7 +143,7 @@ class NulRegeling:
             s, w = self._s[t.id], uit.get(t.id, 0)
             r = (w > 0) - (w < 0)
             if r and r != s.richting:
-                s.richting, s.sinds = r, nu
+                s.richting, s.sinds, s.kan = r, nu, float("inf")
             s.zet = w
         return {t.id: self._s[t.id].zet for t in mee}
 
@@ -148,6 +152,19 @@ class NulRegeling:
         self._vorige = nu
         self._terug = max(0.0, self._terug + (watt - TERUG_PER_UUR) * uren)
         self._te_veel = self._terug > (TERUG_MAX / 2 if self._te_veel else TERUG_MAX)
+
+    def _haalt(self, nu: float, s: _Stand, vermogen: float) -> None:
+        """Levert (of laadt) een batterij langere tijd minder dan we vragen, dan rekenen we met wat hij echt doet. We blijven
+        hem het hele vermogen vragen, zodat we meteen zien dat hij weer meer kan."""
+        echt = max(0.0, vermogen if s.zet > 0 else -vermogen)
+        if s.zet and echt > s.kan + TEKORT:
+            s.kan = float("inf")
+        if abs(s.zet) - echt < TEKORT:
+            s.te_weinig_sinds = None
+        elif s.te_weinig_sinds is None:
+            s.te_weinig_sinds = nu
+        elif nu - s.te_weinig_sinds >= TEKORT_NA:
+            s.kan = echt
 
     def _grenzen(self, t: Toestel, soc: float) -> None:
         s = self._s[t.id]
@@ -181,7 +198,7 @@ class NulRegeling:
 
     # ---- nul op de meter ----
     def _nul(self, nu: float, mee: list[Toestel], vraag: float, mag: str, duur: bool) -> dict[str, int]:
-        bezig = sum(self._s[t.id].zet for t in mee)
+        bezig = sum(max(-s.kan, min(s.kan, s.zet)) for s in (self._s[t.id] for t in mee))
         laatst = sorted(v for t, v in self._vragen if nu - t <= (TERUGKIJK_DUUR if duur else TERUGKIJK))
         vraag = laatst[len(laatst) // 2 if duur else 0]
         ontladen, laden = (DUUR_ONTLADEN, DUUR_LADEN) if duur else (DOEL_ONTLADEN, DOEL_LADEN)
@@ -244,11 +261,11 @@ class NulRegeling:
             # een tweede batterij pas erbij als het de moeite waard is
             if nodig < (KLEINST if s.zet * kant > 0 or not uit else BEGIN):
                 break
-            w = int(min(nodig, self._cap(t, kant)))
+            w = int(min(nodig, t.ontladen if kant > 0 else t.laden))
             uit[t.id] = kant * w
-            nodig -= w
+            nodig -= min(w, s.kan)
         return uit
 
-    @staticmethod
-    def _cap(t: Toestel, kant: int) -> int:
-        return t.ontladen if kant > 0 else t.laden
+    def _cap(self, t: Toestel, kant: int) -> float:
+        s, w = self._s[t.id], t.ontladen if kant > 0 else t.laden
+        return min(w, s.kan) if s.richting == kant else w
