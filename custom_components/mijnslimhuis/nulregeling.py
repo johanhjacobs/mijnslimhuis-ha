@@ -11,6 +11,7 @@ Een batterij kan een korte piek niet bijhouden: hij is pas op vermogen als de pi
 Gewoon telt de laagste vraag van de laatste minuut, zodat er zo min mogelijk naar het net gaat en een korte piek voorbijgaat.
 Is stroom nu duur, dan telt de middelste vraag en mikken we lager: wat langer duurt volgt hij, en soms gaat er iets terug.
 Naar beneden volgt hij dan al na een paar seconden: ontladen stopt een batterij snel, en zo gaat er weinig naar het net.
+Een kookplaat of magnetron die steeds aan en uit gaat is niet te volgen. Dan telt ook in dure uren de laagste vraag.
 Hoeveel dat mag worden is begrensd, want de batterij is er voor het huis.
 """
 from __future__ import annotations
@@ -27,7 +28,8 @@ BEGIN = 100                                            # W; pas bij zoveel inkoo
 MARGE = 25                                             # W; dichter bij het doel niet bijstellen
 TERUGKIJK = 60                                         # s; gewoon: de laagste vraag van zo lang telt
 TERUGKIJK_DUUR = 30                                    # s; duur: de middelste vraag van zo lang telt
-OMLAAG_DUUR = 8                                        # s; duur: is de vraag al zo lang lager, dan meteen terug
+OMLAAG_DUUR = 6                                        # s; duur: is de vraag al twee metingen lager, dan meteen terug
+GOLF_KIJK, GOLF_KEER, GOLF = 90, 2, 300                # s, keer en W; duur: zakt de vraag zo vaak, dan telt de laagste
 TERUG_MAX, TERUG_PER_UUR = 100, 200                    # Wh; meer batterijstroom naar het net, dan weer gewoon regelen
 KLEINST = 25                                           # W; minder is stoppen
 BEGIN_NA = 8                                           # s; zo lang moet het duren voor een batterij begint
@@ -77,6 +79,21 @@ class _Stand:
     vol: bool = False
     kan: float = float("inf")                          # W; zoveel haalt hij nu echt, een warme of bijna lege batterij levert minder
     te_weinig_sinds: float | None = None
+
+
+def _dalingen(vragen: Sequence[float]) -> int:
+    """Hoe vaak de vraag flink zakte. Hij telt pas opnieuw als de vraag daarna weer flink omhoog ging."""
+    keer, top, dal, laag = 0, vragen[0], vragen[0], False
+    for v in vragen:
+        if laag:
+            dal = min(dal, v)
+            if v > dal + GOLF:
+                laag, top = False, v
+        else:
+            top = max(top, v)
+            if v < top - GOLF:
+                laag, dal, keer = True, v, keer + 1
+    return keer
 
 
 @dataclass
@@ -204,7 +221,9 @@ class NulRegeling:
         laatst = sorted(v for t, v in self._vragen if nu - t <= (TERUGKIJK_DUUR if duur else TERUGKIJK))
         vraag = laatst[len(laatst) // 2 if duur else 0]
         if duur:
-            vraag = min(vraag, max(v for t, v in self._vragen if nu - t <= OMLAAG_DUUR))
+            golf = [v for t, v in self._vragen if nu - t <= GOLF_KIJK]
+            snel = max(v for t, v in self._vragen if nu - t <= OMLAAG_DUUR)
+            vraag = min(golf) if _dalingen(golf) >= GOLF_KEER else min(vraag, snel)
         ontladen, laden = (DUUR_ONTLADEN, DUUR_LADEN) if duur else (DOEL_ONTLADEN, DOEL_LADEN)
         kant = 1 if vraag > ontladen else -1 if vraag < laden else 0
         nodig = vraag - ontladen if kant > 0 else laden - vraag if kant < 0 else 0.0

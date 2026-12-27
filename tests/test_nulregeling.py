@@ -174,12 +174,21 @@ def test_when_power_is_expensive_it_follows_what_lasts_but_not_a_flash():
 def test_expensive_goes_down_quickly_but_ignores_a_short_dip():
     p = Proef(GROOT, KLEIN, helling=1000)
     p.loop(300, 2000, duur=True)
-    assert _terug(p.loop(60, 500, duur=True)) < 7                      # na een seconde of tien al omlaag
+    assert _terug(p.loop(60, 500, duur=True)) < 5                      # na een paar seconden al omlaag
     p.loop(300, 2000, duur=True)
-    p.loop(5, 1000, duur=True)
+    p.loop(3, 1000, duur=True)
     assert p.w["groot"] > 1900
     p.loop(30, 2000, duur=True)
     assert min(p.net[-30:]) > -30 and max(p.net[-30:]) < 50
+
+
+@pytest.mark.parametrize(("aan", "uit"), [(11, 9), (6, 4), (25, 8), (15, 15)])
+def test_a_hob_or_microwave_that_pulses_gives_almost_nothing_to_the_grid(aan, uit):
+    p = Proef(GROOT, KLEIN, helling=1000)
+    p.loop(300, 300, duur=True)
+    p.loop(180, lambda s: 300 + 1500 * (s % (aan + uit) < aan), duur=True)
+    kook = p.loop(1800, lambda s: 300 + 1500 * (s % (aan + uit) < aan), duur=True)
+    assert _terug(kook) < 5 and 200 < p.w["groot"] < 350                # blijft het gewone verbruik wel leveren
 
 
 def test_expensive_never_becomes_selling():
