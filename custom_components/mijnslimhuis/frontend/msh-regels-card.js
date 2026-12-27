@@ -259,22 +259,26 @@ class MshRegelsCard extends LitElement {
       <div class="uren"><span style="left:0" class="eerst">nu</span>${merk.filter((t) => pct(t) > 7 && pct(t) < 96).map((t) => html`<span
         style="left:${pct(t)}%">${f.hour(t) === 0 ? f.wd(t) : f.hm(t)}</span>`)}</div></div>`;
   }
-  /** Waar gaat de verwachte zon heen? Tot de Zon-drempel van Systeem is hij voor het huis, daarboven voor de batterij. */
+  /** Waar gaat de verwachte zon heen? Tot de Zon-drempel van Systeem is hij voor het huis, daarboven voor de batterij.
+      De getallen gaan alleen over de uren die erbij staan. */
   _accuZon(a, deel, kwh) {
-    const f = timeFmt(this.hass), stuk = [];
-    for (const [v] of a.zonuren || []) {
+    const f = timeFmt(this.hass), rond = (x) => Math.round(x * 10) / 10, stuk = [];
+    let zon = 0, over = 0;
+    for (const [v, k, o] of a.zonuren || []) {
       const b = Math.max(ms(v), Date.now()), e = Math.floor(ms(v) / 3600000) * 3600000 + 3600000;
       if (e <= b) continue;
+      zon += k; over += o || 0;
       if (stuk.length && stuk[stuk.length - 1][1] === ms(v)) stuk[stuk.length - 1][1] = e; else stuk.push([b, e]);
     }
-    const tijd = (b, e) => `${f.hm(b)} tot ${f.hm(e)}`, uit = [];
-    const naar = [a.zon_huis > 0 && `${kwh(a.zon_huis)} is voor je huis`, a.zon_accu > 0 && `${kwh(a.zon_accu)} voor de batterij`, a.zon_verkoop > 0 && `${kwh(a.zon_verkoop)} om te verkopen`].filter(Boolean);
-    if (naar.length === 1 && a.zon_huis > 0) uit.push("Alles is voor je huis.");
-    else if (naar.length) uit.push(`Ongeveer ${naar.length > 1 ? `${naar.slice(0, -1).join(", ")} en ${naar[naar.length - 1]}` : naar[0]}.`);
+    zon = rond(zon); over = rond(over);
+    const tijd = (b, e) => `${f.hm(b)} tot ${f.hm(e)}`, uit = [], grens = `boven jouw Zon-drempel van ${a.zon_drempel}\u00a0W`;
+    if (stuk.length) {
+      uit.push(`Van ${stuk.map(([b, e]) => tijd(b, e)).join(" en van ")} komt de zon ${grens}. Dan is het ongeveer ${kwh(zon)}: ${over > 0 ? `${kwh(rond(zon - over))} voor je huis en ${kwh(over)} voor de batterij` : "alles voor je huis"}.`);
+    } else uit.push(`De zon komt niet ${grens}${a.zon_accu > 0 ? "" : " en is voor je huis"}.`);
     // eerst vol geladen en dan toch zon erbij: dat past omdat het huis er tussendoor stroom uit haalt
     const vol = deel.findIndex((d) => d.stand === "laden"), eerst = vol >= 0 && stuk.length && deel.slice(vol).find((d) => d.stand === "huis" && d.v < stuk[0][0]);
-    if (a.zon_accu > 0 && eerst) uit.push(`Dat past erbij, want van ${tijd(eerst.v, eerst.t)} draait je huis op de batterij.`);
-    if (a.zon_drempel) uit.push(stuk.length ? `De zon komt van ${stuk.map(([b, e]) => tijd(b, e)).join(" en van ")} boven ${a.zon_drempel} W.` : `De zon komt niet boven ${a.zon_drempel} W.`);
+    if (a.zon_verkoop > 0) uit.push(`${kwh(a.zon_verkoop)} past er niet meer bij en verkoop je.`);
+    else if (over > 0 && eerst) uit.push(`Dat past erbij, want van ${tijd(eerst.v, eerst.t)} draait je huis op de batterij.`);
     return uit.join(" ");
   }
   /** Het plan in gewone zinnen. Een korte pauze (tot anderhalf uur) laten we uit de lijst, die staat wel in de balk. */

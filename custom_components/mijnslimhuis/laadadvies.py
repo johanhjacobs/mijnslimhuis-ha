@@ -309,7 +309,8 @@ class LaadAdviseur:
             "zon_huis": round(naar_huis, 1), "zon_accu": round(naar_accu, 1),
             "zon_verkoop": round(sum(u.zon for u in uren) - naar_huis - naar_accu, 1),
             "zon_drempel": round(drempel),
-            "zonuren": [[u.begin.isoformat(), round(u.zon, 2)] for u in uren if u.zon / u.duur * 1000 > drempel],
+            # [begin, kWh zon, kWh daarvan boven wat het huis gebruikt]
+            "zonuren": [[u.begin.isoformat(), round(u.zon, 2), round(u.over, 2)] for u in uren if u.zon / u.duur * 1000 > drempel],
             "tekst": tekst(plan, accu), "uit_net": round(plan.uit_net, 1), "voordeel": round(plan.voordeel, 2),
             "laadniveau": niveau, "verbruik": round(sum(u.verbruik for u in uren), 1), "zon": round(sum(u.zon for u in uren), 1),
             "tot": uren[-1].eind.isoformat(), "verloop": verloop,
