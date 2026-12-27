@@ -182,6 +182,19 @@ def test_expensive_goes_down_quickly_but_ignores_a_short_dip():
     assert min(p.net[-30:]) > -30 and max(p.net[-30:]) < 50
 
 
+@pytest.mark.parametrize("duur", [False, True])
+@pytest.mark.parametrize("anders", [80, -80])
+def test_close_to_the_target_it_moves_in_small_steps(duur, anders):
+    p = Proef(GROOT, KLEIN, helling=1000)
+    p.loop(300, 900, duur=duur)
+    was, stappen = p.zet["groot"], []
+    for _ in range(40):
+        p.loop(4, 900 + anders, duur=duur)
+        stappen.append(p.zet["groot"] - was)
+        was = p.zet["groot"]
+    assert {abs(s) for s in stappen} == {0, 10} and abs(p.net[-1] - (0 if duur else 50)) <= 25
+
+
 @pytest.mark.parametrize(("aan", "uit"), [(11, 9), (6, 4), (25, 8), (15, 15)])
 def test_a_hob_or_microwave_that_pulses_gives_almost_nothing_to_the_grid(aan, uit):
     p = Proef(GROOT, KLEIN, helling=1000)

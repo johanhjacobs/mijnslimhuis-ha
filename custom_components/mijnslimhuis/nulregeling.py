@@ -26,6 +26,7 @@ DOEL_ONTLADEN, DOEL_LADEN = 50, 0                      # W op de meter; gewoon: 
 DUUR_ONTLADEN, DUUR_LADEN = 0, -30                     # W op de meter; duur: liever iets terug dan inkoop
 BEGIN = 100                                            # W; pas bij zoveel inkoop of verkoop beginnen
 MARGE = 25                                             # W; dichter bij het doel niet bijstellen
+DICHTBIJ, STAPJE = 100, 10                             # W; zo dicht bij het doel schuift hij per ronde met zo'n stapje
 TERUGKIJK = 60                                         # s; gewoon: de laagste vraag van zo lang telt
 TERUGKIJK_DUUR = 30                                    # s; duur: de middelste vraag van zo lang telt
 OMLAAG_DUUR = 6                                        # s; duur: is de vraag al twee metingen lager, dan meteen terug
@@ -239,6 +240,9 @@ class NulRegeling:
             self._tekort_sinds = None
             return self._even_niets(nu, mee, mag)
         self._sluimert_sinds = None
+        verschil = nodig - abs(bezig)
+        if bezig * kant > 0 and MARGE < abs(verschil) <= DICHTBIJ and not self._klopt_niet(mee, mag):
+            nodig = abs(bezig) + (STAPJE if verschil > 0 else -STAPJE)   # dichtbij: rustig ernaartoe schuiven
         return self._verdeel(nu, mee, kant, nodig)
 
     def _even_niets(self, nu: float, mee: list[Toestel], mag: str) -> dict[str, int]:
