@@ -236,9 +236,10 @@ class MshStartCard extends LitElement {
     </div>`;
   }
 
-  /** Meter van 0 naar rechts, of vanuit het midden (net, batterij). */
+  /** Meter van 0 naar rechts, of vanuit het midden (net, batterij). De hele breedte is altijd MAX_W, dus 5000 W, en vanuit
+   *  het midden 2500 W per kant: evenveel watt is overal een even lang balkje (Johan 27-12). */
   _bar(v, colour, centred = false) {
-    const p = Math.min(1, Math.abs(v) / MAX_W) * (centred ? 50 : 100);
+    const p = Math.min(centred ? 50 : 100, Math.abs(v) / MAX_W * 100);
     if (!centred) return html`<i style="left:0;width:${p}%;background:${colour}"></i>`;
     // recht tegen de nulstreep, rond aan de buitenkant
     return html`<i style="left:${v < 0 ? 50 - p : 50}%;width:${p}%;background:${colour};border-radius:${v < 0 ? "6px 0 0 6px" : "0 6px 6px 0"}"></i><b></b>`;

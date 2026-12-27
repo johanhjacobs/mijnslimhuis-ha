@@ -178,9 +178,9 @@ class MshKioskCard extends LitElement {
     return this._cells("now", cells);
   }
 
-  /** Balkje zoals op Start: 5000 W is vol; met `mid` vanuit het midden naar links of rechts. */
+  /** Balkje zoals op Start: de hele breedte is 5000 W; met `mid` vanuit het midden, 2500 W per kant. */
   _bar(v, colour, mid = false) {
-    const p = Math.min(1, Math.abs(v) / MAX_W) * (mid ? 50 : 100);
+    const p = Math.min(mid ? 50 : 100, Math.abs(v) / MAX_W * 100);
     return html`<div class="bar"><i style="left:${!mid ? 0 : v < 0 ? 50 - p : 50}%;width:${p}%;background:${colour}"></i>${mid ? html`<b></b>` : nothing}</div>`;
   }
 
