@@ -14,14 +14,14 @@ class Proef:
         self.soc = {t.id: soc for t in toestellen}
         self.w, self.zet = {t.id: 0.0 for t in toestellen}, {t.id: 0 for t in toestellen}
         self.helling, self.vertraging, self.nu, self.net = helling, vertraging, 0, []
-        self.tegen = 0
+        self.tegen, self.hoogst = 0, {}                                # W dat een batterij nu echt haalt
 
     def loop(self, seconden, vraag, mag=N.NOM, doel=100, mee=None, duur=False):
         begin = len(self.net)
         for _ in range(seconden):
             self.nu += 1
             for t in self.t:
-                d = self.zet[t.id]
+                d = max(-self.hoogst.get(t.id, 9999), min(self.hoogst.get(t.id, 9999), self.zet[t.id]))
                 if (d > 0 and self.soc[t.id] <= t.onder) or (d < 0 and self.soc[t.id] >= t.boven):
                     d = 0
                 self.w[t.id] += max(-self.helling, min(self.helling, d - self.w[t.id]))
@@ -88,6 +88,20 @@ def test_together_when_one_is_not_enough_and_alone_when_the_other_is_empty():
     p.soc["groot"] = 20
     p.loop(300, 600)
     assert p.w["groot"] == 0 and p.w["klein"] == pytest.approx(550, abs=30)
+
+
+@pytest.mark.parametrize("duur", [False, True])
+def test_the_other_helps_when_one_delivers_less_than_asked(duur):
+    p = Proef(GROOT, KLEIN)
+    p.loop(200, 2300, duur=duur)
+    p.hoogst = {"groot": 1800}                                         # hij wordt warm
+    p.loop(150, 2300, duur=duur)
+    assert max(p.loop(60, 2300, duur=duur)) <= 80 and p.w["klein"] == pytest.approx(475, abs=60) and p.zet["groot"] > 2000
+    p.hoogst = {}                                                      # en kan weer alles
+    p.loop(150, 2300, duur=duur)
+    assert p.w["groot"] > 2200 and p.w["klein"] == 0 and max(p.loop(60, 2300, duur=duur)) <= 80
+    p.loop(400, -3000, duur=duur)                                      # laden heeft er geen last van
+    assert p.w["groot"] == -2400 and p.w["klein"] == pytest.approx(-600, abs=60)
 
 
 def test_hold_gives_nothing_but_still_stores_sun():

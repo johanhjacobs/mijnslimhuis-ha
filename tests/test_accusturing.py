@@ -181,6 +181,20 @@ async def test_one_battery_gone_the_other_goes_on(huis):
     assert huis.sturing.stand == S.REGELT and huis.groot.w + huis.klein.w == 950
 
 
+async def test_one_missed_answer_does_not_stop_anything(huis):
+    await huis.start()
+    await huis.sturing.overnemen()
+    await huis.loop(60)
+    n = len(huis.groot.geschreven)
+    for _ in range(3):                                 # beide batterijen antwoorden twee keer niet: gewoon doorgaan
+        huis.groot.stuk = huis.klein.stuk = True
+        await huis.loop(8)
+        assert huis.sturing.stand == S.REGELT
+        huis.groot.stuk = huis.klein.stuk = False
+        await huis.loop(8)
+    assert huis.groot.w == 550 and all(p.get("outputLimit") for p in huis.groot.geschreven[n:])
+
+
 async def test_stops_when_something_else_controls_too(huis):
     await huis.start()
     await huis.sturing.overnemen()

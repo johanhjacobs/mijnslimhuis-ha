@@ -431,7 +431,8 @@ class AccuSturing:
             await self._bewaar()
             return
         net, oud = self._net()
-        mee = {b.id: Meting(b.rapport.soc, b.rapport.vermogen) for b in self.batterijen if b.mis == 0 and b.rapport}
+        # een of twee keer geen antwoord telt niet: dan rekenen we met de vorige meting en loopt alles door
+        mee = {b.id: Meting(b.rapport.soc, b.rapport.vermogen) for b in self.batterijen if b.rapport and not b.weg}
         if net is None or not mee:
             self.stand = METER_WEG if net is None else ACCU_WEG
             wil = {b.id: 0 for b in self.batterijen}
