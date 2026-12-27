@@ -259,23 +259,30 @@ class MshRegelsCard extends LitElement {
       <div class="uren"><span style="left:0" class="eerst">nu</span>${merk.filter((t) => pct(t) > 7 && pct(t) < 96).map((t) => html`<span
         style="left:${pct(t)}%">${f.hour(t) === 0 ? f.wd(t) : f.hm(t)}</span>`)}</div></div>`;
   }
-  /** Wanneer de zon boven de Zon-drempel van Systeem komt. */
-  _accuZon(a) {
-    if (!a.zon_drempel) return "";
+  /** Waar gaat de verwachte zon heen? Tot de Zon-drempel van Systeem is hij voor het huis, daarboven voor de batterij. */
+  _accuZon(a, deel, kwh) {
     const f = timeFmt(this.hass), stuk = [];
     for (const [v] of a.zonuren || []) {
       const b = Math.max(ms(v), Date.now()), e = Math.floor(ms(v) / 3600000) * 3600000 + 3600000;
       if (e <= b) continue;
       if (stuk.length && stuk[stuk.length - 1][1] === ms(v)) stuk[stuk.length - 1][1] = e; else stuk.push([b, e]);
     }
-    return stuk.length ? `Meer dan ${a.zon_drempel} W: ${stuk.map(([b, e]) => `${f.hm(b)}–${f.hm(e)}`).join(" en ")}.` : `Niet boven ${a.zon_drempel} W.`;
+    const tijd = (b, e) => `${f.hm(b)} tot ${f.hm(e)}`, uit = [];
+    const naar = [a.zon_huis > 0 && `${kwh(a.zon_huis)} is voor je huis`, a.zon_accu > 0 && `${kwh(a.zon_accu)} voor de batterij`, a.zon_verkoop > 0 && `${kwh(a.zon_verkoop)} om te verkopen`].filter(Boolean);
+    if (naar.length === 1 && a.zon_huis > 0) uit.push("Alles is voor je huis.");
+    else if (naar.length) uit.push(`Ongeveer ${naar.length > 1 ? `${naar.slice(0, -1).join(", ")} en ${naar[naar.length - 1]}` : naar[0]}.`);
+    // eerst vol geladen en dan toch zon erbij: dat past omdat het huis er tussendoor stroom uit haalt
+    const vol = deel.findIndex((d) => d.stand === "laden"), eerst = vol >= 0 && stuk.length && deel.slice(vol).find((d) => d.stand === "huis" && d.v < stuk[0][0]);
+    if (a.zon_accu > 0 && eerst) uit.push(`Dat past erbij, want van ${tijd(eerst.v, eerst.t)} draait je huis op de batterij.`);
+    if (a.zon_drempel) uit.push(stuk.length ? `De zon komt van ${stuk.map(([b, e]) => tijd(b, e)).join(" en van ")} boven ${a.zon_drempel} W.` : `De zon komt niet boven ${a.zon_drempel} W.`);
+    return uit.join(" ");
   }
-  /** Het plan in gewone zinnen. Een onderbreking tot anderhalf uur laten we uit de lijst, die staat wel in de balk. */
+  /** Het plan in gewone zinnen. Een korte pauze (tot anderhalf uur) laten we uit de lijst, die staat wel in de balk. */
   _accuLijst(deel) {
     const f = timeFmt(this.hass), eind = (t) => (f.hm(t) === "00:00" ? "24:00" : f.hm(t)), uit = [];
     for (const d of deel) {
       const vorig = uit[uit.length - 1];
-      if (vorig?.stand === d.stand) { vorig.t = d.t; vorig.pct = d.pct; } else if (uit.length && d.t - d.v <= 5400000 && d !== deel[deel.length - 1]) vorig.t = d.t; else uit.push({ ...d });
+      if (vorig?.stand === d.stand) { vorig.t = d.t; vorig.pct = d.pct; } else if (uit.length && ["bewaren", "leeg"].includes(d.stand) && d.t - d.v <= 5400000 && d !== deel[deel.length - 1]) vorig.t = d.t; else uit.push({ ...d });
     }
     return html`<div class="plan">${uit.map((d, i) => html`<div class="stuk"><i class=${["bewaren", "leeg"].includes(d.stand) ? "leeg" : ""} style="background:${this._accuKleur(d.stand)}"></i>
       <span class="tijd">${i === 0 ? `Tot ${eind(d.t)}` : `${f.hm(d.v)}–${eind(d.t)}`}</span><span class="grow">${PLAN[d.stand]}${d.stand === "laden" ? `, tot ${d.pct}%` : ""}</span></div>`)}</div>`;
@@ -337,7 +344,7 @@ class MshRegelsCard extends LitElement {
     const [kop, uitleg, wat] = loopt ? this._accuNu(r) : actief ? [...REGELT[regelt.state], ""]
       : [st && st.state !== "onbekend" ? `Zou nu: ${PLAN[deel[0]?.stand || st.state].toLowerCase()}` : "Thuisbatterij", "Mijn Slim Huis stuurt de batterij nog niet aan.", ""];
     const mis = ["accu_weg", "anders"].includes(regelt?.state) ? REGELT[regelt.state] : null;
-    const euro = (x) => `€ ${x.toFixed(2).replace(".", ",")}`, kwh = (x) => `${String(x).replace(".", ",")} kWh`, vol = a.laadniveau ?? (accus.length === 1 ? accus[0].laadniveau : null);
+    const euro = (x) => `€ ${x.toFixed(2).replace(".", ",")}`, kwh = (x) => `${String(x).replace(".", ",")}\u00a0kWh`, vol = a.laadniveau ?? (accus.length === 1 ? accus[0].laadniveau : null);
     const doet = (b) => (!b.bereikbaar ? "niet bereikbaar" : Math.abs(b.vermogen) < 15 ? "staat stil" : `${b.vermogen > 0 ? "levert" : "laadt"} ${Math.abs(b.vermogen)} W`);
     return html`<section class="box app">
       <div class="kop"><span class="rond" style=${wat ? `background:${this._accuKleur(wat)};color:#fff` : ""}><ha-icon icon=${ICONS.batterij}></ha-icon></span>
@@ -348,8 +355,7 @@ class MshRegelsCard extends LitElement {
       ${!st ? nothing : html`<div class="part"><h3>Het plan</h3>${deel.length ? html`${this._accuBalk(deel, a.zonuren)}${this._accuLijst(deel)}
         <p class="waarom">${a.uit_net > 0 ? `Goedkoop laden (${kwh(a.uit_net)}) scheelt je ongeveer ${euro(a.voordeel)}.` : `Dit scheelt je ongeveer ${euro(a.voordeel)}.`}</p>`
         : html`<p class="waarom">${a.tot ? "Stroom is de komende uren bijna overal even duur, dus extra laden loont niet. De batterij bewaart zon die over is en helpt je huis." : a.tekst}</p>`}
-        ${a.zon > 0 ? html`<div class="stuk zonnig"><i style="background:${SUN}"></i><span class="grow">Zon: ongeveer ${kwh(a.zon)}<div class="hint">${this._accuZon(a)} ${a.zon_huis >= a.zon ? "Die gebruikt je huis meteen" : [a.zon_huis > 0 && `${kwh(a.zon_huis)} gebruikt je huis meteen`,
-          a.zon_accu > 0 && `voor ${kwh(a.zon_accu)} blijft ruimte in de batterij`, a.zon_verkoop > 0 && `${kwh(a.zon_verkoop)} verkoop je`].filter(Boolean).join(", ")}.</div></span></div>` : nothing}
+        ${a.zon > 0 ? html`<div class="stuk zonnig"><i style="background:${SUN}"></i><span class="grow">Zon: ongeveer ${kwh(a.zon)}<div class="hint">${this._accuZon(a, deel, kwh)}</div></span></div>` : nothing}
         ${a.tot ? html`<p class="hint">Verbruik van je huis: ongeveer ${kwh(a.verbruik)}. Zon en verbruik zijn schattingen tot ${timeFmt(this.hass).when(ms(a.tot)).replace("-", "\u2011").replace(" ", "\u00a0")}.</p>` : nothing}</div>`}
       ${this._admin ? this._accuBeheer(regelt) : nothing}
     </section>`;
@@ -392,13 +398,14 @@ class MshRegelsCard extends LitElement {
     const nu = this._st(c.log)?.state, [icoon, tekst] = NU[nu] || NU.geen_prijs;
     const nk = { groen: kleur.g2, rood: kleur.d2, verkoop_onder_nul: neg.sell, inkoop_onder_nul: neg.buy }[nu];
     const nt = { verkoop_onder_nul: neg.sellText, inkoop_onder_nul: neg.buyText }[nu] || "#fff";
-    const uit = this._st(c.aan) && !this._on(c.aan);
+    const uit = this._st(c.aan) && !this._on(c.aan), accu = this._accu();
     return html`<div class="page">
       <div class="nu" style=${nk ? `background:${nk};color:${nt}` : ""}><ha-icon icon=${icoon}></ha-icon><b>${tekst}</b><span class="rek"></span>${inOntwikkeling}</div>
       ${uit ? html`<div class="alert warn"><ha-icon icon="mdi:pause-circle-outline"></ha-icon><span>Slimme regels staan uit. Alles staat gewoon.</span></div>` : nothing}
-      <div class="apps">${apps.map((a) => this._apparaat(a, kleur, neg))}${this._accu()}</div>
+      <div class="apps">${apps.map((a) => this._apparaat(a, kleur, neg))}</div>
       <div class="legend"><span><i style="background:${kleur.g2}"></i>goedkoop, aan</span><span><i style="background:${kleur.n}"></i>gewoon</span>
         <span><i class="dun" style="background:${kleur.d2}"></i>duur, uit of minder</span><span><i class="dun" style="background:${kleur.n}"></i>wacht</span></div>
+      ${accu === nothing ? nothing : html`<div class="apps">${accu}</div>`}
       <div class="onder">${this._logboek()}${this._admin ? this._beheer() : nothing}</div>
       ${this._geschiedenis(apps, kleur, neg)}
     </div>`;
