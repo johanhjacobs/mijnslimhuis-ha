@@ -315,6 +315,7 @@ Het kioskdashboard vult precies het scherm. Wat erop staat kies je zelf:
 | Andere keuze | Wat het doet |
 |---|---|
 | Cijfers | schuif van 60 tot 300%; cijfers groeien tot ze hun vlak vullen |
+| Getallen verversen | meteen, of elke 5 (standaard), 10 of 30 seconden; alle getallen veranderen dan tegelijk en tonen het gemiddelde van die seconden |
 | Schermen | kioskdashboard, Start en Stroomprijzen, bij meer dan één om de beurt |
 | Scherm echt uit | de tablet gaat zelf in slaap (automatisch slot met Begeleide toegang) en gaat aan met een melding; nodig: de Home Assistant-app op de tablet, met Niet storen, Slaap en Deel tussen apparaten uit (Instellingen, Focus) |
 | Tik op een getal, de zon of de prijs | geschiedenis van dat vermogen, zon van vandaag of morgen per uur, of alle stroomprijzen; met een grote knop Terug, en na een minuut vanzelf terug |

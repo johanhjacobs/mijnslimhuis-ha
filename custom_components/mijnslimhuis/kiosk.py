@@ -49,6 +49,7 @@ OPTIONS: dict[str, tuple[Any, Any]] = {
     "tiles": (["prijs", "nu", "regels", "verloop"], vol.All([vol.In(TILES)], vol.Unique())),
     "size": (120, vol.All(int, vol.Range(60, 300))),           # cijfers, procent
     "view": ("getallen", vol.In(["getallen", "wijzers", "energiestroom"])),
+    "calm": (5, vol.All(int, vol.In([0, 5, 10, 30]))),         # seconden: getallen tegelijk verversen, met het gemiddelde
     "price_by": ("blokken", vol.In(["blokken", "prijs"])),     # waar het prijsvlak naar kleurt
     "hours": (3, vol.All(int, vol.In(BLOCK_HOURS))),           # lengte van het blok in het prijsvlak
     "ct": (True, bool),

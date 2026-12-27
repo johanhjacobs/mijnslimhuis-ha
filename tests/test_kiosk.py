@@ -72,7 +72,7 @@ async def test_set_options_reaches_open_screen(hass, call):
 
 
 @pytest.mark.parametrize("fout", [{"size": 1000}, {"screens": []}, {"tiles": ["prijs", "prijs"]}, {"hours": 5},
-                                  {"note_for": 0}, {"sensors": ["geen id"]}, {"text": "x" * 61}])
+                                  {"note_for": 0}, {"calm": 7}, {"sensors": ["geen id"]}, {"text": "x" * 61}])
 async def test_wrong_options_are_refused(hass, call, fout):
     user = await _user(hass, await call("create", password="1234"))
     assert not (await call("set", **fout))["success"]

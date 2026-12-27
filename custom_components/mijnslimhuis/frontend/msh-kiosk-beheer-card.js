@@ -119,7 +119,9 @@ class MshKioskBeheerCard extends LitElement {
         ${o.price_by === "blokken" ? this._pick("hours", "Lengte van het blok", { 1: "1 uur", 2: "2 uur", 3: "3 uur", 4: "4 uur", 6: "6 uur" }, Number) : nothing}
         ${this._flag("ct", "Prijs in ct erbij")}${this._flag("tips", "Tip erbij", "Zoals: goed moment om te wassen.")}
         ${this._flag("tint", "Hele scherm kleurt mee")}</section>` : nothing}
-      ${on("nu") ? html`<section class="box"><h2>Nu</h2>${this._pick("view", "Weergave", { getallen: "Getallen", wijzers: "Wijzers", energiestroom: "Energiestroom" })}</section>` : nothing}
+      ${on("nu") ? html`<section class="box"><h2>Nu</h2>${this._pick("view", "Weergave", { getallen: "Getallen", wijzers: "Wijzers", energiestroom: "Energiestroom" })}
+        ${this._pick("calm", "Getallen verversen", { 0: "Meteen", 5: "Elke 5 seconden", 10: "Elke 10 seconden", 30: "Elke 30 seconden" }, Number)}
+        <p class="hint">Alle getallen veranderen dan tegelijk en tonen het gemiddelde van die seconden.</p></section>` : nothing}
       ${on("regels") ? html`<section class="box"><h2>Slimme regels</h2>
         ${this._config.kiosk.apparaten.length ? nothing : html`<p class="txt">Er is nog geen apparaat gekoppeld, dus dit vlak staat nog niet op het scherm.</p>`}
         ${this._flag("control", "Zelf ingrijpen met een tik", "Zoals: vaatwasser klaarzetten, nu starten of deze keer niet. Iedereen bij het scherm kan dit; van buitenshuis niet.")}

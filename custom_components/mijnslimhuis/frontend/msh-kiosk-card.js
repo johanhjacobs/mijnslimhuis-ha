@@ -8,6 +8,7 @@ import { BUY, SELL, SELL_TEXT, SUN, BATT_CHARGE, BATT_DISCHARGE, num, ms, fx, wa
 import { MAX_W } from "./msh-start-card.js";
 import "./msh-stroomprijzen-card.js";
 import { weerIcoon } from "./msh-weer.js";
+import { Rustig } from "./msh-rustig.js";
 
 const HOUR = 3600000, MARK = 26;
 const DETAIL_FOR = 60000;         // zo lang niet aangeraakt: detailscherm dicht
@@ -40,7 +41,7 @@ class MshKioskCard extends LitElement {
     _ask: { state: true }, _busyWith: { state: true }, _said: { state: true },   // ingrijpen: wacht op bevestiging, bezig, uitkomst
   };
 
-  constructor() { super(); this._was = new Map(); }
+  constructor() { super(); this._was = new Map(); this._rustig = new Rustig(this); }
   setConfig(config) { this._config = config || {}; }
   getCardSize() { return 12; }
 
@@ -54,6 +55,7 @@ class MshKioskCard extends LitElement {
   }
   disconnectedCallback() {
     super.disconnectedCallback();
+    this._rustig.stop();
     clearInterval(this._clock);
     window.removeEventListener("msh-kiosk-options", this._again);
     window.removeEventListener("msh-kiosk-home", this._close); clearTimeout(this._detailTimer);
@@ -68,6 +70,7 @@ class MshKioskCard extends LitElement {
   get _o() { return this.options || window.mshKioskOptions || this._config.options; }
   _st(id) { return id ? this.hass?.states[id] : undefined; }
   _num(id) { const s = this._st(id); return s ? num(s.state) : null; }
+  willUpdate() { this._rustig.voed(this.hass, this._o?.calm || 0); }
   get _levels() { return this._st(this._config.colourblind)?.state === "on" ? LEVELS_CB : LEVELS; }
   get _dark() {
     const t = this._o.theme;
@@ -161,10 +164,10 @@ class MshKioskCard extends LitElement {
     const c = this._config, o = this._o;
     if (o.view !== "getallen") {
       this._startCfg = this._startCfg?.src === c ? this._startCfg : { ...c, only_now: true, src: c };
-      return html`<section class="t now ${o.view}" @msh-kiosk-detail=${(e) => this._open(e.detail.key)}><msh-start-card fit .hass=${hass} ._config=${this._startCfg} ._mode=${VIEWS.indexOf(o.view)}></msh-start-card></section>`;
+      return html`<section class="t now ${o.view}" @msh-kiosk-detail=${(e) => this._open(e.detail.key)}><msh-start-card fit .hass=${hass} ._config=${this._startCfg} ._mode=${VIEWS.indexOf(o.view)} .calm=${o.calm || 0}></msh-start-card></section>`;
     }
     const cells = [], add = (key, label, w, text, bar, mid = false) => cells.push({ key, label, v: watt(w), col: text, unit: "Watt", bar: this._bar(w, bar, mid) });
-    const house = this._num(c.house), net = this._num(c.net), sun = this._num(c.solar), bat = this._num(c.battery), soc = this._num(c.soc);
+    const [house, net, sun, bat, soc] = [c.house, c.net, c.solar, c.battery, c.soc].map((id) => this._rustig.num(id));
     if (house !== null) add("house", "Huis", house, HOUSE, HOUSE);
     if (net !== null) add("net", net >= 0 ? "Inkoop" : "Verkoop", net, Math.round(net) === 0 ? "" : net >= 0 ? BUY : this._dark ? SELL_TEXT : SELL, net >= 0 ? BUY : SELL, true);
     if (sun !== null) add("sun", "Zon", sun, this._dark ? SUN : SUN_TEXT_LIGHT, SUN);
@@ -191,7 +194,7 @@ class MshKioskCard extends LitElement {
   }
 
   _solar() {
-    const c = this._config, kwh = (id) => { const v = this._num(id); return v === null ? null : fx(v, 1); };
+    const c = this._config, kwh = (id) => { const v = this._rustig.num(id); return v === null ? null : fx(v, 1); };
     const col = this._dark ? SUN : SUN_TEXT_LIGHT;
     return this._cells("solar", [["Zon vandaag", c.solar_today, "vandaag"], ["Nog verwacht", c.forecast_today_remaining, "vandaag"], ["Zon morgen", c.forecast_tomorrow, "morgen"]]
       .map(([label, id, key]) => ({ key, label, v: kwh(id), unit: "kWh", col })).filter((x) => x.v !== null));
@@ -201,7 +204,7 @@ class MshKioskCard extends LitElement {
     return this._cells("own", this._o.sensors.map((id) => this._st(id)).filter(Boolean).map((st) => {
       const v = num(st.state), whole = v !== null && String(st.state).trim() === String(Number(st.state)) || /^-?\d+(\.\d+)?$/.test(st.state);
       return { label: st.attributes.friendly_name || st.entity_id, unit: whole ? st.attributes.unit_of_measurement || "" : "",
-        v: OFF.includes(st.state) ? "–" : whole ? fx(v, Number.isInteger(v) || Math.abs(v) >= 100 ? 0 : 1) : this.hass.formatEntityState?.(st) ?? st.state };
+        v: OFF.includes(st.state) ? "–" : whole ? fx(this._rustig.num(st.entity_id), Number.isInteger(v) || Math.abs(v) >= 100 ? 0 : 1) : this.hass.formatEntityState?.(st) ?? st.state };
     }));
   }
 

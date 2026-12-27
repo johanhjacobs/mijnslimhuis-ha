@@ -1,6 +1,7 @@
 // Mijn Slim Huis: dashboard Start als één kaart (Nu, waarschuwing, afgelopen 24 uur, stroomprijs, zon).
 // Wordt door de integratie meegeleverd en geladen; de entiteit-id's komen uit de kaartconfiguratie.
 import { LitElement, html, svg, nothing, css } from "./lit.js";
+import { Rustig } from "./msh-rustig.js";
 import {
   BUY, SELL, SELL_TEXT, SUN, BATT_CHARGE, BATT_DISCHARGE, num, ms, fx, watt, LEVELS, LABEL, levelColours, level,
   timeFmt, navigate, baseStyles, energyStatIds, hourlyKwh, followConfig, negAlerts, negColours, negLanes, negStyles } from "./msh-common.js";
@@ -75,6 +76,7 @@ class MshStartCard extends LitElement {
 
   constructor() {
     super();
+    this._rustig = new Rustig(this);
     this._stats = null; this._hover = null; this._gas = null; this._gasHover = null; this._tip = {}; this._fetched = 0;
     try { this._mode = Math.min(2, Math.max(0, parseInt(localStorage.getItem(MODE_KEY) || "0", 10) || 0)); } catch (e) { this._mode = 0; }
   }
@@ -83,7 +85,9 @@ class MshStartCard extends LitElement {
   getCardSize() { return 12; }
 
   _st(id) { return id ? this.hass?.states[id] : undefined; }
-  _num(id) { const s = this._st(id); return s ? num(s.state) : null; }
+  _num(id) { return this._rustig.num(id); }
+  /** Op de kiosk rustige getallen; `calm` komt van de kioskkaart, of van de kiosk zelf als Start daar een eigen scherm is. */
+  willUpdate() { const k = window.mshKioskOptions; this._rustig.voed(this.hass, this.calm ?? (k?.enabled && k.calm || 0)); }
 
   updated() {
     if (this._config?.only_now) { this._needles(); if (this._mode === 2) this._subscribeWeather(); return; }
@@ -107,7 +111,7 @@ class MshStartCard extends LitElement {
     if (this.hasAttribute("fit")) (this._size ??= new ResizeObserver(() => this.requestUpdate())).observe(this);   // landschap past zich aan
   }
 
-  disconnectedCallback() { super.disconnectedCallback(); this._size?.disconnect(); window.removeEventListener("msh-kiosk-home", this._kioskHome); cancelAnimationFrame(this._raf); this._raf = null; this._unsubWeather(); }
+  disconnectedCallback() { super.disconnectedCallback(); this._rustig.stop(); this._size?.disconnect(); window.removeEventListener("msh-kiosk-home", this._kioskHome); cancelAnimationFrame(this._raf); this._raf = null; this._unsubWeather(); }
 
   /** Wijzers: de balk staat meteen op de waarde, de wijzer gaat erachteraan met hooguit NEEDLE_V W/s en
    *  optrekken/afremmen met NEEDLE_A W/s² (Johan 19-12). Een %-wijzer telt 100% als 5000 W. */
