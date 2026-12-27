@@ -20,7 +20,7 @@ from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.script import Script, async_validate_actions_config
 
 from .const import DOMAIN
-from .regels import AAN, BATTERIJ, BEPERKT, HOGER, LADEN, LAGER, NORMAAL, UIT, WARMTE, ZON
+from .regels import AAN, BATTERIJ, BEPERKT, HOGER, LADEN, LAGER, NORMAAL, UIT, WARMTE, ZON, is_verschil
 
 # sleutels in de gegevens van een apparaat (config subentry)
 SOORT, NAAM, ENTITEIT, WANNEER = "soort", "naam", "entiteit", "wanneer"
@@ -123,7 +123,8 @@ def metingen(hass: HomeAssistant, k: dict[str, Any]) -> list[dict[str, Any]]:
     warm = domein(entiteit) in WARM
     uit: list[dict[str, Any]] = []
     if k[SOORT] == WARMTE:
-        uit.append({"id": entiteit, "naam": "Ingesteld", "trap": True, **({"attr": "temperature"} if warm else {})})
+        uit.append({"id": entiteit, "naam": "Ingesteld", "trap": True, **({"attr": "temperature"} if warm else {}),
+                    **({"verschil": True} if is_afwijking(k) else {})})
     if not uitgang and k[SOORT] == WARMTE and warm:    # een thermostaat meet zelf al
         uitgang = entiteit
     if not uitgang:
@@ -194,9 +195,8 @@ def warmtepomp(hass: HomeAssistant, k: dict[str, Any], andere: Iterable[dict[str
 
 
 def is_afwijking(k: dict[str, Any]) -> bool:
-    """Verwarming: zijn de drie getallen een verschil, zoals 0,5 en -1 bij een groep thermostaten, en geen temperatuur?
-    Niemand stookt op 10 graden of lager, dus aan de getallen zelf is dat te zien."""
-    return k[SOORT] == WARMTE and DOEL_GEWOON in k and all(abs(float(k[v])) <= 10 for v in DOEL.values())
+    """Verwarming: zijn de drie getallen een verschil en geen temperatuur? Zie is_verschil."""
+    return k[SOORT] == WARMTE and DOEL_GEWOON in k and is_verschil(float(k[v]) for v in DOEL.values())
 
 
 def weergavenaam(k: dict[str, Any], naam: str) -> str:

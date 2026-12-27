@@ -829,3 +829,14 @@ async def test_coupling_heating_asks_about_the_shared_heat_pump(pomp):
 async def test_a_heating_offset_of_the_heat_pump_itself_is_not_hot_water(pomp):
     await pomp.start({**AFWIJKING, K.ENTITEIT: pomp.doel})
     assert K.bezig_sensor(pomp.hass, pomp.regel().nu) is None
+
+
+async def test_an_offset_gets_a_plus_and_a_temperature_does_not(huis):
+    huis.hass.states.async_set("number.groep", "0", {"min": -5, "max": 5})
+    await huis.start(WATER, {**AFWIJKING, K.ENTITEIT: "number.groep"})
+    await huis.alsof("groen")
+    assert "Doel 58 °C." in huis.regel(0).besluit.tekst and "Doel +0,5 °C." in huis.regel(1).besluit.tekst
+    await huis.alsof("rood")
+    assert "Doel 42 °C." in huis.regel(0).besluit.tekst and "Doel −1 °C." in huis.regel(1).besluit.tekst
+    assert "verschil" not in K.metingen(huis.hass, huis.regel(0).nu)[0] and K.metingen(huis.hass, huis.regel(1).nu)[0]["verschil"]
+    assert R.graden(8, {R.HOGER: 21, R.NORMAAL: 20, R.LAGER: 8}) == "8 °C"      # op vorstvrij is geen verschil

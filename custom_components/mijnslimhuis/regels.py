@@ -281,8 +281,16 @@ def vaatwasser(b: Beeld, niet_klaar: str | None = None, bezig: bool = False, nie
 
 # ---- verwarming, airco, warm water ----
 
-def graden(waarde: float) -> str:
-    return f"{waarde:g} °C".replace(".", ",")
+def is_verschil(waarden: Iterable[float]) -> bool:
+    """Zijn dit graden erbij of eraf, zoals 0,5 en -1 bij een groep thermostaten, en geen temperaturen? Niemand stookt op
+    10 graden of lager, dus aan de getallen zelf is dat te zien."""
+    return all(abs(w) <= 10 for w in waarden)
+
+
+def graden(waarde: float, doel: dict[str, float]) -> str:
+    """58 °C, of bij een verschil +0,5 °C. doel = alle drie de waarden."""
+    plus = "+" if waarde > 0 and is_verschil(doel.values()) else ""
+    return f"{plus}{waarde:g} °C".replace(".", ",").replace("-", "−")
 
 
 def is_hoog(b: Beeld, p: Prijs) -> bool:
@@ -328,7 +336,7 @@ def warmte(b: Beeld, doel: dict[str, float] | None = None, afmaken: bool = False
     Verwarming op dezelfde warmtepomp als het warme water: wacht = die is nu met het water bezig, inhalen = tot wanneer
     de verwarming na het groene blok nog door mag (zie mag_inhalen)."""
     extra, minder = ("Een beetje extra.", "Een beetje minder.") if doel is None else (
-        f"Doel {graden(doel[HOGER])}.", f"Doel {graden(doel[LAGER])}.")
+        f"Doel {graden(doel[HOGER], doel)}.", f"Doel {graden(doel[LAGER], doel)}.")
     if b.prijs() is None:
         return Besluit(NORMAAL, "geen_prijs", "Er zijn nu geen prijzen, dus alles staat gewoon.")
     if besluit := _inkoop_onder_nul(b, HOGER, extra):
@@ -345,11 +353,11 @@ def warmte(b: Beeld, doel: dict[str, float] | None = None, afmaken: bool = False
                                          f"Daarom in één keer door. {extra}")
     straks = sorted([(x.begin, HOGER) for x in b.groen if x.begin > b.nu]
                     + [(x.begin, LAGER) for x in b.rood if x.begin > b.nu])
-    nu = "Staat gewoon." if doel is None else f"Gewoon {graden(doel[NORMAAL])}."
+    nu = "Staat gewoon." if doel is None else f"Gewoon {graden(doel[NORMAAL], doel)}."
     if not straks:
         return Besluit(NORMAAL, "gewoon", nu)
     begin, stand = straks[0]
-    dan = f"een beetje {'extra' if stand == HOGER else 'minder'}" if doel is None else f"naar {graden(doel[stand])}"
+    dan = f"een beetje {'extra' if stand == HOGER else 'minder'}" if doel is None else f"naar {graden(doel[stand], doel)}"
     om = b.om(begin)
     return Besluit(NORMAAL, "gewoon", f"{nu} {om[0].upper()}{om[1:]} {dan}.", begin)
 

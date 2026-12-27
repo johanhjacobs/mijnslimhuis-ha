@@ -108,7 +108,7 @@ def keuzes(r: Regel, b: Beeld) -> list[dict[str, str]]:
     stand, tot = r.hand["stand"] if r.hand else d.stand, b.tijd(b.nu + duur(r))
     if r.soort == regels.WARMTE:
         doel = r.doelen() or {}
-        graden = {s: f" ({regels.graden(doel[s])})" if s in doel else "" for s in (HOGER, LAGER)}
+        graden = {s: f" ({regels.graden(doel[s], doel)})" if s in doel else "" for s in (HOGER, LAGER)}
         if stand != HOGER:
             erbij("extra", f"Nu extra warm{graden[HOGER]}", "thermometer-chevron-up", f"Tot {tot}, daarna weer automatisch.")
         if stand != LAGER:

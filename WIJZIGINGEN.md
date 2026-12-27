@@ -6,6 +6,7 @@ beta en van de officiële versie. Per wijziging meteen een regel erbij. Na een o
 ### Slimme regels (in ontwikkeling)
 
 - **Eén warmtepomp voor warm water en verwarming.** Een warmtepomp doet één ding tegelijk, en het warme water gaat voor. Moet de verwarming daardoor wachten in een groen blok, dan haalt hij die tijd daarna in. Dat stopt als het huis warm genoeg is of als stroom duurder wordt. Een Luxtronik-warmtepomp (zoals Alpha Innotec) wordt vanzelf herkend.
+- **Een plus bij de verwarming.** Stel je een afwijking in, zoals een halve graad erbij in een groen blok, dan staat er nu +0,5 °C. Zo zie je dat het geen temperatuur is.
 
 ### Kiosk (tablet aan de muur)
 
