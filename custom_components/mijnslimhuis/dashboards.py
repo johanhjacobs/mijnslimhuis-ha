@@ -89,14 +89,14 @@ def build_start(r: Resolver, chart: str = CHART_BOTH, phases: Phases = Phases())
 
 
 def build_systeem(r: Resolver, admin_id: str | None, phases: Phases = Phases(),
-                  meter: bool = False, kosten: bool = False) -> dict[str, Any]:
+                  meter: bool = False, kosten: bool = False, versie: str = "") -> dict[str, Any]:
     """Dashboard Systeem: één eigen kaart (custom:msh-systeem-card). Beheervelden ziet alleen het
     beheer-account, of iedereen als 'beheervelden tonen' aan staat; dat regelt de kaart zelf."""
     def ids(domain: str, **keys: str) -> dict[str, str | None]:
         return {k: r(domain, uid) for k, uid in keys.items()}
 
     return _panel("Systeem", "systeem", "mdi:cog", {
-        "type": f"custom:{SYSTEEM_CARD}", "admin_id": admin_id,
+        "type": f"custom:{SYSTEEM_CARD}", "admin_id": admin_id, "versie": versie,
         "logo": f"{CARDS_URL}/logo.svg", "logo_dark": f"{CARDS_URL}/logo-donker.svg", "help_mail": HELP_MAIL,
         "phases_found": len(phases.items), "phases_disabled": phases.disabled,
         # vinkje voor het dashboard Kosten (ook voor familie), en als het aan staat het blok Stroomcontract met de tarieven
@@ -316,8 +316,10 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
         meter = entry.runtime_data.kosten is not None and entry.runtime_data.hub.p1 is not None
         kosten = meter and bool(entry.options.get(CONF_COSTS))
 
+        versie = str(entry.runtime_data.hub.device_info.get("sw_version") or "")
+
         async def build_systeem_() -> dict[str, Any]:
-            return build_systeem(_resolver(hass), await admin_user_id(), phases(), meter, kosten)
+            return build_systeem(_resolver(hass), await admin_user_id(), phases(), meter, kosten, versie)
 
         async def build_kosten_() -> dict[str, Any]:
             return build_kosten()
