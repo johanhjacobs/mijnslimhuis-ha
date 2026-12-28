@@ -141,6 +141,7 @@ async def test_sjabloon_invullen_en_op_het_dashboard(hass):
     assert not e.options.get(CONF_SMART_RULES)               # een grootverbruiker zet slimme regels niet aan
 
 
+@pytest.mark.parametrize("expected_lingering_timers", [True])   # een wachttijd van Home Assistant zelf
 async def test_wijzigen(hass):
     hass.states.async_set("sensor.stekker", "1", W)
     e = await start(hass, apparaat("anders", vermogen="sensor.stekker", icoon="mdi:pool"))
