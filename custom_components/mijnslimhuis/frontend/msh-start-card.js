@@ -3,7 +3,7 @@
 import { LitElement, html, svg, nothing, css } from "./lit.js";
 import { Rustig } from "./msh-rustig.js";
 import {
-  blokje, stapel, BUY, SELL, SELL_TEXT, SUN, BATT_CHARGE, BATT_DISCHARGE, num, ms, fx, watt, LEVELS, LABEL, levelColours, level,
+  blokje, ruil, stapel, BUY, SELL, SELL_TEXT, SUN, BATT_CHARGE, BATT_DISCHARGE, num, ms, fx, watt, LEVELS, LABEL, levelColours, level,
   timeFmt, navigate, baseStyles, energyStatIds, hourlyKwh, followConfig, negAlerts, negColours, negLanes, negStyles } from "./msh-common.js";
 
 const HOUR = 3600000;
@@ -1108,10 +1108,9 @@ class MshStartCard extends LitElement {
       { y, hoogte: Hh, links: (i + 0.12) * bw, breed: bw * 0.76, vaag: this._hover !== null && this._hover !== i }));
     const hv = this._hover !== null ? H[this._hover] : null;
     const sum = (k) => H.reduce((a, h) => a + h[k], 0);
-    const items = parts.map(([k, colour, name]) => html`<span>${blokje(colour)}${name} ${kwh(hv ? hv[k] : sum(k))} kWh</span>`);
-    const legend = hv ? html`<span class="tipline">${items}</span>` : items;
+    const items = parts.map(([k, colour, name]) => html`<span>${blokje(colour)}${name} ${ruil(`${kwh(sum(k))} kWh`, hv && `${kwh(hv[k])} kWh`)}</span>`);
     return html`<section class="box">
-      <div class="head"><h2>Afgelopen 24 uur${hv ? html`<span class="tiptime">${f.hm(hv.t)}–${f.hm(hv.t + HOUR)}</span>` : nothing}</h2><div class="legend">${legend}</div></div>
+      <div class="head"><h2>${ruil("Afgelopen 24 uur", hv && `${f.hm(hv.t)}–${f.hm(hv.t + HOUR)}`)}</h2><div class="legend">${items}</div></div>
       ${this._plot24({ H, W, Hh, y, ymin, ymax, tick, bars, hover: "_hover", label: `Zon, inkoop${batt ? ", verkoop en batterij" : " en verkoop"} per uur, afgelopen 24 uur` })}
     </section>`;
   }
@@ -1130,8 +1129,8 @@ class MshStartCard extends LitElement {
       { y, hoogte: Hh, links: (i + 0.12) * bw, breed: bw * 0.76, vaag: this._gasHover !== null && this._gasHover !== i }));
     const hv = this._gasHover !== null ? H[this._gasHover] : null;
     return html`<section class="box">
-      <div class="head"><h2>Gas afgelopen 24 uur${hv ? html`<span class="tiptime">${f.hm(hv.t)}–${f.hm(hv.t + HOUR)}</span>` : nothing}</h2>
-        <div class="legend"><span>${blokje(kleur)}gas ${kwh(hv ? hv.v : H.reduce((a, h) => a + h.v, 0))} ${g.unit}</span></div></div>
+      <div class="head"><h2>${ruil("Gas afgelopen 24 uur", hv && `${f.hm(hv.t)}–${f.hm(hv.t + HOUR)}`)}</h2>
+        <div class="legend"><span>${blokje(kleur)}gas ${ruil(`${kwh(H.reduce((a, h) => a + h.v, 0))} ${g.unit}`, hv && `${kwh(hv.v)} ${g.unit}`)}</span></div></div>
       ${this._plot24({ H, W, Hh, y, ymin: 0, ymax, tick, bars, hover: "_gasHover", label: "Gas per uur, afgelopen 24 uur", cls: "gas" })}
     </section>`;
   }
@@ -1657,8 +1656,6 @@ class MshStartCard extends LitElement {
     .yax.gas, .c24.gas { height: 140px; }
     .xax { position: relative; height: 16px; font-size: 11px; color: var(--secondary-text-color); margin-top: 4px; }
     .xax span { position: absolute; transform: translateX(-50%); }
-    .tipline { display: flex; gap: 6px 14px; flex-wrap: wrap; color: var(--primary-text-color); }
-    .tiptime { margin-left: 10px; font-size: .8em; font-weight: 500; color: var(--secondary-text-color); white-space: nowrap; }
     .phases { display: flex; margin-top: 14px; }
     .phase { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; }
     .pbar { position: relative; width: 100%; height: 96px; margin-bottom: 4px; }

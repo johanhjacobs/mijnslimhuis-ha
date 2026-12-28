@@ -140,6 +140,11 @@ export const navigate = (path) => {
 /** Blokje in de legenda, in dezelfde stijl als de balken. */
 export const blokje = (kleur) => html`<i class="balk" style="--c:${kleur}"></i>`;
 
+/** Tekst die bij aanwijzen verandert zonder dat er iets verspringt: `rust` houdt altijd zijn plek, `nu` ligt eroverheen.
+ * `ruimte` is de breedste tekst die eroverheen kan komen, als die breder is dan `rust`. */
+export const ruil = (rust, nu = null, ruimte = "") => html`<span class="ruil ${nu === null ? "" : "nu"}"><span class="rust">${rust}</span>${
+  ruimte ? html`<span class="ruimte" aria-hidden="true">${ruimte}</span>` : nothing}${nu === null ? nothing : html`<span class="wijst">${nu}</span>`}</span>`;
+
 /** Eén gestapelde balk rond nul. delen = [[waarde, kleur]], positief omhoog en negatief omlaag; y geeft de hoogte in een vlak van
  * `hoogte` eenheden; links en breed in procenten. Een deel dat te dun is om te zien (rond 1 pixel) valt weg; het buitenste deel is afgerond. */
 export function stapel(delen, { y, hoogte, links, breed, vaag = false }) {
@@ -198,6 +203,9 @@ export const baseStyles = css`
   .legend i.balk, .lab i.balk { position: relative; }
   @container (max-width: 700px) { .balk.op { border-radius: 2.5px 2.5px 0 0; } .balk.neer { border-radius: 0 0 2.5px 2.5px; } }
   .legend i.balk, .lab i.balk { border-radius: 2px; }
+  .ruil { display: inline-grid; position: relative; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .ruil > * { grid-area: 1 / 1; } .ruil > .ruimte, .ruil.nu > .rust { visibility: hidden; }
+  .ruil > .wijst { position: absolute; left: 0; top: 0; color: var(--primary-text-color); }
   a, .link { color: var(--primary-color, #03a9f4); text-decoration: none; cursor: pointer; font-size: 14px; }
   .btn { font: inherit; font-size: 14px; font-weight: 500; color: #fff; background: var(--primary-color, #03a9f4);
     border: 0; border-radius: 8px; padding: 9px 14px 9px 12px; cursor: pointer; display: inline-flex; align-items: center;
