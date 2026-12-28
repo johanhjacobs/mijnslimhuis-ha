@@ -10,3 +10,7 @@ beta en van de officiële versie. Per wijziging meteen een regel erbij. Na een o
 ### Thuisbatterij (in ontwikkeling)
 
 - **Op tijd vol bij twee batterijen.** Is de kleine batterij vol, dan laadt alleen de grote nog verder en duurt het langer. Het laadplan houdt daar nu rekening mee en begint eerder, zodat ook de grote vol is voordat de goedkope uren om zijn.
+
+### Slimme regels (in ontwikkeling)
+
+- **Uitleg van de kleuren op de goede plek.** De uitleg bij de tijdlijnen staat nu boven de apparaten in plaats van eronder, waar hij bij de thuisbatterij leek te horen. Je ziet alleen de kleuren die op dat moment in beeld zijn, ook die voor inkoop of verkoop onder nul.
