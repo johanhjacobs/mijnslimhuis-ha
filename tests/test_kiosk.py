@@ -1,4 +1,7 @@
 """Gebruiker kiosk: maken en instellen vanaf Systeem, alleen thuis inloggen, niets bedienen."""
+import re
+from pathlib import Path
+
 import pytest
 from homeassistant.auth.const import GROUP_ID_READ_ONLY
 from homeassistant.auth.providers.homeassistant import InvalidAuth
@@ -10,6 +13,7 @@ from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 
+from custom_components.mijnslimhuis import kiosk
 from custom_components.mijnslimhuis.dashboards import URL_KIOSK, URL_KIOSK_BEHEER
 from custom_components.mijnslimhuis.kiosk import DEFAULTS, USER_DATA_KEY
 from custom_components.mijnslimhuis.kiosk_wekken import WEKKER
@@ -162,3 +166,10 @@ async def test_existing_kiosk_stays_on_after_the_update(hass, entry, call):
         await hass.async_block_till_done()
         assert entry.options == opties and (WEKKER in hass.data) is opties["kiosk"]
         hass.config_entries.async_update_entry(entry, options={"kiosk": False})
+
+
+def test_sounds_match():
+    """Elk geluid dat de pagina kent mag je ook kiezen, en andersom."""
+    js = (Path(kiosk.__file__).parent / "frontend/msh-geluid.js").read_text()
+    names = set(re.findall(r"(\w+): \"", re.search(r"GELUIDEN = \{(.*?)\}", js, re.S)[1]))
+    assert names == set(kiosk.OPTIONS["chime"][1].container)
