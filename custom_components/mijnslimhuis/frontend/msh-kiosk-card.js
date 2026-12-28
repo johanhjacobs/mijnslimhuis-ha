@@ -437,13 +437,14 @@ class MshKioskCard extends LitElement {
     const cols = nu[1] !== nothing && right.length > 1 && left.length > 0;
     const main = cols ? html`<div class="r two" style="flex-grow:8">${col(left)}${col(right)}</div>`
       : [row(5 * Math.max(1, o.size / 150), some([price, nu])), row(1.6 + 0.8 * Math.min(MAX_REGELS, rules.length || 1), some([rule, ...low]))];
-    const apparaten = on("apparaten") ? verbruikersVlak(hass, this._config.verbruikers, { kiosk: true, alleenAan: o.only_busy !== false, lees: (id) => this._rustig.num(id), open: (id) => this._open(`verbruik:${id}`) }) : nothing;
+    const apparaten = on("apparaten") ? verbruikersVlak(hass, this._config.verbruikers, { kiosk: true, alleenAan: o.only_busy !== false, lees: (id) => this._rustig.num(id),
+      naast: Math.max(2, Math.floor((this._wide || 990) / (190 * Math.max(1, o.size / 150)))), open: (id) => this._open(`verbruik:${id}`) }) : nothing;
     const empty = apparaten === nothing && !left.length && !right.length && course === nothing;
     // de prijskleur alleen op het hoofdscherm: de schermen na een tik houden de gewone achtergrond (--bg)
     return html`<div class="k ${dark ? "dark" : ""}" style="--z:${o.size / 100};${o.tint && moment ? `background:color-mix(in srgb, ${moment.bg} 45%, ${dark ? "#101214" : "#fff"})` : ""}">
       ${this._top()}
       ${main}
-      ${apparaten === nothing ? nothing : html`<div class="r" style="flex-grow:${o.only_busy !== false ? 1.7 : 2.1}">${apparaten}</div>`}
+      ${apparaten === nothing ? nothing : html`<div class="r" style="flex-grow:1.7">${apparaten}</div>`}
       ${course === nothing ? nothing : html`<div class="r" style="flex-grow:${cols ? 1.5 : 2}">${course}</div>`}
       ${!empty ? nothing : html`<p class="empty">Kies op de pagina Kiosk wat hier moet staan.</p>`}
       ${this._detailView(hass, rules)}
@@ -456,8 +457,8 @@ class MshKioskCard extends LitElement {
       --msh-line: rgba(127, 127, 127, .25); height: 100%; padding: 14px; display: flex; flex-direction: column; gap: 12px; position: relative;
       background: var(--bg); color: var(--primary-text-color); user-select: none; -webkit-user-select: none; line-height: 1.12; }
     .k.dark { --bg: #101214; --card: #1d2023; --primary-text-color: #e6e8ea; --secondary-text-color: #a3a9af; --nat: #7dd3fc; }
-    header { flex: none; display: flex; align-items: center; gap: 4px 16px; font-size: calc(14px + 8px * var(--z)); padding: 0 6px; white-space: nowrap; }
-    header b { font-size: 1.5em; font-weight: 500; font-variant-numeric: tabular-nums; }
+    header { flex: none; display: flex; align-items: center; gap: 4px 16px; font-size: calc(12px + 4px * var(--z)); padding: 0 6px; white-space: nowrap; }
+    header b { font-size: 1.35em; font-weight: 500; font-variant-numeric: tabular-nums; }
     header .txt { flex: 1; overflow: hidden; text-overflow: ellipsis; text-align: center; font-weight: 500; }
     .wx { display: inline-flex; align-items: center; gap: 6px; margin: -10px -12px; padding: 10px 12px; border: 0; background: none; color: inherit; font: inherit; font-size: 1.25em; cursor: pointer; } .wx ha-icon { --mdc-icon-size: 1.3em; }
     .r { flex: 1 1 0; min-height: 0; display: flex; gap: 12px; }
@@ -475,8 +476,8 @@ class MshKioskCard extends LitElement {
     .price .ct { font-variant-numeric: tabular-nums; } .price .m .ct:not(:first-child) { margin-left: .5em; } .price .m .s { font-weight: 400; }
     .rek { flex: 1; }
     /* woord in een vaste kolom, dan staan de tijden recht onder elkaar */
-    .next { display: grid; gap: min(6px, 1.5cqh); justify-content: start; font-variant-numeric: tabular-nums; }
-    .next > span { border-radius: 8px; padding: .3em .7em; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .75); white-space: nowrap; }
+    .next { display: grid; gap: min(8px, 4cqh); justify-content: start; font-variant-numeric: tabular-nums; }
+    .next > span { border-radius: 8px; padding: .2em .7em; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .75); white-space: nowrap; }
     .next b { display: inline-block; min-width: calc(var(--w) * .58em + .8em); font-weight: 700; } .next .maybe { opacity: .8; }
     .cells { display: grid; gap: 1px; background: var(--msh-line); grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
     .cells.n1 { grid-template-columns: 1fr; } .cells.n3 > :first-child:last-child, .now.n3 > :first-child { grid-column: 1 / -1; }

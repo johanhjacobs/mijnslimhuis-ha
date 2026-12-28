@@ -5,6 +5,7 @@ import { LitElement, html, nothing, css } from "./lit.js";
 import { laadHistorie, historieVenster, historieStyles } from "./msh-historie.js";
 import { baseStyles, num, ms, fx, watt, timeFmt } from "./msh-common.js";
 
+const PER_STUK = 5;               // lichtkrant op de kiosk: seconden per apparaat, rustig genoeg om te lezen
 const FULL = 5000;                // volle balk, gelijk aan de andere balkjes (MAX_W)
 export const SOORTEN = { vaatwasser: ["mdi:dishwasher", "Wast af"], wasmachine: ["mdi:washing-machine", "Wast"], droger: ["mdi:tumble-dryer", "Droogt"],
   oven: ["mdi:stove", "Aan"], magnetron: ["mdi:microwave", "Aan"], kookplaat: ["mdi:pot-steam", "Kookt"], auto: ["mdi:car-electric", "Laadt"],
@@ -80,21 +81,27 @@ export function verbruikers(hass, lijst, lees = (id) => num(hass.states[id]?.sta
   }).sort((a, b) => b.aan - a.aan || !!b.klaar - !!a.klaar || a.i - b.i);
 }
 
-export function verbruikersVlak(hass, lijst, { kiosk = false, alleenAan = false, open = () => {}, lees } = {}) {
+export function verbruikersVlak(hass, lijst, { kiosk = false, alleenAan = false, open = () => {}, lees, naast = 5 } = {}) {
   const alles = verbruikers(hass, lijst, lees);
   if (!alles.length) return nothing;
   const toon = alleenAan ? alles.filter((x) => x.aan || x.klaar) : alles, rest = alles.filter((x) => !toon.includes(x));
-  const vakjes = toon.map((x) => html`<div class="vb ${x.aan ? "aan" : x.klaar ? "gereed" : ""}" role="button" tabindex="0" aria-label=${`Geschiedenis van ${x.naam}`} style="--p:${x.aan ? Math.min(100, (x.w || 0) / FULL * 100) : 0}%"
+  const vakje = (x) => html`<div class="vb ${x.aan ? "aan" : x.klaar ? "gereed" : ""}" role="button" tabindex="0" aria-label=${`Geschiedenis van ${x.naam}`} style="--p:${x.aan ? Math.min(100, (x.w || 0) / FULL * 100) : 0}%"
     @click=${() => open(x.id)} @keydown=${(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(x.id); } }}>
     <span class="vi"><ha-icon icon=${x.icon}></ha-icon></span>
     <span class="vn">${x.naam}</span>
     <span class="vw">${x.aan && x.w !== null ? html`${watt(x.w)}<small> W</small>` : x.stand}</span>
     <span class="ve">${(kiosk && x.kort) || x.extra || (x.aan ? x.stand : "")}</span>
-    ${kiosk ? nothing : html`<span class="vm"><i></i></span>`}</div>`);
-  if (kiosk) return html`<section class="t vbk ${alleenAan ? "ruim" : ""}" style="--n:${Math.max(1, toon.length)}">${toon.length ? vakjes : html`<div class="vb"><span class="vn">Alle grote verbruikers zijn uit</span></div>`}</section>`;
+    ${kiosk ? nothing : html`<span class="vm"><i></i></span>`}</div>`;
+  if (kiosk) {
+    if (!toon.length) return html`<section class="t vbk leeg">Alle grote verbruikers zijn uit</section>`;
+    // Meer dan er naast elkaar passen: een lichtkrant (Johan 28-12). De rij staat er dan twee keer, zodat hij rond kan lopen.
+    const loopt = toon.length > naast;
+    return html`<section class="t vbk" style="--n:${loopt ? naast : toon.length}"><div class="band ${loopt ? "loopt" : ""}" style="--tijd:${toon.length * PER_STUK}s">${
+      toon.map(vakje)}${loopt ? html`<div class="nog" aria-hidden="true">${toon.map(vakje)}</div>` : nothing}</div></section>`;
+  }
   const som = alles.reduce((s, x) => s + (x.aan ? x.w || 0 : 0), 0);
   return html`<section class="box"><div class="head"><h2>Grootverbruikers</h2><span class="sub">samen ${watt(som)} W</span></div>
-    <div class="vbs">${vakjes}</div>${rest.length ? html`<p class="sub vuit">Uit: ${rest.map((x) => x.naam).join(", ")}</p>` : nothing}</section>`;
+    <div class="vbs">${toon.map(vakje)}</div>${rest.length ? html`<p class="sub vuit">Uit: ${rest.map((x) => x.naam).join(", ")}</p>` : nothing}</section>`;
 }
 
 export const verbruikersStyles = css`
@@ -110,17 +117,19 @@ export const verbruikersStyles = css`
   .vbs .ve { grid-column: 2 / 4; font-size: 13px; line-height: 1.3; min-height: 1.3em; color: var(--secondary-text-color); }
   .vbs .vm { grid-column: 1 / 4; height: 6px; margin-top: 8px; border-radius: 3px; background: var(--msh-field); overflow: hidden; } .vm i { display: block; width: var(--p); height: 100%; border-radius: 3px; background: var(--o); transition: width .6s ease; }
   .vuit { margin: 14px 0 0; }
-  .vbk { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 1px; background: var(--msh-line); }
-  .vbk .vb { background: var(--card); container-type: size; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2cqh; padding: 0 3px; text-align: center; }
-  .vbk .vb > * { max-width: 100%; } .vbk .vi { width: min(calc(38px * var(--z)), 38cqh, 60cqw); aspect-ratio: 1; margin-bottom: 2cqh; } .vbk .vi ha-icon { --mdc-icon-size: min(calc(23px * var(--z)), 23cqh, 36cqw); }
+  .vbk.leeg { display: grid; place-items: center; color: var(--secondary-text-color); font-size: calc(15px * var(--z)); }
+  .band { display: flex; height: 100%; width: max-content; } .nog { display: flex; height: 100%; }
+  .band.loopt { animation: lichtkrant var(--tijd) linear infinite; will-change: transform; } .band.loopt:active { animation-play-state: paused; }
+  @keyframes lichtkrant { to { transform: translateX(-50%); } }
+  @media (prefers-reduced-motion: reduce) { .vbk { overflow-x: auto; } .band.loopt { animation: none; } .nog { display: none; } }
+  .vbk .vb { flex: none; width: calc(100cqw / var(--n)); height: 100%; border-right: 1px solid var(--msh-line); border-radius: 0; container-type: size; padding: 0 3px;
+    display: grid; grid-template: "i n" auto "i w" auto "i e" auto / max-content minmax(0, max-content); align-content: center; justify-content: center; column-gap: 10px; row-gap: 2px; }
+  .band:not(.loopt) > .vb:last-child { border-right: 0; }
+  .vbk .vi { grid-area: i; align-self: center; width: min(calc(54px * var(--z)), 66cqh, 31cqw); aspect-ratio: 1; } .vbk .vi ha-icon { --mdc-icon-size: min(calc(30px * var(--z)), 35cqh, 17cqw); }
+  .vbk .vn { grid-area: n; } .vbk .vw { grid-area: w; font-size: min(calc(26px * var(--z)), 28cqh, 14cqw); font-weight: 600; line-height: 1; } .vbk .ve { grid-area: e; }
+  .vbk .vn, .vbk .ve { font-size: min(calc(15px * var(--z)), 17cqh, 9cqw); color: var(--secondary-text-color); }
+  .vbk .aan .vw { color: var(--o); } .vbk small { font-size: .75em; font-weight: 400; } .vbk .vb:not(.aan):not(.gereed) .vw { font-weight: 400; color: var(--secondary-text-color); }
   /* rondje met een ring eromheen: vol is 5000 W, net als de balkjes */
   .vbk .aan .vi { background: radial-gradient(closest-side, var(--card) 80%, transparent 81%), conic-gradient(var(--o) var(--p), rgba(127, 127, 127, .3) 0); color: var(--o); }
-  .vbk .vn, .vbk .ve { font-size: min(calc(13px * var(--z)), 13cqh, 15cqw); color: var(--secondary-text-color); }
-  .vbk .vw { font-size: min(calc(17px * var(--z)), 17cqh, 21cqw); font-weight: 600; } .vbk .aan .vw { color: var(--o); } .vbk small { font-size: .75em; font-weight: 400; }
-  .vbk .vb:not(.aan):not(.gereed) .vw { font-weight: 400; color: var(--secondary-text-color); }
-  /* alleen wat aan staat: minder vakjes, dus groter, met het rondje ernaast */
-  .vbk.ruim .vb { display: grid; grid-template: "i n" auto "i w" auto "i e" auto / max-content minmax(0, max-content); align-content: center; justify-content: center; justify-items: start; column-gap: 10px; row-gap: 1cqh; }
-  .vbk.ruim .vi { grid-area: i; align-self: center; width: min(calc(54px * var(--z)), 66cqh, 31cqw); margin: 0; } .vbk.ruim .vi ha-icon { --mdc-icon-size: min(calc(30px * var(--z)), 35cqh, 17cqw); }
-  .ruim .vn { grid-area: n; } .ruim .vw { grid-area: w; } .ruim .ve { grid-area: e; } .vbk.ruim .vn, .vbk.ruim .ve { font-size: min(calc(15px * var(--z)), 17cqh, 9cqw); } .vbk.ruim .vw { font-size: min(calc(26px * var(--z)), 28cqh, 14cqw); line-height: 1; }
   @container (max-width: 700px) { .vbs { grid-template-columns: 1fr; gap: 12px; } .vbs .vm { margin-top: 6px; } }
 `;

@@ -7,3 +7,4 @@ beta en van de officiële versie. Per wijziging meteen een regel erbij. Na een o
 - **Tik op een grootverbruiker** voor de geschiedenis van 6 uur, 24 uur of 7 dagen: het vermogen, de temperatuur en een tijdlijn van wat hij deed. Bij een warmtepomp zie je zo wanneer hij verwarmde, warm water maakte of ontdooide.
 - Toevoegen kan de beheerder op de pagina van de integratie, met **Grootverbruiker toevoegen**. Kies het soort apparaat en de sensoren die je hebt; alleen het vermogen of de status is nodig.
 - Kiosk: in het prijsverloop is elk uur nu één aaneengesloten stuk, met alleen ruimte tussen de uren.
+- Kiosk: staan er veel grootverbruikers aan, dan schuiven ze langzaam voorbij. De kop met de klok is kleiner, dus er is meer ruimte voor de rest.
