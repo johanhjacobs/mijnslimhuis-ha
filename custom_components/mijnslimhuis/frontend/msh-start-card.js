@@ -1289,15 +1289,15 @@ class MshStartCard extends LitElement {
     const full = (this._num(c.phase_fuse) || 25) * 200;
     const red = levelColours(!!this.hass.themes?.darkMode, this._st(c.colourblind)?.state === "on").d2;
     return html`<section class="box">
-      <div class="head"><h2>Fases</h2><div class="legend"><span><i style="background:${BUY}"></i>inkoop</span>
-        <span><i style="background:${SELL}"></i>verkoop</span></div></div>
+      <div class="head"><h2>Fases</h2><div class="legend"><span>${blokje(BUY)}inkoop</span>
+        <span>${blokje(SELL)}verkoop</span></div></div>
       <div class="phases clk" @click=${() => this._openHist("phases")}>${c.phases.map((p) => {
         const plus = this._watts(p.plus), minus = p.minus ? this._watts(p.minus) : 0;
         const v = plus === null || minus === null ? null : Math.round(plus - minus);
         const h = Math.min(1, Math.abs(v ?? 0) / full) * 50, high = Math.abs(v ?? 0) > full;
         const text = v === null ? "geen meting" : v === 0 ? "0 W" : `${v < 0 ? "verkoop" : "inkoop"} ${watt(v)} W`;
         return html`<div class="phase" role="img" aria-label="${p.name}: ${text}">
-          <div class="pbar"><i style="height:${h}%;${v < 0 ? "top" : "bottom"}:calc(50% + 1px);background:${high ? red : v < 0 ? SELL : BUY};border-radius:${v < 0 ? "0 0 4px 4px" : "4px 4px 0 0"}"></i></div>
+          <div class="pbar"><i class="balk ${v < 0 ? "neer" : "op"} ${high ? "vol" : ""}" style="height:${h}%;${v < 0 ? "top" : "bottom"}:calc(50% + 1px);--c:${high ? red : v < 0 ? SELL : BUY}"></i></div>
           <span class="lab">${p.name}</span>
           <span class="pval" style="color:${high ? red : !v ? ZERO : v < 0 ? SELL_TEXT : BUY}">${v === null ? "–" : watt(v)}<span class="sub"> W</span></span>
         </div>`;
@@ -1666,6 +1666,7 @@ class MshStartCard extends LitElement {
     .pbar::after { content: ""; position: absolute; left: 0; right: -.5px; top: calc(50% - 1px); height: 2px; background: var(--primary-text-color); }   /* middellijn loopt door over alle fases */
     .pbar i { position: absolute; left: calc(50% - 14px); width: 28px; transition: height .6s ease; }
     @media (prefers-reduced-motion: reduce) { .pbar i { transition: none; } }
+    .pbar .vol::before { opacity: 1; }   /* boven de grens: vol rood, dat moet opvallen */
     .pval { font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .price { display: flex; flex-direction: column; gap: 12px; }
     .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
