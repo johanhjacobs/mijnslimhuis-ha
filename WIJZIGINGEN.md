@@ -9,6 +9,10 @@ beta en van de officiële versie. Per wijziging meteen een regel erbij. Na een o
 - **Samen als lijn.** In de maand- en jaarweergave van Kosten zie je het bedrag van inkoop, verkoop en vaste kosten samen nu als een doorlopende lijn.
 - **Niets verspringt meer bij aanwijzen.** Wijs je een uur, kwartier, dag of maand aan, dan verschijnt de tijd op de plek van de titel en blijft de grafiek staan. Bij Samen zie je nu ook het bedrag.
 
+### Kosten
+
+- **Minder meldingen.** De meldingen over salderen en geschat verbruik zijn weg. Wat overblijft is korter: alleen als er een contract, een prijs of een meting ontbreekt. Over 2026 vragen we niet meer om een contract.
+
 ### Thuisbatterij (in ontwikkeling)
 
 - **Op tijd vol bij twee batterijen.** Is de kleine batterij vol, dan laadt alleen de grote nog verder en duurt het langer. Het laadplan houdt daar nu rekening mee en begint eerder, zodat ook de grote vol is voordat de goedkope uren om zijn.

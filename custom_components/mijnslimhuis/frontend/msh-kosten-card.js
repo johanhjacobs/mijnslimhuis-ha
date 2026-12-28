@@ -113,26 +113,19 @@ class MshKostenCard extends LitElement {
     </div>`;
   }
 
-  /** Wat er ontbreekt of geschat is. Alleen tonen wat speelt. */
-  _meldingen(t, begin) {
-    const d = this._data, uit = [];
+  /** Alleen waar iemand iets mee moet of waardoor een bedrag niet klopt, zo kort dat het ook op een telefoon past. */
+  _meldingen(t) {
+    const d = this._data, uit = [], oud = d.z.begin < "2027-01-01";     // over 2026 hoeft niemand nog een contract in te vullen (Johan)
     const uren = (n) => (n < 4 ? `${n * 15} minuten` : `${fx(n / 4, n % 4 && n < 40 ? 1 : 0)} uur`);
-    const knop = html`<button class="link" @click=${() => navigate(this._config.systeem_url || "/slimhuis-systeem")}>Naar Stroomcontract op Systeem</button>`;
-    if (!d.contracten) {
-      // zonder contract rekenen we met de bewaarde dynamische prijzen: bij een vast of variabel contract klopt dat niet
-      uit.push(t.kwartieren > t.zonder_tarief
-        ? html`<b>Deze bedragen zijn gerekend met dynamische prijzen.</b> Heb je een vast of variabel contract, dan kloppen ze niet. Vul je contract in, dan tellen ook de vaste kosten mee. ${knop}`
-        : html`<b>Vul je contract in.</b> Dan zie je hier ook wat je stroom kost. ${knop}`);
-    }
-    const buiten = `De ${kwh(t.inkoop_zonder)} kWh inkoop${t.verkoop_zonder >= 0.005 ? ` en ${kwh(t.verkoop_zonder)} kWh verkoop` : ""} zonder prijs ${
-      bekend(t) ? "tellen niet mee in de bedragen hierboven" : "hebben dus nog geen bedrag"}.`;
-    if (t.voor_contract) uit.push(html`<b>Vóór ${datum(d.vanaf)} is er geen contract ingevuld.</b> ${buiten} Voeg je vorige contract toe, dan rekenen we die dagen ook uit. ${knop}`);
-    else if (t.zonder_tarief && (d.contracten || bekend(t))) uit.push(html`<b>Van ${uren(t.zonder_tarief)} is de prijs niet bekend.</b> ${buiten}
-      ${d.contracten && !d.dynamisch_aan ? html`Zet Dynamische stroomprijzen tonen aan op Systeem. ${knop}` : nothing}`);
-    if (t.ontbreekt) uit.push(html`<b>Van ${uren(t.ontbreekt)} zijn er geen metingen.</b> Het echte bedrag is dus hoger of lager.`);
-    if (t.geschat) uit.push(html`Van ${uren(t.geschat)} is het verbruik geschat: het totaal klopt, de verdeling over de kwartieren niet precies.`);
-    if (t.klok) uit.push(html`Je meter geeft normaal en dal niet apart door. We rekenen dal van 23:00 tot 07:00 en in het weekend.`);
-    if (begin < "2027-01-01") uit.push(html`Tot 2027 wordt verkoop op je rekening verrekend met inkoop (salderen). Dat zit hier niet in.`);
+    const knop = (tekst) => html`<button class="link" @click=${() => navigate(this._config.systeem_url || "/slimhuis-systeem")}>${tekst}</button>`;
+    const buiten = bekend(t) && !(oud && t.voor_contract) ? `${kwh(t.inkoop_zonder)} kWh inkoop telt niet mee.` : "";
+    const zonder = t.zonder_tarief - t.voor_contract;
+    // zonder contract rekenen we met de bewaarde dynamische prijzen: bij een vast of variabel contract klopt dat niet
+    if (!d.contracten && !oud) uit.push(html`<b>${bekend(t) ? "Gerekend met dynamische prijzen, zonder vaste kosten." : "Nog geen prijzen."}</b> ${knop("Vul je contract in")}`);
+    if (t.voor_contract && !oud) uit.push(html`<b>Geen contract vóór ${datum(d.vanaf)}.</b> ${buiten} ${knop("Vorig contract toevoegen")}`);
+    else if (zonder && (d.contracten || (bekend(t) && !oud))) uit.push(html`<b>Geen prijs van ${uren(zonder)}.</b> ${buiten}
+      ${d.contracten && !d.dynamisch_aan ? knop("Dynamische stroomprijzen aanzetten") : nothing}`);
+    if (t.ontbreekt) uit.push(html`<b>Geen metingen van ${uren(t.ontbreekt)}.</b> Het bedrag is niet compleet.`);
     return uit.length ? html`<div class="meldingen">${uit.map((m) => html`<div class="alert warn"><ha-icon icon="mdi:information-outline"></ha-icon><span>${m}</span></div>`)}</div>` : nothing;
   }
 
@@ -214,7 +207,7 @@ class MshKostenCard extends LitElement {
     const assen = H.map((_, i) => [(i + 0.5) / H.length, jaar ? MAANDEN[i][0].toUpperCase() : i + 1]).filter((_, i) => jaar || i === 0 || (i + 1) % 5 === 0);
     const teken = (d) => (d.ontbreekt || d.zonder_tarief ? html`<span class="onv" title="Niet compleet">*</span>` : nothing);
     return html`<section class="box">${this._kop()}${this._cijfers(t)}</section>
-      ${this._meldingen(t, z.begin)}
+      ${this._meldingen(t)}
       <section class="box"><div class="head"><h2>${ruil(jaar ? "Per maand" : "Per dag", hv && naam(hv), langste)}</h2>${this._legenda(t, hv, { samen: true, geen: items.some((d) => !bekend(d)) })}</div>
         ${this._staven(H, { assen, streep: true, label: `Kosten ${jaar ? "per maand" : "per dag"} in ${this._titel()}`, klik: (i) => H[i] && open(H[i].d) })}
         <p class="hint">Tik op een ${jaar ? "maand voor de dagen" : "dag voor de kwartieren"}.</p></section>
@@ -238,7 +231,7 @@ class MshKostenCard extends LitElement {
     const assen = []; for (let i = 0; i < n; i += 4) { const u = f.hour((van + i * KWARTIER) * 1000); if (u % 6 === 0) assen.push([i / n, f.hm((van + i * KWARTIER) * 1000)]); }
     const cel = (k, wat) => (k.bekend ? html`${euro(k[`${wat}_eur`] * (wat === "verkoop" ? -1 : 1))}<small>${fx(k[wat] || 0, 2)} kWh <span>× ${ct(k[`${wat}prijs`])} ct</span></small>` : html`–<small>${fx(k[wat] || 0, 2)} kWh</small>`);
     return html`<section class="box">${this._kop()}${this._cijfers(t)}</section>
-      ${this._meldingen(t, z.begin)}
+      ${this._meldingen(t)}
       <section class="box"><div class="head"><h2>${ruil("Per kwartier", hv && tijd(hv), K.length ? tijd(K[0]) : "")}</h2>${this._legenda({ ...t, vast_eur: 0 }, hv, { geen: t.zonder_tarief > 0 })}</div>
         ${this._staven(H, { assen, label: `Kosten per kwartier op ${dagNaam(z.begin)}` })}
         <p class="hint dagtip">${hv?.bekend ? html`${kwh(hv.inkoop || 0)} kWh inkoop × ${ct(hv.inkoopprijs)} ct, ${kwh(hv.verkoop || 0)} kWh verkoop × ${ct(hv.verkoopprijs)} ct` : "Wijs een kwartier aan voor de kWh en de prijs."}</p></section>
@@ -252,8 +245,10 @@ class MshKostenCard extends LitElement {
     const d = this._data, klopt = d && d.z === this._zicht;
     if (this._fout) return html`<div class="page"><section class="box">${this._kop()}<p class="leeg">Lukt niet: ${this._fout}</p></section></div>`;
     if (!klopt) return html`<div class="page"><section class="box">${this._kop()}<p class="leeg">Laden…</p></section></div>`;
+    // de meter geeft normaal en dal niet apart door
+    const klok = d.z.soort === "dag" ? d.dag?.klok : d.items.some((i) => i.klok);
     return html`<div class="page">${d.z.soort === "dag" ? this._dag() : this._periode()}
-      <p class="voet">Alleen stroom, inclusief btw en energiebelasting. Dit is een berekening uit je eigen meter; de rekening van je leverancier gaat voor. Bonussen zijn niet meegerekend.</p></div>`;
+      <p class="voet">Alleen stroom, inclusief btw en energiebelasting, zonder bonussen. ${klok ? "Dal is gerekend van 23:00 tot 07:00 en in het weekend. " : ""}De rekening van je leverancier gaat voor.</p></div>`;
   }
 
   static styles = [baseStyles, css`
