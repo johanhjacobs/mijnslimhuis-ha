@@ -5,7 +5,6 @@ import { LitElement, html, nothing, css } from "./lit.js";
 import { laadHistorie, historieVenster, historieStyles } from "./msh-historie.js";
 import { baseStyles, num, ms, fx, watt, timeFmt } from "./msh-common.js";
 
-const PER_STUK = 5;               // lichtkrant op de kiosk: seconden per apparaat, rustig genoeg om te lezen
 const FULL = 5000;                // volle balk, gelijk aan de andere balkjes (MAX_W)
 export const SOORTEN = { vaatwasser: ["mdi:dishwasher", "Wast af"], wasmachine: ["mdi:washing-machine", "Wast"], droger: ["mdi:tumble-dryer", "Droogt"],
   oven: ["mdi:stove", "Aan"], magnetron: ["mdi:microwave", "Aan"], kookplaat: ["mdi:pot-steam", "Kookt"], auto: ["mdi:car-electric", "Laadt"],
@@ -94,10 +93,10 @@ export function verbruikersVlak(hass, lijst, { kiosk = false, alleenAan = false,
     ${kiosk ? nothing : html`<span class="vm"><i></i></span>`}</div>`;
   if (kiosk) {
     if (!toon.length) return html`<section class="t vbk leeg">Alle grote verbruikers zijn uit</section>`;
-    // Meer dan er naast elkaar passen: een lichtkrant (Johan 28-12). De rij staat er dan twee keer, zodat hij rond kan lopen.
-    const loopt = toon.length > naast;
-    return html`<section class="t vbk" style="--n:${loopt ? naast : toon.length}"><div class="band ${loopt ? "loopt" : ""}" style="--tijd:${toon.length * PER_STUK}s">${
-      toon.map(vakje)}${loopt ? html`<div class="nog" aria-hidden="true">${toon.map(vakje)}</div>` : nothing}</div></section>`;
+    // Meer dan er naast elkaar passen: de grootste van dit moment (Johan 28-12), op hun vaste volgorde zodat ze niet steeds wisselen van plek.
+    const top = [...toon].sort((a, b) => b.aan - a.aan || (b.aan ? (b.w || 0) - (a.w || 0) : 0)).slice(0, naast);
+    const rij = toon.filter((x) => top.includes(x));
+    return html`<section class="t vbk" style="--n:${rij.length}"><div class="band">${rij.map(vakje)}</div></section>`;
   }
   const som = alles.reduce((s, x) => s + (x.aan ? x.w || 0 : 0), 0);
   return html`<section class="box"><div class="head"><h2>Grootverbruikers</h2><span class="sub">samen ${watt(som)} W</span></div>
@@ -118,13 +117,10 @@ export const verbruikersStyles = css`
   .vbs .vm { grid-column: 1 / 4; height: 6px; margin-top: 8px; border-radius: 3px; background: var(--msh-field); overflow: hidden; } .vm i { display: block; width: var(--p); height: 100%; border-radius: 3px; background: var(--o); transition: width .6s ease; }
   .vuit { margin: 14px 0 0; }
   .vbk.leeg { display: grid; place-items: center; color: var(--secondary-text-color); font-size: calc(15px * var(--z)); }
-  .band { display: flex; height: 100%; width: max-content; } .nog { display: flex; height: 100%; }
-  .band.loopt { animation: lichtkrant var(--tijd) linear infinite; will-change: transform; } .band.loopt:active { animation-play-state: paused; }
-  @keyframes lichtkrant { to { transform: translateX(-50%); } }
-  @media (prefers-reduced-motion: reduce) { .vbk { overflow-x: auto; } .band.loopt { animation: none; } .nog { display: none; } }
+  .band { display: flex; height: 100%; width: max-content; }
   .vbk .vb { flex: none; width: calc(100cqw / var(--n)); height: 100%; border-right: 1px solid var(--msh-line); border-radius: 0; container-type: size; padding: 0 3px;
     display: grid; grid-template: "i n" auto "i w" auto "i e" auto / max-content minmax(0, max-content); align-content: center; justify-content: center; column-gap: 10px; row-gap: 2px; }
-  .band:not(.loopt) > .vb:last-child { border-right: 0; }
+  .band > .vb:last-child { border-right: 0; }
   .vbk .vi { grid-area: i; align-self: center; width: min(calc(54px * var(--z)), 66cqh, 31cqw); aspect-ratio: 1; } .vbk .vi ha-icon { --mdc-icon-size: min(calc(30px * var(--z)), 35cqh, 17cqw); }
   .vbk .vn { grid-area: n; } .vbk .vw { grid-area: w; font-size: min(calc(26px * var(--z)), 28cqh, 14cqw); font-weight: 600; line-height: 1; } .vbk .ve { grid-area: e; }
   .vbk .vn, .vbk .ve { font-size: min(calc(15px * var(--z)), 17cqh, 9cqw); color: var(--secondary-text-color); }
