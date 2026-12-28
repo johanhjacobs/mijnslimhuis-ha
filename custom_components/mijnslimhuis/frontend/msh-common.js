@@ -173,8 +173,8 @@ export function stapel(delen, { y, hoogte, links, breed, vaag = false }) {
 
 export const legendaStyles = css`
   /* legenda: elk merkteken is 12 breed en staat midden naast zijn tekst; .kol past op één regel of
-     staat in twee kolommen, dus een paar (inkoop en verkoop) valt nooit uit elkaar. De breedte van .meet telt, niet die van het scherm:
-     .kort is voor twee of drie teksten, .lang voor lange teksten. .alleen komt dan onderaan op een eigen regel, .links begint een nieuw paar. */
+     staat in twee kolommen van twee, van boven naar onder gelezen: verkoop onder inkoop. Een vijfde (of .regel3) komt op een eigen regel
+     eronder. De breedte van .meet telt, niet die van het scherm: .kort is voor twee of drie teksten, .lang voor lange teksten. .kolom2 blijft in de tweede kolom. */
   .meet { container-type: inline-size; }
   .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; line-height: 1.45; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
   .legend > span, .lab.merk { display: flex; align-items: center; } .legend > span { white-space: nowrap; }
@@ -182,10 +182,10 @@ export const legendaStyles = css`
   .legend > span > i.dun, .lab.merk > i.dun { height: 4px; }
   .legend > span > i.streep { height: 3px; border-radius: 1px; background: var(--c); }
   .legend > span > i.stip { background: linear-gradient(90deg, var(--c) 5px, transparent 5px 7px, var(--c) 7px); }
-  .legend.kol { display: grid; grid-template-columns: repeat(2, minmax(0, 170px)); flex: 1 1 100%; }
-  .kol > .alleen { grid-column: 1 / -1; order: 1; } .kol > .links { grid-column-start: 1; }
-  @container (min-width: 400px) { .legend.kol.kort { display: flex; flex-wrap: nowrap; flex: none; } .legend.kol.kort > .alleen { order: 0; } }
-  @container (min-width: 650px) { .legend.kol:not(.lang) { display: flex; flex-wrap: nowrap; flex: none; } .legend.kol:not(.lang) > .alleen { order: 0; } }
+  .legend.kol { display: grid; grid-template: auto auto / repeat(2, minmax(0, 170px)); grid-auto-flow: column; flex: 1 1 100%; }
+  .kol > :nth-child(5):not(.kolom2), .kol > .regel3 { grid-area: 3 / 1; } .kol > .regel4 { grid-area: 4 / 1; }
+  @container (min-width: 400px) { .legend.kol.kort { display: flex; flex-wrap: nowrap; flex: none; } }
+  @container (min-width: 650px) { .legend.kol:not(.lang) { display: flex; flex-wrap: nowrap; flex: none; } }
   @container (min-width: 740px) { .legend.kol { display: flex; flex-wrap: nowrap; flex: none; } }
 `;
 
