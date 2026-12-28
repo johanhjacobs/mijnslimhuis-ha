@@ -6,7 +6,7 @@ import { BUY, SELL, blokje, ruil, stapel, fx, timeFmt, baseStyles, followConfig,
 const VASTE = "#8a94a0", KWARTIER = 900;
 const MAANDEN = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"];
 const WEEK = ["zo", "ma", "di", "wo", "do", "vr", "za"];
-const euro = (v, d = 2) => { const t = fx(Math.abs(v), d); return `€ ${v < 0 && /[1-9]/.test(t) ? "−" : ""}${t}`; };
+const euro = (v, d = 2) => { const t = fx(Math.abs(v), d); return `€\u00a0${v < 0 && /[1-9]/.test(t) ? "−" : ""}${t}`; };
 const kwh = (v) => fx(v, Math.abs(v) < 10 ? 2 : 1);
 const ct = (v) => (v === null ? "–" : fx(v * 100, 1));
 // datums zonder tijd rekenen we in UTC, dan speelt zomertijd geen rol
