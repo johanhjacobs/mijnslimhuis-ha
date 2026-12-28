@@ -171,8 +171,11 @@ const band = (banden, x, tijd) => html`<div class="hband" role="img" aria-label=
 
 const ACCENT = "var(--primary-color, #03a9f4)";
 
-/** Het venster. h = {uren, data, hv}; hv is het aangewezen tijdstip. */
-export function historieVenster(hass, a, h, { soort, kies, wijs, sluit }) {
+/** Vermogen in W over de tijd opgeteld tot kWh. */
+const opgeteld = (p, tot) => p.reduce((s, q, i) => s + (q.v || 0) * ((p[i + 1]?.t ?? tot) - q.t), 0) / HOUR / 1000;
+
+/** Het venster. h = {uren, data, hv}; hv is het aangewezen tijdstip. los = zonder venster, voor het detailscherm van de kiosk. */
+export function historieVenster(hass, a, h, { soort, kies, wijs, sluit, los = false }) {
   const f = timeFmt(hass), d = h.data;
   let inhoud = html`<div class="hempty">${d ? "Nog geen gegevens." : "Even laden…"}</div>`;
   const banden = d ? stukken(d.stand, d.tot, soort) : [];
@@ -186,7 +189,7 @@ export function historieVenster(hass, a, h, { soort, kies, wijs, sluit }) {
       const bij = vlakken.find((v) => v.lijnen && v.type === m.type && v.eenheid === m.eenheid);
       if (bij) { bij.lijnen.push(m); bij.naam += ` en ${m.naam.toLowerCase()}`; } else vlakken.push({ type: m.type, eenheid: m.eenheid, naam: m.naam, lijnen: [m] });
     }
-    for (const v of vlakken) v.lijnen = v.lijnen?.map((l) => ({ ...l, stip: v.lijnen.length > 1 && !l.uitgang, kleur: v.lijnen.length > 1 && !l.uitgang ? "var(--secondary-text-color)" : ACCENT }));
+    for (const v of vlakken) v.lijnen = v.lijnen?.map((l) => ({ ...l, stip: v.lijnen.length > 1 && !l.uitgang, kleur: v.lijnen.length > 1 && !l.uitgang ? "var(--secondary-text-color)" : l.kleur || ACCENT }));
     const standen = d.metingen.filter((m) => m.type === "stand").map((m) => ({ naam: m.naam, banden: stukken(m.p.map((r) => ({ ...r, a: {} })), d.tot, (s) => {
       if (["unavailable", "unknown", ""].includes(s)) return null;
       const st = hass.states[m.id];
@@ -230,15 +233,18 @@ export function historieVenster(hass, a, h, { soort, kies, wijs, sluit }) {
           <div class="sub">${tijd(hv)}</div>${stuk ? html`<b>${stuk.naam}</b>` : nothing}${regels.map((r) => html`<div>${r}</div>`)}</div>` : nothing}
       </div>
       ${samen ? html`<div class="legend">${samen.lijnen.map((l) => sleutel(lijntje(l.kleur, l.stip), l.naam))}</div>` : nothing}
-      <div class="hsom">${vlakken.filter((v) => v.staven).map((v) => html`<div><div class="lab merk"><i style="background:${ACCENT}"></i><span>${v.kort}</span></div>
+      <div class="hsom">${vlakken.flatMap((v) => (v.lijnen || []).filter((l) => l.som)).map((l) => html`<div><div class="lab merk"><i style="background:${l.kleur}"></i><span>Verbruik</span></div>
+        <div class="hval">${kwh(opgeteld(l.p, d.tot))} kWh</div></div>`)}${vlakken.filter((v) => v.staven).map((v) => html`<div><div class="lab merk"><i style="background:${ACCENT}"></i><span>${v.kort}</span></div>
         <div class="hval">${kwh(v.staven.reduce((s, b) => s + b.kwh, 0))} kWh</div></div>`)}${standen.map((s) => som(s.banden, s.naam))}${som(banden)}</div>`;
   }
+  const periode = html`<div class="hseg" role="group" aria-label="Periode">${PERIODES.map(([u, t]) => html`<button class=${u === h.uren ? "on" : ""}
+    aria-pressed=${u === h.uren ? "true" : "false"} @click=${() => kies(u)}>${t}</button>`)}</div>`;
+  if (los) return html`<div class="hlos">${periode}${inhoud}</div>`;
   return html`<dialog class="hven" aria-label=${`Geschiedenis van ${a.naam}`} @close=${sluit} @click=${(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
     <div class="hin">
       <div class="hkop"><h2>${a.naam}</h2>
         <button class="hx1" aria-label="Sluiten" @click=${(e) => e.currentTarget.closest("dialog").close()}><ha-icon icon="mdi:close"></ha-icon></button>
-        <div class="hseg" role="group" aria-label="Periode">${PERIODES.map(([u, t]) => html`<button class=${u === h.uren ? "on" : ""}
-          aria-pressed=${u === h.uren ? "true" : "false"} @click=${() => kies(u)}>${t}</button>`)}</div></div>
+        ${periode}</div>
       ${inhoud}
     </div></dialog>`;
 }

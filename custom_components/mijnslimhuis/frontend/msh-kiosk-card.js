@@ -8,6 +8,7 @@ import { BUY, SELL, SELL_TEXT, SUN, BATT_CHARGE, BATT_DISCHARGE, num, ms, fx, wa
 import { MAX_W } from "./msh-start-card.js";
 import "./msh-stroomprijzen-card.js";
 import { weerIcoon } from "./msh-weer.js";
+import { verbruikersVlak, verbruikersStyles } from "./msh-verbruikers.js";
 import { Rustig } from "./msh-rustig.js";
 
 const HOUR = 3600000, MARK = 26;
@@ -358,10 +359,12 @@ class MshKioskCard extends LitElement {
     if (!what) return nothing;
     const rule = what.startsWith("regel:") && rules.find((r) => `regel:${r.id}` === what);
     if (what.startsWith("regel:") && !rule) return nothing;
-    const title = rule ? rule.naam : { house: "Huis verbruikt", net: "Inkoop en verkoop", sun: "Zon", bat: "Batterij", soc: "Batterij",
+    const app = what.startsWith("verbruik:") && (c.verbruikers || []).find((a) => `verbruik:${a.id}` === what);
+    const title = app ? app.naam : rule ? rule.naam : { house: "Huis verbruikt", net: "Inkoop en verkoop", sun: "Zon", bat: "Batterij", soc: "Batterij",
       vandaag: "Zon vandaag", morgen: "Zon morgen", prijzen: "Stroomprijzen", weer: "Weer, komende 24 uur", regels: "Slimme regels" }[what];
     let body;
-    if (rule) body = this._ruleView(rule);
+    if (app) body = html`<msh-verbruik-detail los .hass=${hass} .a=${app}></msh-verbruik-detail>`;
+    else if (rule) body = this._ruleView(rule);
     else if (what === "regels") body = html`<div class="alle" style="--n:${rules.length}">${this._rulesTile(rules, true)}</div>`;
     else if (what === "weer") body = html`<msh-weer-uren .hass=${hass}></msh-weer-uren>`;
     else if (what === "prijzen") body = html`<msh-stroomprijzen-card .hass=${hass} ._config=${c.prijzen}></msh-stroomprijzen-card>`;
@@ -433,18 +436,20 @@ class MshKioskCard extends LitElement {
     const cols = nu[1] !== nothing && right.length > 1 && left.length > 0;
     const main = cols ? html`<div class="r two" style="flex-grow:8">${col(left)}${col(right)}</div>`
       : [row(5 * Math.max(1, o.size / 150), some([price, nu])), row(1.6 + 0.8 * Math.min(MAX_REGELS, rules.length || 1), some([rule, ...low]))];
-    const empty = !left.length && !right.length && course === nothing;
+    const apparaten = on("apparaten") ? verbruikersVlak(hass, this._config.verbruikers, { kiosk: true, alleenAan: o.only_busy, open: (id) => this._open(`verbruik:${id}`) }) : nothing;
+    const empty = apparaten === nothing && !left.length && !right.length && course === nothing;
     // de prijskleur alleen op het hoofdscherm: de schermen na een tik houden de gewone achtergrond (--bg)
     return html`<div class="k ${dark ? "dark" : ""}" style="--z:${o.size / 100};${o.tint && moment ? `background:color-mix(in srgb, ${moment.bg} 45%, ${dark ? "#101214" : "#fff"})` : ""}">
       ${this._top()}
       ${main}
+      ${apparaten === nothing ? nothing : html`<div class="r" style="flex-grow:${o.only_busy ? 1.7 : 2.1}">${apparaten}</div>`}
       ${course === nothing ? nothing : html`<div class="r" style="flex-grow:${cols ? 1.5 : 2}">${course}</div>`}
       ${!empty ? nothing : html`<p class="empty">Kies op de pagina Kiosk wat hier moet staan.</p>`}
       ${this._detailView(hass, rules)}
     </div>`;
   }
 
-  static styles = [baseStyles, css`
+  static styles = [baseStyles, verbruikersStyles, css`
     :host { height: var(--msh-kiosk-h, calc(100vh - var(--header-height, 0px))); container-type: size; overflow: hidden; }
     .k { --bg: #eef0f2; --card: #fff; --primary-text-color: #212121; --secondary-text-color: #5f6368; --msh-card: var(--card); --msh-house: #f57c00;
       --msh-line: rgba(127, 127, 127, .25); height: 100%; padding: 14px; display: flex; flex-direction: column; gap: 12px; position: relative;
