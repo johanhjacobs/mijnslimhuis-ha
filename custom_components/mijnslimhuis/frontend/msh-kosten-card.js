@@ -109,7 +109,7 @@ class MshKostenCard extends LitElement {
         : t.voor_contract ? `, vanaf ${datum(this._data.vanaf)}` : ""}</span><span class="big">${weet ? euro(Math.abs(netto(t))) : "–"}</span></div>
       ${vak(BUY, "Inkoop", euro(t.inkoop_eur), `${kwh(kwhBij(t, "inkoop"))} kWh`)}
       ${vak(SELL, "Verkoop", euro(-t.verkoop_eur), `${kwh(kwhBij(t, "verkoop"))} kWh`)}
-      ${vak(VASTE, "Vaste kosten", euro(t.vast_eur), t.vast_eur < 0 ? "vermindering is hoger" : t.vast_eur ? "na vermindering" : "niet ingevuld")}
+      ${vak(VASTE, "Vaste kosten", euro(t.vast_eur), t.vast_eur ? "na vermindering" : "niet ingevuld")}
     </div>`;
   }
 
@@ -295,7 +295,7 @@ class MshKostenCard extends LitElement {
       .punt { width: 6px; height: 6px; border-width: 1px; }
       .fijn .balk { border-radius: 1px; } .fijn .balk::before { opacity: 1; }   /* 96 kwartieren op een telefoon: te smal voor een rand */
       .page { padding: 12px 8px; gap: 12px; } .box { padding: 16px 14px; }
-      .cijfers { grid-template-columns: repeat(3, 1fr); gap: 14px 8px; } .samen { grid-column: 1 / -1; } .mid { font-size: 19px; }
+      .cijfers { grid-template-columns: repeat(3, auto); gap: 14px 8px; } .samen { grid-column: 1 / -1; } .mid { font-size: 19px; }
       .breed { display: none; } .rij { grid-template-columns: 1.3fr 1fr 1fr .9fr; gap: 6px; font-size: 13px; } .rij small { font-size: 11px; } .rij small span { display: block; }
       .nav h2 { font-size: 16px; min-width: 120px; } .seg button { padding: 6px 10px; }
       .yax { width: 46px; font-size: 11px; }

@@ -11,7 +11,7 @@ beta en van de officiële versie. Per wijziging meteen een regel erbij. Na een o
 
 ### Kosten
 
-- **Minder meldingen.** De meldingen over salderen en geschat verbruik zijn weg. Wat overblijft is korter: alleen als er een contract, een prijs of een meting ontbreekt. Over 2026 vragen we niet meer om een contract.
+- **Minder meldingen.** De meldingen over salderen en geschat verbruik zijn weg. Wat overblijft is korter: alleen als er een contract, een prijs of een meting ontbreekt. Over 2026 vragen we niet meer om een contract. Ook past het regeltje onder Vaste kosten op de telefoon op één regel.
 
 ### Thuisbatterij (in ontwikkeling)
 
