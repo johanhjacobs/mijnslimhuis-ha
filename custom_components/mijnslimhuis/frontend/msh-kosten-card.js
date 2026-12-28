@@ -186,7 +186,7 @@ class MshKostenCard extends LitElement {
     if (!bekend(t)) return html`<div class="legend">${geenPrijs}</div>`;
     const met = alle.filter(weet);
     const regel = (teken, naam, f) => sleutel(teken, html`${naam} ${ruil(euro(f(t)), hv && (weet(hv) ? euro(f(hv)) : "–"), langste(met.map((d) => euro(f(d)))))}`);
-    return html`<div class="legend kol">${regel(blokje(BUY), "inkoop", (d) => d.inkoop_eur)}${regel(blokje(SELL), "verkoop", (d) => -d.verkoop_eur)}${
+    return html`<div class="legend kol ${samen ? "lang" : "kort"}">${regel(blokje(BUY), "inkoop", (d) => d.inkoop_eur)}${regel(blokje(SELL), "verkoop", (d) => -d.verkoop_eur)}${
       t.vast_eur ? regel(blokje(VASTE), "vast", (d) => d.vast_eur || 0) : nothing}${samen ? regel(lijntje("var(--samen)"), "samen", netto) : nothing}${geen ? geenPrijs : nothing}</div>`;
   }
 
@@ -209,7 +209,7 @@ class MshKostenCard extends LitElement {
     const teken = (d) => (d.ontbreekt || d.zonder_tarief ? html`<span class="onv" title="Niet compleet">*</span>` : nothing);
     return html`<section class="box">${this._kop()}${this._cijfers(t)}</section>
       ${this._meldingen(t)}
-      <section class="box"><div class="head"><h2>${ruil(jaar ? "Per maand" : "Per dag", hv && naam(hv), langste(items.map(naam)))}</h2>${this._legenda(t, hv, items, { samen: true, geen: items.some(zonder) })}</div>
+      <section class="box"><div class="head meet"><h2>${ruil(jaar ? "Per maand" : "Per dag", hv && naam(hv), langste(items.map(naam)))}</h2>${this._legenda(t, hv, items, { samen: true, geen: items.some(zonder) })}</div>
         ${this._staven(H, { assen, streep: true, label: `Kosten ${jaar ? "per maand" : "per dag"} in ${this._titel()}`, klik: (i) => H[i] && open(H[i].d) })}
         <p class="hint">${zonder(hv) ? `Geen prijs, ${kwh(hv.inkoop || 0)} kWh inkoop` : `Tik op een ${jaar ? "maand voor de dagen" : "dag voor de kwartieren"}`}.</p></section>
       <section class="box"><div class="tabel" role="table">
@@ -233,7 +233,7 @@ class MshKostenCard extends LitElement {
     const cel = (k, wat) => (k.bekend ? html`${euro(k[`${wat}_eur`] * (wat === "verkoop" ? -1 : 1))}<small>${fx(k[wat] || 0, 2)} kWh <span>× ${ct(k[`${wat}prijs`])} ct</span></small>` : html`–<small>${fx(k[wat] || 0, 2)} kWh</small>`);
     return html`<section class="box">${this._kop()}${this._cijfers(t)}</section>
       ${this._meldingen(t)}
-      <section class="box"><div class="head"><h2>${ruil("Per kwartier", hv && tijd(hv), K.length ? tijd(K[0]) : "")}</h2>${this._legenda({ ...t, vast_eur: 0 }, hv, K, { geen: t.zonder_tarief > 0 })}</div>
+      <section class="box"><div class="head meet"><h2>${ruil("Per kwartier", hv && tijd(hv), K.length ? tijd(K[0]) : "")}</h2>${this._legenda({ ...t, vast_eur: 0 }, hv, K, { geen: t.zonder_tarief > 0 })}</div>
         ${this._staven(H, { assen, label: `Kosten per kwartier op ${dagNaam(z.begin)}` })}
         <p class="hint dagtip">${hv?.bekend ? html`${kwh(hv.inkoop || 0)} kWh inkoop × ${ct(hv.inkoopprijs)} ct, ${kwh(hv.verkoop || 0)} kWh verkoop × ${ct(hv.verkoopprijs)} ct`  : hv ? `Geen prijs, ${kwh(hv.inkoop || 0)} kWh inkoop.` : "Wijs een kwartier aan voor de kWh en de prijs."}</p></section>
       <section class="box"><div class="tabel dag" role="table"><div class="rij kop" role="row"><span>Kwartier</span><span>Inkoop</span><span>Verkoop</span><span>Samen</span></div>

@@ -148,8 +148,8 @@ class MshRegelsCard extends LitElement {
       for (const d of this._delen(st.attributes.verloop)) { const k = this._vak(d.stand, d.reden, kleur, neg); gezien.set(k.uitleg, k); }
     }
     const rij = Object.keys(UITLEG).filter((u) => gezien.has(u));
-    return !rij.length ? nothing : html`<div class="legend kol">${rij.map((u) => sleutel(html`<i class=${gezien.get(u).dun ? "dun" : ""}
-      style="background:${gezien.get(u).bg}"></i>`, UITLEG[u]))}</div>`;
+    return !rij.length ? nothing : html`<div class="meet"><div class="legend kol lang">${rij.map((u) => sleutel(html`<i class=${gezien.get(u).dun ? "dun" : ""}
+      style="background:${gezien.get(u).bg}"></i>`, UITLEG[u], u === "inkoop" ? "links" : ""))}</div></div>`;
   }
 
   _tijdlijn(verloop, kleur, neg) {
