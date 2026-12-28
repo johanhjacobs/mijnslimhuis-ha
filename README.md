@@ -101,7 +101,7 @@ Wat de stroom echt kost, per dag, per maand en per jaar, met elk soort contract.
 
 | Per maand | Per kwartier | Contract |
 |:---:|:---:|:---:|
-| <img src="docs/images/kosten-maand.webp" alt="Kosten van een maand, met een balk per dag" width="260"> | <img src="docs/images/kosten-dag.webp" alt="Kosten van een dag per kwartier" width="260"> | <img src="docs/images/kosten-contract.webp" alt="Stroomcontracten per ingangsdatum op Systeem" width="260"> |
+| <img src="docs/images/kosten-maand.webp" alt="Kosten van een maand, met een balk per dag en een lijn voor het totaal" width="260"> | <img src="docs/images/kosten-dag.webp" alt="Kosten van een dag per kwartier" width="260"> | <img src="docs/images/kosten-contract.webp" alt="Stroomcontracten per ingangsdatum op Systeem" width="260"> |
 
 Standaard uit; de bewoner of het beheer-account zet *Kosten tonen* aan op Systeem. Dan komt Kosten in de zijbalk en het blok *Stroomcontract* op Systeem. De kwartieren worden altijd bewaard, dus wie het later aanzet ziet ook de tijd ervoor.
 
@@ -109,7 +109,8 @@ Tik op een dag voor de kwartieren. Er is een slimme meter (HomeWizard of DSMR) v
 
 - Normaal en dal komen van de tellers in de meter zelf. Geeft de meter ze niet apart door, dan geldt dal van 23:00 tot 07:00 en in het weekend, en dat staat erbij.
 - Bij een dynamisch contract geldt de prijs die bij elk kwartier bewaard is.
-- Ontbrekende metingen, geschat verbruik en kwartieren zonder prijs staan bovenaan vermeld.
+- De balken zijn inkoop, verkoop en vaste kosten; de lijn is wat een dag of maand samen kostte. Bij de vaste kosten is de vermindering energiebelasting (belastingkorting) er al af.
+- Ontbreekt er een contract, een prijs of een meting, dan staat dat bovenaan. Over 2026 vraagt Kosten niet om een contract.
 - Niet meegerekend: gas, salderen (tot 2027) en bonussen van de leverancier.
 
 ### Systeem
@@ -456,7 +457,6 @@ Home Assistant bewaart details ongeveer tien dagen en daarna alleen uurtotalen. 
 | Entiteit | Soort |
 |---|---|
 | CPU-temperatuur, Schijfruimte vrij, Draait sinds, Laatste backup | sensor |
-| Schijfgezondheid, Schijf levensduur over, Schijf geschreven (alleen met de app [Mijn Slim Huis](https://github.com/johanhjacobs/mijnslimhuis-apps)) | sensor |
 | Updates beschikbaar (attributen `lijst`, `advies`, `te_installeren`) | sensor |
 | P1-meter online, Herstart nodig, Cloudflare-tunnel | binary_sensor |
 | Backup maken, Herstarten, Uitzetten, Nu bijwerken | button |
