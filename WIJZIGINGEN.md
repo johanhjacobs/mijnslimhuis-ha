@@ -1,23 +1,10 @@
-<!-- Alles sinds de vorige officiële versie (0.23.33), voor de klant geschreven. Deze tekst wordt de release notes, van een
+<!-- Alles sinds de vorige officiële versie (0.23.34), voor de klant geschreven. Deze tekst wordt de release notes, van een
 beta en van de officiële versie. Per wijziging meteen een regel erbij. Na een officiële versie: leegmaken en opnieuw beginnen. -->
 
 ## Nieuw in deze versie
 
-### Grafieken
-
-- **Beter leesbare balken.** De balken in Afgelopen 24 uur, Gas, Zon, Fases en Kosten hebben nu een randje, een zachtere vulling en afgeronde hoeken. Zo zie je duidelijk waar de ene kleur ophoudt en de andere begint.
-- **Samen als lijn.** In de maand- en jaarweergave van Kosten zie je het bedrag van inkoop, verkoop en vaste kosten samen nu als een doorlopende lijn.
-- **Niets verspringt meer bij aanwijzen.** Wijs je een uur, kwartier, dag of maand aan, dan verschijnt de tijd op de plek van de titel en blijft de grafiek staan. Bij Samen zie je nu ook het bedrag.
-- **Nette legenda's.** De blokjes en lijntjes bij de grafieken zijn overal even breed, staan recht naast hun tekst en blijven op hun plek als je een balk aanwijst, ook bij een dag zonder prijs. Inkoop en verkoop staan altijd bij elkaar, net als laden en ontladen. Op een telefoon staan ze in nette kolommen, met verkoop onder inkoop en ontladen onder laden.
-
-### Kosten
-
-- **Minder meldingen.** De meldingen over salderen en geschat verbruik zijn weg. Wat overblijft is korter: alleen als er een contract, een prijs of een meting ontbreekt. Over 2026 vragen we niet meer om een contract. Onder Vaste kosten staat nu "na belastingkorting", en bij je stroomcontract staat uitgelegd wat dat is.
-
-### Thuisbatterij (in ontwikkeling)
-
-- **Op tijd vol bij twee batterijen.** Is de kleine batterij vol, dan laadt alleen de grote nog verder en duurt het langer. Het laadplan houdt daar nu rekening mee en begint eerder, zodat ook de grote vol is voordat de goedkope uren om zijn.
-
-### Slimme regels (in ontwikkeling)
-
-- **Uitleg van de kleuren op de goede plek.** De uitleg bij de tijdlijnen staat nu boven de apparaten in plaats van eronder, waar hij bij de thuisbatterij leek te horen. Je ziet alleen de kleuren die op dat moment in beeld zijn, ook die voor inkoop of verkoop onder nul.
+- **Grootverbruikers op Start en op de kiosk.** Zie per apparaat wat het nu doet: vaatwasser, wasmachine, droger, oven, magnetron, kookplaat, auto, elektrische boiler, warmtepomp, verwarming of een ander apparaat. Je ziet het vermogen van dit moment, hoe laat hij klaar is en of hij al klaar is.
+- **Tik op een grootverbruiker** voor de geschiedenis van 6 uur, 24 uur of 7 dagen: het vermogen, de temperatuur en een tijdlijn van wat hij deed. Bij een warmtepomp zie je zo wanneer hij verwarmde, warm water maakte of ontdooide.
+- Toevoegen kan de beheerder op de pagina van de integratie, met **Grootverbruiker toevoegen**. Kies het soort apparaat en de sensoren die je hebt; alleen het vermogen of de status is nodig.
+- Kiosk: in het prijsverloop is elk uur nu één aaneengesloten stuk, met alleen ruimte tussen de uren.
+- Kiosk: staan er meer grootverbruikers aan dan er naast elkaar passen, dan zie je de grootste. De strook wisselt niet steeds, en als er een apparaat wisselt, schuift het rustig in beeld. De kop met de klok is kleiner, dus er is meer ruimte voor de rest.

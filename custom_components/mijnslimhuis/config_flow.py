@@ -45,6 +45,8 @@ from .prices import local_today
 from .regel_flow import SlimApparaatFlow
 from .regelaar import SUBENTRY
 from .tarieven import Catalog, CatalogManager, catalog_values, supplier_resolution
+from .verbruiker_flow import VerbruikerFlow
+from .verbruikers import SUBENTRY as SUBENTRY_VERBRUIKER
 
 
 def _schema(defaults: dict[str, Any]) -> vol.Schema:
@@ -119,7 +121,7 @@ class MijnSlimHuisConfigFlow(ConfigFlow, domain=DOMAIN):
     @classmethod
     @callback
     def async_get_supported_subentry_types(cls, config_entry: ConfigEntry) -> dict[str, type[ConfigSubentryFlow]]:
-        return {SUBENTRY: SlimApparaatFlow, SUBENTRY_ACCU: ThuisbatterijFlow}
+        return {SUBENTRY: SlimApparaatFlow, SUBENTRY_ACCU: ThuisbatterijFlow, SUBENTRY_VERBRUIKER: VerbruikerFlow}
 
 
 class MijnSlimHuisOptionsFlow(OptionsFlowWithReload):

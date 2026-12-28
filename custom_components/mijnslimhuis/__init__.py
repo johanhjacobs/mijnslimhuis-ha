@@ -32,6 +32,7 @@ from .ingrijpen import async_setup_ingrijpen
 from .regelaar import Regelaar, async_alles_terug, store
 from .sidebar import async_apply_default_sidebar, async_setup_sidebar_ws
 from .updater import UpdateManager
+from .verbruikers import SUBENTRY as VERBRUIKER
 from .weer import async_setup_hourly_weather
 
 _LOGGER = logging.getLogger(__name__)
@@ -68,7 +69,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
-    if CONF_SMART_RULES not in entry.options and entry.subentries:
+    if CONF_SMART_RULES not in entry.options and any(s.subentry_type != VERBRUIKER for s in entry.subentries.values()):
         # al apparaten gekoppeld met een proefversie van voor deze optie: dan staat hij aan
         hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_SMART_RULES: True})
     if CONF_KIOSK not in entry.options and await async_had_kiosk(hass):

@@ -8,6 +8,8 @@ import { BUY, SELL, SELL_TEXT, SUN, BATT_CHARGE, BATT_DISCHARGE, num, ms, fx, wa
 import { MAX_W } from "./msh-start-card.js";
 import "./msh-stroomprijzen-card.js";
 import { weerIcoon } from "./msh-weer.js";
+import { verbruikersVlak } from "./msh-verbruikers.js";
+import { Top } from "./msh-top.js";
 import { Rustig } from "./msh-rustig.js";
 
 const HOUR = 3600000, MARK = 26;
@@ -42,7 +44,7 @@ class MshKioskCard extends LitElement {
     _ask: { state: true }, _busyWith: { state: true }, _said: { state: true },   // ingrijpen: wacht op bevestiging, bezig, uitkomst
   };
 
-  constructor() { super(); this._was = new Map(); this._rustig = new Rustig(this); }
+  constructor() { super(); this._was = new Map(); this._rustig = new Rustig(this); this._groot = new Top(); }
   setConfig(config) { this._config = config || {}; }
   getCardSize() { return 12; }
 
@@ -331,12 +333,13 @@ class MshKioskCard extends LitElement {
     marks.sort((p, q) => p.x - q.x).forEach((m, k) => { m.x = Math.max(MARK / 2, nu + PIJL + 2 + MARK / 2, m.x, k ? marks[k - 1].x + MARK + 2 : 0); });
     for (let k = marks.length - 1, max = wide - MARK / 2; k >= 0; k -= 1) { marks[k].x = Math.min(marks[k].x, max); max = marks[k].x - MARK - 2; }
     const top = (x) => Math.max(0, ...H.filter((h) => at(h.e) * wide > x - MARK / 2 && at(h.s) * wide < x + MARK / 2).map((h) => h.v));
-    // kwartieren staan tegen elkaar, met een kiertje tussen de uren
-    const gap = (h) => (h.e % HOUR === 0 ? 2 : 0.5);
+    // Een uur is één aaneengesloten stuk, met alleen ruimte tussen de uren (Johan 28-12). Op hele pixels, anders schemert
+    // er tussen de kwartieren toch een streepje door.
+    const px = (t) => Math.round(at(t) * wide), gap = (h) => (h.e % HOUR === 0 ? 2 : 0);
     const hours = [];
     for (let t = Math.ceil(from / HOUR) * HOUR; t < to; t += HOUR) if (f.hour(t) % 3 === 0 && at(t) * wide > 26 && at(t) * wide < wide - 8) hours.push(t);
-    return html`<section class="t course" @click=${() => this._open("prijzen")}><div class="in"><div class="bars"><div class="vak">${H.map((x) => html`<i class=${x.e <= now ? "weg" : ""} style="left:${at(x.s) * 100}%;width:calc(${
-      at(x.e) * 100 - at(x.s) * 100}% - ${gap(x)}px);bottom:${y(Math.min(x.v, 0))}%;height:${Math.max(2, Math.abs(x.v) / (hi - lo) * 100)}%;background:${paint(x)}"></i>`)}${
+    return html`<section class="t course" @click=${() => this._open("prijzen")}><div class="in"><div class="bars"><div class="vak">${H.map((x) => html`<i class=${x.e <= now ? "weg" : ""} style="left:${px(x.s)}px;width:${
+      px(x.e) - px(x.s) - gap(x)}px;bottom:${y(Math.min(x.v, 0))}%;height:${Math.max(2, Math.abs(x.v) / (hi - lo) * 100)}%;background:${paint(x)}"></i>`)}${
       marks.map((m) => html`<span class="nr" style="left:${m.x / wide * 100}%;bottom:${y(top(m.x))}%">${m.n}</span>`)}<b class="pijl" role="img" aria-label="Nu" style="left:${nu / wide * 100}%;bottom:calc(${y(Math.max(0, H.find((h) => h.s <= now && now < h.e)?.v ?? 0))}% + 3px)"></b></div></div>
       <div class="hours"><span class="nu">${f.hour(from)}</span>${hours.map((t) => html`<span style="left:${at(t) * 100}%">${f.hour(t) === 0 ? f.wd(t) : f.hour(t)}</span>`)}</div></div></section>`;
   }
@@ -358,10 +361,12 @@ class MshKioskCard extends LitElement {
     if (!what) return nothing;
     const rule = what.startsWith("regel:") && rules.find((r) => `regel:${r.id}` === what);
     if (what.startsWith("regel:") && !rule) return nothing;
-    const title = rule ? rule.naam : { house: "Huis verbruikt", net: "Inkoop en verkoop", sun: "Zon", bat: "Batterij", soc: "Batterij",
+    const app = what.startsWith("verbruik:") && (c.verbruikers || []).find((a) => `verbruik:${a.id}` === what);
+    const title = app ? app.naam : rule ? rule.naam : { house: "Huis verbruikt", net: "Inkoop en verkoop", sun: "Zon", bat: "Batterij", soc: "Batterij",
       vandaag: "Zon vandaag", morgen: "Zon morgen", prijzen: "Stroomprijzen", weer: "Weer, komende 24 uur", regels: "Slimme regels" }[what];
     let body;
-    if (rule) body = this._ruleView(rule);
+    if (app) body = html`<msh-verbruik-detail los .hass=${hass} .a=${app}></msh-verbruik-detail>`;
+    else if (rule) body = this._ruleView(rule);
     else if (what === "regels") body = html`<div class="alle" style="--n:${rules.length}">${this._rulesTile(rules, true)}</div>`;
     else if (what === "weer") body = html`<msh-weer-uren .hass=${hass}></msh-weer-uren>`;
     else if (what === "prijzen") body = html`<msh-stroomprijzen-card .hass=${hass} ._config=${c.prijzen}></msh-stroomprijzen-card>`;
@@ -433,11 +438,14 @@ class MshKioskCard extends LitElement {
     const cols = nu[1] !== nothing && right.length > 1 && left.length > 0;
     const main = cols ? html`<div class="r two" style="flex-grow:8">${col(left)}${col(right)}</div>`
       : [row(5 * Math.max(1, o.size / 150), some([price, nu])), row(1.6 + 0.8 * Math.min(MAX_REGELS, rules.length || 1), some([rule, ...low]))];
-    const empty = !left.length && !right.length && course === nothing;
+    const apparaten = on("apparaten") ? verbruikersVlak(hass, this._config.verbruikers, { kiosk: true, alleenAan: o.only_busy !== false, lees: (id) => this._rustig.num(id),
+      naast: Math.max(2, Math.floor((this._wide || 990) / (190 * Math.max(1, o.size / 150)))), top: this._groot, open: (id) => this._open(`verbruik:${id}`) }) : nothing;
+    const empty = apparaten === nothing && !left.length && !right.length && course === nothing;
     // de prijskleur alleen op het hoofdscherm: de schermen na een tik houden de gewone achtergrond (--bg)
     return html`<div class="k ${dark ? "dark" : ""}" style="--z:${o.size / 100};${o.tint && moment ? `background:color-mix(in srgb, ${moment.bg} 45%, ${dark ? "#101214" : "#fff"})` : ""}">
       ${this._top()}
       ${main}
+      ${apparaten === nothing ? nothing : html`<div class="r" style="flex-grow:1.7">${apparaten}</div>`}
       ${course === nothing ? nothing : html`<div class="r" style="flex-grow:${cols ? 1.5 : 2}">${course}</div>`}
       ${!empty ? nothing : html`<p class="empty">Kies op de pagina Kiosk wat hier moet staan.</p>`}
       ${this._detailView(hass, rules)}
@@ -450,8 +458,8 @@ class MshKioskCard extends LitElement {
       --msh-line: rgba(127, 127, 127, .25); height: 100%; padding: 14px; display: flex; flex-direction: column; gap: 12px; position: relative;
       background: var(--bg); color: var(--primary-text-color); user-select: none; -webkit-user-select: none; line-height: 1.12; }
     .k.dark { --bg: #101214; --card: #1d2023; --primary-text-color: #e6e8ea; --secondary-text-color: #a3a9af; --nat: #7dd3fc; }
-    header { flex: none; display: flex; align-items: center; gap: 4px 16px; font-size: calc(14px + 8px * var(--z)); padding: 0 6px; white-space: nowrap; }
-    header b { font-size: 1.5em; font-weight: 500; font-variant-numeric: tabular-nums; }
+    header { flex: none; display: flex; align-items: center; gap: 4px 16px; font-size: calc(12px + 4px * var(--z)); padding: 0 6px; white-space: nowrap; }
+    header b { font-size: 1.35em; font-weight: 500; font-variant-numeric: tabular-nums; }
     header .txt { flex: 1; overflow: hidden; text-overflow: ellipsis; text-align: center; font-weight: 500; }
     .wx { display: inline-flex; align-items: center; gap: 6px; margin: -10px -12px; padding: 10px 12px; border: 0; background: none; color: inherit; font: inherit; font-size: 1.25em; cursor: pointer; } .wx ha-icon { --mdc-icon-size: 1.3em; }
     .r { flex: 1 1 0; min-height: 0; display: flex; gap: 12px; }
@@ -469,8 +477,8 @@ class MshKioskCard extends LitElement {
     .price .ct { font-variant-numeric: tabular-nums; } .price .m .ct:not(:first-child) { margin-left: .5em; } .price .m .s { font-weight: 400; }
     .rek { flex: 1; }
     /* woord in een vaste kolom, dan staan de tijden recht onder elkaar */
-    .next { display: grid; gap: min(6px, 1.5cqh); justify-content: start; font-variant-numeric: tabular-nums; }
-    .next > span { border-radius: 8px; padding: .3em .7em; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .75); white-space: nowrap; }
+    .next { display: grid; gap: min(8px, 4cqh); justify-content: start; font-variant-numeric: tabular-nums; }
+    .next > span { border-radius: 8px; padding: .2em .7em; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .75); white-space: nowrap; }
     .next b { display: inline-block; min-width: calc(var(--w) * .58em + .8em); font-weight: 700; } .next .maybe { opacity: .8; }
     .cells { display: grid; gap: 1px; background: var(--msh-line); grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
     .cells.n1 { grid-template-columns: 1fr; } .cells.n3 > :first-child:last-child, .now.n3 > :first-child { grid-column: 1 / -1; }
@@ -502,7 +510,7 @@ class MshKioskCard extends LitElement {
       border: 0; border-radius: 99px; background: #15803d; color: #fff; cursor: pointer; } .klaar ha-icon { --mdc-icon-size: 1.25em; } .klaar:active { opacity: .75; } .klaar[disabled] { opacity: .5; }
     .course .in { padding: 10px 14px 6px; gap: 4px; }
     .bars { flex: 1; min-height: 0; position: relative; }
-    .bars i { position: absolute; border-radius: 1px; } .bars .weg { opacity: .4; }
+    .bars i { position: absolute; } .bars .weg { opacity: .4; }
     .pijl { position: absolute; transform: translateX(-50%); border: 9px solid transparent; border-top: 13px solid var(--primary-text-color); border-bottom: 0; }
 .bars .vak { position: absolute; top: 28px; left: 0; right: 0; bottom: 0; pointer-events: none; }
     .nr { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #488fc2; color: #fff; box-shadow: 0 0 0 2px var(--card); font: 600 16px/1 -apple-system, system-ui, Roboto, sans-serif; font-variant-numeric: tabular-nums; }

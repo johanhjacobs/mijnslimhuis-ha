@@ -1,5 +1,6 @@
 // Mijn Slim Huis: dashboard Start als één kaart (Nu, waarschuwing, afgelopen 24 uur, stroomprijs, zon).
 // Wordt door de integratie meegeleverd en geladen; de entiteit-id's komen uit de kaartconfiguratie.
+import { verbruikersVlak, verbruikersStyles } from "./msh-verbruikers.js";
 import { LitElement, html, svg, nothing, css } from "./lit.js";
 import { Rustig } from "./msh-rustig.js";
 import {
@@ -1564,15 +1565,18 @@ class MshStartCard extends LitElement {
     return html`<div class="page">
       ${this._hero()}
       ${this._warnings()}
+      ${verbruikersVlak(this.hass, this._config.verbruikers, { lees: (id) => this._rustig.num(id), open: (id) => { this._apparaat = id; this.requestUpdate(); } })}
       <div class="cols">
         <div class="col">${this._energy()}${this._gasChart()}</div>
         <div class="col">${this._price()}${this._sun()}${this._phases()}</div>
       </div>
       ${this._histView()}
+      ${this._apparaat ? html`<msh-verbruik-detail .hass=${this.hass} .a=${this._config.verbruikers.find((a) => a.id === this._apparaat)}
+        @msh-sluit=${() => { this._apparaat = null; this.requestUpdate(); }}></msh-verbruik-detail>` : nothing}
     </div>`;
   }
 
-  static styles = [baseStyles, negStyles, css`
+  static styles = [baseStyles, negStyles, verbruikersStyles, css`
     :host { --msh-house: #f57c00; }   /* huis: warm oranje, nog niet in gebruik */
     .hero { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 20px 32px; padding: 20px 24px; }
     .tile { display: flex; flex-direction: column; gap: 4px; }
