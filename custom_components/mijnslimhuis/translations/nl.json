@@ -849,7 +849,7 @@
           "data_description": {
             "vermogen": "In W of kW, bijvoorbeeld van een slimme stekker.",
             "vanaf": "Bij minder vermogen geldt hij als uit.",
-            "status": "Wat het apparaat zelf zegt, bijvoorbeeld wassen, verwarmen of ontdooien. Dit wordt de tijdlijn.",
+            "status": "Wat het apparaat zelf zegt, bijvoorbeeld wassen, verwarmen of ontdooien. Dit wordt de tijdlijn. De status gaat voor het vermogen: die bepaalt of het apparaat aan staat of klaar is.",
             "klaar_om": "Een tijdstip of de resterende tijd.",
             "watertemperatuur": "Van de boiler van de warmtepomp. Die hoef je dan niet apart toe te voegen."
           }
