@@ -142,7 +142,7 @@ export const blokje = (kleur) => html`<i class="balk" style="--c:${kleur}"></i>`
 export const lijntje = (kleur, stip = false) => html`<i class="streep ${stip ? "stip" : ""}" style="--c:${kleur}"></i>`;
 
 /** Eén regel in een .legend (of .lab.merk): merkteken en tekst, op één hoogte. */
-export const sleutel = (teken, tekst) => html`<span>${teken}<span>${tekst}</span></span>`;
+export const sleutel = (teken, tekst, plek = "") => html`<span class=${plek}>${teken}<span>${tekst}</span></span>`;
 
 /** Tekst die bij aanwijzen verandert zonder dat er iets verspringt: `rust` houdt altijd zijn plek, `nu` ligt eroverheen.
  * `ruimte` is de breedste tekst die eroverheen kan komen, als die breder is dan `rust`. */
@@ -172,14 +172,21 @@ export function stapel(delen, { y, hoogte, links, breed, vaag = false }) {
 }
 
 export const legendaStyles = css`
-  /* legenda: elk merkteken is 12 breed en staat midden naast zijn tekst; met .kol op een smaller scherm in kolommen */
+  /* legenda: elk merkteken is 12 breed en staat midden naast zijn tekst; .kol past op één regel of
+     staat in twee kolommen van twee, van boven naar onder gelezen: verkoop onder inkoop. Een vijfde (of .regel3) komt op een eigen regel
+     eronder. De breedte van .meet telt, niet die van het scherm: .kort is voor twee of drie teksten, .lang voor lange teksten. .kolom2 blijft in de tweede kolom. */
+  .meet { container-type: inline-size; }
   .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; line-height: 1.45; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
   .legend > span, .lab.merk { display: flex; align-items: center; } .legend > span { white-space: nowrap; }
   .legend > span > i, .legend > span > svg, .lab.merk > i { flex: none; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; }
   .legend > span > i.dun, .lab.merk > i.dun { height: 4px; }
   .legend > span > i.streep { height: 3px; border-radius: 1px; background: var(--c); }
   .legend > span > i.stip { background: linear-gradient(90deg, var(--c) 5px, transparent 5px 7px, var(--c) 7px); }
-  @container (max-width: 900px) { .legend.kol { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); flex: 1 1 100%; } }
+  .legend.kol { display: grid; grid-template: auto auto / repeat(2, minmax(0, 170px)); grid-auto-flow: column; flex: 1 1 100%; }
+  .kol > :nth-child(5):not(.kolom2), .kol > .regel3 { grid-area: 3 / 1; } .kol > .regel4 { grid-area: 4 / 1; }
+  @container (min-width: 400px) { .legend.kol.kort { display: flex; flex-wrap: nowrap; flex: none; } }
+  @container (min-width: 650px) { .legend.kol:not(.lang) { display: flex; flex-wrap: nowrap; flex: none; } }
+  @container (min-width: 740px) { .legend.kol { display: flex; flex-wrap: nowrap; flex: none; } }
 `;
 
 export const baseStyles = css`

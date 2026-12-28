@@ -1108,10 +1108,11 @@ class MshStartCard extends LitElement {
       { y, hoogte: Hh, links: (i + 0.12) * bw, breed: bw * 0.76, vaag: this._hover !== null && this._hover !== i }));
     const hv = this._hover !== null ? H[this._hover] : null;
     const sum = (k) => H.reduce((a, h) => a + h[k], 0);
-    const items = parts.map(([k, colour, name]) => sleutel(blokje(colour),
-      html`${name} ${ruil(`${kwh(sum(k))} kWh`, hv && `${kwh(hv[k])} kWh`, langste(H.map((h) => `${kwh(h[k])} kWh`)))}`));
+    // in de legenda staan de paren bij elkaar; de balken houden hun eigen volgorde
+    const items = ["buy", "sell", "used", "charge", "discharge"].map((n) => parts.find(([k]) => k === n)).filter(Boolean).map(([k, colour, name]) => sleutel(blokje(colour),
+      html`${name} ${ruil(`${kwh(sum(k))} kWh`, hv && `${kwh(hv[k])} kWh`, langste(H.map((h) => `${kwh(h[k])} kWh`)))}`, k === "used" && batt ? "regel3" : k === "discharge" ? "kolom2" : ""));
     return html`<section class="box">
-      <div class="head"><h2>${ruil("Afgelopen 24 uur", hv && `${f.hm(hv.t)}–${f.hm(hv.t + HOUR)}`)}</h2><div class="legend kol">${items}</div></div>
+      <div class="head meet"><h2>${ruil("Afgelopen 24 uur", hv && `${f.hm(hv.t)}–${f.hm(hv.t + HOUR)}`)}</h2><div class="legend kol ${batt ? "" : "kort"}">${items}</div></div>
       ${this._plot24({ H, W, Hh, y, ymin, ymax, tick, bars, hover: "_hover", label: `Zon, inkoop${batt ? ", verkoop en batterij" : " en verkoop"} per uur, afgelopen 24 uur` })}
     </section>`;
   }
