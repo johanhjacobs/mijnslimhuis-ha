@@ -110,6 +110,36 @@ async def test_thermostaat_kijkt_naar_wat_hij_doet(hass):
     assert sensor(hass, e).state == "bezig"
 
 
+async def test_status_heeft_voorrang_op_vermogen(hass, freezer):
+    """Johan 28-12: de vaatwasser droogt lang zonder verbruik en is pas klaar als hij dat zelf zegt."""
+    hass.states.async_set("sensor.stekker", "1", W)
+    hass.states.async_set("sensor.vw", "ready")
+    e = await start(hass, apparaat("vaatwasser", vermogen="sensor.stekker", status="sensor.vw"))
+    hass.states.async_set("sensor.vw", "run")
+    await zet(hass, 1900)
+    await verder(hass, freezer, minutes=60)
+    await zet(hass, 2)
+    await verder(hass, freezer, minutes=45)
+    assert sensor(hass, e).state == "bezig"
+    hass.states.async_set("sensor.vw", "finished")
+    await zet(hass, 40)                                      # de pomp loopt nog even na
+    assert sensor(hass, e).state == "klaar" and sensor(hass, e).attributes["sinds"] == dt_util.utcnow()
+    hass.states.async_set("sensor.vw", "unavailable")        # hij zet zichzelf uit: blijft klaar
+    await zet(hass, 0)
+    assert sensor(hass, e).state == "klaar"
+
+
+@pytest.mark.parametrize(("bron", "stand", "attr"), [
+    ("sensor.x", "unavailable", {}), ("sensor.x", "een_onbekend_woord", {}), ("switch.x", "on", {}), ("climate.x", "heat", {})])
+async def test_status_die_niets_zegt_laat_het_vermogen_beslissen(hass, bron, stand, attr):
+    hass.states.async_set("sensor.stekker", "1", W)
+    hass.states.async_set(bron, stand, attr)
+    e = await start(hass, apparaat("anders", vermogen="sensor.stekker", status=bron))
+    assert sensor(hass, e).state == "uit"
+    await zet(hass, 500)
+    assert sensor(hass, e).state == "bezig"
+
+
 @pytest.mark.parametrize(("waarde", "eenheid"), [("90", "min"), ("5400", "s"), ("1:30", None), ("1.5", "h"), (None, None)])
 async def test_klaar_om(hass, freezer, waarde, eenheid):
     freezer.move_to("2026-12-28T12:00:00+00:00")

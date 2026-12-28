@@ -55,11 +55,14 @@ KLAAR_BLIJFT = timedelta(hours=4)
 MINSTENS = timedelta(minutes=10)        # korter gedraaid: even aangezet, geen "Klaar"
 
 WEG = (STATE_UNAVAILABLE, STATE_UNKNOWN, "")
-# standen van apparaten die niets doen; al het andere telt als bezig
-RUST = {"off", "idle", "standby", "stand_by", "inactive", "ready", "finished", "complete", "completed", "done", "end", "ended",
-        "no_request", "none", "not_running", "stopped", "disconnected", "connected", "not_charging", "awaiting_start", "delayedstart",
-        "unplugged", "power_off", "uit", "false", "0"}
-AF = {"finished", "complete", "completed", "done", "end", "ended"}
+# wat apparaten zelf zeggen: klaar, in rust of bezig. Kennen we de stand niet, dan beslist het vermogen
+AF = {"finished", "complete", "completed", "done", "end", "ended", "program_ended"}
+RUST = AF | {"off", "idle", "standby", "stand_by", "inactive", "ready", "no_request", "none", "not_running", "stop", "stopped", "disconnected",
+             "connected", "not_connected", "not_charging", "awaiting_start", "waiting_to_start", "programmed", "delayedstart", "delayed_start",
+             "unplugged", "power_off", "evu", "uit", "false", "0"}
+DOET = {"run", "running", "active", "in_use", "in_progress", "program_running", "pause", "paused", "washing", "wash", "rinsing", "rinse",
+        "spinning", "spin", "drying", "dry", "cooking", "baking", "preheating", "preheat", "heating", "hot_water", "cooling", "defrost",
+        "defrosting", "charging", "bezig", "true"}
 MAAL = {"s": 1, "min": 60, "h": 3600, "d": 86400}
 
 
@@ -94,11 +97,25 @@ def stand(hass: HomeAssistant, entiteit: str | None) -> str | None:
     return st.state
 
 
+def zegt(hass: HomeAssistant, entiteit: str | None) -> bool | None:
+    """Is het apparaat volgens zijn eigen status bezig? None = dat valt er niet uit op te maken."""
+    if (s := stand(hass, entiteit)) is None:
+        return None
+    soort, s = entiteit.split(".")[0], s.lower()
+    if soort == "climate" and s != "off" and not hass.states.get(entiteit).attributes.get("hvac_action"):
+        return None                                    # hij staat aan, maar zegt niet of hij verwarmt
+    if s in RUST:
+        return False
+    return True if s in DOET or (s == "on" and soort == "binary_sensor") else None    # "on" van een stekker zegt alleen dat er stroom op staat
+
+
 def draait(hass: HomeAssistant, k: dict[str, Any]) -> bool | None:
-    """Is het apparaat nu bezig? Het vermogen beslist, zonder vermogen de status. None = weten we niet."""
+    """Is het apparaat nu bezig? De status heeft voorrang (Johan 28-12), anders beslist het vermogen. None = weten we niet."""
+    if (z := zegt(hass, k.get(STATUS))) is not None:
+        return z
     if k.get(VERMOGEN) and (w := watt(hass, k[VERMOGEN])) is not None:
         return w >= k[VANAF]
-    if (s := stand(hass, k.get(STATUS))) is not None:
+    if (s := stand(hass, k.get(STATUS))) is not None:  # geen vermogen en een stand die we niet kennen
         return s.lower() not in RUST
     return None
 
@@ -157,6 +174,7 @@ class VerbruikerSensor(RestoreEntity, SensorEntity):
         self._sinds: datetime | None = None
         self._klaar_om: datetime | None = None
         self._stil: datetime | None = None             # onder de grens sinds
+        self._na = False                               # zegt zelf dat hij uit of klaar is, terwijl hij nog iets verbruikte
         self._wekker: CALLBACK_TYPE | None = None
 
     @property
@@ -207,13 +225,17 @@ class VerbruikerSensor(RestoreEntity, SensorEntity):
         self._attr_available = aan is not None
         if aan is None:
             return
+        zelf = zegt(self.hass, self._k.get(STATUS))
+        w = watt(self.hass, self._k.get(VERMOGEN))
+        self._na = (self._na or zelf is False) and w is not None and w >= self._k[VANAF]
+        if aan and zelf is None and self._na:          # status net weg en de pomp loopt nog na: dat is geen nieuwe beurt
+            aan = False
         if aan:
             self._stil = None
             self._zet(BEZIG, nu)
         elif self._attr_native_value == BEZIG:
             self._stil = self._stil or nu
-            af = str(stand(self.hass, self._k.get(STATUS))).lower() in AF
-            wacht = 0 if af else self._sjabloon.naloop - (nu - self._stil).total_seconds()
+            wacht = 0 if zelf is False else self._sjabloon.naloop - (nu - self._stil).total_seconds()
             if wacht > 0:
                 self._later(wacht)
             else:                                      # hij was al klaar toen hij onder de grens zakte

@@ -849,7 +849,7 @@
           "data_description": {
             "vermogen": "In W or kW, for example from a smart plug.",
             "vanaf": "With less power it counts as off.",
-            "status": "What the appliance itself reports, for example washing, heating or defrosting. This becomes the timeline.",
+            "status": "What the appliance itself reports, for example washing, heating or defrosting. This becomes the timeline. The status takes priority over the power: it decides whether the appliance is on or done.",
             "klaar_om": "A point in time or the time remaining.",
             "watertemperatuur": "Of the tank of the heat pump. No need to add that separately."
           }
