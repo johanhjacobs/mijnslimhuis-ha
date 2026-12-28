@@ -177,6 +177,14 @@
       },
       "quarters_saved": {
         "name": "Quarters saved until"
+      },
+      "verbruiker": {
+        "name": "State",
+        "state": {
+          "uit": "Off",
+          "bezig": "Running",
+          "klaar": "Done"
+        }
       }
     },
     "binary_sensor": {
@@ -788,6 +796,62 @@
             "ontladen": "Discharging, at most",
             "onder": "Lower limit",
             "boven": "Upper limit"
+          }
+        }
+      }
+    },
+    "verbruiker": {
+      "entry_type": "Large consumer",
+      "initiate_flow": {
+        "user": "Add large consumer",
+        "reconfigure": "Change large consumer"
+      },
+      "abort": {
+        "reconfigure_successful": "The appliance has been changed."
+      },
+      "error": {
+        "naam_leeg": "Enter a name.",
+        "sensor_leeg": "Choose the power or the status. Without one of them we cannot tell whether it is on."
+      },
+      "step": {
+        "user": {
+          "title": "Which appliance?",
+          "description": "It appears on Start and on the kiosk. Nothing is switched.",
+          "menu_options": {
+            "vaatwasser": "Dishwasher",
+            "wasmachine": "Washing machine",
+            "droger": "Dryer",
+            "oven": "Oven",
+            "magnetron": "Microwave",
+            "kookplaat": "Hob",
+            "auto": "Car",
+            "boiler": "Electric water heater (separate appliance)",
+            "warmtepomp": "Heat pump (heating and hot water)",
+            "verwarming": "Heating",
+            "anders": "Other appliance"
+          }
+        },
+        "sensoren": {
+          "title": "{soort}",
+          "description": "Only the power or the status is required. The rest may stay empty.",
+          "data": {
+            "naam": "Name",
+            "icoon": "Icon",
+            "vermogen": "Power",
+            "vanaf": "On from",
+            "status": "Status",
+            "klaar_om": "Ready at",
+            "temperatuur": "Temperature",
+            "doel": "Set temperature",
+            "laadniveau": "Battery level",
+            "watertemperatuur": "Hot water temperature"
+          },
+          "data_description": {
+            "vermogen": "In W or kW, for example from a smart plug.",
+            "vanaf": "With less power it counts as off.",
+            "status": "What the appliance itself reports, for example washing, heating or defrosting. This becomes the timeline.",
+            "klaar_om": "A point in time or the time remaining.",
+            "watertemperatuur": "Of the tank of the heat pump. No need to add that separately."
           }
         }
       }

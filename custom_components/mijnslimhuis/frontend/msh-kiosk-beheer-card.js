@@ -7,7 +7,7 @@ import "./msh-kiosk-card.js";
 import "./msh-scherm.js";
 
 const TILES = { prijs: ["Stroomprijs in één kleur", "mdi:traffic-light-outline"], nu: ["Nu: huis, net, zon en batterij", "mdi:lightning-bolt-outline"],
-  regels: ["Slimme regels met tijden", "mdi:auto-mode"], verloop: ["Prijsverloop per kwartier", "mdi:chart-bar"],
+  regels: ["Slimme regels met tijden", "mdi:auto-mode"], apparaten: ["Grootverbruikers", "mdi:washing-machine"], verloop: ["Prijsverloop per kwartier", "mdi:chart-bar"],
   zon: ["Zon vandaag en morgen", "mdi:solar-power-variant-outline"], sensoren: ["Eigen sensoren", "mdi:gauge"] };
 const SCREENS = { kiosk: "Kioskdashboard", start: "Start", prijzen: "Stroomprijzen" };
 
@@ -126,6 +126,10 @@ class MshKioskBeheerCard extends LitElement {
         ${this._config.kiosk.apparaten.length ? nothing : html`<p class="txt">Er is nog geen apparaat gekoppeld, dus dit vlak staat nog niet op het scherm.</p>`}
         ${this._flag("control", "Zelf ingrijpen met een tik", "Zoals: vaatwasser klaarzetten, nu starten of deze keer niet. Iedereen bij het scherm kan dit; van buitenshuis niet.")}
         ${this._flag("alert", "Bericht als iets aangaat", "In de strook onderaan, even op de plek van het prijsverloop.")}</section>` : nothing}
+      ${on("apparaten") ? html`<section class="box"><h2>Grootverbruikers</h2>
+        ${this._config.kiosk.verbruikers?.length ? nothing : html`<p class="txt">Er is nog geen grootverbruiker toegevoegd, dus dit vlak staat nog niet op het scherm.
+          Toevoegen kan bij <a href="/config/integrations/integration/mijnslimhuis">de integratie</a>.</p>`}
+        ${this._flag("only_busy", "Alleen wat aan staat of klaar is", "Minder apparaten naast elkaar, dus grotere cijfers.")}</section>` : nothing}
       ${on("sensoren") ? this._own() : nothing}`;
   }
 

@@ -18,7 +18,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.json import json_bytes, json_fragment
 
-from . import koppelen
+from . import koppelen, verbruikers
 from .const import (
     CHART_BOTH,
     CONF_COSTS,
@@ -66,7 +66,8 @@ def _panel(title: str, path: str, icon: str, card: dict[str, Any]) -> dict[str, 
     return {"title": title, "views": [{"title": title, "path": path, "icon": icon, "type": "panel", "cards": [card]}]}
 
 
-def build_start(r: Resolver, chart: str = CHART_BOTH, phases: Phases = Phases()) -> dict[str, Any]:
+def build_start(r: Resolver, chart: str = CHART_BOTH, phases: Phases = Phases(),
+                apparaten: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """Dashboard Start: één eigen kaart (custom:msh-start-card) met Nu (huis, inkoop/verkoop, zon, batterij),
     een melding bij een negatieve prijs, de afgelopen 24 uur, de stroomprijs en de zon. De kaart laat
     weg wat er niet is; hier krijgt hij de entiteit-id's mee."""
@@ -85,6 +86,7 @@ def build_start(r: Resolver, chart: str = CHART_BOTH, phases: Phases = Phases())
         "show_phases": r("switch", "msh_switch_show_phases"), "phases": list(phases.items),
         "phase_fuse": r("select", "msh_select_phase_fuse"),
         "show_battery_24h": r("switch", "msh_switch_show_battery_24h"),
+        "verbruikers": apparaten or [],
     })
 
 
@@ -168,10 +170,11 @@ def build_kosten() -> dict[str, Any]:
         "type": f"custom:{KOSTEN_CARD}", "systeem_url": f"/{URL_SYSTEEM}"})
 
 
-def build_kiosk(r: Resolver, apparaten: list[dict[str, str]], options: dict[str, Any]) -> dict[str, Any]:
+def build_kiosk(r: Resolver, apparaten: list[dict[str, str]], options: dict[str, Any],
+                groot: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """Het scherm aan de muur: één eigen kaart (custom:msh-kiosk-card) met het prijsvlak, Nu en de slimme regels.
     De keuzes (options) gelden voor wie het dashboard gewoon opent; de kiosk zelf volgt zijn gebruikersdata."""
-    start = build_start(r)["views"][0]["cards"][0]
+    start = build_start(r, apparaten=groot)["views"][0]["cards"][0]
     prijzen = _prijzen_kaart(r) if r("sensor", "msh_dynamic_price") else None
     return _panel("Kiosk", "kiosk", "mdi:tablet-dashboard", {
         **start, "type": f"custom:{KIOSK_CARD}", "options": options, "prijzen": prijzen,
@@ -309,8 +312,12 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
         def phases() -> Phases:
             return discover_phases(hass, discover_p1(hass))
 
+        def groot() -> list[dict[str, Any]]:
+            r = _resolver(hass)
+            return [verbruikers.kaart(s, r("sensor", verbruikers.uid(s.subentry_id))) for s in verbruikers.verbruikers(entry)]
+
         async def build_start_() -> dict[str, Any]:
-            return build_start(_resolver(hass), entry.options.get(CONF_PRICE_START_CHART, CHART_BOTH), phases())
+            return build_start(_resolver(hass), entry.options.get(CONF_PRICE_START_CHART, CHART_BOTH), phases(), groot())
 
         # zonder slimme meter of recorder zijn er geen kwartieren, en dus ook geen kosten
         meter = entry.runtime_data.kosten is not None and entry.runtime_data.hub.p1 is not None
@@ -337,7 +344,7 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
         async def build_kiosk_() -> dict[str, Any]:
             from .kiosk import async_options  # noqa: PLC0415  (kiosk.py gebruikt de adressen hierboven)
 
-            return build_kiosk(_resolver(hass), apparaten, await async_options(hass))
+            return build_kiosk(_resolver(hass), apparaten, await async_options(hass), groot())
 
         async def build_kiosk_beheer_() -> dict[str, Any]:
             return build_kiosk_beheer(await build_kiosk_())

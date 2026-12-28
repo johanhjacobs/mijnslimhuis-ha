@@ -177,6 +177,14 @@
       },
       "quarters_saved": {
         "name": "Kwartieren bewaard tot"
+      },
+      "verbruiker": {
+        "name": "Stand",
+        "state": {
+          "uit": "Uit",
+          "bezig": "Bezig",
+          "klaar": "Klaar"
+        }
       }
     },
     "binary_sensor": {
@@ -788,6 +796,62 @@
             "ontladen": "Ontladen, hoogstens",
             "onder": "Ondergrens",
             "boven": "Bovengrens"
+          }
+        }
+      }
+    },
+    "verbruiker": {
+      "entry_type": "Grootverbruiker",
+      "initiate_flow": {
+        "user": "Grootverbruiker toevoegen",
+        "reconfigure": "Grootverbruiker wijzigen"
+      },
+      "abort": {
+        "reconfigure_successful": "Het apparaat is gewijzigd."
+      },
+      "error": {
+        "naam_leeg": "Vul een naam in.",
+        "sensor_leeg": "Kies het vermogen of de status. Zonder een van de twee weten we niet of hij aan staat."
+      },
+      "step": {
+        "user": {
+          "title": "Welk apparaat?",
+          "description": "Het komt op Start en op de kiosk. Er wordt niets geschakeld.",
+          "menu_options": {
+            "vaatwasser": "Vaatwasser",
+            "wasmachine": "Wasmachine",
+            "droger": "Droger",
+            "oven": "Oven",
+            "magnetron": "Magnetron",
+            "kookplaat": "Kookplaat",
+            "auto": "Auto",
+            "boiler": "Elektrische boiler (los apparaat)",
+            "warmtepomp": "Warmtepomp (verwarming en warm water)",
+            "verwarming": "Verwarming",
+            "anders": "Ander apparaat"
+          }
+        },
+        "sensoren": {
+          "title": "{soort}",
+          "description": "Alleen het vermogen of de status is nodig. De rest mag leeg blijven.",
+          "data": {
+            "naam": "Naam",
+            "icoon": "Icoon",
+            "vermogen": "Vermogen",
+            "vanaf": "Aan vanaf",
+            "status": "Status",
+            "klaar_om": "Klaar om",
+            "temperatuur": "Temperatuur",
+            "doel": "Ingestelde temperatuur",
+            "laadniveau": "Laadniveau",
+            "watertemperatuur": "Temperatuur warm water"
+          },
+          "data_description": {
+            "vermogen": "In W of kW, bijvoorbeeld van een slimme stekker.",
+            "vanaf": "Bij minder vermogen geldt hij als uit.",
+            "status": "Wat het apparaat zelf zegt, bijvoorbeeld wassen, verwarmen of ontdooien. Dit wordt de tijdlijn.",
+            "klaar_om": "Een tijdstip of de resterende tijd.",
+            "watertemperatuur": "Van de boiler van de warmtepomp. Die hoef je dan niet apart toe te voegen."
           }
         }
       }

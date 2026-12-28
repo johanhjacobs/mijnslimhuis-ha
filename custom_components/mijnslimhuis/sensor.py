@@ -37,6 +37,7 @@ from .prices import BLOCK_HOURS, CHEAP, EXPENSIVE, PriceCoordinator, Slot, hourl
 from .laad_entiteiten import voeg_advies_toe, voeg_sturing_toe
 from .regel_entiteiten import voeg_toe
 from .schijf import voeg_schijf_toe
+from .verbruikers import voeg_verbruikers_toe
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -703,5 +704,6 @@ async def async_setup_entry(
     )
     voeg_schijf_toe(data.coordinator, data.hub, async_add_entities)
     voeg_toe("sensor", data.regelaar, data.hub, async_add_entities)
+    voeg_verbruikers_toe(entry, async_add_entities)
     voeg_advies_toe(hass, "sensor", data.laadadvies, async_add_entities)
     voeg_sturing_toe(hass, data.accusturing, async_add_entities)

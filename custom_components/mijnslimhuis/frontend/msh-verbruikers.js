@@ -1,6 +1,6 @@
 // Mijn Slim Huis: grootverbruikers (vaatwasser, oven, auto, ...) op Start en op de kiosk: wat doen ze nu en hoeveel
-// Watt kost dat. Elk apparaat heeft één sensor van de integratie, met stand uit, bezig of klaar en als kenmerken
-// vermogen (W), klaar_om, sinds, graden, doel en laadniveau; wat het apparaat niet kent, ontbreekt.
+// Watt kost dat. Elk apparaat heeft één sensor van de integratie (verbruikers.py) met de stand uit, bezig of klaar, sinds
+// wanneer en tot hoe laat. Watt, graden, laadniveau en status komen rechtstreeks uit de sensoren die de beheerder koos.
 import { LitElement, html, nothing, css } from "./lit.js";
 import { laadHistorie, historieVenster, historieStyles } from "./msh-historie.js";
 import { baseStyles, num, ms, fx, watt, timeFmt } from "./msh-common.js";
@@ -12,8 +12,14 @@ export const SOORTEN = { vaatwasser: ["mdi:dishwasher", "Wast af"], wasmachine: 
 
 // hoe apparaten hun status noemen, in gewone woorden en met een vaste kleur op de tijdlijn; de rest heet zoals Home Assistant hem noemt
 const O = "#f57c00", RUST = "#9aa0a6";
-const STATUS = { heating: ["Verwarmt", O], hot_water: ["Warm water", "#c2185b"], defrost: ["Ontdooit", "#488fc2"], cooling: ["Koelt", "#26a69a"],
+const STATUS = { heating: ["Verwarmt", O], hot_water: ["Warm water", "#c2185b"], defrost: ["Ontdooit", "#488fc2"], on: ["Aan", O], running: ["Bezig", O], run: ["Bezig", O], charging: ["Laadt", O], cooling: ["Koelt", "#26a69a"],
+  standby: ["Stand-by", RUST, true],
+  inactive: ["Uit", RUST, true],
+  ready: ["Uit", RUST, true],
+  finished: ["Klaar", "#15803d", true],
   no_request: ["Rust", RUST, true], idle: ["Rust", RUST, true], off: ["Uit", RUST, true], uit: ["Uit", RUST, true], klaar: ["Klaar", "#15803d", true], bezig: ["Bezig", O] };
+const WEG = ["unknown", "unavailable", ""];
+const standVan = (st) => (st.entity_id.startsWith("climate.") ? st.attributes.hvac_action || st.state : st.state);
 const status = (s, st, hass) => { const k = STATUS[s]; return k ? { naam: k[0], bg: k[1], dun: !!k[2] } : { naam: st && hass.formatEntityState ? hass.formatEntityState(st, s) : s, bg: "#7e57c2" }; };
 
 /** Het detailscherm van een apparaat: vermogen als lijn, daaronder de status als tijdlijn. Een eigen element, zodat de
@@ -23,9 +29,13 @@ class MshVerbruikDetail extends LitElement {
   static styles = [baseStyles, historieStyles, css`
     :host { container-type: normal; }
     .hlos { font-size: 16px; } .hlos .hseg { display: inline-flex; margin-bottom: 26px; } .hlos .hseg button { font-size: 17px; padding: 11px 20px; }
-    .hlos .hlijn { height: 40vh; } .hlos .hgraf { margin-left: 62px; } .hlos .hy, .hlos .hx, .hlos .htip, .hlos .lab { font-size: 15px; } .hlos .hx { bottom: -26px; }
-    .hlos .hband { height: 40px; } .hlos .hband i.dun { top: 16px; bottom: 16px; } .hlos .hval { font-size: 26px; } .hlos .hsom { margin-top: 44px; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); }`];
-  get _bron() { const a = this.a; return { ...a, status: a.bron || a.status, metingen: (a.metingen || []).map((m) => ({ ...m, uitgang: true, kleur: O, som: true })) }; }
+    .hlos .hlijn { height: 40vh; } .hlos .hlijn.klein { height: 17vh; } .hlos .hgraf { margin-left: 62px; } .hlos .hy, .hlos .hx, .hlos .htip, .hlos .lab { font-size: 15px; } .hlos .hx { bottom: -26px; }
+    .hlos .hband { height: 40px; } .hlos .hband i.dun { top: 16px; bottom: 16px; } .hlos .hval { font-size: 23px; white-space: nowrap; } .hlos .hsom { margin-top: 44px; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); } .hlos .legend + .hsom { margin-top: 18px; } .hlos .legend { margin-top: 42px; }`];
+  /** De tijdlijn volgt wat het apparaat zelf zegt. Een thermostaat zegt dat in een kenmerk, dan nemen we onze eigen sensor. */
+  get _bron() {
+    const a = this.a, W = a.vermogen;
+    return { ...a, status: a.bron && !a.bron.startsWith("climate.") ? a.bron : a.status, metingen: (a.metingen || []).map((m) => ({ ...m, uitgang: true, ...(m.id === W ? { kleur: O, som: true } : m.id === a.watertemperatuur ? { kleur: "#c2185b" } : {}) })) };
+  }
   willUpdate(was) { if (was.has("a") && this.a && this.a.id !== was.get("a")?.id) { this._h = null; this._laad(24); } }
   updated() { const d = this.renderRoot.querySelector("dialog"); if (d && !d.open) d.showModal(); }
   async _laad(uren) {
@@ -36,34 +46,42 @@ class MshVerbruikDetail extends LitElement {
   render() {
     if (!this.a || !this._h) return nothing;
     const b = this._bron, st = this.hass.states[b.status];
-    return historieVenster(this.hass, b, this._h, { los: this.los, kies: (u) => this._laad(u), wijs: (hv) => { this._h = { ...this._h, hv }; },
-      soort: (s) => (["unknown", "unavailable", ""].includes(s) ? null : status(s, st, this.hass)), sluit: () => this.dispatchEvent(new CustomEvent("msh-sluit")) });
+    return historieVenster(this.hass, b, this._h, { los: this.los, bandnaam: "Status", kies: (u) => this._laad(u), wijs: (hv) => { this._h = { ...this._h, hv }; },
+      soort: (s) => (WEG.includes(s) ? null : status(s, st, this.hass)), sluit: () => this.dispatchEvent(new CustomEvent("msh-sluit")) });
   }
 }
 if (!customElements.get("msh-verbruik-detail")) customElements.define("msh-verbruik-detail", MshVerbruikDetail);
 
-/** Alle apparaten met wat er te tonen is; wat aan staat eerst, het grootste vermogen vooraan. */
-export function verbruikers(hass, lijst) {
+/** Alle apparaten met wat er te tonen is; wat aan staat eerst, het grootste vermogen vooraan. lees = getal van een sensor
+ *  (de kiosk toont het gemiddelde van een paar seconden). */
+export function verbruikers(hass, lijst, lees = (id) => num(hass.states[id]?.state)) {
   const f = timeFmt(hass), tijd = (v) => (ms(v) === null ? null : f.hm(ms(v)));
+  const graden = (id, attr) => { const st = hass.states[id]; return !st ? null : /^(climate|water_heater)\./.test(id) ? num(st.attributes[attr]) : num(st.state); };
   return (lijst || []).map((a, i) => {
     const st = hass.states[a.status], d = st?.attributes || {}, [icon, doet] = SOORTEN[a.soort] || SOORTEN.anders;
-    const w = num(d.vermogen), aan = st?.state === "bezig", klaar = tijd(d.klaar_om);
-    const x = { id: a.id, naam: a.naam, icon, w, aan, i, stand: "Uit", extra: "" };
+    const kaal = a.vermogen ? lees(a.vermogen) : null, w = kaal === null ? null : kaal * (hass.states[a.vermogen].attributes.unit_of_measurement === "kW" ? 1000 : 1);
+    const x = { id: a.id, naam: a.naam, icon: a.icoon || icon, w, aan: st?.state === "bezig", i, stand: "Uit", extra: "", kort: "" };
     if (!st || ["unknown", "unavailable"].includes(st.state)) return { ...x, stand: "Niet bekend" };
-    const g = num(d.graden), doel = num(d.doel), pct = num(d.laadniveau), graden = (v) => `${fx(v, v % 1 ? 1 : 0)} °C`;
-    if (aan) x.stand = d.status ? status(d.status, hass.states[a.bron], hass).naam : doet;
-    if (st.state === "klaar") { x.stand = "Klaar"; x.klaar = true; x.extra = tijd(d.sinds) ? `sinds ${tijd(d.sinds)}` : ""; }
-    if (aan) x.extra = klaar ? `klaar ${klaar}` : "";
-    if (pct !== null) x.extra = `${Math.round(pct)}%${aan && klaar ? ` · ${klaar}` : ""}`;
-    else if (g !== null && d.status && aan) x.extra = `${x.stand} · ${graden(g)}`;
-    else if (g !== null) x.extra = doel !== null && aan ? `${fx(g, 0)} van ${graden(doel)}` : graden(g);
-    x.kort = d.status && aan ? x.stand : g !== null ? graden(g) : x.extra;      // aan de muur is er minder plek
+    if (st.state === "klaar") return { ...x, stand: "Klaar", klaar: true, extra: tijd(d.sinds) ? `sinds ${tijd(d.sinds)}` : "" };
+    const bron = hass.states[a.bron], zegt = bron && a.soort === "warmtepomp" && !WEG.includes(bron.state) ? status(standVan(bron), bron, hass).naam : "";
+    if (x.aan) x.stand = zegt || doet;
+    // een warmtepomp maakt vaak ook het warme water: dan de temperatuur van het water, anders die van de verwarming
+    const water = graden(a.watertemperatuur, "current_temperature"), opWater = water !== null && (!x.aan || standVan(bron || st) === "hot_water" || !a.temperatuur);
+    const g = opWater ? water : graden(a.temperatuur, "current_temperature"), doel = graden(a.doel || a.temperatuur, a.doel ? "state" : "temperature");
+    const pct = a.laadniveau ? num(hass.states[a.laadniveau]?.state) : null, om = x.aan ? tijd(d.klaar_om) : null, gr = (v) => `${fx(v, v % 1 ? 1 : 0)} °C`;
+    // x.extra op Start, x.kort aan de muur: daar is minder plek
+    if (pct !== null) { x.extra = [`${Math.round(pct)}%`, om && `klaar ${om}`].filter(Boolean).join(" · "); x.kort = om && x.aan ? `${Math.round(pct)}% · ${om}` : `${Math.round(pct)}%`; }
+    else if (om) x.extra = `klaar ${om}`;
+    else if (g !== null) {
+      x.extra = x.aan && a.doel && doel !== null ? `${fx(g, 0)} van ${gr(doel)}` : x.aan && zegt ? `${zegt} · ${gr(g)}` : `${opWater ? "warm water " : ""}${gr(g)}`;
+      x.kort = x.aan && zegt ? zegt : gr(g);
+    }
     return x;
-  }).sort((a, b) => b.aan - a.aan || (a.aan ? (b.w || 0) - (a.w || 0) : (b.klaar || 0) - (a.klaar || 0)) || a.i - b.i);
+  }).sort((a, b) => b.aan - a.aan || !!b.klaar - !!a.klaar || a.i - b.i);
 }
 
-export function verbruikersVlak(hass, lijst, { kiosk = false, alleenAan = false, open = () => {} } = {}) {
-  const alles = verbruikers(hass, lijst);
+export function verbruikersVlak(hass, lijst, { kiosk = false, alleenAan = false, open = () => {}, lees } = {}) {
+  const alles = verbruikers(hass, lijst, lees);
   if (!alles.length) return nothing;
   const toon = alleenAan ? alles.filter((x) => x.aan || x.klaar) : alles, rest = alles.filter((x) => !toon.includes(x));
   const vakjes = toon.map((x) => html`<div class="vb ${x.aan ? "aan" : x.klaar ? "gereed" : ""}" role="button" tabindex="0" aria-label=${`Geschiedenis van ${x.naam}`} style="--p:${x.aan ? Math.min(100, (x.w || 0) / FULL * 100) : 0}%"

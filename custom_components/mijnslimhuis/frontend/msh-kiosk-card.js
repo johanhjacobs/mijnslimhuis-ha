@@ -436,13 +436,13 @@ class MshKioskCard extends LitElement {
     const cols = nu[1] !== nothing && right.length > 1 && left.length > 0;
     const main = cols ? html`<div class="r two" style="flex-grow:8">${col(left)}${col(right)}</div>`
       : [row(5 * Math.max(1, o.size / 150), some([price, nu])), row(1.6 + 0.8 * Math.min(MAX_REGELS, rules.length || 1), some([rule, ...low]))];
-    const apparaten = on("apparaten") ? verbruikersVlak(hass, this._config.verbruikers, { kiosk: true, alleenAan: o.only_busy, open: (id) => this._open(`verbruik:${id}`) }) : nothing;
+    const apparaten = on("apparaten") ? verbruikersVlak(hass, this._config.verbruikers, { kiosk: true, alleenAan: o.only_busy !== false, lees: (id) => this._rustig.num(id), open: (id) => this._open(`verbruik:${id}`) }) : nothing;
     const empty = apparaten === nothing && !left.length && !right.length && course === nothing;
     // de prijskleur alleen op het hoofdscherm: de schermen na een tik houden de gewone achtergrond (--bg)
     return html`<div class="k ${dark ? "dark" : ""}" style="--z:${o.size / 100};${o.tint && moment ? `background:color-mix(in srgb, ${moment.bg} 45%, ${dark ? "#101214" : "#fff"})` : ""}">
       ${this._top()}
       ${main}
-      ${apparaten === nothing ? nothing : html`<div class="r" style="flex-grow:${o.only_busy ? 1.7 : 2.1}">${apparaten}</div>`}
+      ${apparaten === nothing ? nothing : html`<div class="r" style="flex-grow:${o.only_busy !== false ? 1.7 : 2.1}">${apparaten}</div>`}
       ${course === nothing ? nothing : html`<div class="r" style="flex-grow:${cols ? 1.5 : 2}">${course}</div>`}
       ${!empty ? nothing : html`<p class="empty">Kies op de pagina Kiosk wat hier moet staan.</p>`}
       ${this._detailView(hass, rules)}

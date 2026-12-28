@@ -1,0 +1,239 @@
+"""Grootverbruikers op Start en op de kiosk: vaatwasser, oven, auto, warmtepomp, ... De beheerder kiest een sjabloon en
+wijst zijn eigen sensoren aan (verbruiker_flow.py). Alleen kijken, er wordt niets geschakeld.
+
+Per apparaat maken we één sensor: uit, bezig of klaar. Watt, graden en laadniveau leest de kaart rechtstreeks uit de
+gekozen sensoren, zodat die niet dubbel in de database komen.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any
+
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.config_entries import ConfigEntry, ConfigSubentry
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.event import async_call_later, async_track_state_change_event
+from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.util import dt as dt_util
+
+from .const import DOMAIN
+
+SUBENTRY = "verbruiker"
+SOORT, NAAM, ICOON = "soort", "naam", "icoon"
+VERMOGEN, VANAF, STATUS, KLAAR_OM, TEMPERATUUR, DOEL, LAADNIVEAU, WATER = (
+    "vermogen", "vanaf", "status", "klaar_om", "temperatuur", "doel", "laadniveau", "watertemperatuur")
+ANDERS = "anders"
+UIT, BEZIG, KLAAR = "uit", "bezig", "klaar"
+
+
+@dataclass(frozen=True)
+class Sjabloon:
+    vanaf: int                          # W: daaronder geldt hij als uit
+    velden: tuple[str, ...] = ()        # wat er naast vermogen en status te kiezen is
+    naloop: int = 0                     # seconden onder de grens voor hij echt uit is (een oven tikt aan en uit)
+    meldt_klaar: bool = False           # na afloop "Klaar", tot hij weer begint of KLAAR_BLIJFT voorbij is
+
+
+SJABLONEN: dict[str, Sjabloon] = {
+    "vaatwasser": Sjabloon(10, (KLAAR_OM,), 600, True),       # droogt een tijd zonder verbruik
+    "wasmachine": Sjabloon(10, (KLAAR_OM,), 300, True),
+    "droger": Sjabloon(10, (KLAAR_OM,), 300, True),
+    "oven": Sjabloon(50, (TEMPERATUUR, DOEL), 300),
+    "magnetron": Sjabloon(50),
+    "kookplaat": Sjabloon(30, (), 60),
+    "auto": Sjabloon(100, (LAADNIVEAU, KLAAR_OM), 60),
+    "boiler": Sjabloon(50, (TEMPERATUUR,), 60),
+    "warmtepomp": Sjabloon(100, (TEMPERATUUR, WATER)),        # maakt meestal ook het warme water: samen één apparaat
+    "verwarming": Sjabloon(50, (TEMPERATUUR,)),
+    ANDERS: Sjabloon(10, (TEMPERATUUR, KLAAR_OM)),
+}
+KLAAR_BLIJFT = timedelta(hours=4)
+MINSTENS = timedelta(minutes=10)        # korter gedraaid: even aangezet, geen "Klaar"
+
+WEG = (STATE_UNAVAILABLE, STATE_UNKNOWN, "")
+# standen van apparaten die niets doen; al het andere telt als bezig
+RUST = {"off", "idle", "standby", "stand_by", "inactive", "ready", "finished", "complete", "completed", "done", "end", "ended",
+        "no_request", "none", "not_running", "stopped", "disconnected", "connected", "not_charging", "awaiting_start", "delayedstart",
+        "unplugged", "power_off", "uit", "false", "0"}
+AF = {"finished", "complete", "completed", "done", "end", "ended"}
+MAAL = {"s": 1, "min": 60, "h": 3600, "d": 86400}
+
+
+def uid(sid: str) -> str:
+    return f"msh_verbruiker_{sid}"
+
+
+def verbruikers(entry: ConfigEntry) -> list[ConfigSubentry]:
+    return [s for s in entry.subentries.values() if s.subentry_type == SUBENTRY]
+
+
+def getal(hass: HomeAssistant, entiteit: str | None) -> float | None:
+    st = hass.states.get(entiteit or "")
+    try:
+        return float(st.state) if st else None
+    except ValueError:
+        return None
+
+
+def watt(hass: HomeAssistant, entiteit: str | None) -> float | None:
+    w = getal(hass, entiteit)
+    return w * 1000 if w is not None and hass.states.get(entiteit).attributes.get("unit_of_measurement") == "kW" else w
+
+
+def stand(hass: HomeAssistant, entiteit: str | None) -> str | None:
+    """Wat het apparaat zelf zegt; bij een thermostaat wat hij nu doet, niet waar hij op staat."""
+    st = hass.states.get(entiteit or "")
+    if st is None or st.state in WEG:
+        return None
+    if entiteit.split(".")[0] == "climate":
+        return str(st.attributes.get("hvac_action") or ("off" if st.state == "off" else "idle"))
+    return st.state
+
+
+def draait(hass: HomeAssistant, k: dict[str, Any]) -> bool | None:
+    """Is het apparaat nu bezig? Het vermogen beslist, zonder vermogen de status. None = weten we niet."""
+    if k.get(VERMOGEN) and (w := watt(hass, k[VERMOGEN])) is not None:
+        return w >= k[VANAF]
+    if (s := stand(hass, k.get(STATUS))) is not None:
+        return s.lower() not in RUST
+    return None
+
+
+def klaar_om(hass: HomeAssistant, entiteit: str | None) -> datetime | None:
+    """Eindtijd uit een tijdstip, of uit een resterende tijd (getal met eenheid, of 1:23 / 1:23:00)."""
+    st = hass.states.get(entiteit or "")
+    if st is None or st.state in WEG:
+        return None
+    if (t := dt_util.parse_datetime(st.state)) is not None:
+        return dt_util.as_utc(t)
+    try:
+        if ":" in st.state:
+            u, m, *_ = st.state.split(":")
+            rest = int(u) * 3600 + int(m) * 60
+        else:
+            rest = float(st.state) * MAAL.get(st.attributes.get("unit_of_measurement"), 60)
+        return dt_util.as_utc(st.last_updated + timedelta(seconds=rest)) if rest > 0 else None
+    except (ValueError, OverflowError):
+        return None
+
+
+def kaart(sub: ConfigSubentry, status: str | None) -> dict[str, Any]:
+    """Wat de kaarten nodig hebben (frontend/msh-verbruikers.js)."""
+    k = sub.data
+    def warm(e: str, naam: str = "Temperatuur") -> dict[str, Any]:
+        return {"id": e, "naam": naam, **({"attr": "current_temperature"} if e.split(".")[0] in ("climate", "water_heater") else {})}
+
+    metingen = [{"id": k[VERMOGEN]}] if k.get(VERMOGEN) else []
+    if k.get(TEMPERATUUR):
+        metingen.append(warm(k[TEMPERATUUR]))
+    if k.get(WATER):
+        metingen.append(warm(k[WATER], "Warm water"))
+    if k.get(LAADNIVEAU):
+        metingen.append({"id": k[LAADNIVEAU], "naam": "Laadniveau"})
+    return {"id": sub.subentry_id, "naam": sub.title, "soort": k[SOORT], "status": status, "metingen": metingen,
+            **{v: k[v] for v in (ICOON, VERMOGEN, TEMPERATUUR, DOEL, LAADNIVEAU, WATER) if k.get(v)},
+            **({"bron": k[STATUS]} if k.get(STATUS) else {})}
+
+
+class VerbruikerSensor(RestoreEntity, SensorEntity):
+    """Uit, bezig of klaar, met sinds wanneer en (als het apparaat dat zegt) hoe laat hij klaar is."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_translation_key = "verbruiker"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = [UIT, BEZIG, KLAAR]
+
+    def __init__(self, sub: ConfigSubentry) -> None:
+        self._k = dict(sub.data)
+        self._sjabloon = SJABLONEN[self._k[SOORT]]
+        self._attr_unique_id = uid(sub.subentry_id)
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"verbruiker_{sub.subentry_id}")}, name=sub.title, manufacturer="Mijn Slim Huis", model="Grootverbruiker")
+        self._sinds: datetime | None = None
+        self._klaar_om: datetime | None = None
+        self._stil: datetime | None = None             # onder de grens sinds
+        self._wekker: CALLBACK_TYPE | None = None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"sinds": self._sinds, "klaar_om": self._klaar_om}
+
+    async def async_added_to_hass(self) -> None:
+        if (oud := await self.async_get_last_state()) is not None and oud.state in self._attr_options:
+            self._attr_native_value = oud.state
+            self._sinds = dt_util.parse_datetime(str(oud.attributes.get("sinds") or ""))
+        bronnen = [self._k[v] for v in (VERMOGEN, STATUS, KLAAR_OM) if self._k.get(v)]
+        self.async_on_remove(async_track_state_change_event(self.hass, bronnen, self._veranderd))
+        self.async_on_remove(self._stop_wekker)
+        self._reken()
+
+    @callback
+    def _stop_wekker(self) -> None:
+        if self._wekker:
+            self._wekker()
+        self._wekker = None
+
+    @callback
+    def _veranderd(self, _event: Event[EventStateChangedData]) -> None:
+        was = (self.available, self.native_value, self._sinds, self._klaar_om)
+        self._reken()
+        if was != (self.available, self.native_value, self._sinds, self._klaar_om):    # het vermogen verandert elke seconde
+            self.async_write_ha_state()
+
+    @callback
+    def _later(self, seconden: float) -> None:
+        @callback
+        def nu(_nu: datetime) -> None:
+            self._wekker = None
+            self._reken()
+            self.async_write_ha_state()
+
+        self._wekker = async_call_later(self.hass, max(1, seconden), nu)
+
+    @callback
+    def _zet(self, waarde: str, sinds: datetime) -> None:
+        if waarde != self._attr_native_value or self._sinds is None:
+            self._attr_native_value, self._sinds = waarde, sinds
+
+    @callback
+    def _reken(self) -> None:
+        self._stop_wekker()
+        nu, aan = dt_util.utcnow(), draait(self.hass, self._k)
+        self._attr_available = aan is not None
+        if aan is None:
+            return
+        if aan:
+            self._stil = None
+            self._zet(BEZIG, nu)
+        elif self._attr_native_value == BEZIG:
+            self._stil = self._stil or nu
+            af = str(stand(self.hass, self._k.get(STATUS))).lower() in AF
+            wacht = 0 if af else self._sjabloon.naloop - (nu - self._stil).total_seconds()
+            if wacht > 0:
+                self._later(wacht)
+            else:                                      # hij was al klaar toen hij onder de grens zakte
+                lang = self._sinds is not None and self._stil - self._sinds >= MINSTENS
+                self._zet(KLAAR if self._sjabloon.meldt_klaar and lang else UIT, self._stil)
+        elif self._attr_native_value != KLAAR:
+            self._zet(UIT, nu)
+        if self._attr_native_value == KLAAR and self._sinds is not None:
+            if (rest := (self._sinds + KLAAR_BLIJFT - nu).total_seconds()) > 0:
+                self._later(rest)
+            else:
+                self._zet(UIT, nu)
+        straks = klaar_om(self.hass, self._k.get(KLAAR_OM)) if self._attr_native_value == BEZIG else None
+        if straks is None or straks <= nu:
+            self._klaar_om = None
+        elif self._klaar_om is None or abs(straks - self._klaar_om) >= timedelta(minutes=2):   # een aftelling schommelt wat
+            self._klaar_om = straks.replace(second=0, microsecond=0)
+
+
+@callback
+def voeg_verbruikers_toe(entry: ConfigEntry, add: AddConfigEntryEntitiesCallback) -> None:
+    for sub in verbruikers(entry):
+        add([VerbruikerSensor(sub)], config_subentry_id=sub.subentry_id)

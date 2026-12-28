@@ -1565,7 +1565,7 @@ class MshStartCard extends LitElement {
     return html`<div class="page">
       ${this._hero()}
       ${this._warnings()}
-      ${verbruikersVlak(this.hass, this._config.verbruikers, { alleenAan: this._config.verbruikers_alleen_aan, open: (id) => { this._apparaat = id; this.requestUpdate(); } })}
+      ${verbruikersVlak(this.hass, this._config.verbruikers, { lees: (id) => this._rustig.num(id), open: (id) => { this._apparaat = id; this.requestUpdate(); } })}
       <div class="cols">
         <div class="col">${this._energy()}${this._gasChart()}</div>
         <div class="col">${this._price()}${this._sun()}${this._phases()}</div>

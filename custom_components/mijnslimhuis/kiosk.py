@@ -38,7 +38,7 @@ USERNAME = "kiosk"
 USER_DATA_KEY = f"{DOMAIN}_kiosk"      # ook in frontend/msh-kiosk.js
 MIN_PASSWORD = 4
 SCREENS = {"kiosk": URL_KIOSK, "start": URL_START, "prijzen": URL_PRIJZEN}
-TILES = ("prijs", "nu", "regels", "verloop", "zon", "sensoren")
+TILES = ("prijs", "nu", "regels", "apparaten", "verloop", "zon", "sensoren")
 # per keuze: (standaard, wat mag)
 OPTIONS: dict[str, tuple[Any, Any]] = {
     "enabled": (True, bool),
@@ -46,7 +46,7 @@ OPTIONS: dict[str, tuple[Any, Any]] = {
     "screens": (["kiosk"], vol.All([vol.In(list(SCREENS))], vol.Length(min=1), vol.Unique())),
     "swap": (30, vol.All(int, vol.Range(10, 600))),
     # wat er op het kioskdashboard staat
-    "tiles": (["prijs", "nu", "regels", "verloop"], vol.All([vol.In(TILES)], vol.Unique())),
+    "tiles": (["prijs", "nu", "regels", "apparaten", "verloop"], vol.All([vol.In(TILES)], vol.Unique())),
     "size": (120, vol.All(int, vol.Range(60, 300))),           # cijfers, procent
     "view": ("getallen", vol.In(["getallen", "wijzers", "energiestroom"])),
     "calm": (5, vol.All(int, vol.In([0, 5, 10, 30]))),         # seconden: getallen tegelijk verversen, met het gemiddelde
@@ -55,6 +55,7 @@ OPTIONS: dict[str, tuple[Any, Any]] = {
     "ct": (True, bool),
     "tint": (False, bool),                                     # hele scherm in de kleur van de prijs
     "control": (True, bool),                                   # tik op een apparaat: zelf ingrijpen (ingrijpen.py)
+    "only_busy": (True, bool),                                 # grootverbruikers: alleen wat aan staat of klaar is
     "alert": (True, bool),                                     # bericht als een apparaat begint
     "clock": (True, bool),
     "weather": (True, bool),

@@ -175,7 +175,7 @@ const ACCENT = "var(--primary-color, #03a9f4)";
 const opgeteld = (p, tot) => p.reduce((s, q, i) => s + (q.v || 0) * ((p[i + 1]?.t ?? tot) - q.t), 0) / HOUR / 1000;
 
 /** Het venster. h = {uren, data, hv}; hv is het aangewezen tijdstip. los = zonder venster, voor het detailscherm van de kiosk. */
-export function historieVenster(hass, a, h, { soort, kies, wijs, sluit, los = false }) {
+export function historieVenster(hass, a, h, { soort, kies, wijs, sluit, los = false, bandnaam = "Slim geregeld" }) {
   const f = timeFmt(hass), d = h.data;
   let inhoud = html`<div class="hempty">${d ? "Nog geen gegevens." : "Even laden…"}</div>`;
   const banden = d ? stukken(d.stand, d.tot, soort) : [];
@@ -226,7 +226,7 @@ export function historieVenster(hass, a, h, { soort, kies, wijs, sluit, los = fa
         @pointerleave=${(e) => { if (e.pointerType === "mouse") wijs(null); }}>
         ${vlakken.map((v) => vlak(v, d, x, f, vlakken.length > 1, titels))}
         ${standen.map((s) => html`<div class="htitel">${s.naam}</div>${band(s.banden, x, tijd)}`)}
-        ${titels ? html`<div class="htitel">Slim geregeld</div>` : nothing}
+        ${titels ? html`<div class="htitel">${bandnaam}</div>` : nothing}
         ${band(banden, x, tijd)}
         ${streep.map((t) => html`<span class="hx" style="left:${x(t)}%">${lang ? f.wd(t) : f.hm(t)}</span>`)}
         ${hv ? html`<i class="hnu" style="left:${x(hv)}%"></i><div class="htip" style=${x(hv) > 50 ? `right:${100 - x(hv)}%;margin-right:10px` : `left:${x(hv)}%;margin-left:10px`}>
