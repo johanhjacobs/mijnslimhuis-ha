@@ -13,3 +13,7 @@ beta en van de officiële versie. Per wijziging meteen een regel erbij. Na een o
 - **Meer slimme regels op het scherm.** Er passen nu vier tot zes apparaten op, met een kleiner en rustiger prijsvlak (de tip staat er niet meer bij). Wat bezig is staat bovenaan, daarna staan ze op volgorde van tijd. Heb je er meer, dan zie je de rest na een tik.
 - **Duidelijker waar het nu is in het prijsverloop.** Het verloop begint op het hele uur en een driehoekje wijst aan waar het nu is. Kwartieren die voorbij zijn, zijn lichter.
 - Lange namen zoals "Verwarming afwijking" passen nu helemaal, en bij een afwijking van nul staat er gewoon "Gewoon".
+
+### Kosten
+
+- **Negatieve bedragen leesbaarder.** Het minteken staat nu achter het euroteken: € −14,30 in plaats van −€ 14,30.
