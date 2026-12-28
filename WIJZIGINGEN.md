@@ -6,7 +6,7 @@ beta en van de officiële versie. Per wijziging meteen een regel erbij. Na een o
 ### Grafieken
 
 - **Beter leesbare balken.** De balken in Afgelopen 24 uur, Gas, Zon, Fases en Kosten hebben nu een randje, een zachtere vulling en afgeronde hoeken. Zo zie je duidelijk waar de ene kleur ophoudt en de andere begint.
-- **Samen als lijn.** In Kosten per dag en per maand zie je het bedrag van inkoop, verkoop en vaste kosten samen nu als een doorlopende lijn.
+- **Samen als lijn.** In de maand- en jaarweergave van Kosten zie je het bedrag van inkoop, verkoop en vaste kosten samen nu als een doorlopende lijn.
 
 ### Thuisbatterij (in ontwikkeling)
 
