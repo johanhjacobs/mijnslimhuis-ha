@@ -109,7 +109,7 @@ class MshKostenCard extends LitElement {
         : t.voor_contract ? `, vanaf ${datum(this._data.vanaf)}` : ""}</span><span class="big">${weet ? euro(Math.abs(netto(t))) : "–"}</span></div>
       ${vak(BUY, "Inkoop", euro(t.inkoop_eur), `${kwh(kwhBij(t, "inkoop"))} kWh`)}
       ${vak(SELL, "Verkoop", euro(-t.verkoop_eur), `${kwh(kwhBij(t, "verkoop"))} kWh`)}
-      ${vak(VASTE, "Vaste kosten", euro(t.vast_eur), t.vast_eur ? "na vermindering" : "niet ingevuld")}
+      ${vak(VASTE, "Vaste kosten", euro(t.vast_eur), t.vast_eur ? "na belastingkorting" : "niet ingevuld")}
     </div>`;
   }
 
@@ -300,6 +300,7 @@ class MshKostenCard extends LitElement {
       .nav h2 { font-size: 16px; min-width: 120px; } .seg button { padding: 6px 10px; }
       .yax { width: 46px; font-size: 11px; }
     }
+    @container (max-width: 380px) { .cijfers { align-items: start; } .mid { font-size: 17px; } .cijfer .sub, .cijfer .lab { font-size: 12px; } }   /* smalle telefoon: alles op één regel */
   `];
 }
 

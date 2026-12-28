@@ -104,7 +104,8 @@ class MshContracten extends LitElement {
       : html`<p class="hint">De prijs per kWh komt vanzelf uit Stroomprijzen, met de opslagen die je hierboven bij Stroomprijzen hebt ingesteld.</p>
         ${this._d.dynamisch_aan ? nothing : html`<p class="hint let">Zet daarvoor eerst Dynamische stroomprijzen tonen aan.</p>`}`}
       ${this._veld("vast_maand")}${this._veld("netbeheer_maand")}${this._veld("vermindering_maand")}
-      <p class="hint">Alleen voor stroom, inclusief btw. Wat je leeg laat, telt niet mee. De vermindering energiebelasting gaat van je kosten af. Netbeheerkosten verschillen per netbeheerder en aansluiting. Je vindt ze op je contract of rekening, soms als bedragen voor diensten van de distributiesysteembeheerder.</p>
+      <p class="hint">De vermindering energiebelasting is een vaste korting van de overheid, voor elk huis met een stroomaansluiting. Hij gaat van je kosten af.</p>
+      <p class="hint">Alleen voor stroom, inclusief btw. Wat je leeg laat, telt niet mee. Netbeheerkosten verschillen per netbeheerder en aansluiting. Je vindt ze op je contract of rekening, soms als bedragen voor diensten van de distributiesysteembeheerder.</p>
       ${this._fout ? html`<p class="hint let" role="alert">${this._fout}</p>` : nothing}
       <div class="btns"><button class="btn" @click=${() => this._klaar()}><ha-icon icon="mdi:check"></ha-icon>Opslaan</button>
         <button class="btn quiet" @click=${() => { this._f = null; this._fout = ""; }}>Annuleren</button></div>
