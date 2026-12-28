@@ -7,6 +7,11 @@ beta en van de officiële versie. Per wijziging meteen een regel erbij. Na een o
 
 - **Beter leesbare balken.** De balken in Afgelopen 24 uur, Gas, Zon, Fases en Kosten hebben nu een randje, een zachtere vulling en afgeronde hoeken. Zo zie je duidelijk waar de ene kleur ophoudt en de andere begint.
 - **Samen als lijn.** In de maand- en jaarweergave van Kosten zie je het bedrag van inkoop, verkoop en vaste kosten samen nu als een doorlopende lijn.
+- **Niets verspringt meer bij aanwijzen.** Wijs je een uur, kwartier, dag of maand aan, dan verschijnt de tijd op de plek van de titel en blijft de grafiek staan. Bij Samen zie je nu ook het bedrag.
+
+### Kosten
+
+- **Minder meldingen.** De meldingen over salderen en geschat verbruik zijn weg. Wat overblijft is korter: alleen als er een contract, een prijs of een meting ontbreekt. Over 2026 vragen we niet meer om een contract. Onder Vaste kosten staat nu "na belastingkorting", en bij je stroomcontract staat uitgelegd wat dat is.
 
 ### Thuisbatterij (in ontwikkeling)
 

@@ -13,7 +13,7 @@ const VELDEN = {
   verkoop: ["Vergoeding voor verkoop", ...CT], verkoop_dal: ["Vergoeding voor verkoop, dal", ...CT],
   verkoopkosten: ["Kosten voor verkoop", ...CT],
   vast_maand: ["Vaste leveringskosten per maand", ...EUR], netbeheer_maand: ["Netbeheerkosten per maand", ...EUR],
-  vermindering_maand: ["Vermindering energiebelasting per maand", ...EUR],
+  vermindering_maand: ["Vermindering energiebelasting per maand (belastingkorting)", ...EUR],
 };
 const PER_KWH = ["inkoop", "inkoop_dal", "verkoop", "verkoop_dal", "verkoopkosten"];
 /** Getal zoals getypt ("24,5") naar een getal; null als het leeg is, NaN als het geen getal is. */
@@ -104,7 +104,8 @@ class MshContracten extends LitElement {
       : html`<p class="hint">De prijs per kWh komt vanzelf uit Stroomprijzen, met de opslagen die je hierboven bij Stroomprijzen hebt ingesteld.</p>
         ${this._d.dynamisch_aan ? nothing : html`<p class="hint let">Zet daarvoor eerst Dynamische stroomprijzen tonen aan.</p>`}`}
       ${this._veld("vast_maand")}${this._veld("netbeheer_maand")}${this._veld("vermindering_maand")}
-      <p class="hint">Alleen voor stroom, inclusief btw. Wat je leeg laat, telt niet mee. De vermindering energiebelasting gaat van je kosten af. Netbeheerkosten verschillen per netbeheerder en aansluiting. Je vindt ze op je contract of rekening, soms als bedragen voor diensten van de distributiesysteembeheerder.</p>
+      <p class="hint">De vermindering energiebelasting is een vaste korting van de overheid, voor elk huis met een stroomaansluiting. Hij gaat van je kosten af.</p>
+      <p class="hint">Alleen voor stroom, inclusief btw. Wat je leeg laat, telt niet mee. Netbeheerkosten verschillen per netbeheerder en aansluiting. Je vindt ze op je contract of rekening, soms als bedragen voor diensten van de distributiesysteembeheerder.</p>
       ${this._fout ? html`<p class="hint let" role="alert">${this._fout}</p>` : nothing}
       <div class="btns"><button class="btn" @click=${() => this._klaar()}><ha-icon icon="mdi:check"></ha-icon>Opslaan</button>
         <button class="btn quiet" @click=${() => { this._f = null; this._fout = ""; }}>Annuleren</button></div>
@@ -116,7 +117,7 @@ class MshContracten extends LitElement {
     const prijs = c.soort === "dynamisch" ? "dynamisch, prijs van het moment"
       : `inkoop ${ct(c.inkoop)}${c.inkoop_dal !== null ? ` / dal ${ct(c.inkoop_dal)}` : ""}, verkoop ${ct((c.verkoop || 0) - (c.verkoopkosten || 0))}${
         c.verkoop_dal !== null ? ` / dal ${ct(c.verkoop_dal - (c.verkoopkosten || 0))}` : ""}`;
-    const leeg = [["vast_maand", "vaste leveringskosten"], ["netbeheer_maand", "netbeheerkosten"], ["vermindering_maand", "vermindering energiebelasting"]]
+    const leeg = [["vast_maand", "vaste leveringskosten"], ["netbeheer_maand", "netbeheerkosten"], ["vermindering_maand", "vermindering energiebelasting (belastingkorting)"]]
       .filter(([k]) => c[k] === null).map(([, naam]) => naam);
     if (this._weg === c.vanaf) {
       return html`<div class="ask"><span>Contract vanaf ${datum(c.vanaf)} weghalen? De kosten van die periode worden dan opnieuw berekend met het contract ervoor.</span>

@@ -384,7 +384,7 @@ class MshRegelsCard extends LitElement {
     const [kop, uitleg, wat] = kwijt ? ["Geen contact met de batterij", "Mijn Slim Huis kan de batterij nu niet regelen. Zodra er weer contact is, gaat het vanzelf verder.", ""] : loopt ? this._accuNu(r) : actief ? [...teksten[regelt.state], ""]
       : [st && st.state !== "onbekend" ? `Zou nu: ${PLAN[deel[0]?.stand || st.state].toLowerCase()}` : "Thuisbatterij", "Mijn Slim Huis stuurt de batterij nog niet aan.", ""];
     const mis = ["accu_weg", "anders"].includes(regelt?.state) ? teksten[regelt.state] : null;
-    const euro = (x) => `€ ${x.toFixed(2).replace(".", ",")}`, kwh = (x) => `${String(x).replace(".", ",")}\u00a0kWh`, vol = a.laadniveau ?? (accus.length === 1 ? accus[0].laadniveau : null);
+    const euro = (x) => `€\u00a0${x.toFixed(2).replace(".", ",")}`, kwh = (x) => `${String(x).replace(".", ",")}\u00a0kWh`, vol = a.laadniveau ?? (accus.length === 1 ? accus[0].laadniveau : null);
     const doet = (b) => (!b.bereikbaar ? "niet bereikbaar" : Math.abs(b.vermogen) < 15 ? "staat stil" : `${b.vermogen > 0 ? "levert" : "laadt"} ${Math.abs(b.vermogen)} W`);
     return html`<section class="box app">
       <div class="kop"><span class="rond" style=${wat ? `background:${this._accuKleur(wat)};color:#fff` : ""}><ha-icon icon=${ICONS.batterij}></ha-icon></span>
