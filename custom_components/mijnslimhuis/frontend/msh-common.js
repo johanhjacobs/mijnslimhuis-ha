@@ -137,6 +137,28 @@ export const navigate = (path) => {
   window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
 };
 
+/** Blokje in de legenda, in dezelfde stijl als de balken. */
+export const blokje = (kleur) => html`<i class="balk" style="--c:${kleur}"></i>`;
+
+/** Eén gestapelde balk rond nul. delen = [[waarde, kleur]], positief omhoog en negatief omlaag; y geeft de hoogte in een vlak van
+ * `hoogte` eenheden; links en breed in procenten. Een deel dat te dun is om te zien (rond 1 pixel) valt weg; het buitenste deel is afgerond. */
+export function stapel(delen, { y, hoogte, links, breed, vaag = false }) {
+  const uit = [];
+  for (const kant of [1, -1]) {
+    let van = 0;
+    const kantdelen = [];
+    for (const [v, kleur] of delen) {
+      if (!(v * kant > 0)) continue;
+      const naar = van + v, boven = y(Math.max(van, naar)), h = Math.abs(y(naar) - y(van));
+      van = naar;
+      if (h / hoogte >= 0.005) kantdelen.push([boven, h, kleur]);
+    }
+    kantdelen.forEach(([boven, h, kleur], i) => uit.push(html`<i class="balk ${i === kantdelen.length - 1 ? (kant > 0 ? "op" : "neer") : ""} ${vaag ? "weg" : ""}"
+      style="left:${links}%;width:${breed}%;top:${boven / hoogte * 100}%;height:${h / hoogte * 100}%;--c:${kleur}"></i>`));
+  }
+  return uit;
+}
+
 export const baseStyles = css`
   :host { display: block; container-type: inline-size;
     --msh-card: var(--ha-card-background, var(--card-background-color, #1c1c1c));
@@ -164,6 +186,18 @@ export const baseStyles = css`
   .alert b { font-weight: 500; }
   .legend { display: flex; gap: 6px 14px; font-size: 12.5px; color: var(--secondary-text-color); flex-wrap: wrap; }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  /* staafgrafieken: balken als gewone vlakken over de svg, zodat rand en afronding niet meerekken (de svg rekt wel) */
+  .staven { position: relative; }
+  .staven > .balken { position: absolute; inset: 0; pointer-events: none; }
+  .balken > * { position: absolute; }
+  .balk { background: var(--msh-card); box-shadow: inset 0 0 0 1px var(--c); overflow: hidden; }
+  .balk::before { content: ""; position: absolute; inset: 0; background: var(--c); opacity: .5; }
+  .balk.op { border-radius: 4px 4px 0 0; } .balk.neer { border-radius: 0 0 4px 4px; }
+  .balken .weg { opacity: .45; }
+  .balken .nul { left: 0; right: 0; height: 1px; background: var(--secondary-text-color); opacity: .6; }
+  .legend i.balk, .lab i.balk { position: relative; }
+  @container (max-width: 700px) { .balk.op { border-radius: 2.5px 2.5px 0 0; } .balk.neer { border-radius: 0 0 2.5px 2.5px; } }
+  .legend i.balk, .lab i.balk { border-radius: 2px; }
   a, .link { color: var(--primary-color, #03a9f4); text-decoration: none; cursor: pointer; font-size: 14px; }
   .btn { font: inherit; font-size: 14px; font-weight: 500; color: #fff; background: var(--primary-color, #03a9f4);
     border: 0; border-radius: 8px; padding: 9px 14px 9px 12px; cursor: pointer; display: inline-flex; align-items: center;

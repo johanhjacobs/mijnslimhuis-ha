@@ -3,6 +3,10 @@ beta en van de officiële versie. Per wijziging meteen een regel erbij. Na een o
 
 ## Nieuw in deze versie
 
+### Grafieken
+
+- **Beter leesbare balken.** De balken in Afgelopen 24 uur, Gas, Zon en Kosten hebben nu een randje, een zachtere vulling en afgeronde hoeken. Zo zie je duidelijk waar de ene kleur ophoudt en de andere begint.
+
 ### Thuisbatterij (in ontwikkeling)
 
 - **Op tijd vol bij twee batterijen.** Is de kleine batterij vol, dan laadt alleen de grote nog verder en duurt het langer. Het laadplan houdt daar nu rekening mee en begint eerder, zodat ook de grote vol is voordat de goedkope uren om zijn.
