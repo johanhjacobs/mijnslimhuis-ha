@@ -169,10 +169,21 @@ class MshKostenCard extends LitElement {
         })}</svg><div class="balken">${H.map((h, i) => {
           if (!h || h.leeg) return nothing;
           const links = (i + tussen) / H.length * 100, breed = (1 - 2 * tussen) / H.length * 100, vaag = this._hover !== null && this._hover !== i;
-          return html`${stapel(h.delen, { y, hoogte, links, breed, vaag })}${streep
-            ? html`<i class="netto ${vaag ? "weg" : ""}" style="left:${links}%;width:${breed}%;top:${y(h.netto) / hoogte * 100}%"></i>` : nothing}`;
-        })}<b class="nul" style="top:${y(0) / hoogte * 100}%"></b></div></div>
+          return stapel(h.delen, { y, hoogte, links, breed, vaag });
+        })}<b class="nul" style="top:${y(0) / hoogte * 100}%"></b>${streep ? this._lijn(H, y, hoogte) : nothing}</div></div>
         <div class="xax">${assen.map(([deel, t]) => html`<span style="left:${deel * 100}%">${t}</span>`)}</div></div></div>`;
+  }
+
+  /** Samen als lijn met een punt per dag of maand; onderbroken waar geen bedrag bekend is. */
+  _lijn(H, y, hoogte) {
+    let pad = "", los = true;
+    H.forEach((h, i) => {
+      if (!h || h.leeg) { los = true; return; }
+      pad += `${los ? "M" : "L"}${(i + 0.5) / H.length * 1000} ${y(h.netto)}`; los = false;
+    });
+    return html`<svg class="samenlijn" viewBox="0 0 1000 ${hoogte}" preserveAspectRatio="none" aria-hidden="true">
+      <path class="rand" d=${pad || "M0 0"} vector-effect="non-scaling-stroke"></path><path d=${pad || "M0 0"} vector-effect="non-scaling-stroke"></path></svg>
+      ${H.map((h, i) => (h && !h.leeg ? html`<i class="punt ${this._hover === i ? "aan" : ""}" style="left:${(i + 0.5) / H.length * 100}%;top:${y(h.netto) / hoogte * 100}%"></i>` : nothing))}`;
   }
 
   _legenda(t, extra = nothing, geen = false) {
@@ -245,6 +256,7 @@ class MshKostenCard extends LitElement {
 
   static styles = [baseStyles, css`
     .page { max-width: 1000px; }
+    :host { --samen: #f2683c; }   /* lijn Samen: warm koraal, los van blauw en paars */
     .nav { display: flex; align-items: center; gap: 4px; margin-left: -8px; }
     .nav h2 { font-size: 18px; min-width: 150px; text-align: center; }
     .nav button { border: 0; background: transparent; color: var(--primary-text-color); padding: 8px; border-radius: 50%; cursor: pointer; display: inline-flex; }
@@ -259,14 +271,17 @@ class MshKostenCard extends LitElement {
     .meldingen { display: flex; flex-direction: column; gap: 8px; }
     .link { font: inherit; font-size: 14px; border: 0; background: transparent; padding: 0; text-decoration: underline; }
     .tip { font-weight: 400; margin-left: 10px; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
-    .legend .lijn { height: 3px; vertical-align: 3px; background: var(--primary-text-color); } .legend { font-variant-numeric: tabular-nums; }
+    .legend .lijn { width: 16px; height: 3px; vertical-align: 3px; background: var(--samen); } .legend { font-variant-numeric: tabular-nums; }
     .legend .geen { background: repeating-linear-gradient(135deg, var(--secondary-text-color) 0 2px, transparent 2px 4px); opacity: .6; }
     .gp { font-weight: 400; font-size: 13px; color: var(--secondary-text-color); }
     .plot { display: flex; gap: 8px; margin-top: 14px; } .area { flex: 1; }
     .yax { position: relative; width: 58px; flex: none; font-size: 11.5px; color: var(--secondary-text-color); }
     .yax span { position: absolute; right: 0; transform: translateY(-50%); white-space: nowrap; font-variant-numeric: tabular-nums; }
     svg { display: block; width: 100%; touch-action: pan-y; } svg.klik { cursor: pointer; }
-    .netto { height: 3px; transform: translateY(-50%); background: var(--primary-text-color); }
+    .samenlijn { inset: 0; height: 100%; fill: none; stroke: var(--samen); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+    .samenlijn .rand { stroke: var(--msh-card); stroke-width: 5; }
+    .punt { width: 8px; height: 8px; border-radius: 50%; transform: translate(-50%, -50%); background: var(--samen); border: 1.5px solid var(--msh-card); }
+    .punt.aan { width: 12px; height: 12px; }
     .xax { position: relative; height: 18px; font-size: 11.5px; color: var(--secondary-text-color); margin-top: 4px; }
     .xax span { position: absolute; transform: translateX(-50%); } .xax span:first-child { transform: none; }
     .hint, .voet { font-size: 12.5px; line-height: 1.4; color: var(--secondary-text-color); margin: 8px 0 0; } .voet { margin: 0 4px; }
@@ -278,6 +293,7 @@ class MshKostenCard extends LitElement {
     .rij > :first-child { text-align: left; } .rij small { display: block; font-size: 12px; color: var(--secondary-text-color); }
     .rij small span { white-space: nowrap; } .kop { font-size: 12.5px; color: var(--secondary-text-color); } .s { font-weight: 500; } .onv { color: var(--secondary-text-color); margin-left: 2px; }
     @container (max-width: 600px) {
+      .punt { width: 6px; height: 6px; border-width: 1px; }
       .fijn .balk { border-radius: 1px; } .fijn .balk::before { opacity: 1; }   /* 96 kwartieren op een telefoon: te smal voor een rand */
       .page { padding: 12px 8px; gap: 12px; } .box { padding: 16px 14px; }
       .cijfers { grid-template-columns: repeat(3, 1fr); gap: 14px 8px; } .samen { grid-column: 1 / -1; } .mid { font-size: 19px; }
