@@ -2,7 +2,7 @@
 // (temperatuur of vermogen), eronder in dezelfde kleuren als de tijdlijn wat het apparaat deed.
 // Een meting is wat we instellen (sturing) of wat het oplevert (resultaat, uitgang: true).
 import { html, svg, nothing, css } from "./lit.js";
-import { ms, watt, fx, timeFmt } from "./msh-common.js";
+import { ms, watt, fx, timeFmt, lijntje, sleutel } from "./msh-common.js";
 
 const HOUR = 3600000;
 export const PERIODES = [[6, "6 uur"], [24, "24 uur"], [168, "7 dagen"]];
@@ -214,7 +214,7 @@ export function historieVenster(hass, a, h, { soort, kies, wijs, sluit }) {
         const o = totaal.get(b.naam) || { ...b, d: 0, n: 0 };
         totaal.set(b.naam, { ...o, d: o.d + b.t - b.v, n: o.n + 1 });
       }
-      return [...totaal.values()].sort((p, q) => q.d - p.d).map((b) => html`<div><div class="lab"><i class=${b.dun ? "dun" : ""} style="background:${b.bg}"></i>${van ? `${van}: ` : ""}${b.naam}</div>
+      return [...totaal.values()].sort((p, q) => q.d - p.d).map((b) => html`<div><div class="lab merk"><i class=${b.dun ? "dun" : ""} style="background:${b.bg}"></i><span>${van ? `${van}: ` : ""}${b.naam}</span></div>
         <div class="hval">${duur(b.d)}</div>${b.tel ? html`<div class="sub">${b.n} keer</div>` : nothing}</div>`);
     };
     const titels = vlakken.length + standen.length > 1 || vlakken.some((v) => v.staven) || standen.length > 0;
@@ -229,8 +229,8 @@ export function historieVenster(hass, a, h, { soort, kies, wijs, sluit }) {
         ${hv ? html`<i class="hnu" style="left:${x(hv)}%"></i><div class="htip" style=${x(hv) > 50 ? `right:${100 - x(hv)}%;margin-right:10px` : `left:${x(hv)}%;margin-left:10px`}>
           <div class="sub">${tijd(hv)}</div>${stuk ? html`<b>${stuk.naam}</b>` : nothing}${regels.map((r) => html`<div>${r}</div>`)}</div>` : nothing}
       </div>
-      ${samen ? html`<div class="legend">${samen.lijnen.map((l) => html`<span><i class="hs ${l.stip ? "stip" : ""}" style="color:${l.kleur}"></i>${l.naam}</span>`)}</div>` : nothing}
-      <div class="hsom">${vlakken.filter((v) => v.staven).map((v) => html`<div><div class="lab"><i style="background:${ACCENT}"></i>${v.kort}</div>
+      ${samen ? html`<div class="legend">${samen.lijnen.map((l) => sleutel(lijntje(l.kleur, l.stip), l.naam))}</div>` : nothing}
+      <div class="hsom">${vlakken.filter((v) => v.staven).map((v) => html`<div><div class="lab merk"><i style="background:${ACCENT}"></i><span>${v.kort}</span></div>
         <div class="hval">${kwh(v.staven.reduce((s, b) => s + b.kwh, 0))} kWh</div></div>`)}${standen.map((s) => som(s.banden, s.naam))}${som(banden)}</div>`;
   }
   return html`<dialog class="hven" aria-label=${`Geschiedenis van ${a.naam}`} @close=${sluit} @click=${(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
@@ -271,9 +271,7 @@ export const historieStyles = css`
     padding: 6px 10px; font-size: 13px; line-height: 1.4; box-shadow: 0 4px 14px rgba(0, 0, 0, .25); z-index: 1; }
   .htip b { font-weight: 500; }
   .hempty { height: 180px; display: grid; place-items: center; color: var(--secondary-text-color); }
-  .legend i.hs { width: 18px; height: 0; border-radius: 0; border-top: 2px solid currentColor; vertical-align: 4px; } .legend i.hs.stip { border-top-style: dashed; }
-  .hsom { display: flex; flex-wrap: wrap; gap: 14px 32px; margin-top: 16px; }
-  .hsom .lab i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; } .hsom .lab i.dun { height: 4px; vertical-align: 3px; }
+  .hsom { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 14px 16px; margin-top: 16px; }
   .hval { font-size: 18px; font-weight: 500; font-variant-numeric: tabular-nums; }
   @media (max-width: 600px) { .hven { width: 100vw; margin: auto 0 0; border-radius: 16px 16px 0 0; } .hin { padding: 16px 16px 24px; }
     .hx1 { order: 1; } .hseg { flex: 1 1 100%; } .hseg button { flex: 1; } }

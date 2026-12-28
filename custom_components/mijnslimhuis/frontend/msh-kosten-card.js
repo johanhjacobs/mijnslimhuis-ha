@@ -1,7 +1,7 @@
 // Mijn Slim Huis: dashboard Kosten als één kaart. Wat de stroom kost per maand en per dag; klik op een dag voor de kwartieren.
 // Al het rekenwerk doet de integratie (kosten.py); de tarieven vult de bewoner in op Systeem (msh-contracten.js).
 import { LitElement, html, svg, nothing, css } from "./lit.js";
-import { BUY, SELL, blokje, ruil, stapel, fx, timeFmt, baseStyles, followConfig, navigate } from "./msh-common.js";
+import { BUY, SELL, blokje, lijntje, sleutel, ruil, langste, stapel, fx, timeFmt, baseStyles, followConfig, navigate } from "./msh-common.js";
 
 const VASTE = "#8a94a0", KWARTIER = 900;
 const MAANDEN = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"];
@@ -102,7 +102,7 @@ class MshKostenCard extends LitElement {
 
   _cijfers(t) {
     const weet = bekend(t);
-    const vak = (kleur, naam, bedrag, sub) => html`<div class="cijfer"><span class="lab">${blokje(kleur)}${naam}</span>
+    const vak = (kleur, naam, bedrag, sub) => html`<div class="cijfer"><span class="lab merk">${blokje(kleur)}<span>${naam}</span></span>
       <span class="mid">${weet ? bedrag : "–"}</span><span class="sub">${sub}</span></div>`;
     return html`<div class="cijfers">
       <div class="cijfer samen"><span class="lab">${netto(t) < 0 ? "Samen verdiend" : "Samen"}${!weet ? "" : !this._data.contracten ? ", met dynamische prijzen"
@@ -179,14 +179,15 @@ class MshKostenCard extends LitElement {
       ${H.map((h, i) => (h && !h.leeg ? html`<i class="punt ${this._hover === i ? "aan" : ""}" style="left:${(i + 0.5) / H.length * 100}%;top:${y(h.netto) / hoogte * 100}%"></i>` : nothing))}`;
   }
 
-  /** Bedragen van de hele periode; hv = wat er wordt aangewezen. De plek van alles blijft gelijk, zie ruil(). */
-  _legenda(t, hv, { samen = false, geen = false } = {}) {
-    if (!bekend(t)) return html`<div class="legend"><span><i class="geen"></i>${ruil("geen prijs", hv && `geen prijs, ${kwh(hv.inkoop || 0)} kWh inkoop`)}</span></div>`;
-    const zonder = hv && !(hv.bekend ?? bekend(hv)), nu = hv && !zonder ? hv : null, bedrag = (f) => ruil(euro(f(t)), nu && euro(f(nu)));
-    return html`<div class="legend ${zonder ? "zonder" : ""}">${geen ? html`<span><i class="geen"></i>geen prijs</span>` : nothing}
-      <span>${blokje(BUY)}inkoop ${bedrag((d) => d.inkoop_eur)}</span><span>${blokje(SELL)}verkoop ${bedrag((d) => -d.verkoop_eur)}</span>
-      ${t.vast_eur ? html`<span>${blokje(VASTE)}vast ${bedrag((d) => d.vast_eur || 0)}</span>` : nothing}${samen ? html`<span><i class="lijn"></i>samen ${bedrag(netto)}</span>` : nothing}${
-      zonder ? html`<span class="melding"><i class="geen"></i>geen prijs, ${kwh(hv.inkoop || 0)} kWh inkoop</span>` : nothing}</div>`;
+  /** Bedragen van de hele periode; hv = wat er wordt aangewezen, uit `alle`. Een streepje als daar geen prijs van is.
+   *  De plek van alles blijft gelijk, zie ruil(). */
+  _legenda(t, hv, alle, { samen = false, geen = false } = {}) {
+    const weet = (d) => d.bekend ?? bekend(d), geenPrijs = sleutel(html`<i class="geen"></i>`, "geen prijs");
+    if (!bekend(t)) return html`<div class="legend">${geenPrijs}</div>`;
+    const met = alle.filter(weet);
+    const regel = (teken, naam, f) => sleutel(teken, html`${naam} ${ruil(euro(f(t)), hv && (weet(hv) ? euro(f(hv)) : "–"), langste(met.map((d) => euro(f(d)))))}`);
+    return html`<div class="legend kol">${regel(blokje(BUY), "inkoop", (d) => d.inkoop_eur)}${regel(blokje(SELL), "verkoop", (d) => -d.verkoop_eur)}${
+      t.vast_eur ? regel(blokje(VASTE), "vast", (d) => d.vast_eur || 0) : nothing}${samen ? regel(lijntje("var(--samen)"), "samen", netto) : nothing}${geen ? geenPrijs : nothing}</div>`;
   }
 
   // ---------- maand en jaar ----------
@@ -203,14 +204,14 @@ class MshKostenCard extends LitElement {
     }
     const open = (d) => this._ga(jaar ? "maand" : "dag", d.begin), hv = this._hover !== null ? H[this._hover]?.d : null;
     const naam = (d) => (jaar ? MAANDEN[D(d.begin).getUTCMonth()] : dagNaam(d.begin));
-    const langste = items.map(naam).reduce((a, b) => (b.length > a.length ? b : a), "");
+    const zonder = (d) => d && !bekend(d);
     const assen = H.map((_, i) => [(i + 0.5) / H.length, jaar ? MAANDEN[i][0].toUpperCase() : i + 1]).filter((_, i) => jaar || i === 0 || (i + 1) % 5 === 0);
     const teken = (d) => (d.ontbreekt || d.zonder_tarief ? html`<span class="onv" title="Niet compleet">*</span>` : nothing);
     return html`<section class="box">${this._kop()}${this._cijfers(t)}</section>
       ${this._meldingen(t)}
-      <section class="box"><div class="head"><h2>${ruil(jaar ? "Per maand" : "Per dag", hv && naam(hv), langste)}</h2>${this._legenda(t, hv, { samen: true, geen: items.some((d) => !bekend(d)) })}</div>
+      <section class="box"><div class="head"><h2>${ruil(jaar ? "Per maand" : "Per dag", hv && naam(hv), langste(items.map(naam)))}</h2>${this._legenda(t, hv, items, { samen: true, geen: items.some(zonder) })}</div>
         ${this._staven(H, { assen, streep: true, label: `Kosten ${jaar ? "per maand" : "per dag"} in ${this._titel()}`, klik: (i) => H[i] && open(H[i].d) })}
-        <p class="hint">Tik op een ${jaar ? "maand voor de dagen" : "dag voor de kwartieren"}.</p></section>
+        <p class="hint">${zonder(hv) ? `Geen prijs, ${kwh(hv.inkoop || 0)} kWh inkoop` : `Tik op een ${jaar ? "maand voor de dagen" : "dag voor de kwartieren"}`}.</p></section>
       <section class="box"><div class="tabel" role="table">
         <div class="rij kop" role="row"><span>${jaar ? "Maand" : "Dag"}</span><span>Inkoop</span><span>Verkoop</span><span class="breed">Vast</span><span>Samen</span></div>
         ${[...items].reverse().map((d) => html`<button class="rij" role="row" @click=${() => open(d)}><span>${naam(d)}${teken(d)}</span>
@@ -232,9 +233,9 @@ class MshKostenCard extends LitElement {
     const cel = (k, wat) => (k.bekend ? html`${euro(k[`${wat}_eur`] * (wat === "verkoop" ? -1 : 1))}<small>${fx(k[wat] || 0, 2)} kWh <span>× ${ct(k[`${wat}prijs`])} ct</span></small>` : html`–<small>${fx(k[wat] || 0, 2)} kWh</small>`);
     return html`<section class="box">${this._kop()}${this._cijfers(t)}</section>
       ${this._meldingen(t)}
-      <section class="box"><div class="head"><h2>${ruil("Per kwartier", hv && tijd(hv), K.length ? tijd(K[0]) : "")}</h2>${this._legenda({ ...t, vast_eur: 0 }, hv, { geen: t.zonder_tarief > 0 })}</div>
+      <section class="box"><div class="head"><h2>${ruil("Per kwartier", hv && tijd(hv), K.length ? tijd(K[0]) : "")}</h2>${this._legenda({ ...t, vast_eur: 0 }, hv, K, { geen: t.zonder_tarief > 0 })}</div>
         ${this._staven(H, { assen, label: `Kosten per kwartier op ${dagNaam(z.begin)}` })}
-        <p class="hint dagtip">${hv?.bekend ? html`${kwh(hv.inkoop || 0)} kWh inkoop × ${ct(hv.inkoopprijs)} ct, ${kwh(hv.verkoop || 0)} kWh verkoop × ${ct(hv.verkoopprijs)} ct` : "Wijs een kwartier aan voor de kWh en de prijs."}</p></section>
+        <p class="hint dagtip">${hv?.bekend ? html`${kwh(hv.inkoop || 0)} kWh inkoop × ${ct(hv.inkoopprijs)} ct, ${kwh(hv.verkoop || 0)} kWh verkoop × ${ct(hv.verkoopprijs)} ct`  : hv ? `Geen prijs, ${kwh(hv.inkoop || 0)} kWh inkoop.` : "Wijs een kwartier aan voor de kWh en de prijs."}</p></section>
       <section class="box"><div class="tabel dag" role="table"><div class="rij kop" role="row"><span>Kwartier</span><span>Inkoop</span><span>Verkoop</span><span>Samen</span></div>
         ${[...K].reverse().map((k) => html`<div class="rij" role="row"><span>${f.hm(k.start * 1000)}<span class="breed">–${f.hm((k.start + KWARTIER) * 1000)}</span>${k.geschat ? html`<small>geschat</small>` : nothing}</span><span>${cel(k, "inkoop")}</span><span>${cel(k, "verkoop")}</span>
           <span class="s">${k.bekend ? euro(k.inkoop_eur - k.verkoop_eur) : html`<span class="gp">geen prijs</span>`}</span></div>`)}</div></section>`;
@@ -263,11 +264,9 @@ class MshKostenCard extends LitElement {
     .seg button.on { background: var(--msh-card); color: var(--primary-text-color); box-shadow: 0 1px 2px rgba(0, 0, 0, .25); }
     .cijfers { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 16px; margin-top: 18px; align-items: end; }
     .cijfer { display: flex; flex-direction: column; gap: 4px; }
-    .cijfer .lab i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
     .samen { align-self: start; } .big, .mid { white-space: nowrap; }
     .meldingen { display: flex; flex-direction: column; gap: 8px; }
     .link { font: inherit; font-size: 14px; border: 0; background: transparent; padding: 0; text-decoration: underline; }
-    .legend .lijn { width: 16px; height: 3px; vertical-align: 3px; background: var(--samen); } .legend { font-variant-numeric: tabular-nums; }
     .legend .geen { background: repeating-linear-gradient(135deg, var(--secondary-text-color) 0 2px, transparent 2px 4px); opacity: .6; }
     .gp { font-weight: 400; font-size: 13px; color: var(--secondary-text-color); }
     .plot { display: flex; gap: 8px; margin-top: 14px; } .area { flex: 1; }
@@ -280,8 +279,6 @@ class MshKostenCard extends LitElement {
     .punt.aan { width: 12px; height: 12px; }
     .xax { position: relative; height: 18px; font-size: 11.5px; color: var(--secondary-text-color); margin-top: 4px; }
     .xax span { position: absolute; transform: translateX(-50%); } .xax span:first-child { transform: none; }
-    .legend { position: relative; } .legend.zonder > :not(.melding) { visibility: hidden; }
-    .legend .melding { position: absolute; left: 0; top: 0; white-space: nowrap; color: var(--primary-text-color); }
     .hint, .voet { font-size: 12.5px; line-height: 1.4; color: var(--secondary-text-color); margin: 8px 0 0; } .voet { margin: 0 4px; }
     .leeg { color: var(--secondary-text-color); font-size: 14px; margin: 18px 0 4px; }
     .rij { display: grid; grid-template-columns: 1.4fr 1fr 1fr .8fr 1fr; gap: 10px; width: 100%; padding: 9px 0; font: inherit; font-size: 14px; text-align: right; align-items: baseline;
