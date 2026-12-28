@@ -21,3 +21,7 @@ beta en van de officiële versie. Per wijziging meteen een regel erbij. Na een o
 ### Slimme regels (in ontwikkeling)
 
 - **Uitleg van de kleuren op de goede plek.** De uitleg bij de tijdlijnen staat nu boven de apparaten in plaats van eronder, waar hij bij de thuisbatterij leek te horen. Je ziet alleen de kleuren die op dat moment in beeld zijn, ook die voor inkoop of verkoop onder nul.
+
+### Beheer
+
+- **Gezondheid van de schijf.** Staat de app Schijfcheck van Mijn Slim Huis op je computer, dan zie je bij het apparaat Mijn Slim Huis hoe gezond de schijf is, hoeveel levensduur er over is en hoeveel er is geschreven. Zonder die app verandert er niets.

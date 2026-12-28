@@ -77,6 +77,22 @@
       "disk_free": {
         "name": "Schijfruimte vrij"
       },
+      "disk_health": {
+        "name": "Schijfgezondheid",
+        "state": {
+          "ok": "In orde",
+          "let_op": "Let op",
+          "vervangen": "Vervangen",
+          "onbekend": "Onbekend",
+          "verouderd": "Verouderd"
+        }
+      },
+      "disk_life_left": {
+        "name": "Schijf levensduur over"
+      },
+      "disk_written": {
+        "name": "Schijf geschreven"
+      },
       "booted": {
         "name": "Draait sinds"
       },
