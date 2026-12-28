@@ -77,6 +77,22 @@
       "disk_free": {
         "name": "Free disk space"
       },
+      "disk_health": {
+        "name": "Disk health",
+        "state": {
+          "ok": "OK",
+          "let_op": "Attention",
+          "vervangen": "Replace",
+          "onbekend": "Unknown",
+          "verouderd": "Outdated"
+        }
+      },
+      "disk_life_left": {
+        "name": "Disk life left"
+      },
+      "disk_written": {
+        "name": "Disk written"
+      },
       "booted": {
         "name": "Running since"
       },

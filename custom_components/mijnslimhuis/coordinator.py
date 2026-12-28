@@ -13,7 +13,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from .const import CONF_TUNNEL_EXTERNAL_CHECK, DOMAIN, SYSTEM_SCAN_INTERVAL
-from .system import local_stats
+from .system import local_stats, schijf
 
 _LOGGER = logging.getLogger(__name__)
 _TIMEOUT = aiohttp.ClientTimeout(total=10)
@@ -42,6 +42,7 @@ class SystemCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         data: dict[str, Any] = await self.hass.async_add_executor_job(
             local_stats, self.hass.config.config_dir
         )
+        data["schijf"] = await self.hass.async_add_executor_job(schijf, dt_util.utcnow())
         data |= {
             "cloudflared": None,
             "tunnel": None,

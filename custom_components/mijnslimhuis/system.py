@@ -2,9 +2,21 @@
 from __future__ import annotations
 
 import glob
+import json
 import os
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from homeassistant.util import dt as dt_util
+
+# Van de app Mijn Slim Huis Schijfcheck, zie schijf.py
+SCHIJF_BESTAND = Path("/share/mijnslimhuis/schijf.json")
+SCHIJF_STATUSSEN = ["ok", "let_op", "vervangen", "onbekend", "verouderd"]
+# Bewust zonder serienummer: attributen komen in de geschiedenis en in exports terecht.
+SCHIJF_ATTRIBUTEN = ("redenen", "model", "firmware", "apparaat", "resterend_procent", "geschreven_tb", "draaiuren",
+                     "temperatuur", "reallocated", "pending", "uncorrectable", "gemeten_op")
 
 
 def cpu_temp() -> float | None:
@@ -64,3 +76,21 @@ def local_stats(config_dir: str) -> dict:
         pass
     out["booted"] = booted()
     return out
+
+
+def schijf(nu: datetime, bestand: Path | None = None) -> dict[str, Any] | None:
+    """De laatste meting, of None als de app er (nog) niet is. Blokkerend; in een executor draaien."""
+    try:
+        inhoud = json.loads((bestand or SCHIJF_BESTAND).read_text(encoding="utf-8"))
+        if not isinstance(inhoud, dict):
+            raise ValueError("geen object")
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as fout:
+        return {"status": "onbekend", "redenen": [f"Meting niet leesbaar: {type(fout).__name__}"]}
+    uit = {k: inhoud.get(k) for k in SCHIJF_ATTRIBUTEN}
+    uit["status"] = inhoud.get("status") if inhoud.get("status") in SCHIJF_STATUSSEN else "onbekend"
+    geldig = dt_util.parse_datetime(str(inhoud.get("geldig_tot")))
+    if geldig is None or geldig.tzinfo is None or nu > geldig + timedelta(minutes=5):
+        uit["status"] = "verouderd"
+    return uit
