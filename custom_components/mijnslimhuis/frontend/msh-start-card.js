@@ -3,7 +3,7 @@
 import { LitElement, html, svg, nothing, css } from "./lit.js";
 import { Rustig } from "./msh-rustig.js";
 import {
-  BUY, SELL, SELL_TEXT, SUN, BATT_CHARGE, BATT_DISCHARGE, num, ms, fx, watt, LEVELS, LABEL, levelColours, level,
+  blokje, stapel, BUY, SELL, SELL_TEXT, SUN, BATT_CHARGE, BATT_DISCHARGE, num, ms, fx, watt, LEVELS, LABEL, levelColours, level,
   timeFmt, navigate, baseStyles, energyStatIds, hourlyKwh, followConfig, negAlerts, negColours, negLanes, negStyles } from "./msh-common.js";
 
 const HOUR = 3600000;
@@ -1103,19 +1103,12 @@ class MshStartCard extends LitElement {
     const tick = [up > 4 ? 2 : up > 2 ? 1 : 0.5, 5, 10, 20, 50].find((t) => (up + down) / t <= 6) || 100;
     const ymax = Math.ceil(up / tick) * tick, ymin = down ? -Math.ceil(down / tick) * tick : 0;
     const Hh = 200, y = (v) => top + (ymax - v) / (ymax - ymin) * (Hh - top);
-    const bw = W / H.length;
-    const bars = H.map((h, i) => {
-      const x = i * bw + bw * 0.12, w = bw * 0.76, dim = this._hover !== null && this._hover !== i ? 0.45 : 1;
-      const at = { 1: 0, "-1": 0 };       // stapelen vanaf de nullijn, omhoog en omlaag
-      return svg`<g opacity=${dim}>${parts.map(([k, colour, , side]) => {
-        if (!(h[k] > 0)) return nothing;
-        const from = at[side], to = at[side] = from + side * h[k];
-        return svg`<rect x=${x} y=${y(Math.max(from, to))} width=${w} height=${Math.abs(y(to) - y(from))} fill=${colour}></rect>`;
-      })}</g>`;
-    });
+    const bw = 100 / H.length;
+    const bars = H.map((h, i) => stapel(parts.map(([k, colour, , side]) => [side * h[k], colour]),
+      { y, hoogte: Hh, links: (i + 0.12) * bw, breed: bw * 0.76, vaag: this._hover !== null && this._hover !== i }));
     const hv = this._hover !== null ? H[this._hover] : null;
     const sum = (k) => H.reduce((a, h) => a + h[k], 0);
-    const items = parts.map(([k, colour, name]) => html`<span><i style="background:${colour}"></i>${name} ${kwh(hv ? hv[k] : sum(k))} kWh</span>`);
+    const items = parts.map(([k, colour, name]) => html`<span>${blokje(colour)}${name} ${kwh(hv ? hv[k] : sum(k))} kWh</span>`);
     const legend = hv ? html`<span class="tipline">${items}</span>` : items;
     return html`<section class="box">
       <div class="head"><h2>Afgelopen 24 uur${hv ? html`<span class="tiptime">${f.hm(hv.t)}–${f.hm(hv.t + HOUR)}</span>` : nothing}</h2><div class="legend">${legend}</div></div>
@@ -1128,16 +1121,17 @@ class MshStartCard extends LitElement {
     const g = this._gas, f = timeFmt(this.hass);
     if (!g) return nothing;
     const H = g.hours, W = 240, Hh = 140, top = 4;
+    const kleur = this.hass.themes?.darkMode ? `color-mix(in srgb, ${GAS} 60%, #fff)` : GAS;   // donkerrood valt weg op een donkere kaart
     const up = Math.max(0.2, ...H.map((h) => h.v));
     const tick = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20].find((t) => up / t <= 4) || 50;
     const ymax = Math.ceil(up / tick - 1e-9) * tick, y = (v) => top + (ymax - v) / ymax * (Hh - top - 1);
-    const bw = W / H.length;
-    const bars = H.map((h, i) => (h.v > 0 ? svg`<rect x=${i * bw + bw * 0.12} y=${y(h.v)} width=${bw * 0.76} height=${y(0) - y(h.v)}
-      fill=${GAS} opacity=${this._gasHover !== null && this._gasHover !== i ? 0.45 : 1}></rect>` : nothing));
+    const bw = 100 / H.length;
+    const bars = H.map((h, i) => stapel([[h.v, kleur]],
+      { y, hoogte: Hh, links: (i + 0.12) * bw, breed: bw * 0.76, vaag: this._gasHover !== null && this._gasHover !== i }));
     const hv = this._gasHover !== null ? H[this._gasHover] : null;
     return html`<section class="box">
       <div class="head"><h2>Gas afgelopen 24 uur${hv ? html`<span class="tiptime">${f.hm(hv.t)}–${f.hm(hv.t + HOUR)}</span>` : nothing}</h2>
-        <div class="legend"><span><i style="background:${GAS}"></i>gas ${kwh(hv ? hv.v : H.reduce((a, h) => a + h.v, 0))} ${g.unit}</span></div></div>
+        <div class="legend"><span>${blokje(kleur)}gas ${kwh(hv ? hv.v : H.reduce((a, h) => a + h.v, 0))} ${g.unit}</span></div></div>
       ${this._plot24({ H, W, Hh, y, ymin: 0, ymax, tick, bars, hover: "_gasHover", label: "Gas per uur, afgelopen 24 uur", cls: "gas" })}
     </section>`;
   }
@@ -1159,12 +1153,11 @@ class MshStartCard extends LitElement {
     return html`<div class="plot">
         <div class="yax ${cls}">${ticks.map((v) => html`<span style="top:${y(v) / Hh * 100}%">${fx(v, tick < 1 ? 1 : 0)}</span>`)}</div>
         <div class="area">
-          <svg viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" class="c24 ${cls}" role="img" aria-label=${label}
+          <div class="staven"><svg viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" class="c24 ${cls}" role="img" aria-label=${label}
             @pointermove=${pick} @pointerdown=${pick} @pointerup=${release} @pointercancel=${release} @pointerleave=${release}>
             ${ticks.map((v) => svg`<line x1="0" x2=${W} y1=${y(v)} y2=${y(v)} stroke="var(--msh-line)"
               stroke-width=${v === 0 ? 1.5 : 1} vector-effect="non-scaling-stroke"></line>`)}
-            ${bars}
-          </svg>
+          </svg><div class="balken">${bars}<b class="nul" style="top:${y(0) / Hh * 100}%"></b></div></div>
           <div class="xax">${H.map((h, i) => f.hour(h.t) % 6 === 0
             ? html`<span style="left:${(i / H.length) * 100}%">${f.hm(h.t)}</span>` : nothing)}</div>
         </div>
@@ -1259,25 +1252,22 @@ class MshStartCard extends LitElement {
       ${lit.length ? html`<div class="plot sp">
         <div class="yax sy">${yt.map((v) => html`<span style="top:${(79 - v / max * 76) / 80 * 100}%">${fx(v, tick < 1 ? 1 : 0)}</span>`)}</div>
         <div class="area">
-        <svg viewBox="0 0 ${W} 80" preserveAspectRatio="none" class="sunplot" role="img" aria-label="Zonopwek per uur ${next ? "morgen" : "vandaag"}">
+        <div class="staven"><svg viewBox="0 0 ${W} 80" preserveAspectRatio="none" class="sunplot" role="img" aria-label="Zonopwek per uur ${next ? "morgen" : "vandaag"}">
           ${yt.slice(1).map((v) => svg`<line x1="0" x2=${W} y1=${79 - v / max * 76} y2=${79 - v / max * 76} stroke="var(--msh-line)" vector-effect="non-scaling-stroke"></line>`)}
+        </svg><div class="balken">
           ${shown.map((h, i) => {
-            const hh = h.v / max * 76;
-            // voorbij: gemeten balk, met een stippellijn op de oude verwachting (geel erboven, donker erin)
+            const hh = h.v / max * 76, b = 100 / shown.length, plek = `left:${(i + 0.1) * b}%;width:${b * 0.8}%`;
+            if (!h.past) return h.v > 0.005 ? html`<i class="straks" style="${plek};top:${(79 - hh) / 80 * 100}%;height:${hh / 80 * 100}%;--c:${SUN}"></i>` : nothing;
+            // voorbij: gemeten balk, met een stippellijn op de oude verwachting (geel erboven, in de tekstkleur erin)
             const wy = h.was !== null && h.was > 0.005 ? 79 - h.was / max * 76 : null;
-            return h.past
-              ? svg`<rect x=${i * 10 + 1} y=${79 - hh} width="8" height=${hh} fill=${SUN}></rect>
-                ${wy !== null ? svg`<line x1=${i * 10 + 0.5} x2=${i * 10 + 9.5} y1=${wy} y2=${wy}
-                  stroke=${wy < 79 - hh ? SUN : "rgba(0,0,0,.55)"} stroke-width="1.5" stroke-dasharray="2.5 2" vector-effect="non-scaling-stroke"></line>` : nothing}`
-              : svg`<rect x=${i * 10 + 1.5} y=${79.5 - hh} width="7" height=${Math.max(0, hh - 1)} fill="none" stroke=${SUN}
-                  stroke-width="1.2" stroke-dasharray="2.5 2" vector-effect="non-scaling-stroke"></rect>`;
+            return html`${stapel([[h.v, SUN]], { y: (v) => 79 - v / max * 76, hoogte: 80, links: (i + 0.1) * b, breed: b * 0.8 })}
+              ${wy !== null ? html`<i class="was" style="${plek};top:${wy / 80 * 100}%;--c:${wy < 79 - hh ? SUN : "var(--primary-text-color)"}"></i>` : nothing}`;
           })}
-          <line x1="0" x2=${W} y1="79.5" y2="79.5" stroke="var(--msh-line)" vector-effect="non-scaling-stroke"></line>
-        </svg>
+          <b class="nul" style="top:${79 / 80 * 100}%"></b></div></div>
         <div class="xax">${shown.map((h, i) => f.hour(h.t) % 3 === 0
           ? html`<span style="left:${(i + 0.5) / shown.length * 100}%">${String(f.hour(h.t)).padStart(2, "0")}</span>` : nothing)}</div>
         </div></div>
-        <div class="legend" style="margin-top:22px">${next ? nothing : html`<span><i style="background:${SUN}"></i>opgewekt</span>`}
+        <div class="legend" style="margin-top:22px">${next ? nothing : html`<span>${blokje(SUN)}opgewekt</span>`}
           <span><svg class="lgd" viewBox="0 0 10 10" aria-hidden="true"><rect x=".75" y=".75" width="8.5" height="8.5" rx="1" fill="none"
             stroke=${SUN} stroke-width="1.5" stroke-dasharray="2.6 1.6"></rect></svg>verwacht</span></div>` : nothing}
     </section>`;
@@ -1299,15 +1289,15 @@ class MshStartCard extends LitElement {
     const full = (this._num(c.phase_fuse) || 25) * 200;
     const red = levelColours(!!this.hass.themes?.darkMode, this._st(c.colourblind)?.state === "on").d2;
     return html`<section class="box">
-      <div class="head"><h2>Fases</h2><div class="legend"><span><i style="background:${BUY}"></i>inkoop</span>
-        <span><i style="background:${SELL}"></i>verkoop</span></div></div>
+      <div class="head"><h2>Fases</h2><div class="legend"><span>${blokje(BUY)}inkoop</span>
+        <span>${blokje(SELL)}verkoop</span></div></div>
       <div class="phases clk" @click=${() => this._openHist("phases")}>${c.phases.map((p) => {
         const plus = this._watts(p.plus), minus = p.minus ? this._watts(p.minus) : 0;
         const v = plus === null || minus === null ? null : Math.round(plus - minus);
         const h = Math.min(1, Math.abs(v ?? 0) / full) * 50, high = Math.abs(v ?? 0) > full;
         const text = v === null ? "geen meting" : v === 0 ? "0 W" : `${v < 0 ? "verkoop" : "inkoop"} ${watt(v)} W`;
         return html`<div class="phase" role="img" aria-label="${p.name}: ${text}">
-          <div class="pbar"><i style="height:${h}%;${v < 0 ? "top" : "bottom"}:calc(50% + 1px);background:${high ? red : v < 0 ? SELL : BUY};border-radius:${v < 0 ? "0 0 4px 4px" : "4px 4px 0 0"}"></i></div>
+          <div class="pbar"><i class="balk ${v < 0 ? "neer" : "op"} ${high ? "vol" : ""}" style="height:${h}%;${v < 0 ? "top" : "bottom"}:calc(50% + 1px);--c:${high ? red : v < 0 ? SELL : BUY}"></i></div>
           <span class="lab">${p.name}</span>
           <span class="pval" style="color:${high ? red : !v ? ZERO : v < 0 ? SELL_TEXT : BUY}">${v === null ? "–" : watt(v)}<span class="sub"> W</span></span>
         </div>`;
@@ -1676,6 +1666,7 @@ class MshStartCard extends LitElement {
     .pbar::after { content: ""; position: absolute; left: 0; right: -.5px; top: calc(50% - 1px); height: 2px; background: var(--primary-text-color); }   /* middellijn loopt door over alle fases */
     .pbar i { position: absolute; left: calc(50% - 14px); width: 28px; transition: height .6s ease; }
     @media (prefers-reduced-motion: reduce) { .pbar i { transition: none; } }
+    .pbar .vol::before { opacity: 1; }   /* boven de grens: vol rood, dat moet opvallen */
     .pval { font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .price { display: flex; flex-direction: column; gap: 12px; }
     .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -1688,6 +1679,8 @@ class MshStartCard extends LitElement {
     .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
     .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 12px 0 14px; }
     .sunplot { width: 100%; height: 90px; display: block; }
+    .balken .straks { border: 1.2px dashed var(--c); border-bottom: 0; border-radius: 4px 4px 0 0; }
+    .balken .was { border-top: 1.5px dashed var(--c); transform: translateY(-50%); }
     .yax.sy { height: 90px; white-space: nowrap; }
     .plot.sp { grid-template-columns: 30px 1fr; }
     .legend svg.lgd { width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; }

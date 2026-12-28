@@ -465,7 +465,14 @@ class AccuSturing:
         """Alle batterijen als één, voor het laadplan."""
         inhoud = self._som(INHOUD)
         onder, boven = (sum(b.k[g] * b.k[INHOUD] for b in self.batterijen) / inhoud for g in (ONDER, BOVEN))
-        return Accu(inhoud, self._som(LADEN) / 1000, self._som(ONTLADEN) / 1000, rendement, onder, boven)
+        return Accu(inhoud, self._laadt() / 1000, self._som(ONTLADEN) / 1000, rendement, onder, boven)
+
+    def _laadt(self) -> float:
+        """W waarmee ze samen vol raken. Een kleine is eerder vol, daarna laadt alleen de grote nog. Met alles bij elkaar
+        opgeteld begint het plan te laat en is de grote niet vol als de goedkope uren om zijn."""
+        nodig = [(max(0.0, b.k[BOVEN] - b.rapport.soc) * b.k[INHOUD] if b.rapport else 0.0, b.k[LADEN]) for b in self.batterijen]
+        langst = max((n / w for n, w in nodig if w), default=0.0)
+        return sum(n for n, _ in nodig) / langst if langst else self._som(LADEN)
 
     # ---- elke paar seconden ----
     async def _tik(self, _nu: Any = None) -> None:

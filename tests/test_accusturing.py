@@ -1,4 +1,5 @@
 """Mijn Slim Huis regelt gekoppelde Zendures: koppelen, overnemen, storingen en teruggeven, tegen nagebootste batterijen."""
+from dataclasses import replace
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -256,6 +257,21 @@ async def test_follows_the_plan_and_sets_the_limits(huis):
     huis.groot.soc = huis.klein.soc = 80
     await huis.loop(20)
     assert huis.groot.w == huis.klein.w == 0
+
+
+async def test_charging_time_counts_the_battery_that_takes_longest(huis):
+    await huis.start()
+    klein = next(b for b in huis.sturing.batterijen if b.k[S.SN] == "B")
+    groot = next(b for b in huis.sturing.batterijen if b.k[S.SN] == "A")
+    klein.k, groot.k = {**klein.k, S.INHOUD: 3, S.LADEN: 1400}, {**groot.k, S.INHOUD: 12, S.LADEN: 1800}
+    for b, soc in ((groot, 20), (klein, 20)):
+        b.rapport = replace(b.rapport, soc=soc)
+    accu = huis.sturing.accu(0.8)                                       # de grote doet er 9,6 kWh / 1,8 kW = 5 uur en 20 minuten over
+    assert 15 * 0.8 / accu.laden == pytest.approx(9.6 / 1.8) and accu.ontladen == pytest.approx(4.8)
+    klein.rapport = replace(klein.rapport, soc=100)
+    assert huis.sturing.accu(0.8).laden == pytest.approx(1.8)
+    groot.rapport = replace(groot.rapport, soc=100)
+    assert huis.sturing.accu(0.8).laden == pytest.approx(3.2)
 
 
 async def test_measures_how_fast_a_battery_follows(huis):

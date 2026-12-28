@@ -20,6 +20,8 @@ const VERBRUIKERS = ["boiler", "auto", "apparaat"];
 /** Vaatwasser: kort wat hij doet, naar de reden. De rest is "Wacht". */
 const VAAT = { bezig: "Bezig", groen: "Start", inkoop_negatief: "Start", wacht: "Wacht op groen", geen_prijs: "Wacht op prijzen", overgeslagen: "Deze keer niet", doe_deur_dicht: "Doe de deur dicht", remote_moet_aan: "Zet Start op afstand aan", opstarten: "Even wachten",
   onbekend: "Niet bereikbaar" };
+/** Uitleg bij de kleuren van de tijdlijnen, in deze volgorde. */
+const UITLEG = { groen: "goedkoop, aan", gewoon: "gewoon", rood: "duur, uit of minder", wacht: "wacht", inkoop: "inkoop onder nul", verkoop: "verkoop onder nul" };
 /** Thuisbatterij, in de woorden van de bewoner: wat hij in een stuk van het plan doet. */
 const PLAN = { laden: "Laden op goedkope stroom", bewaren: "Bewaren voor duurdere uren", huis: "Je huis draait op de batterij",
   zelf: "Zon opslaan, en je huis helpen", leeg: "Leeg, wacht op goedkope stroom" };
@@ -123,18 +125,37 @@ class MshRegelsCard extends LitElement {
 
   /** Kleur en patroon van een stuk tijdlijn. Uit is altijd een lijn in plaats van een vlak, dus ook zonder kleur te zien. */
   _vak(stand, reden, kleur, neg) {
-    if (reden === "inkoop_negatief") return { bg: neg.buy };
-    if (stand === "beperkt") return { bg: neg.sellBar };
-    if (stand === "uit" || stand === "lager") return { bg: reden === "rood" ? kleur.d2 : kleur.n, dun: true };
-    if (["groen", "nacht", "zon", "bezig", "afmaken", "inhalen"].includes(reden)) return { bg: kleur.g2 };
-    return { bg: kleur.n };
+    if (reden === "inkoop_negatief") return { bg: neg.buy, uitleg: "inkoop" };
+    if (stand === "beperkt") return { bg: neg.sellBar, uitleg: "verkoop" };
+    if (stand === "uit" || stand === "lager") return { bg: reden === "rood" ? kleur.d2 : kleur.n, dun: true, uitleg: reden === "rood" ? "rood" : "wacht" };
+    if (["groen", "nacht", "zon", "bezig", "afmaken", "inhalen"].includes(reden)) return { bg: kleur.g2, uitleg: "groen" };
+    return { bg: kleur.n, uitleg: "gewoon" };
+  }
+
+  /** De stukken tijdlijn vanaf nu; leeg als er niets op komst is (panelen en batterij). */
+  _delen(verloop) {
+    const nu = Date.now();
+    const deel = (verloop || []).map(([v, t, stand, reden]) => ({ v: Math.max(ms(v), nu), t: ms(t), stand, reden })).filter((d) => d.t > nu);
+    return deel.some((d) => d.stand !== "normaal") ? deel : [];
+  }
+
+  /** Uitleg bij de tijdlijnen: alleen wat er nu op een van de kaarten te zien is. */
+  _legenda(apps, kleur, neg) {
+    const gezien = new Map();
+    for (const a of apps) {
+      const st = this._st(a.status);
+      if (!st || st.state === "staat_uit") continue;
+      for (const d of this._delen(st.attributes.verloop)) { const k = this._vak(d.stand, d.reden, kleur, neg); gezien.set(k.uitleg, k); }
+    }
+    const rij = Object.keys(UITLEG).filter((u) => gezien.has(u));
+    return !rij.length ? nothing : html`<div class="legend">${rij.map((u) => html`<span><i class=${gezien.get(u).dun ? "dun" : ""}
+      style="background:${gezien.get(u).bg}"></i>${UITLEG[u]}</span>`)}</div>`;
   }
 
   _tijdlijn(verloop, kleur, neg) {
-    const f = timeFmt(this.hass), nu = Date.now();
-    const deel = (verloop || []).map(([v, t, stand, reden]) => ({ v: Math.max(ms(v), nu), t: ms(t), stand, reden })).filter((d) => d.t > nu);
-    if (!deel.some((d) => d.stand !== "normaal")) return nothing;    // panelen en batterij: niets op komst
-    const s = nu, e = deel[deel.length - 1].t, pct = (t) => (t - s) / (e - s) * 100;
+    const f = timeFmt(this.hass), deel = this._delen(verloop);
+    if (!deel.length) return nothing;
+    const s = Date.now(), e = deel[deel.length - 1].t, pct = (t) => (t - s) / (e - s) * 100;
     const merk = [];
     for (let t = Math.ceil(s / 3600000) * 3600000; t < e; t += 3600000) if (f.hour(t) % 6 === 0) merk.push(t);
     const eind = (t) => (f.hm(t) === "00:00" ? "24:00" : f.hm(t));
@@ -421,9 +442,8 @@ class MshRegelsCard extends LitElement {
     return html`<div class="page">
       <div class="nu" style=${nk ? `background:${nk};color:${nt}` : ""}><ha-icon icon=${icoon}></ha-icon><b>${tekst}</b><span class="rek"></span>${inOntwikkeling}</div>
       ${uit ? html`<div class="alert warn"><ha-icon icon="mdi:pause-circle-outline"></ha-icon><span>Slimme regels staan uit. Alles staat gewoon.</span></div>` : nothing}
+      ${this._legenda(apps, kleur, neg)}
       <div class="apps">${apps.map((a) => this._apparaat(a, kleur, neg))}</div>
-      <div class="legend"><span><i style="background:${kleur.g2}"></i>goedkoop, aan</span><span><i style="background:${kleur.n}"></i>gewoon</span>
-        <span><i class="dun" style="background:${kleur.d2}"></i>duur, uit of minder</span><span><i class="dun" style="background:${kleur.n}"></i>wacht</span></div>
       ${accu === nothing ? nothing : html`<div class="apps">${accu}</div>`}
       <div class="onder">${this._logboek()}${this._admin ? this._beheer() : nothing}</div>
       ${this._geschiedenis(apps, kleur, neg)}
