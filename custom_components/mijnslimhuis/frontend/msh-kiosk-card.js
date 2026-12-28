@@ -332,12 +332,13 @@ class MshKioskCard extends LitElement {
     marks.sort((p, q) => p.x - q.x).forEach((m, k) => { m.x = Math.max(MARK / 2, nu + PIJL + 2 + MARK / 2, m.x, k ? marks[k - 1].x + MARK + 2 : 0); });
     for (let k = marks.length - 1, max = wide - MARK / 2; k >= 0; k -= 1) { marks[k].x = Math.min(marks[k].x, max); max = marks[k].x - MARK - 2; }
     const top = (x) => Math.max(0, ...H.filter((h) => at(h.e) * wide > x - MARK / 2 && at(h.s) * wide < x + MARK / 2).map((h) => h.v));
-    // kwartieren staan tegen elkaar, met een kiertje tussen de uren
-    const gap = (h) => (h.e % HOUR === 0 ? 2 : 0.5);
+    // Een uur is één aaneengesloten stuk, met alleen ruimte tussen de uren (Johan 28-12). Op hele pixels, anders schemert
+    // er tussen de kwartieren toch een streepje door.
+    const px = (t) => Math.round(at(t) * wide), gap = (h) => (h.e % HOUR === 0 ? 2 : 0);
     const hours = [];
     for (let t = Math.ceil(from / HOUR) * HOUR; t < to; t += HOUR) if (f.hour(t) % 3 === 0 && at(t) * wide > 26 && at(t) * wide < wide - 8) hours.push(t);
-    return html`<section class="t course" @click=${() => this._open("prijzen")}><div class="in"><div class="bars"><div class="vak">${H.map((x) => html`<i class=${x.e <= now ? "weg" : ""} style="left:${at(x.s) * 100}%;width:calc(${
-      at(x.e) * 100 - at(x.s) * 100}% - ${gap(x)}px);bottom:${y(Math.min(x.v, 0))}%;height:${Math.max(2, Math.abs(x.v) / (hi - lo) * 100)}%;background:${paint(x)}"></i>`)}${
+    return html`<section class="t course" @click=${() => this._open("prijzen")}><div class="in"><div class="bars"><div class="vak">${H.map((x) => html`<i class=${x.e <= now ? "weg" : ""} style="left:${px(x.s)}px;width:${
+      px(x.e) - px(x.s) - gap(x)}px;bottom:${y(Math.min(x.v, 0))}%;height:${Math.max(2, Math.abs(x.v) / (hi - lo) * 100)}%;background:${paint(x)}"></i>`)}${
       marks.map((m) => html`<span class="nr" style="left:${m.x / wide * 100}%;bottom:${y(top(m.x))}%">${m.n}</span>`)}<b class="pijl" role="img" aria-label="Nu" style="left:${nu / wide * 100}%;bottom:calc(${y(Math.max(0, H.find((h) => h.s <= now && now < h.e)?.v ?? 0))}% + 3px)"></b></div></div>
       <div class="hours"><span class="nu">${f.hour(from)}</span>${hours.map((t) => html`<span style="left:${at(t) * 100}%">${f.hour(t) === 0 ? f.wd(t) : f.hour(t)}</span>`)}</div></div></section>`;
   }
@@ -507,7 +508,7 @@ class MshKioskCard extends LitElement {
       border: 0; border-radius: 99px; background: #15803d; color: #fff; cursor: pointer; } .klaar ha-icon { --mdc-icon-size: 1.25em; } .klaar:active { opacity: .75; } .klaar[disabled] { opacity: .5; }
     .course .in { padding: 10px 14px 6px; gap: 4px; }
     .bars { flex: 1; min-height: 0; position: relative; }
-    .bars i { position: absolute; border-radius: 1px; } .bars .weg { opacity: .4; }
+    .bars i { position: absolute; } .bars .weg { opacity: .4; }
     .pijl { position: absolute; transform: translateX(-50%); border: 9px solid transparent; border-top: 13px solid var(--primary-text-color); border-bottom: 0; }
 .bars .vak { position: absolute; top: 28px; left: 0; right: 0; bottom: 0; pointer-events: none; }
     .nr { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #488fc2; color: #fff; box-shadow: 0 0 0 2px var(--card); font: 600 16px/1 -apple-system, system-ui, Roboto, sans-serif; font-variant-numeric: tabular-nums; }
