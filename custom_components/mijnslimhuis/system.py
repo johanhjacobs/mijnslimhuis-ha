@@ -11,7 +11,7 @@ from typing import Any
 
 from homeassistant.util import dt as dt_util
 
-# Van de app Mijn Slim Huis Schijfcheck, zie schijf.py
+# Van de app Mijn Slim Huis, zie schijf.py
 SCHIJF_BESTAND = Path("/share/mijnslimhuis/schijf.json")
 SCHIJF_STATUSSEN = ["ok", "let_op", "vervangen", "onbekend", "verouderd"]
 # Bewust zonder serienummer: attributen komen in de geschiedenis en in exports terecht.
