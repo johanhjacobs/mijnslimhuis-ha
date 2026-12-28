@@ -13,7 +13,7 @@ const VELDEN = {
   verkoop: ["Vergoeding voor verkoop", ...CT], verkoop_dal: ["Vergoeding voor verkoop, dal", ...CT],
   verkoopkosten: ["Kosten voor verkoop", ...CT],
   vast_maand: ["Vaste leveringskosten per maand", ...EUR], netbeheer_maand: ["Netbeheerkosten per maand", ...EUR],
-  vermindering_maand: ["Vermindering energiebelasting per maand", ...EUR],
+  vermindering_maand: ["Vermindering energiebelasting per maand (belastingkorting)", ...EUR],
 };
 const PER_KWH = ["inkoop", "inkoop_dal", "verkoop", "verkoop_dal", "verkoopkosten"];
 /** Getal zoals getypt ("24,5") naar een getal; null als het leeg is, NaN als het geen getal is. */
@@ -117,7 +117,7 @@ class MshContracten extends LitElement {
     const prijs = c.soort === "dynamisch" ? "dynamisch, prijs van het moment"
       : `inkoop ${ct(c.inkoop)}${c.inkoop_dal !== null ? ` / dal ${ct(c.inkoop_dal)}` : ""}, verkoop ${ct((c.verkoop || 0) - (c.verkoopkosten || 0))}${
         c.verkoop_dal !== null ? ` / dal ${ct(c.verkoop_dal - (c.verkoopkosten || 0))}` : ""}`;
-    const leeg = [["vast_maand", "vaste leveringskosten"], ["netbeheer_maand", "netbeheerkosten"], ["vermindering_maand", "vermindering energiebelasting"]]
+    const leeg = [["vast_maand", "vaste leveringskosten"], ["netbeheer_maand", "netbeheerkosten"], ["vermindering_maand", "vermindering energiebelasting (belastingkorting)"]]
       .filter(([k]) => c[k] === null).map(([, naam]) => naam);
     if (this._weg === c.vanaf) {
       return html`<div class="ask"><span>Contract vanaf ${datum(c.vanaf)} weghalen? De kosten van die periode worden dan opnieuw berekend met het contract ervoor.</span>
