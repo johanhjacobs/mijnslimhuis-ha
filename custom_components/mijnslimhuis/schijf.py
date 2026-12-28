@@ -1,4 +1,4 @@
-"""Schijfgezondheid: leest wat de app Mijn Slim Huis Schijfcheck in /share klaarzet.
+"""Schijfgezondheid: leest wat de app Mijn Slim Huis in /share klaarzet.
 
 De app (repo mijnslimhuis-apps) meet elke dag en schrijft een JSON-bestand. Zonder app is er geen
 bestand en maakt de integratie ook geen sensoren. De integratie installeert de app niet."""

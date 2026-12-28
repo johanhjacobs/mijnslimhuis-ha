@@ -456,7 +456,7 @@ Home Assistant bewaart details ongeveer tien dagen en daarna alleen uurtotalen. 
 | Entiteit | Soort |
 |---|---|
 | CPU-temperatuur, Schijfruimte vrij, Draait sinds, Laatste backup | sensor |
-| Schijfgezondheid, Schijf levensduur over, Schijf geschreven (alleen met de app [Schijfcheck](https://github.com/johanhjacobs/mijnslimhuis-apps)) | sensor |
+| Schijfgezondheid, Schijf levensduur over, Schijf geschreven (alleen met de app [Mijn Slim Huis](https://github.com/johanhjacobs/mijnslimhuis-apps)) | sensor |
 | Updates beschikbaar (attributen `lijst`, `advies`, `te_installeren`) | sensor |
 | P1-meter online, Herstart nodig, Cloudflare-tunnel | binary_sensor |
 | Backup maken, Herstarten, Uitzetten, Nu bijwerken | button |

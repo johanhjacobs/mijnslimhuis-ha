@@ -24,4 +24,4 @@ beta en van de officiële versie. Per wijziging meteen een regel erbij. Na een o
 
 ### Beheer
 
-- **Gezondheid van de schijf.** Staat de app Schijfcheck van Mijn Slim Huis op je computer, dan zie je bij het apparaat Mijn Slim Huis hoe gezond de schijf is, hoeveel levensduur er over is en hoeveel er is geschreven. Zonder die app verandert er niets.
+- **Gezondheid van de schijf.** Staat de app Mijn Slim Huis op je computer, dan zie je bij het apparaat Mijn Slim Huis hoe gezond de schijf is, hoeveel levensduur er over is en hoeveel er is geschreven. Zonder die app verandert er niets.

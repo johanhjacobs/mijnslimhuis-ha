@@ -1,4 +1,4 @@
-"""Schijfgezondheid uit het bestand van de app Schijfcheck."""
+"""Schijfgezondheid uit het bestand van de app Mijn Slim Huis."""
 import json
 from datetime import timedelta
 from unittest.mock import patch
