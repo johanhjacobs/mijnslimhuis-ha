@@ -8,7 +8,7 @@
  * Smal scherm (< 600 px): een eenvoudiger indeling met één grafiek en een schakelaar Vandaag/Morgen.
  */
 import { LitElement, html, svg, css, nothing } from "./lit.js";
-import { energyStatIds, hourlyKwh, negAlerts, negColours, negLanes, negPeriods, negStyles } from "./msh-common.js";
+import { energyStatIds, hourlyKwh, legendaStyles, lijntje, sleutel, negAlerts, negColours, negLanes, negPeriods, negStyles } from "./msh-common.js";
 
 const H = 200;                       // hoogte van de grafiek in SVG-eenheden
 const SW = 10;                       // breedte van één tijdblok in SVG-eenheden
@@ -374,9 +374,9 @@ class MshStroomprijzenCard extends LitElement {
         <div class="head">
           <div class="row"><h2>${d.title}</h2><span class="sub">${d.sub}</span></div>
           ${d.slots.length ? html`<div class="legend">
-            <span class="row">goedkoop<span class="sw">${LEVELS.map((l) => html`<i style="background:${D.col[l]}"></i>`)}</span>duur</span>
-            <span class="row"><i class="line buyl"></i>inkoop</span>
-            ${D.sell ? html`<span class="row"><i class="line"></i>verkoop</span>` : nothing}
+            <span>goedkoop<span class="sw">${LEVELS.map((l) => html`<i style="background:${D.col[l]}"></i>`)}</span>duur</span>
+            ${sleutel(lijntje("#488fc2"), "inkoop")}
+            ${D.sell ? sleutel(lijntje("#9a6fd0"), "verkoop") : nothing}
           </div>` : nothing}
         </div>
         ${this._chart(D, d, false)}
@@ -898,7 +898,7 @@ class MshStroomprijzenCard extends LitElement {
     return url ? html`<div class="link"><a href=${url} target="_blank" rel="noreferrer">Alle stroomtarieven op mijnslimhuis.nl ↗</a></div>` : nothing;
   }
 
-  static styles = [negStyles, css`
+  static styles = [negStyles, legendaStyles, css`
     .nband { position: absolute; top: 0; bottom: -4px; background: color-mix(in srgb, var(--c) 13%, transparent);
       border: solid var(--c); border-width: 0 1.5px; }
     .rb { display: inline-grid; place-items: center; width: 26px; height: 26px; margin-left: 10px; padding: 0; vertical-align: middle;
@@ -948,12 +948,8 @@ class MshStroomprijzenCard extends LitElement {
     .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 6px; }
     .sell { font-size: 15px; font-variant-numeric: tabular-nums; }
     .pill { font-size: 12px; padding: 2px 8px; border-radius: 10px; color: #f0f0f0; }
-    .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; font-size: 12px; color: var(--secondary-text-color); }
-    .legend .row { align-items: center; }
-    .sw { display: flex; gap: 2px; } .sw i { width: 10px; height: 10px; display: block; }
+    .sw { display: flex; gap: 2px; margin: 0 6px; } .sw i { width: 12px; height: 12px; display: block; }
     .ctu { margin-left: 6px; }
-    i.line { width: 19px; height: 5px; background: #9a6fd0; display: block; }   /* zelfde maat als met de oude witte rand */
-    i.line.buyl { background: #488fc2; }
     .cols { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
     .main { flex: 999 1 620px; display: flex; flex-direction: column; gap: 16px; }
     .side { flex: 1 1 320px; display: flex; flex-direction: column; gap: 16px; }

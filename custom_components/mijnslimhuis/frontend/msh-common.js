@@ -137,13 +137,20 @@ export const navigate = (path) => {
   window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
 };
 
-/** Blokje in de legenda, in dezelfde stijl als de balken. */
+/** Merktekens voor de legenda, allemaal even breed: een blokje in de stijl van de balken en een lijntje (stip = onderbroken). */
 export const blokje = (kleur) => html`<i class="balk" style="--c:${kleur}"></i>`;
+export const lijntje = (kleur, stip = false) => html`<i class="streep ${stip ? "stip" : ""}" style="--c:${kleur}"></i>`;
+
+/** Eén regel in een .legend (of .lab.merk): merkteken en tekst, op één hoogte. */
+export const sleutel = (teken, tekst) => html`<span>${teken}<span>${tekst}</span></span>`;
 
 /** Tekst die bij aanwijzen verandert zonder dat er iets verspringt: `rust` houdt altijd zijn plek, `nu` ligt eroverheen.
  * `ruimte` is de breedste tekst die eroverheen kan komen, als die breder is dan `rust`. */
 export const ruil = (rust, nu = null, ruimte = "") => html`<span class="ruil ${nu === null ? "" : "nu"}"><span class="rust">${rust}</span>${
   ruimte ? html`<span class="ruimte" aria-hidden="true">${ruimte}</span>` : nothing}${nu === null ? nothing : html`<span class="wijst">${nu}</span>`}</span>`;
+
+/** Langste tekst van een rij, als `ruimte` voor ruil(). */
+export const langste = (teksten) => teksten.reduce((a, b) => (b.length > a.length ? b : a), "");
 
 /** Eén gestapelde balk rond nul. delen = [[waarde, kleur]], positief omhoog en negatief omlaag; y geeft de hoogte in een vlak van
  * `hoogte` eenheden; links en breed in procenten. Een deel dat te dun is om te zien (rond 1 pixel) valt weg; het buitenste deel is afgerond. */
@@ -163,6 +170,17 @@ export function stapel(delen, { y, hoogte, links, breed, vaag = false }) {
   }
   return uit;
 }
+
+export const legendaStyles = css`
+  /* legenda: elk merkteken is 12 breed en staat midden naast zijn tekst; met .kol op een smaller scherm in kolommen */
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; line-height: 1.45; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
+  .legend > span, .lab.merk { display: flex; align-items: center; } .legend > span { white-space: nowrap; }
+  .legend > span > i, .legend > span > svg, .lab.merk > i { flex: none; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; }
+  .legend > span > i.dun, .lab.merk > i.dun { height: 4px; }
+  .legend > span > i.streep { height: 3px; border-radius: 1px; background: var(--c); }
+  .legend > span > i.stip { background: linear-gradient(90deg, var(--c) 5px, transparent 5px 7px, var(--c) 7px); }
+  @container (max-width: 900px) { .legend.kol { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); flex: 1 1 100%; } }
+`;
 
 export const baseStyles = css`
   :host { display: block; container-type: inline-size;
@@ -189,8 +207,7 @@ export const baseStyles = css`
   .alert.sell { background: rgba(154, 111, 208, .15); }
   .alert.warn { background: rgba(227, 179, 65, .16); }
   .alert b { font-weight: 500; }
-  .legend { display: flex; gap: 6px 14px; font-size: 12.5px; color: var(--secondary-text-color); flex-wrap: wrap; }
-  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  ${legendaStyles}
   /* staafgrafieken: balken als gewone vlakken over de svg, zodat rand en afronding niet meerekken (de svg rekt wel) */
   .staven { position: relative; }
   .staven > .balken { position: absolute; inset: 0; pointer-events: none; }

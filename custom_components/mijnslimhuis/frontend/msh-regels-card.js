@@ -1,7 +1,7 @@
 // Mijn Slim Huis: dashboard Slimme regels als één kaart. Per gekoppeld apparaat: wat het nu doet, waarom, en wat het
 // de komende uren gaat doen. Rekenen gebeurt in de integratie (regels.py); de kaart tekent alleen.
 import { LitElement, html, nothing, css } from "./lit.js";
-import { BATT_CHARGE, BATT_DISCHARGE, SUN, ms, timeFmt, levelColours, negColours, baseStyles, followConfig, navigate } from "./msh-common.js";
+import { BATT_CHARGE, BATT_DISCHARGE, SUN, ms, timeFmt, levelColours, negColours, baseStyles, followConfig, navigate, sleutel } from "./msh-common.js";
 import { laadHistorie, historieVenster, historieStyles, resultaatNu, soortMeting, verbruikVandaag } from "./msh-historie.js";
 
 const OFF = ["unknown", "unavailable", ""];
@@ -148,8 +148,8 @@ class MshRegelsCard extends LitElement {
       for (const d of this._delen(st.attributes.verloop)) { const k = this._vak(d.stand, d.reden, kleur, neg); gezien.set(k.uitleg, k); }
     }
     const rij = Object.keys(UITLEG).filter((u) => gezien.has(u));
-    return !rij.length ? nothing : html`<div class="legend">${rij.map((u) => html`<span><i class=${gezien.get(u).dun ? "dun" : ""}
-      style="background:${gezien.get(u).bg}"></i>${UITLEG[u]}</span>`)}</div>`;
+    return !rij.length ? nothing : html`<div class="legend kol">${rij.map((u) => sleutel(html`<i class=${gezien.get(u).dun ? "dun" : ""}
+      style="background:${gezien.get(u).bg}"></i>`, UITLEG[u]))}</div>`;
   }
 
   _tijdlijn(verloop, kleur, neg) {
@@ -474,7 +474,7 @@ class MshRegelsCard extends LitElement {
     .baan i.dun { top: 7px; bottom: 7px; }
     .uren { position: relative; height: 16px; margin-top: 3px; font-size: 11px; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
     .uren span { position: absolute; transform: translateX(-50%); white-space: nowrap; } .uren .eerst { transform: none; }
-    .legend { padding: 0 4px; } .legend i.dun { height: 4px; vertical-align: 3px; }
+    .legend { padding: 0 4px; }
     .box.app { --msh-leeg: rgba(127, 127, 127, .4); }
     .vol { font-size: 26px; font-weight: 500; font-variant-numeric: tabular-nums; }
     .accus { margin-top: 12px; display: grid; gap: 8px; font-size: 14px; } .accus > div { display: flex; align-items: center; gap: 10px; }

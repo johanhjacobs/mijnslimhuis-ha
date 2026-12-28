@@ -3,7 +3,7 @@
 import { LitElement, html, svg, nothing, css } from "./lit.js";
 import { Rustig } from "./msh-rustig.js";
 import {
-  blokje, ruil, stapel, BUY, SELL, SELL_TEXT, SUN, BATT_CHARGE, BATT_DISCHARGE, num, ms, fx, watt, LEVELS, LABEL, levelColours, level,
+  blokje, sleutel, ruil, langste, stapel, BUY, SELL, SELL_TEXT, SUN, BATT_CHARGE, BATT_DISCHARGE, num, ms, fx, watt, LEVELS, LABEL, levelColours, level,
   timeFmt, navigate, baseStyles, energyStatIds, hourlyKwh, followConfig, negAlerts, negColours, negLanes, negStyles } from "./msh-common.js";
 
 const HOUR = 3600000;
@@ -1108,9 +1108,10 @@ class MshStartCard extends LitElement {
       { y, hoogte: Hh, links: (i + 0.12) * bw, breed: bw * 0.76, vaag: this._hover !== null && this._hover !== i }));
     const hv = this._hover !== null ? H[this._hover] : null;
     const sum = (k) => H.reduce((a, h) => a + h[k], 0);
-    const items = parts.map(([k, colour, name]) => html`<span>${blokje(colour)}${name} ${ruil(`${kwh(sum(k))} kWh`, hv && `${kwh(hv[k])} kWh`)}</span>`);
+    const items = parts.map(([k, colour, name]) => sleutel(blokje(colour),
+      html`${name} ${ruil(`${kwh(sum(k))} kWh`, hv && `${kwh(hv[k])} kWh`, langste(H.map((h) => `${kwh(h[k])} kWh`)))}`));
     return html`<section class="box">
-      <div class="head"><h2>${ruil("Afgelopen 24 uur", hv && `${f.hm(hv.t)}–${f.hm(hv.t + HOUR)}`)}</h2><div class="legend">${items}</div></div>
+      <div class="head"><h2>${ruil("Afgelopen 24 uur", hv && `${f.hm(hv.t)}–${f.hm(hv.t + HOUR)}`)}</h2><div class="legend kol">${items}</div></div>
       ${this._plot24({ H, W, Hh, y, ymin, ymax, tick, bars, hover: "_hover", label: `Zon, inkoop${batt ? ", verkoop en batterij" : " en verkoop"} per uur, afgelopen 24 uur` })}
     </section>`;
   }
@@ -1130,7 +1131,8 @@ class MshStartCard extends LitElement {
     const hv = this._gasHover !== null ? H[this._gasHover] : null;
     return html`<section class="box">
       <div class="head"><h2>${ruil("Gas afgelopen 24 uur", hv && `${f.hm(hv.t)}–${f.hm(hv.t + HOUR)}`)}</h2>
-        <div class="legend"><span>${blokje(kleur)}gas ${ruil(`${kwh(H.reduce((a, h) => a + h.v, 0))} ${g.unit}`, hv && `${kwh(hv.v)} ${g.unit}`)}</span></div></div>
+        <div class="legend">${sleutel(blokje(kleur), html`gas ${ruil(`${kwh(H.reduce((a, h) => a + h.v, 0))} ${g.unit}`, hv && `${kwh(hv.v)} ${g.unit}`,
+          langste(H.map((h) => `${kwh(h.v)} ${g.unit}`)))}`)}</div></div>
       ${this._plot24({ H, W, Hh, y, ymin: 0, ymax, tick, bars, hover: "_gasHover", label: "Gas per uur, afgelopen 24 uur", cls: "gas" })}
     </section>`;
   }
@@ -1266,9 +1268,9 @@ class MshStartCard extends LitElement {
         <div class="xax">${shown.map((h, i) => f.hour(h.t) % 3 === 0
           ? html`<span style="left:${(i + 0.5) / shown.length * 100}%">${String(f.hour(h.t)).padStart(2, "0")}</span>` : nothing)}</div>
         </div></div>
-        <div class="legend" style="margin-top:22px">${next ? nothing : html`<span>${blokje(SUN)}opgewekt</span>`}
-          <span><svg class="lgd" viewBox="0 0 10 10" aria-hidden="true"><rect x=".75" y=".75" width="8.5" height="8.5" rx="1" fill="none"
-            stroke=${SUN} stroke-width="1.5" stroke-dasharray="2.6 1.6"></rect></svg>verwacht</span></div>` : nothing}
+        <div class="legend" style="margin-top:22px">${next ? nothing : sleutel(blokje(SUN), "opgewekt")}
+          ${sleutel(html`<svg viewBox="0 0 12 12" aria-hidden="true"><rect x=".75" y=".75" width="10.5" height="10.5" rx="1" fill="none"
+            stroke=${SUN} stroke-width="1.5" stroke-dasharray="2.6 1.6"></rect></svg>`, "verwacht")}</div>` : nothing}
     </section>`;
   }
 
@@ -1288,8 +1290,7 @@ class MshStartCard extends LitElement {
     const full = (this._num(c.phase_fuse) || 25) * 200;
     const red = levelColours(!!this.hass.themes?.darkMode, this._st(c.colourblind)?.state === "on").d2;
     return html`<section class="box">
-      <div class="head"><h2>Fases</h2><div class="legend"><span>${blokje(BUY)}inkoop</span>
-        <span>${blokje(SELL)}verkoop</span></div></div>
+      <div class="head"><h2>Fases</h2><div class="legend">${sleutel(blokje(BUY), "inkoop")}${sleutel(blokje(SELL), "verkoop")}</div></div>
       <div class="phases clk" @click=${() => this._openHist("phases")}>${c.phases.map((p) => {
         const plus = this._watts(p.plus), minus = p.minus ? this._watts(p.minus) : 0;
         const v = plus === null || minus === null ? null : Math.round(plus - minus);
@@ -1408,7 +1409,7 @@ class MshStartCard extends LitElement {
       ${hv && off.length < c.phases.length ? html`${hv.s.map((x, i) => (x && on(i) ? html`<i class="hdot" style="left:${X(hv.t) / W * 100}%;top:${Y(x.v) / H * 100}%;background:${cols[i]}"></i>` : nothing))}
         <div class="tip htip" style="top:0;${X(hv.t) / W > .5 ? `left:${L / W * 100}%` : "right:0"}">
           <div class="sub">${at(hv.t)}</div>
-          <table class="ptab">${hv.s.map((x, i) => !on(i) ? nothing : html`<tr><td><i class="sw" style="background:${cols[i]}"></i>${c.phases[i].name}</td>
+          <table class="ptab">${hv.s.map((x, i) => !on(i) ? nothing : html`<tr><td><div class="lab merk"><i style="background:${cols[i]}"></i><span>${c.phases[i].name}</span></div></td>
             <td class="r">${x ? `${watt(x.v)} W` : "–"}</td><td class="sub">${x ? side(x.v) : ""}</td>
             <td class="sub">${x && Math.abs(top(x)) - Math.abs(x.v) >= 50 ? `piek ${watt(top(x))} W${side(top(x)) !== side(x.v) ? ` ${side(top(x))}` : ""}` : ""}</td></tr>`)}</table>
         </div>` : nothing}
@@ -1418,7 +1419,7 @@ class MshStartCard extends LitElement {
       const v = best ? top(best.x) : null;
       const toggle = () => { this._hist = { ...this._hist, off: on(i) ? [...off, p.name] : off.filter((x) => x !== p.name) }; };
       return html`<button class="pleg ${on(i) ? "" : "off"}" aria-pressed=${on(i) ? "true" : "false"} title="${p.name} ${on(i) ? "verbergen" : "tonen"}" @click=${toggle}>
-        <div class="lab"><i class="sw" style="box-shadow:inset 0 0 0 2px ${cols[i]};background:${on(i) ? cols[i] : "transparent"}"></i>${p.name} piek</div>
+        <div class="lab merk"><i style="box-shadow:inset 0 0 0 2px ${cols[i]};background:${on(i) ? cols[i] : "transparent"}"></i><span>${p.name} piek</span></div>
         <div class="hval" style=${v !== null && Math.abs(v) > full ? `color:${red}` : ""}>${v === null ? "–" : `${watt(v)} W`}</div>
         ${v === null ? nothing : html`<div class="sub">${side(v)} ${at(best.t)}</div>`}</button>`;
     })}</div>`;
@@ -1594,8 +1595,7 @@ class MshStartCard extends LitElement {
       border: 1px solid var(--msh-line); border-radius: 8px; padding: 6px 10px; font-size: 13px; box-shadow: 0 4px 14px rgba(0, 0, 0, .25); }
     .hempty { height: 240px; margin: 4px 0 18px; display: grid; place-items: center; color: var(--secondary-text-color); }
     .hfacts { display: flex; flex-wrap: wrap; gap: 12px 40px; min-height: 66px; }   /* venster blijft even groot, ook zonder verkoop of gegevens */
-    .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
-    .ptab { border-spacing: 0; margin-top: 2px; } .ptab td { padding: 1px 8px 1px 0; } .ptab .r { text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; }
+    .ptab { border-spacing: 0; margin-top: 2px; } .ptab td { padding: 1px 8px 1px 0; } .ptab .lab { font-size: inherit; color: inherit; } .ptab .r { text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; }
     .hfacts.pf { flex-wrap: nowrap; gap: 8px; }
     .pleg { font: inherit; color: inherit; text-align: left; border: 0; border-radius: 8px; padding: 8px 14px 8px 10px; background: var(--msh-field); cursor: pointer; }
     .pleg.off > * { opacity: .45; } .pleg.off .lab { text-decoration: line-through; }
@@ -1680,7 +1680,6 @@ class MshStartCard extends LitElement {
     .balken .was { border-top: 1.5px dashed var(--c); transform: translateY(-50%); }
     .yax.sy { height: 90px; white-space: nowrap; }
     .plot.sp { grid-template-columns: 30px 1fr; }
-    .legend svg.lgd { width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; }
     @container (max-width: 700px) {
       .page { padding: 12px 8px; gap: 12px; }
       .hero { grid-template-columns: 1fr 1fr; padding: 18px 16px; }

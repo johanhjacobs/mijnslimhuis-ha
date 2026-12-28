@@ -8,6 +8,7 @@ beta en van de officiële versie. Per wijziging meteen een regel erbij. Na een o
 - **Beter leesbare balken.** De balken in Afgelopen 24 uur, Gas, Zon, Fases en Kosten hebben nu een randje, een zachtere vulling en afgeronde hoeken. Zo zie je duidelijk waar de ene kleur ophoudt en de andere begint.
 - **Samen als lijn.** In de maand- en jaarweergave van Kosten zie je het bedrag van inkoop, verkoop en vaste kosten samen nu als een doorlopende lijn.
 - **Niets verspringt meer bij aanwijzen.** Wijs je een uur, kwartier, dag of maand aan, dan verschijnt de tijd op de plek van de titel en blijft de grafiek staan. Bij Samen zie je nu ook het bedrag.
+- **Nette legenda's.** De blokjes en lijntjes bij de grafieken zijn overal even breed, staan recht naast hun tekst en blijven op hun plek als je een balk aanwijst, ook bij een dag zonder prijs. Op een telefoon staan ze in nette kolommen onder elkaar.
 
 ### Kosten
 
