@@ -328,7 +328,7 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
             return build_prijzen(_resolver(hass), await admin_user_id())
 
         regelaar = entry.runtime_data.regelaar
-        apparaten = [{"id": x.id, "naam": x.titel, "soort": x.soort, "wanneer": x.wanneer, "metingen": koppelen.metingen(hass, x.k)}
+        apparaten = [{"id": x.id, "naam": x.titel, "soort": x.soort, "wanneer": x.wanneer, "metingen": koppelen.metingen(hass, x.nu)}
                      for x in (regelaar.regels.values() if regelaar else ())]
 
         async def build_regels_() -> dict[str, Any]:

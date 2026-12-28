@@ -281,8 +281,16 @@ def vaatwasser(b: Beeld, niet_klaar: str | None = None, bezig: bool = False, nie
 
 # ---- verwarming, airco, warm water ----
 
-def graden(waarde: float) -> str:
-    return f"{waarde:g} °C".replace(".", ",")
+def is_verschil(waarden: Iterable[float]) -> bool:
+    """Zijn dit graden erbij of eraf, zoals 0,5 en -1 bij een groep thermostaten, en geen temperaturen? Niemand stookt op
+    10 graden of lager, dus aan de getallen zelf is dat te zien."""
+    return all(abs(w) <= 10 for w in waarden)
+
+
+def graden(waarde: float, doel: dict[str, float]) -> str:
+    """58 °C, of bij een verschil +0,5 °C. doel = alle drie de waarden."""
+    plus = "+" if waarde > 0 and is_verschil(doel.values()) else ""
+    return f"{plus}{waarde:g} °C".replace(".", ",").replace("-", "−")
 
 
 def is_hoog(b: Beeld, p: Prijs) -> bool:
@@ -290,8 +298,8 @@ def is_hoog(b: Beeld, p: Prijs) -> bool:
     vergeleken met het gemiddelde van alle bekende prijzen van vandaag en morgen."""
     vandaag = b.nu.astimezone(b.zone).date()
     bekend = [x.inkoop for x in b.prijzen if x.begin.astimezone(b.zone).date() >= vandaag]
-    gemiddeld = sum(bekend) / len(bekend) if bekend else p.inkoop
-    return (p.inkoop - gemiddeld) / max(abs(gemiddeld), 0.10) >= HOOG
+    midden = sum(bekend) / len(bekend) if bekend else p.inkoop
+    return (p.inkoop - midden) / max(abs(midden), 0.10) >= HOOG
 
 
 def kan_afmaken(b: Beeld) -> bool:
@@ -303,15 +311,32 @@ def kan_afmaken(b: Beeld) -> bool:
         return False
     if any(is_hoog(b, x) for x in b.prijzen if x.eind > b.nu and x.begin < b.nu + AFMAKEN_DUURT):
         return False
-    straks = [x.inkoop for x in b.prijzen if g.begin <= x.begin < g.eind]
-    return bool(straks) and p.inkoop - sum(straks) / len(straks) <= AFMAKEN_DUURDER
+    straks = gemiddeld(b, g)
+    return straks is not None and p.inkoop - straks <= AFMAKEN_DUURDER
 
 
-def warmte(b: Beeld, doel: dict[str, float] | None = None, afmaken: bool = False) -> Besluit:
+def gemiddeld(b: Beeld, g: Blokje) -> float | None:
+    """Gemiddelde inkoop in een blok, EUR/kWh."""
+    p = [x.inkoop for x in b.prijzen if g.begin <= x.begin < g.eind]
+    return sum(p) / len(p) if p else None
+
+
+def mag_inhalen(b: Beeld, groen: float) -> bool:
+    """Verwarming die moest wachten op het warme water: is stroom na het groene blok nog ongeveer zo goedkoop? groen =
+    de gemiddelde prijs van dat blok. Over 15 maanden echte prijzen is zo ruim 80% van de gemiste tijd in te halen, voor
+    gemiddeld 0,6 ct per kWh meer."""
+    p = b.prijs()
+    return p is not None and p.inkoop - groen <= AFMAKEN_DUURDER and not is_hoog(b, p) and not _loopt(b.rood, b.nu)
+
+
+def warmte(b: Beeld, doel: dict[str, float] | None = None, afmaken: bool = False, *, wacht: bool = False,
+           inhalen: datetime | None = None) -> Besluit:
     """doel = de temperatuur per stand als de bewoner die zelf invult (warm water). Zonder doel is het een
-    thermostaat, die een beetje hoger of lager gaat dan de bewoner hem zette. afmaken: zie kan_afmaken."""
+    thermostaat, die een beetje hoger of lager gaat dan de bewoner hem zette. afmaken: zie kan_afmaken.
+    Verwarming op dezelfde warmtepomp als het warme water: wacht = die is nu met het water bezig, inhalen = tot wanneer
+    de verwarming na het groene blok nog door mag (zie mag_inhalen)."""
     extra, minder = ("Een beetje extra.", "Een beetje minder.") if doel is None else (
-        f"Doel {graden(doel[HOGER])}.", f"Doel {graden(doel[LAGER])}.")
+        f"Doel {graden(doel[HOGER], doel)}.", f"Doel {graden(doel[LAGER], doel)}.")
     if b.prijs() is None:
         return Besluit(NORMAAL, "geen_prijs", "Er zijn nu geen prijzen, dus alles staat gewoon.")
     if besluit := _inkoop_onder_nul(b, HOGER, extra):
@@ -319,17 +344,20 @@ def warmte(b: Beeld, doel: dict[str, float] | None = None, afmaken: bool = False
     if r := _loopt(b.rood, b.nu):
         return Besluit(LAGER, "rood", f"Stroom is nu duur, tot {b.tijd(r.eind)}. {minder}", r.eind)
     if g := _loopt(b.groen, b.nu):
-        return Besluit(HOGER, "groen", f"Stroom is nu goedkoop, tot {b.tijd(g.eind)}. {extra}", g.eind)
+        voor = "Het warme water gaat even voor. " if wacht else ""
+        return Besluit(HOGER, "groen", f"Stroom is nu goedkoop, tot {b.tijd(g.eind)}. {voor}{extra}", g.eind)
+    if inhalen:
+        return Besluit(HOGER, "inhalen", f"Haalt in wat het warme water nodig had, hooguit tot {b.tijd(inhalen)}. {extra}", inhalen)
     if afmaken:
         return Besluit(HOGER, "afmaken", f"Was al aan het verwarmen en stroom is bijna net zo goedkoop als straks bij groen. "
                                          f"Daarom in één keer door. {extra}")
     straks = sorted([(x.begin, HOGER) for x in b.groen if x.begin > b.nu]
                     + [(x.begin, LAGER) for x in b.rood if x.begin > b.nu])
-    nu = "Staat gewoon." if doel is None else f"Gewoon {graden(doel[NORMAAL])}."
+    nu = "Staat gewoon." if doel is None else f"Gewoon {graden(doel[NORMAAL], doel)}."
     if not straks:
         return Besluit(NORMAAL, "gewoon", nu)
     begin, stand = straks[0]
-    dan = f"een beetje {'extra' if stand == HOGER else 'minder'}" if doel is None else f"naar {graden(doel[stand])}"
+    dan = f"een beetje {'extra' if stand == HOGER else 'minder'}" if doel is None else f"naar {graden(doel[stand], doel)}"
     om = b.om(begin)
     return Besluit(NORMAAL, "gewoon", f"{nu} {om[0].upper()}{om[1:]} {dan}.", begin)
 
@@ -453,13 +481,14 @@ def bericht(b: Beeld) -> Bericht | None:
 # ---- vooruitkijken ----
 
 def verloop(b: Beeld, soort: str, wanneer: str = BEHALVE_ROOD, uren: int = 3, klaar_om: str = KLAAR_NIET,
-            doel: dict[str, float] | None = None) -> list[tuple[datetime, datetime, str, str]]:
+            doel: dict[str, float] | None = None, inhalen: datetime | None = None) -> list[tuple[datetime, datetime, str, str]]:
     """Wat het apparaat gaat doen zolang de prijzen bekend zijn: (begin, eind, stand, reden). Precies dezelfde
-    regels als nu, dus de tijdlijn op het dashboard klopt altijd. Eigen zon is niet te voorspellen en telt niet mee."""
+    regels als nu, dus de tijdlijn op het dashboard klopt altijd. Eigen zon is niet te voorspellen en telt niet mee.
+    inhalen: tot wanneer de verwarming nu aan het inhalen is, zie warmte."""
     uit: list[tuple[datetime, datetime, str, str]] = []
     straks = [p for p in b.prijzen if p.eind > b.nu]
     grenzen = sorted({max(p.begin, b.nu) for p in straks} | {p.eind for p in straks} | {
-        t for x in (*b.groen, *b.rood) for t in (x.begin, x.eind) if straks and b.nu < t < straks[-1].eind})
+        t for x in (*b.groen, *b.rood) for t in (x.begin, x.eind) if straks and b.nu < t < straks[-1].eind} | ({inhalen} if inhalen and straks else set()))
     for van, tot in zip(grenzen, grenzen[1:]):
         dan = replace(b, nu=van)
         if soort in VERBRUIKERS:
@@ -467,7 +496,7 @@ def verloop(b: Beeld, soort: str, wanneer: str = BEHALVE_ROOD, uren: int = 3, kl
         elif soort == VAATWASSER:
             d = vaatwasser(dan)
         elif soort == WARMTE:
-            d = warmte(dan, doel)
+            d = warmte(dan, doel, inhalen=inhalen if inhalen and van < inhalen else None)
         elif soort == BATTERIJ:
             d = batterij(dan)
         elif soort == SEINTJE:

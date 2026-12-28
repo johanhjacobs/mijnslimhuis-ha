@@ -10,6 +10,7 @@ Twee afspraken die voor alles gelden:
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterable
 from typing import Any
 
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
@@ -19,7 +20,7 @@ from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.script import Script, async_validate_actions_config
 
 from .const import DOMAIN
-from .regels import AAN, BATTERIJ, BEPERKT, HOGER, LADEN, LAGER, NORMAAL, UIT, WARMTE, ZON
+from .regels import AAN, BATTERIJ, BEPERKT, HOGER, LADEN, LAGER, NORMAAL, UIT, WARMTE, ZON, is_verschil
 
 # sleutels in de gegevens van een apparaat (config subentry)
 SOORT, NAAM, ENTITEIT, WANNEER = "soort", "naam", "entiteit", "wanneer"
@@ -41,6 +42,8 @@ PANELEN_MANIER, BERICHT_NAAR = "manier", "bericht_naar"
 TOESTEL = "toestel"                                    # bij Home Connect: id van het apparaat
 VERWARMING = "Verwarming"                              # standaardnaam bij het koppelen
 WARM_WATER = "hot_water"                               # zo noemt Luxtronik het als de warmtepomp warm water maakt
+VERWARMT, ONTDOOIT = "heating", "defrost"               # en dit als hij het huis verwarmt of zichzelf ontdooit
+DEELT = "deelt_warmtepomp"                             # verwarming: zelfde warmtepomp als het warme water? Leeg = ja
 KLAARZETTEN, REMOTE, KNOPJE = "klaarzetten", "remote", "knop"   # vaatwasser: waaraan zien we een nieuwe vaat? Leeg = remote
 
 AAN_UIT = ("switch", "input_boolean", "light", "fan")
@@ -120,7 +123,8 @@ def metingen(hass: HomeAssistant, k: dict[str, Any]) -> list[dict[str, Any]]:
     warm = domein(entiteit) in WARM
     uit: list[dict[str, Any]] = []
     if k[SOORT] == WARMTE:
-        uit.append({"id": entiteit, "naam": "Ingesteld", "trap": True, **({"attr": "temperature"} if warm else {})})
+        uit.append({"id": entiteit, "naam": "Ingesteld", "trap": True, **({"attr": "temperature"} if warm else {}),
+                    **({"verschil": True} if is_afwijking(k) else {})})
     if not uitgang and k[SOORT] == WARMTE and warm:    # een thermostaat meet zelf al
         uitgang = entiteit
     if not uitgang:
@@ -170,8 +174,8 @@ def bezig_sensor(hass: HomeAssistant, k: dict[str, Any]) -> str | None:
     """Warm water: de sensor die zegt wat de warmtepomp nu doet, van dezelfde integratie als de temperatuur (Luxtronik)."""
     reg = er.async_get(hass)
     e = reg.async_get(k.get(ENTITEIT) or "")
-    if k[SOORT] != WARMTE or e is None or e.domain in WARM or not e.config_entry_id:
-        return None
+    if k[SOORT] != WARMTE or e is None or e.domain in WARM or not e.config_entry_id or is_afwijking(k):
+        return None                                    # een afwijking hoort bij de verwarming, ook als hij van Luxtronik is
     return next((x.entity_id for x in er.async_entries_for_config_entry(reg, e.config_entry_id)
                  if x.domain == "sensor" and not x.disabled_by and WARM_WATER in (x.capabilities or {}).get("options", [])), None)
 
@@ -181,10 +185,18 @@ def warm_water_bezig(hass: HomeAssistant, k: dict[str, Any]) -> bool:
     return st is not None and st.state == WARM_WATER
 
 
+def warmtepomp(hass: HomeAssistant, k: dict[str, Any], andere: Iterable[dict[str, Any]]) -> str | None:
+    """Verwarming: de sensor van de warmtepomp die ook het warme water maakt, als dat er één is. andere = de koppelingen
+    van de andere apparaten. Zegt de beheerder dat het een ander toestel is, dan niets."""
+    if k[SOORT] != WARMTE or k.get(DEELT) is False or bezig_sensor(hass, k):
+        return None
+    gevonden = {s for x in andere if (s := bezig_sensor(hass, x))}
+    return gevonden.pop() if len(gevonden) == 1 else None
+
+
 def is_afwijking(k: dict[str, Any]) -> bool:
-    """Verwarming: zijn de drie getallen een verschil, zoals 0,5 en -1 bij een groep thermostaten, en geen temperatuur?
-    Niemand stookt op 10 graden of lager, dus aan de getallen zelf is dat te zien."""
-    return k[SOORT] == WARMTE and DOEL_GEWOON in k and all(abs(float(k[v])) <= 10 for v in DOEL.values())
+    """Verwarming: zijn de drie getallen een verschil en geen temperatuur? Zie is_verschil."""
+    return k[SOORT] == WARMTE and DOEL_GEWOON in k and is_verschil(float(k[v]) for v in DOEL.values())
 
 
 def weergavenaam(k: dict[str, Any], naam: str) -> str:

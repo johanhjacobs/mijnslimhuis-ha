@@ -54,7 +54,6 @@ OPTIONS: dict[str, tuple[Any, Any]] = {
     "hours": (3, vol.All(int, vol.In(BLOCK_HOURS))),           # lengte van het blok in het prijsvlak
     "ct": (True, bool),
     "tint": (False, bool),                                     # hele scherm in de kleur van de prijs
-    "tips": (True, bool),
     "control": (True, bool),                                   # tik op een apparaat: zelf ingrijpen (ingrijpen.py)
     "alert": (True, bool),                                     # bericht als een apparaat begint
     "clock": (True, bool),
@@ -66,7 +65,7 @@ OPTIONS: dict[str, tuple[Any, Any]] = {
     "wake_tablet": ("", vol.Any("", vol.Match(r"^notify\.mobile_app_[a-z0-9_]+$"))),
     "notes": (True, bool),                                     # berichten van slimme regels op het scherm
     "sound": (True, bool),
-    "chime": ("drie", vol.In(["bel", "drie", "gong"])),          # msh-geluid.js
+    "chime": ("drie", vol.In(["bel", "drie", "gong", "druppels", "vogeltje", "gitaar", "staafjes", "gloed"])),  # msh-geluid.js
     "note_for": (20, vol.All(int, vol.Range(5, 600))),         # seconden
 }
 DEFAULTS: dict[str, Any] = {k: v[0] for k, v in OPTIONS.items()}

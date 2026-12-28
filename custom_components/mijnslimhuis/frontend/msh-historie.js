@@ -205,8 +205,8 @@ export function historieVenster(hass, a, h, { soort, kies, wijs, sluit }) {
     };
     const hv = h.hv, toen = (lijst) => lijst.find((b) => b.v <= hv && hv < b.t), stuk = hv && toen(banden);
     const regels = !hv ? [] : [
-      ...vlakken.flatMap((v) => (v.staven ? [[`${v.kort} dit${lang ? "e dag" : " uur"}`.replace("dite", "deze"), toen(v.staven)?.kwh ?? null, v]] : v.lijnen.map((l) => [l.naam, bij(l, hv), v])))
-        .filter(([, w]) => w !== null).map(([n, w, v]) => `${n} ${toon(v.type, v.eenheid, w)}`),
+      ...vlakken.flatMap((v) => (v.staven ? [[`${v.kort} dit${lang ? "e dag" : " uur"}`.replace("dite", "deze"), toen(v.staven)?.kwh ?? null, v]] : v.lijnen.map((l) => [l.naam, bij(l, hv), v, l.verschil])))
+        .filter(([, w]) => w !== null).map(([n, w, v, verschil]) => `${n} ${verschil && w > 0 ? "+" : ""}${toon(v.type, v.eenheid, w)}`),
       ...standen.map((s) => [s.naam, toen(s.banden)?.naam]).filter(([, w]) => w).map(([n, w]) => `${n}: ${w}`)];
     const som = (lijst, van = "") => {
       const totaal = new Map();

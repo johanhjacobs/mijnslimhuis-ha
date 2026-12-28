@@ -341,6 +341,7 @@ Laat apparaten vanzelf draaien als stroom goedkoop is. Geen AI, maar vaste regel
 
 - Koppelen doet de beheerder op de pagina van de integratie met *Slim apparaat toevoegen*. Er zijn dynamische stroomprijzen voor nodig.
 - Een nieuw apparaat begint op **Meekijken**: het dashboard Slimme regels laat zien wat er zou gebeuren, maar er wordt nog niets geschakeld.
+- Maakt één warmtepomp het warme water en de verwarming (herkend bij Luxtronik), dan gaat het warme water voor. Wat de verwarming daardoor in een groen blok mist, haalt hij daarna in, zolang stroom ongeveer even goedkoop blijft en het huis nog warmte vraagt.
 - Bij uitzetten of verwijderen gaat alles terug naar hoe het stond.
 - Koppel nooit een koelkast, vriezer, medisch apparaat, cv-pomp of netwerkapparatuur.
 
@@ -374,8 +375,8 @@ Het kioskdashboard vult precies het scherm. Wat erop staat kies je zelf:
 |---|---|
 | Stroomprijs in één kleur | goedkoop (groen), duur (rood) of gewoon (grijs), tot wanneer, en wat er daarna komt; volgt de groene en rode blokken, of de prijs zelf met vijf kleuren van goedkoop tot duur |
 | Nu | huis, inkoop of verkoop, zon en batterij, als getallen, wijzers of energiestroom |
-| Slimme regels | per apparaat wat het doet en wanneer het aangaat, bijvoorbeeld de vaatwasser |
-| Prijsverloop | de prijs per kwartier, met een genummerd rondje op elk moment dat er iets begint; hetzelfde nummer staat bij het apparaat |
+| Slimme regels | per apparaat wat het doet en wanneer het aangaat, bijvoorbeeld de vaatwasser; wat nu bezig is staat bovenaan, daarna op tijd. Bij meer dan 6 apparaten staan de eerste 5 er, en de rest na een tik |
+| Prijsverloop | de prijs per kwartier, vanaf het begin van dit uur; een driehoekje wijst aan waar het nu is, met een genummerd rondje op elk moment dat er iets begint; hetzelfde nummer staat bij het apparaat |
 | Zon, eigen sensoren | opwek en verwachting, en hooguit 6 sensoren naar keuze |
 
 | Andere keuze | Wat het doet |

@@ -95,6 +95,7 @@ class Regel:
     klaarbericht: str | None = None                    # vaatwasser: starttijd die we gemeld hebben ("" = nog onbekend)
     sla_over: str | None = None                        # vaatwasser: niet starten in een blok van voor dit moment
     afmaken: dict[str, str] | None = None              # warm water in één keer door: {sinds, gezien}
+    inhalen: dict[str, Any] | None = None              # verwarming, wat het warme water in groen nodig had: zie _haalt_in
     gemeld: str | None = None                          # bij meekijken: laatste stand in het logboek
     # alleen in het geheugen
     besluit: Besluit | None = None
@@ -106,7 +107,7 @@ class Regel:
 
     BEWAAR = ("aan", "meekijken", "uren", "klaar_om", "gezet", "geheugen", "hand", "voor", "bericht", "zon_aan", "al_uit",
               "graden", "nieuwe_vaat", "bij_druk", "startbericht", "klaarbericht", "kwijt", "gemeld",
-              "sla_over", "afmaken")
+              "sla_over", "afmaken", "inhalen")
 
     @property
     def soort(self) -> str:
@@ -181,7 +182,7 @@ class Regelaar:
                 if _sturing(oud.get("koppeling") or {}) != _sturing(k):
                     self._oud.append(self._lees(Regel(sid, oud["titel"], oud["koppeling"]), oud))
                     r.gezet, r.geheugen, r.voor, r.hand, r.zon_aan, r.al_uit = None, None, None, None, False, False
-                    r.nieuwe_vaat, r.sla_over, r.afmaken, r.graden = False, None, None, _graden_uit(k)
+                    r.nieuwe_vaat, r.sla_over, r.afmaken, r.inhalen, r.graden = False, None, None, None, _graden_uit(k)
             r.titel = koppelen.weergavenaam(r.nu, sub.title)
             self.regels[sid] = r
         for sid, oud in bekend.items():
@@ -503,7 +504,9 @@ class Regelaar:
         if r.soort in VERBRUIKERS:
             return regels.verbruiker(b, r.wanneer, r.uren, r.klaar_om, self._zon_over(r, b))
         if r.soort == regels.WARMTE:
-            return regels.warmte(b, r.doelen(), self._maakt_af(r, b))
+            pomp = self._warmtepomp(r)
+            return regels.warmte(b, r.doelen(), self._maakt_af(r, b), inhalen=self._haalt_in(r, b, pomp),
+                                 wacht=self._pomp_doet(pomp) == koppelen.WARM_WATER)
         if r.soort == regels.VAATWASSER:
             nu = self._volg(r)
             return regels.vaatwasser(b, self._niet_klaar(r, nu), nu.bezig, datetime.fromisoformat(r.sla_over) if r.sla_over else None)
@@ -523,7 +526,7 @@ class Regelaar:
                 or ((p := b.prijs()) is not None and regels.is_hoog(b, p)):
             r.afmaken = None
             return False
-        nu, bezig = dt_util.utcnow(), koppelen.warm_water_bezig(self.hass, r.k)
+        nu, bezig = dt_util.utcnow(), koppelen.warm_water_bezig(self.hass, r.nu)
         if r.afmaken is None:
             if bezig and regels.kan_afmaken(b):
                 r.afmaken = {"sinds": nu.isoformat(), "gezien": nu.isoformat()}
@@ -533,6 +536,43 @@ class Regelaar:
                           or nu - datetime.fromisoformat(r.afmaken["sinds"]) >= AF_HOOGUIT):
             r.afmaken = None
         return r.afmaken is not None
+
+    def _warmtepomp(self, r: Regel) -> str | None:
+        """Verwarming: de sensor van de warmtepomp, als die ook het warme water maakt."""
+        return koppelen.warmtepomp(self.hass, r.nu, (x.nu for x in self.regels.values() if x is not r))
+
+    def _pomp_doet(self, pomp: str | None) -> str | None:
+        return st.state if pomp and (st := self.hass.states.get(pomp)) else None
+
+    def _haalt_in(self, r: Regel, b: Beeld, pomp: str | None) -> datetime | None:
+        """Een warmtepomp doet één ding tegelijk en het warme water gaat voor. We tellen hoe lang dat in het groene blok
+        duurt; zo lang mag de verwarming daarna nog door. Geeft tot wanneer, of None als er niets in te halen is.
+        Is het huis warm genoeg, dan is de warmtepomp stil en houdt het inhalen op."""
+        if not pomp or r.hand or self.alsof:
+            r.inhalen = None
+            return None
+        nu, doet, groen = dt_util.utcnow(), self._pomp_doet(pomp), next((x for x in b.groen if x.loopt(b.nu)), None)
+        h = r.inhalen
+        if groen and (h is None or datetime.fromisoformat(h["eind"]) <= b.nu or h["eind"] != groen.eind.isoformat()):
+            loopt_door = h is not None and datetime.fromisoformat(h["eind"]) >= groen.begin   # blok verlengd of aansluitend
+            h = {"eind": groen.eind.isoformat(), "prijs": regels.gemiddeld(b, groen), "gemist": h["gemist"] if loopt_door else 0,
+                 "vorige": nu.isoformat(), "bezig": nu.isoformat()}
+        if h is None:
+            return None
+        if doet == koppelen.WARM_WATER:                # stond Home Assistant even stil, dan telt dat niet mee
+            h = {**h, "gemist": h["gemist"] + min((nu - datetime.fromisoformat(h["vorige"])).total_seconds(), 120)}
+        h = {**h, "vorige": nu.isoformat()}
+        if doet in (koppelen.WARM_WATER, koppelen.VERWARMT, koppelen.ONTDOOIT):
+            h["bezig"] = nu.isoformat()
+        r.inhalen = h
+        if groen:
+            return None
+        eind = datetime.fromisoformat(h["eind"])
+        tot = eind + min(timedelta(seconds=h["gemist"]), AF_HOOGUIT)
+        if b.nu >= tot or nu - datetime.fromisoformat(h["bezig"]) >= AF_NA or h["prijs"] is None or not regels.mag_inhalen(b, h["prijs"]):
+            r.inhalen = None
+            return None
+        return tot
 
     async def _behandel(self, r: Regel, b: Beeld) -> None:
         vorige = r.besluit
@@ -824,11 +864,16 @@ class Regelaar:
             "soort": r.soort, "tekst": d.tekst if d else "", "reden": d.reden if d else None,
             "tot": d.tot.isoformat() if d and d.tot else None, "fout": r.fout,
             "anders_gezet": bool(r.aan and self.aan and not r.meekijken and r.gezet and koppelen.anders_gezet(self.hass, r.nu, r.gezet)),
-            "koppeling": omschrijf(self.hass, r.k) + self._gemeten_met(r),
+            "koppeling": omschrijf(self.hass, r.nu) + self._deelt(r) + self._gemeten_met(r),
             "verloop": self._tijdlijn(r, b),
             "keuzes": ingrijpen.keuzes(r, b) if self.aan and self.mag else [], "hand": r.hand["stand"] if r.hand else None,
             "doel": koppelen.doel(self.hass, r.nu, d.stand) if r.graden and d and d.stand in koppelen.DOEL else None,
         }
+
+    def _deelt(self, r: Regel) -> str:
+        pomp = self._warmtepomp(r)
+        water = next((x for x in self.regels.values() if x is not r and koppelen.bezig_sensor(self.hass, x.nu) == pomp), None) if pomp else None
+        return f". Zelfde warmtepomp als {water.titel}, dat gaat voor" if water else ""
 
     def _gemeten_met(self, r: Regel) -> str:
         if not (s := koppelen.resultaat(self.hass, r.k)):
@@ -840,10 +885,11 @@ class Regelaar:
     @staticmethod
     def _tijdlijn(r: Regel, b: Beeld) -> list[list[str]]:
         """Wat er de komende uren gebeurt. Alleen opnieuw rekenen bij een nieuw kwartier, prijzen, blokken of keuze."""
-        sleutel = (int(b.nu.timestamp()) // 900, b.prijzen, b.groen, b.rood, b.verwacht, r.uren, r.klaar_om)
+        inhalen = r.besluit.tot if r.besluit and r.besluit.reden == "inhalen" else None
+        sleutel = (int(b.nu.timestamp()) // 900, b.prijzen, b.groen, b.rood, b.verwacht, r.uren, r.klaar_om, inhalen)
         if r.lijn is None or r.lijn[0] != sleutel:
             r.lijn = (sleutel, [[v.isoformat(), t.isoformat(), stand, reden] for v, t, stand, reden in
-                                regels.verloop(b, r.soort, r.wanneer, r.uren, r.klaar_om, r.doelen())])
+                                regels.verloop(b, r.soort, r.wanneer, r.uren, r.klaar_om, r.doelen(), inhalen)])
         return r.lijn[1]
 
     def nu_signaal(self) -> str:
@@ -867,7 +913,7 @@ class Regelaar:
 def _sturing(k: dict[str, Any]) -> dict[str, Any]:
     """De koppeling zonder wat voor het schakelen niet uitmaakt: een andere telefoon of resultaatsensor kiezen mag een
     klaargezette vaatwasser of een lopende stand niet afbreken."""
-    los = (koppelen.BERICHT_NAAR, koppelen.RESULTAAT, koppelen.RESULTAAT_WAARDE, koppelen.VERMOGEN_SENSOR)
+    los = (koppelen.BERICHT_NAAR, koppelen.RESULTAAT, koppelen.RESULTAAT_WAARDE, koppelen.VERMOGEN_SENSOR, koppelen.DEELT)
     return {s: w for s, w in k.items() if s not in los}
 
 

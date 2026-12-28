@@ -16,10 +16,10 @@ from homeassistant.helpers import selector
 from . import regels
 from .const import CONF_DYNAMIC_PRICE, CONF_SMART_RULES
 from .koppelen import (
-    AAN_UIT, ACTIES_IN, ACTIES_UIT, ALLEEN_ALS, BERICHT_NAAR, DOEL, DOEL_GEWOON, ENTITEIT, EXTRA, EXTRA_WAARDE,
+    AAN_UIT, ACTIES_IN, ACTIES_UIT, ALLEEN_ALS, BERICHT_NAAR, DEELT, DOEL, DOEL_GEWOON, ENTITEIT, EXTRA, EXTRA_WAARDE,
     GEMETEN, GETAL, GRADEN_HOGER, GRADEN_LAGER, HOOGSTE, INGESTELD, KEUZE, KLAARZETTEN, KNOP, KNOPJE, LAAGSTE, NAAM, PANELEN_MANIER,
     REMOTE, RESULTAAT, RESULTAAT_WAARDE, SOORT, TERUG_KNOP, TOESTEL, VERMOGEN, VERWARMING, WAARDE_IN, WAARDE_UIT, WANNEER, WARM, domein,
-    grenzen, resultaat, voorstel, waarde_nu, weergavenaam, zelfde,
+    grenzen, resultaat, voorstel, waarde_nu, warmtepomp, weergavenaam, zelfde,
 )
 from .vaatwasser import HOME_CONNECT, NODIG, entiteiten, vaatwassers
 
@@ -346,9 +346,16 @@ class SlimApparaatFlow(ConfigSubentryFlow):
     async def async_step_resultaat(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         if user_input is not None:
             self._k[RESULTAAT] = user_input.get(RESULTAAT)
+            if user_input.get(DEELT) is False:
+                self._k[DEELT] = False
             return await self._na_resultaat()
+        velden = self._veld_resultaat()
+        zelf = self._get_reconfigure_subentry().subentry_id if self.source == SOURCE_RECONFIGURE else None
+        andere = [dict(sub.data) for sid, sub in self._get_entry().subentries.items() if sid != zelf and SOORT in sub.data]
+        if warmtepomp(self.hass, self._k, andere):     # verwarming, en het warme water komt van een warmtepomp
+            velden[vol.Required(DEELT, default=self._oud.get(DEELT, True))] = selector.BooleanSelector()
         return self.async_show_form(step_id="resultaat", last_step=True, data_schema=self.add_suggested_values_to_schema(
-            vol.Schema(self._veld_resultaat()), {RESULTAAT: self._resultaat_nu()}))
+            vol.Schema(velden), {RESULTAAT: self._resultaat_nu()}))
 
     async def _na_resultaat(self) -> SubentryFlowResult:
         return await self.async_step_resultaat_waarde() if domein(self._k[RESULTAAT]) in WARM else self._klaar()

@@ -100,12 +100,18 @@ class MshRegelsCard extends LitElement {
         aria-checked=${o === st.state ? "true" : "false"} class=${o === st.state ? "on" : ""} @click=${() => this._pick(id, o)}>${o}</button>`)}</span></div>`;
   }
 
+  /** Is dit een verschil met de thermostaat (regels.py, is_verschil) in plaats van een temperatuur? Dan hoort er een + voor. */
+  _verschil(a) {
+    const w = ["doel_groen", "doel_gewoon", "doel_rood"].map((wat) => parseFloat(this._st(a[wat])?.state));
+    return w.every((x) => Math.abs(x) <= 10);
+  }
   _graden(a, kleur) {
+    const plus = this._verschil(a);
     const rij = [["doel_groen", "Groen", kleur.g2], ["doel_gewoon", "Normaal", kleur.n], ["doel_rood", "Rood", kleur.d2]]
       .map(([wat, naam, c]) => ({ id: a[wat], naam, c, st: this._st(a[wat]) })).filter((x) => x.st);
     if (!rij.length) return nothing;
     return html`<div class="field graden">${rij.map((x) => html`<label><span><i style="background:${x.c}"></i>${x.naam}</span>
-        <span class="gr"><input type="number" inputmode="decimal" aria-label=${`Temperatuur ${x.naam.toLowerCase()}`} step=${x.st.attributes.step}
+        <span class="gr">${plus && Number(x.st.state) > 0 ? html`<b class="plus">+</b>` : nothing}<input type="number" inputmode="decimal" aria-label=${`Temperatuur ${x.naam.toLowerCase()}`} step=${x.st.attributes.step}
           min=${x.st.attributes.min} max=${x.st.attributes.max} .value=${OFF.includes(x.st.state) ? "" : String(Number(x.st.state))}
           @change=${(e) => this._zetGraden(x.id, e.target)}>°C</span></label>`)}</div>${rij.map((x) => this._note(x.id))}`;
   }
@@ -120,7 +126,7 @@ class MshRegelsCard extends LitElement {
     if (reden === "inkoop_negatief") return { bg: neg.buy };
     if (stand === "beperkt") return { bg: neg.sellBar };
     if (stand === "uit" || stand === "lager") return { bg: reden === "rood" ? kleur.d2 : kleur.n, dun: true };
-    if (["groen", "nacht", "zon", "bezig"].includes(reden)) return { bg: kleur.g2 };
+    if (["groen", "nacht", "zon", "bezig", "afmaken", "inhalen"].includes(reden)) return { bg: kleur.g2 };
     return { bg: kleur.n };
   }
 
@@ -173,7 +179,7 @@ class MshRegelsCard extends LitElement {
     }
     const weet = reden || (stand === "hoger" ? "groen" : stand === "lager" || (stand === "uit" && a.wanneer === "behalve_rood") ? "rood" : "");
     const naam = a.soort === "seintje" ? (stand === "aan" ? "Goed moment" : "Wacht") : a.soort === "warmte" && a.doel_groen
-      ? { hoger: weet === "afmaken" ? "In één keer door" : "Bij groen", lager: "Bij rood", normaal: "Normaal" }[stand] : stand === "aan" && weet === "groen" ? "Aan bij groen" : STAND[stand];
+      ? { hoger: { afmaken: "In één keer door", inhalen: "Haalt in" }[weet] || "Bij groen", lager: "Bij rood", normaal: "Normaal" }[stand] : stand === "aan" && weet === "groen" ? "Aan bij groen" : STAND[stand];
     return { naam: naam || stand, ...this._vak(stand, weet, kleur, neg) };
   }
   _geschiedenis(apps, kleur, neg) {
@@ -205,7 +211,7 @@ class MshRegelsCard extends LitElement {
     const d = st.attributes, stand = st.state, slim = stand !== "staat_uit", kijkt = this._on(a.meekijken);
     const hand = this._st(a.nu_aan), handAan = hand?.state === "on";
     const vak = this._vak(stand, d.reden, kleur, neg), uitkomst = resultaatNu(this.hass, a, this._vandaag);
-    const actief = ["groen", "nacht", "zon", "rood", "inkoop_negatief", "verkoop_negatief", "bezig", "afmaken"].includes(d.reden);
+    const actief = ["groen", "nacht", "zon", "rood", "inkoop_negatief", "verkoop_negatief", "bezig", "afmaken", "inhalen"].includes(d.reden);
     const c = !slim || !actief ? "" : stand === "beperkt" ? neg.sell : vak.bg;
     return html`<section class="box app ${slim ? "" : "stil"}">
       <div class="kop klik" role="button" tabindex="0" aria-label=${`Geschiedenis van ${a.naam}`} @click=${() => this._open(a)}
@@ -213,7 +219,7 @@ class MshRegelsCard extends LitElement {
         <span class="rond" style=${c ? `background:${c};color:${stand === "beperkt" ? neg.sellText : d.reden === "inkoop_negatief" ? neg.buyText : "#fff"}` : ""}>
           <ha-icon icon=${ICONS[a.soort]}></ha-icon></span>
         <span class="naam"><h2>${a.naam}</h2>
-          <span class="stand">${kijkt && slim ? "Zou nu: " : ""}${a.soort === "vaatwasser" && slim ? (VAAT[d.reden] || "Niet klaargezet") : a.soort === "seintje" ? (stand === "aan" ? "Goed moment" : slim ? "Wacht" : STAND[stand]) : (slim && d.doel !== null && d.doel !== undefined) ? `${String(d.doel).replace(".", ",")} °C` : STAND[stand] || "Even wachten"}${
+          <span class="stand">${kijkt && slim ? "Zou nu: " : ""}${a.soort === "vaatwasser" && slim ? (VAAT[d.reden] || "Niet klaargezet") : a.soort === "seintje" ? (stand === "aan" ? "Goed moment" : slim ? "Wacht" : STAND[stand]) : (slim && d.doel !== null && d.doel !== undefined) ? `${this._verschil(a) && d.doel > 0 ? "+" : ""}${String(d.doel).replace(".", ",").replace("-", "−")} °C` : STAND[stand] || "Even wachten"}${
             uitkomst ? html`<span class="sub"> · ${uitkomst}</span>` : nothing}</span></span>
         ${kijkt && slim ? html`<span class="tag"><ha-icon icon="mdi:eye-outline"></ha-icon>Kijkt mee</span>` : nothing}
         <ha-icon class="meer" icon="mdi:chart-line"></ha-icon>
@@ -488,6 +494,7 @@ class MshRegelsCard extends LitElement {
     .gr { display: flex; align-items: center; gap: 4px; background: var(--msh-field); border-radius: 8px; padding: 0 10px 0 0; color: var(--secondary-text-color); }
     .gr input { font: inherit; font-size: 15px; width: 100%; min-width: 0; border: 0; background: transparent; color: var(--primary-text-color); padding: 9px 0 9px 10px; border-radius: 8px;
       appearance: textfield; -moz-appearance: textfield; }
+    .gr .plus { font-weight: 400; font-size: 15px; color: var(--primary-text-color); padding-left: 10px; } .gr .plus + input { padding-left: 0; margin-left: -1px; }
     .field > .gr { width: 120px; flex: none; }
     .gr input::-webkit-inner-spin-button { display: none; } .gr input:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); }
     .selwrap { position: relative; flex: none; }
