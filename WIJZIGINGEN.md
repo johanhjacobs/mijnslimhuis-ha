@@ -2,3 +2,7 @@
 beta en van de officiële versie. Per wijziging meteen een regel erbij. Na een officiële versie: leegmaken en opnieuw beginnen. -->
 
 ## Nieuw in deze versie
+
+### Thuisbatterij (in ontwikkeling)
+
+- **Op tijd vol bij twee batterijen.** Is de kleine batterij vol, dan laadt alleen de grote nog verder en duurt het langer. Het laadplan houdt daar nu rekening mee en begint eerder, zodat ook de grote vol is voordat de goedkope uren om zijn.
