@@ -130,11 +130,11 @@ class MshVerbruikRij extends LitElement {
 export function verbruikersVlak(hass, lijst, { kiosk = false, alleenAan = false, open = () => {}, lees, naast = 5, top } = {}) {
   const alles = verbruikers(hass, lijst, lees);
   if (!alles.length) return nothing;
-  const toon = alleenAan ? alles.filter((x) => x.aan || x.klaar) : alles, rest = alles.filter((x) => !toon.includes(x));
+  const toon = !kiosk || alleenAan ? alles.filter((x) => x.aan || x.klaar) : alles;    // op Start altijd alleen wat aan of klaar is (Johan 28-12)
   if (kiosk) return html`<section class="t"><msh-verbruik-rij .lijst=${toon} .plek=${naast} .top=${top} .open=${open}></msh-verbruik-rij></section>`;
-  const som = alles.reduce((s, x) => s + (x.aan ? x.w || 0 : 0), 0);
-  return html`<section class="box"><div class="head"><h2>Grootverbruikers</h2><span class="sub">samen ${watt(som)} W</span></div>
-    <div class="vbs">${toon.map((x) => vakje(x, open))}</div>${rest.length ? html`<p class="sub vuit">Uit: ${rest.map((x) => x.naam).join(", ")}</p>` : nothing}</section>`;
+  const som = toon.reduce((s, x) => s + (x.aan ? x.w || 0 : 0), 0);
+  return html`<section class="box"><div class="head"><h2>Grootverbruikers</h2>${toon.some((x) => x.aan) ? html`<span class="sub">samen ${watt(som)} W</span>` : nothing}</div>
+    ${toon.length ? html`<div class="vbs">${toon.map((x) => vakje(x, open))}</div>` : html`<p class="sub vuit">Alle grote verbruikers zijn uit</p>`}</section>`;
 }
 
 export const verbruikersStyles = css`
@@ -153,8 +153,9 @@ export const verbruikersStyles = css`
   .vbk { position: relative; height: 100%; overflow: hidden; } .weg { position: absolute; inset: 0; pointer-events: none; }
   .leeg { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; color: var(--secondary-text-color); font-size: calc(15px * var(--z)); }
   .band { display: flex; height: 100%; }
+  /* de tekst heeft een vaste breedte: anders verspringen icoon en tekst zodra het wattage een cijfer meer krijgt (Johan 28-12) */
   .vbk .vb { flex: 1 1 0; min-width: 0; height: 100%; border-right: 1px solid var(--msh-line); border-radius: 0; container-type: size; padding: 0 3px;
-    display: grid; grid-template: "i n" auto "i w" auto "i e" auto / max-content minmax(0, max-content); align-content: center; justify-content: center; column-gap: 10px; row-gap: 2px; }
+    display: grid; grid-template: "i n" auto "i w" auto "i e" auto / max-content minmax(0, min(calc(128px * var(--z)), 145cqh)); align-content: center; justify-content: center; column-gap: 10px; row-gap: 2px; }
   .band > .vb:last-child { border-right: 0; }
   .vbk .vi { grid-area: i; align-self: center; width: min(calc(54px * var(--z)), 66cqh, 31cqw); aspect-ratio: 1; } .vbk .vi ha-icon { --mdc-icon-size: min(calc(30px * var(--z)), 35cqh, 17cqw); }
   .vbk .vn { grid-area: n; } .vbk .vw { grid-area: w; font-size: min(calc(26px * var(--z)), 28cqh, 14cqw); font-weight: 600; line-height: 1; } .vbk .ve { grid-area: e; }
