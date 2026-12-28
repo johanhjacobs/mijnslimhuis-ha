@@ -8,7 +8,8 @@ import { BUY, SELL, SELL_TEXT, SUN, BATT_CHARGE, BATT_DISCHARGE, num, ms, fx, wa
 import { MAX_W } from "./msh-start-card.js";
 import "./msh-stroomprijzen-card.js";
 import { weerIcoon } from "./msh-weer.js";
-import { verbruikersVlak, verbruikersStyles } from "./msh-verbruikers.js";
+import { verbruikersVlak } from "./msh-verbruikers.js";
+import { Top } from "./msh-top.js";
 import { Rustig } from "./msh-rustig.js";
 
 const HOUR = 3600000, MARK = 26;
@@ -43,7 +44,7 @@ class MshKioskCard extends LitElement {
     _ask: { state: true }, _busyWith: { state: true }, _said: { state: true },   // ingrijpen: wacht op bevestiging, bezig, uitkomst
   };
 
-  constructor() { super(); this._was = new Map(); this._rustig = new Rustig(this); }
+  constructor() { super(); this._was = new Map(); this._rustig = new Rustig(this); this._groot = new Top(); }
   setConfig(config) { this._config = config || {}; }
   getCardSize() { return 12; }
 
@@ -438,7 +439,7 @@ class MshKioskCard extends LitElement {
     const main = cols ? html`<div class="r two" style="flex-grow:8">${col(left)}${col(right)}</div>`
       : [row(5 * Math.max(1, o.size / 150), some([price, nu])), row(1.6 + 0.8 * Math.min(MAX_REGELS, rules.length || 1), some([rule, ...low]))];
     const apparaten = on("apparaten") ? verbruikersVlak(hass, this._config.verbruikers, { kiosk: true, alleenAan: o.only_busy !== false, lees: (id) => this._rustig.num(id),
-      naast: Math.max(2, Math.floor((this._wide || 990) / (190 * Math.max(1, o.size / 150)))), open: (id) => this._open(`verbruik:${id}`) }) : nothing;
+      naast: Math.max(2, Math.floor((this._wide || 990) / (190 * Math.max(1, o.size / 150)))), top: this._groot, open: (id) => this._open(`verbruik:${id}`) }) : nothing;
     const empty = apparaten === nothing && !left.length && !right.length && course === nothing;
     // de prijskleur alleen op het hoofdscherm: de schermen na een tik houden de gewone achtergrond (--bg)
     return html`<div class="k ${dark ? "dark" : ""}" style="--z:${o.size / 100};${o.tint && moment ? `background:color-mix(in srgb, ${moment.bg} 45%, ${dark ? "#101214" : "#fff"})` : ""}">
@@ -451,7 +452,7 @@ class MshKioskCard extends LitElement {
     </div>`;
   }
 
-  static styles = [baseStyles, verbruikersStyles, css`
+  static styles = [baseStyles, css`
     :host { height: var(--msh-kiosk-h, calc(100vh - var(--header-height, 0px))); container-type: size; overflow: hidden; }
     .k { --bg: #eef0f2; --card: #fff; --primary-text-color: #212121; --secondary-text-color: #5f6368; --msh-card: var(--card); --msh-house: #f57c00;
       --msh-line: rgba(127, 127, 127, .25); height: 100%; padding: 14px; display: flex; flex-direction: column; gap: 12px; position: relative;

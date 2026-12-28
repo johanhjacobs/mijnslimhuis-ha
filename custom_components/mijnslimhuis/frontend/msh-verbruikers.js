@@ -3,6 +3,7 @@
 // wanneer en tot hoe laat. Watt, graden, laadniveau en status komen rechtstreeks uit de sensoren die de beheerder koos.
 import { LitElement, html, nothing, css } from "./lit.js";
 import { laadHistorie, historieVenster, historieStyles } from "./msh-historie.js";
+import { Top } from "./msh-top.js";
 import { baseStyles, num, ms, fx, watt, timeFmt } from "./msh-common.js";
 
 const FULL = 5000;                // volle balk, gelijk aan de andere balkjes (MAX_W)
@@ -80,27 +81,60 @@ export function verbruikers(hass, lijst, lees = (id) => num(hass.states[id]?.sta
   }).sort((a, b) => b.aan - a.aan || !!b.klaar - !!a.klaar || a.i - b.i);
 }
 
-export function verbruikersVlak(hass, lijst, { kiosk = false, alleenAan = false, open = () => {}, lees, naast = 5 } = {}) {
+const vakje = (x, open, kiosk) => html`<div data-id=${x.id} class="vb ${x.aan ? "aan" : x.klaar ? "gereed" : ""}" role="button" tabindex="0" aria-label=${`Geschiedenis van ${x.naam}`} style="--p:${x.aan ? Math.min(100, (x.w || 0) / FULL * 100) : 0}%"
+  @click=${() => open(x.id)} @keydown=${(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(x.id); } }}>
+  <span class="vi"><ha-icon icon=${x.icon}></ha-icon></span>
+  <span class="vn">${x.naam}</span>
+  <span class="vw">${x.aan && x.w !== null ? html`${watt(x.w)}<small> W</small>` : x.stand}</span>
+  <span class="ve">${(kiosk && x.kort) || x.extra || (x.aan ? x.stand : "")}</span>
+  ${kiosk ? nothing : html`<span class="vm"><i></i></span>`}</div>`;
+
+/** De strook op de kiosk. Wisselt er een apparaat, dan schuift de oude naar boven weg en komt de nieuwe van onderen; wie
+ *  blijft, schuift naar zijn nieuwe plek (Johan 28-12). top onthoudt de keuze, ook als er even een ander scherm open is. */
+class MshVerbruikRij extends LitElement {
+  static properties = { lijst: { attribute: false }, plek: { attribute: false }, top: { attribute: false }, open: { attribute: false } };
+  static get styles() { return [baseStyles, verbruikersStyles, css`:host { display: block; height: 100%; container-type: normal; }`]; }
+  get _vakjes() { return [...this.renderRoot.querySelectorAll(".band > .vb")]; }
+  willUpdate() {
+    const was = this._rij;
+    this._rij = (this.top ||= new Top()).kies(this.lijst, this.plek);
+    const anders = was && was.map((x) => x.id).join() !== this._rij.map((x) => x.id).join();
+    // vóór het tekenen onthouden waar alles stond, met een kopie van wie weggaat
+    this._oud = anders && !matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? new Map(this._vakjes.map((el) => [el.dataset.id, { x: el.offsetLeft, b: el.offsetWidth, kopie: el.cloneNode(true) }])) : null;
+  }
+  updated() {
+    const oud = this._oud; this._oud = null;
+    if (!oud) return;
+    const doe = (el, van, naar) => { el.getAnimations().forEach((a) => a.cancel()); return el.animate([van, naar], { duration: 700, easing: "cubic-bezier(.3, 0, .2, 1)", fill: "backwards" }); };
+    const weg = this.renderRoot.querySelector(".weg"), rust = { transform: "none", opacity: 1 };
+    for (const el of this._vakjes) {
+      const o = oud.get(el.dataset.id), dx = o ? o.x + o.b / 2 - el.offsetLeft - el.offsetWidth / 2 : 0;
+      if (!o) doe(el, { transform: "translateY(100%)", opacity: 0 }, rust);
+      else if (Math.abs(dx) > 1) doe(el, { transform: `translateX(${dx}px)`, opacity: 1 }, rust);
+      else el.getAnimations().forEach((a) => a.cancel());
+      oud.delete(el.dataset.id);
+    }
+    for (const { x, b, kopie } of oud.values()) {
+      Object.assign(kopie.style, { position: "absolute", left: `${x}px`, width: `${b}px` });
+      weg.append(kopie);
+      doe(kopie, rust, { transform: "translateY(-100%)", opacity: 0 }).finished.catch(() => {}).then(() => kopie.remove());
+    }
+  }
+  render() {
+    return html`<div class="vbk"><div class="band">${this._rij.map((x) => vakje(x, this.open, true))}</div><div class="weg" aria-hidden="true"></div>${
+      this._rij.length ? nothing : html`<p class="leeg">Alle grote verbruikers zijn uit</p>`}</div>`;
+  }
+}
+
+export function verbruikersVlak(hass, lijst, { kiosk = false, alleenAan = false, open = () => {}, lees, naast = 5, top } = {}) {
   const alles = verbruikers(hass, lijst, lees);
   if (!alles.length) return nothing;
   const toon = alleenAan ? alles.filter((x) => x.aan || x.klaar) : alles, rest = alles.filter((x) => !toon.includes(x));
-  const vakje = (x) => html`<div class="vb ${x.aan ? "aan" : x.klaar ? "gereed" : ""}" role="button" tabindex="0" aria-label=${`Geschiedenis van ${x.naam}`} style="--p:${x.aan ? Math.min(100, (x.w || 0) / FULL * 100) : 0}%"
-    @click=${() => open(x.id)} @keydown=${(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(x.id); } }}>
-    <span class="vi"><ha-icon icon=${x.icon}></ha-icon></span>
-    <span class="vn">${x.naam}</span>
-    <span class="vw">${x.aan && x.w !== null ? html`${watt(x.w)}<small> W</small>` : x.stand}</span>
-    <span class="ve">${(kiosk && x.kort) || x.extra || (x.aan ? x.stand : "")}</span>
-    ${kiosk ? nothing : html`<span class="vm"><i></i></span>`}</div>`;
-  if (kiosk) {
-    if (!toon.length) return html`<section class="t vbk leeg">Alle grote verbruikers zijn uit</section>`;
-    // Meer dan er naast elkaar passen: de grootste van dit moment (Johan 28-12), op hun vaste volgorde zodat ze niet steeds wisselen van plek.
-    const top = [...toon].sort((a, b) => b.aan - a.aan || (b.aan ? (b.w || 0) - (a.w || 0) : 0)).slice(0, naast);
-    const rij = toon.filter((x) => top.includes(x));
-    return html`<section class="t vbk" style="--n:${rij.length}"><div class="band">${rij.map(vakje)}</div></section>`;
-  }
+  if (kiosk) return html`<section class="t"><msh-verbruik-rij .lijst=${toon} .plek=${naast} .top=${top} .open=${open}></msh-verbruik-rij></section>`;
   const som = alles.reduce((s, x) => s + (x.aan ? x.w || 0 : 0), 0);
   return html`<section class="box"><div class="head"><h2>Grootverbruikers</h2><span class="sub">samen ${watt(som)} W</span></div>
-    <div class="vbs">${toon.map(vakje)}</div>${rest.length ? html`<p class="sub vuit">Uit: ${rest.map((x) => x.naam).join(", ")}</p>` : nothing}</section>`;
+    <div class="vbs">${toon.map((x) => vakje(x, open))}</div>${rest.length ? html`<p class="sub vuit">Uit: ${rest.map((x) => x.naam).join(", ")}</p>` : nothing}</section>`;
 }
 
 export const verbruikersStyles = css`
@@ -116,9 +150,10 @@ export const verbruikersStyles = css`
   .vbs .ve { grid-column: 2 / 4; font-size: 13px; line-height: 1.3; min-height: 1.3em; color: var(--secondary-text-color); }
   .vbs .vm { grid-column: 1 / 4; height: 6px; margin-top: 8px; border-radius: 3px; background: var(--msh-field); overflow: hidden; } .vm i { display: block; width: var(--p); height: 100%; border-radius: 3px; background: var(--o); transition: width .6s ease; }
   .vuit { margin: 14px 0 0; }
-  .vbk.leeg { display: grid; place-items: center; color: var(--secondary-text-color); font-size: calc(15px * var(--z)); }
-  .band { display: flex; height: 100%; width: max-content; }
-  .vbk .vb { flex: none; width: calc(100cqw / var(--n)); height: 100%; border-right: 1px solid var(--msh-line); border-radius: 0; container-type: size; padding: 0 3px;
+  .vbk { position: relative; height: 100%; overflow: hidden; } .weg { position: absolute; inset: 0; pointer-events: none; }
+  .leeg { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; color: var(--secondary-text-color); font-size: calc(15px * var(--z)); }
+  .band { display: flex; height: 100%; }
+  .vbk .vb { flex: 1 1 0; min-width: 0; height: 100%; border-right: 1px solid var(--msh-line); border-radius: 0; container-type: size; padding: 0 3px;
     display: grid; grid-template: "i n" auto "i w" auto "i e" auto / max-content minmax(0, max-content); align-content: center; justify-content: center; column-gap: 10px; row-gap: 2px; }
   .band > .vb:last-child { border-right: 0; }
   .vbk .vi { grid-area: i; align-self: center; width: min(calc(54px * var(--z)), 66cqh, 31cqw); aspect-ratio: 1; } .vbk .vi ha-icon { --mdc-icon-size: min(calc(30px * var(--z)), 35cqh, 17cqw); }
@@ -129,3 +164,4 @@ export const verbruikersStyles = css`
   .vbk .aan .vi { background: radial-gradient(closest-side, var(--card) 80%, transparent 81%), conic-gradient(var(--o) var(--p), rgba(127, 127, 127, .3) 0); color: var(--o); }
   @container (max-width: 700px) { .vbs { grid-template-columns: 1fr; gap: 12px; } .vbs .vm { margin-top: 6px; } }
 `;
+if (!customElements.get("msh-verbruik-rij")) customElements.define("msh-verbruik-rij", MshVerbruikRij);

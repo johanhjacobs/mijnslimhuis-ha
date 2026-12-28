@@ -129,7 +129,7 @@ class MshKioskBeheerCard extends LitElement {
       ${on("apparaten") ? html`<section class="box"><h2>Grootverbruikers</h2>
         ${this._config.kiosk.verbruikers?.length ? nothing : html`<p class="txt">Er is nog geen grootverbruiker toegevoegd, dus dit vlak staat nog niet op het scherm.
           Toevoegen kan bij <a href="/config/integrations/integration/mijnslimhuis">de integratie</a>.</p>`}
-        ${this._flag("only_busy", "Alleen wat aan staat of klaar is", "Passen ze niet naast elkaar, dan zie je de grootste van dat moment.")}</section>` : nothing}
+        ${this._flag("only_busy", "Alleen wat aan staat of klaar is", "Passen ze niet naast elkaar, dan zie je de grootste.")}</section>` : nothing}
       ${on("sensoren") ? this._own() : nothing}`;
   }
 
