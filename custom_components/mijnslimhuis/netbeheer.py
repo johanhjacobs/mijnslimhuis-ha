@@ -58,5 +58,13 @@ class Tarieven:
     def netbeheer_maand(self, netbeheerder: str, aansluiting: str, dag: date) -> float:
         return _op(self.per_datum(netbeheerder, aansluiting), dag) / 12
 
+    def herken(self, maand: float, liefst: str) -> dict[str, str] | None:
+        """Van welke netbeheerder en aansluiting dit bedrag per maand is, in welk jaar dan ook. Bij twijfel: liefst."""
+        for i in sorted(NAMEN, key=lambda i: i != liefst):
+            for a in sorted(AANSLUITINGEN, key=lambda a: a != "3x25"):
+                if any(abs(b / 12 - maand) < 0.03 for b in self.per_datum(i, a).values()):
+                    return {"netbeheerder": i, "aansluiting": a}
+        return None
+
     def vermindering_maand(self, dag: date) -> float:
         return _op(self.vermindering, dag) / 12

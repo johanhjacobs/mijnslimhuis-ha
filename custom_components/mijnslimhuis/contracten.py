@@ -12,9 +12,9 @@ Een nieuw tarief of een overstap is een nieuwe regel, dus eerdere dagen verander
 
 Twee gebruikers: de stroomprijzen van nu en morgen (prices.py) en het dashboard Kosten (kosten.py).
 
-In het contract staat alleen wat de leverancier bepaalt. Wat voor elke leverancier gelijk is, staat apart (Overig):
-netbeheerkosten, vermindering energiebelasting en energiebelasting per kWh. Ook dat gaat per ingangsdatum. De bewoner
-kiest zijn netbeheerder, de bedragen komen dan uit netbeheer.py; zelf invullen kan ook.
+In het contract staat alleen wat de leverancier bepaalt. Wat voor elke leverancier gelijk is, staat apart (Overig). De
+bewoner kiest alleen zijn netbeheerder en vanaf wanneer (een nieuwe regel is een verhuizing). De bedragen van elk jaar
+komen vanzelf uit netbeheer.py, net als de belasting: die is nergens aan te passen (besluit Johan 29-12-2026).
 """
 from __future__ import annotations
 
@@ -84,9 +84,8 @@ NETBEHEER = vol.Schema({
     vol.Required("vanaf"): als_datum,
     vol.Optional("netbeheerder", default=None): vol.Any(None, vol.In(NAMEN)),
     vol.Optional("aansluiting", default="3x25"): vol.In(AANSLUITINGEN),
-    vol.Optional("netbeheer_maand", default=None): _MAAND,                  # zelf ingevuld; alleen zonder netbeheerder
-    vol.Optional("vermindering_maand", default=None): _MAAND,               # None = het bedrag van de overheid
-})
+    vol.Optional("netbeheer_maand", default=None): _MAAND,                  # ooit zelf ingevuld, zie met_netbeheerder()
+}, extra=vol.REMOVE_EXTRA)                                                  # t/m 0.23.35-beta.6 ook een eigen belastingkorting
 
 
 def controleer(lijst: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -114,9 +113,23 @@ def controleer_netbeheer(lijst: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for n in uit:
         if n["netbeheerder"]:
             n["netbeheer_maand"] = None
-        elif n["netbeheer_maand"] is None and n["vermindering_maand"] is None:
-            raise vol.Invalid("Kies je netbeheerder of vul de netbeheerkosten in.")
-    return uit
+        elif n["netbeheer_maand"] is None:
+            raise vol.Invalid("Kies je netbeheerder.")
+    # een regel die niets verandert, is er geen
+    return [n for i, n in enumerate(uit) if not i or {**n, "vanaf": ""} != {**uit[i - 1], "vanaf": ""}]
+
+
+def met_netbeheerder(lijst: list[dict[str, Any]], tarieven: Tarieven) -> list[dict[str, Any]]:
+    """Vroeger kon je zelf een bedrag invullen. Hoort het bij een netbeheerder, dan zetten we die neer, zodat de bedragen
+    van elk jaar vanzelf komen. Past het nergens bij, dan blijft het staan tot de bewoner zijn netbeheerder kiest."""
+    uit = []
+    for n in lijst:
+        if not n.get("netbeheerder"):
+            bedrag = n.get("netbeheer_maand")
+            wie = STANDAARD if bedrag is None else tarieven.herken(float(bedrag), STANDAARD["netbeheerder"])
+            n = {**n, **(wie or {})}
+        uit.append(n)
+    return controleer_netbeheer(uit)
 
 
 class Overig:
@@ -135,8 +148,7 @@ class Overig:
         return self.tarieven.netbeheer_maand(n["netbeheerder"], n["aansluiting"], dag)
 
     def vermindering(self, dag: date) -> float:
-        n = contract_op(self.lijst, dag)
-        return self.tarieven.vermindering_maand(dag) if n is None or n["vermindering_maand"] is None else n["vermindering_maand"]
+        return self.tarieven.vermindering_maand(dag)
 
     def energiebelasting(self, jaar: int) -> float:
         """EUR per kWh; ontbreekt het jaar, dan het laatst bekende ervoor."""
@@ -145,12 +157,10 @@ class Overig:
 
 def zet_om(lijst: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """T/m 0.23.34 stonden netbeheerkosten en vermindering in het contract, en zat de energiebelasting in de vaste
-    prijs per kWh. Geeft de contracten en de lijst voor Overig, met dezelfde datums en bedragen.
-
-    Alleen een lege vermindering, of een die een paar cent afwijkt, wordt het bedrag van de overheid. Was er nergens een
-    bedrag voor netbeheer ingevuld, dan komt de standaard netbeheerder erbij."""
+    prijs per kWh. Geeft de contracten en de lijst voor Overig, met dezelfde datums en netbeheerkosten. De vermindering
+    is voortaan altijd het bedrag van de overheid."""
     oud, contracten, overig = sorted(lijst, key=lambda c: str(c.get("vanaf"))), [], []
-    netbeheer, vast = None, Overig()
+    vast = Overig()
     for c in oud:
         n = {k: v for k, v in c.items() if k not in ("netbeheer_maand", "vermindering_maand", "vermindering_jaar")}
         dag = date.fromisoformat(als_datum(c.get("vanaf")))
@@ -159,22 +169,12 @@ def zet_om(lijst: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict
                 if n.get(k) is not None:
                     n[k] = round(float(n[k]) - vast.energiebelasting(dag.year), 6)
         contracten.append(n)
-        korting = c.get("vermindering_maand")
-        if c.get("vermindering_jaar") is not None:       # zo bewaarden 0.23.32-beta.39 en beta.40 het
-            korting = float(c["vermindering_jaar"]) / 12
-        if korting is not None:
-            korting = None if abs(float(korting) - vast.vermindering(dag)) < 0.05 else round(float(korting), 2)
-        netbeheer = netbeheer if c.get("netbeheer_maand") is None else c["netbeheer_maand"]
-        nieuw = {"netbeheer_maand": netbeheer, "vermindering_maand": korting}
-        vorige = {k: overig[-1][k] for k in nieuw} if overig else dict.fromkeys(nieuw)
-        if nieuw != vorige:
-            overig.append({"vanaf": n["vanaf"], **nieuw})
-    if netbeheer is None:
-        overig = [{**n, **STANDAARD} for n in overig] or standaard_netbeheer()
+        if c.get("netbeheer_maand") is not None:
+            overig.append({"vanaf": n["vanaf"], "netbeheer_maand": c["netbeheer_maand"]})
     contracten = controleer(contracten)
     # een contract dat er alleen was om een nieuw bedrag voor netbeheer of belasting, is niet meer nodig
     samen = [c for i, c in enumerate(contracten) if not i or {**c, "vanaf": ""} != {**contracten[i - 1], "vanaf": ""}]
-    return samen, controleer_netbeheer(overig)
+    return samen, met_netbeheerder(overig, vast.tarieven) or standaard_netbeheer()
 
 
 def contract_op(contracten: list[dict[str, Any]], dag: date) -> dict[str, Any] | None:
@@ -311,7 +311,7 @@ class Contracten:
                 else:
                     self._tarieven, self._opslagen = data.get("tarieven") or {}, bool(data.get("opslagen"))
                     self._los = bool(data.get("los"))
-                    netbeheer = controleer_netbeheer(data.get("netbeheer", []))
+                    netbeheer = met_netbeheerder(data.get("netbeheer", []), self.overig.tarieven)
                     self.contracten, self.netbeheer = controleer(data.get("contracten", [])), netbeheer
             except (vol.Invalid, TypeError, ValueError) as err:   # bv. bewaard door een nieuwere versie
                 self._leesbaar = False
@@ -410,11 +410,12 @@ class Contracten:
         self.entry.async_create_background_task(self.hass, werk_bij(), "mijnslimhuis_tarieven")
 
     async def async_werk_bij(self) -> None:
-        """Lijst ophalen (hooguit één keer per dag) en nieuwe tarieven laten ingaan, als de bewoner dat aan heeft staan."""
+        """Lijst ophalen (hooguit één keer per dag). Netbeheer en belasting gaan altijd vanzelf; nieuwe tarieven van de
+        leverancier alleen als de bewoner dat aan heeft staan."""
         vandaag = dt_util.now().date()
         await self.catalogus.async_refresh(vandaag)
         await self._maak_los()
-        if not self._leesbaar or not self.entry.options.get(CONF_AUTO_TARIFFS, True):
+        if not self._leesbaar:
             return
         cat, t = self.catalogus.catalog, self._tarieven
         netbeheer = {d: dict(lijst) for d, lijst in t.get("netbeheer", {}).items()}
@@ -423,7 +424,7 @@ class Contracten:
                 netbeheer.setdefault(d, {})[i] = {**netbeheer.get(d, {}).get(i, {}), **bedragen}
         nieuw = {"netbeheer": netbeheer, "vermindering": {**t.get("vermindering", {}), **cat.vermindering},
                  "belasting": {**t.get("belasting", {}), **{str(j): b for j, b in cat.energy_tax.items()}}}
-        contracten = volg(self.contracten, cat, vandaag)
+        contracten = volg(self.contracten, cat, vandaag) if self.entry.options.get(CONF_AUTO_TARIFFS, True) else self.contracten
         if nieuw != t or contracten != self.contracten:
             self._tarieven = nieuw
             await self._schrijf(contracten, self.netbeheer)

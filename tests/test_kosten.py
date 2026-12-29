@@ -7,7 +7,7 @@ import voluptuous as vol
 
 from custom_components.mijnslimhuis.const import DOMAIN
 from custom_components.mijnslimhuis.dashboards import URL_KOSTEN, URL_SYSTEEM
-from custom_components.mijnslimhuis.contracten import Overig, contract_op, controleer, controleer_netbeheer, zet_om
+from custom_components.mijnslimhuis.contracten import Overig, contract_op, controleer, controleer_netbeheer, met_netbeheerder, zet_om
 from custom_components.mijnslimhuis.kosten import KWARTIER, dal_volgens_klok, per_dag, per_maand, reken, vaste_kosten
 from custom_components.mijnslimhuis.kwartieren import Opslag
 from custom_components.mijnslimhuis.netbeheer import AANSLUITINGEN, NAMEN, Tarieven
@@ -71,10 +71,10 @@ def test_the_contract_of_that_day_counts():
 
 def test_fixed_costs_add_up_to_the_month_and_the_year():
     c = controleer([{**VAST, "vast_maand": 7}])[0]
-    o = Overig(controleer_netbeheer([{"vanaf": "2027-01-01", "netbeheer_maand": 40, "vermindering_maand": 30}]))
-    assert sum(vaste_kosten(c, o, date(2027, 2, d)) for d in range(1, 29)) == pytest.approx(17)
+    o = Overig(controleer_netbeheer([{"vanaf": "2027-01-01", "netbeheer_maand": 40, "vermindering_maand": 1000}]))   # eigen korting telt niet meer
+    assert sum(vaste_kosten(c, o, date(2027, 2, d)) for d in range(1, 29)) == pytest.approx(47 - 628.69 / 12)
     jaar = [vaste_kosten(c, o, date(2027, 1, 1) + timedelta(days=i)) for i in range(365)]
-    assert sum(jaar) == pytest.approx(12 * 17)
+    assert sum(jaar) == pytest.approx(12 * 47 - 628.69)
     assert vaste_kosten(None, o, date(2027, 1, 1)) == 0
 
 
@@ -101,16 +101,35 @@ def test_energy_tax_of_a_fixed_price_follows_the_year():
     assert _een(_rij(_ts(2027, 1, 1)), c)["inkoopprijs"] == pytest.approx(0.30648)
 
 
+def test_own_grid_costs_become_the_grid_operator():
+    """Tot en met 0.23.35-beta.6 kon een bewoner zelf bedragen invullen, ook voor de belastingkorting."""
+    t = Tarieven()
+    for i in NAMEN:
+        for a in AANSLUITINGEN:
+            for dag in (date(2026, 1, 1), date(2027, 1, 1)):
+                bedrag = round(t.netbeheer_maand(i, a, dag), 2)
+                wie = t.herken(bedrag, i)
+                assert abs(t.netbeheer_maand(wie["netbeheerder"], wie["aansluiting"], dag) - bedrag) < 0.04, (i, a)
+    enexis = {"vanaf": "2026-01-01", "netbeheerder": "enexis", "aansluiting": "3x25"}
+    # het scherm van Johan, 29-12-2026: een eigen korting en een tweede regel die niets verandert
+    assert met_netbeheerder([{**enexis, "vermindering_maand": 1000}, {**enexis, "vanaf": "2026-12-29"}], t) == [{**enexis, "netbeheer_maand": None}]
+    # alleen een eigen korting, zonder netbeheer
+    assert met_netbeheerder([{"vanaf": "2026-01-01", "vermindering_maand": 50}], t) == [{**enexis, "netbeheer_maand": None}]
+    # verhuisd en later terug: drie regels
+    stedin = {**enexis, "netbeheerder": "stedin", "vanaf": "2027-03-01"}
+    assert len(met_netbeheerder([enexis, stedin, {**enexis, "vanaf": "2027-09-01"}], t)) == 3
+
+
 def test_contracts_of_customers_are_converted():
     """Zoals bewaard door 0.23.34: alles in het contract. De bedragen per dag blijven gelijk."""
     leeg = {"inkoop": None, "inkoop_dal": None, "verkoop": None, "verkoop_dal": None, "verkoopkosten": None}
     dyn = {"soort": "dynamisch", "naam": "Zonneplan", **leeg, "vast_maand": 6.25}
-    # twee regels, alleen vanwege het nieuwe jaar: wordt één contract en twee keer netbeheer
+    # twee regels, alleen vanwege het nieuwe jaar: wordt één contract en één netbeheerder
     c, n = zet_om([{**dyn, "vanaf": "2027-01-01", "netbeheer_maand": 45.85, "vermindering_maand": 52.39},
                    {**dyn, "vanaf": "2026-12-27", "netbeheer_maand": 39.66, "vermindering_maand": 52.41}])
     assert [x["vanaf"] for x in c] == ["2026-12-27"]
-    assert [(x["vanaf"], x["netbeheer_maand"], x["vermindering_maand"]) for x in n] == [("2026-12-27", 39.66, None), ("2027-01-01", 45.85, None)]
-    for dag, bedrag in ((date(2026, 12, 31), 6.25 + 39.66 - 52.41), (date(2027, 1, 1), 6.25 + 45.85 - 52.39)):
+    assert n == [{"vanaf": "2026-12-27", "netbeheerder": "enexis", "aansluiting": "3x25", "netbeheer_maand": None}]
+    for dag, bedrag in ((date(2026, 12, 31), 6.25 + 39.65 - 52.41), (date(2027, 1, 1), 6.25 + 45.85 - 52.39)):
         assert vaste_kosten(contract_op(c, dag), Overig(n), dag) == pytest.approx(bedrag / 31, abs=0.0003)
     # overstap: twee contracten, netbeheer loopt door, ook als het bij het tweede leeg was
     oxxio = {**dyn, "naam": "Oxxio", "vanaf": "2026-12-01", "vast_maand": 6.49, "netbeheer_maand": 39.66, "vermindering_maand": 52.41}
@@ -123,14 +142,9 @@ def test_contracts_of_customers_are_converted():
     assert [(x["vanaf"], x["netbeheerder"], x["aansluiting"]) for x in n] == [("2026-01-01", "enexis", "3x25")]   # was leeg
     assert (c[0]["inkoop"], c[0]["inkoop_dal"]) == (0.16093, 0.15851)
     assert _een(_rij(_ts(2026, 12, 15), inkoop_dal=0.0), *c)["inkoopprijs"] == pytest.approx(0.27178)
-    # een eigen, echt ander bedrag blijft; per jaar (beta.39 en beta.40) wordt per maand
-    assert zet_om([{**oxxio, "vermindering_maand": 50}])[1][0]["vermindering_maand"] == 50
-    assert zet_om([{**oxxio, "vermindering_maand": 0}])[1][0]["vermindering_maand"] == 0
-    zonder = {k: v for k, v in oxxio.items() if k != "vermindering_maand"}
-    assert zet_om([{**zonder, "vermindering_jaar": 628.96}])[1][0]["vermindering_maand"] is None
-    assert zet_om([{**zonder, "vermindering_jaar": 600}])[1][0]["vermindering_maand"] == 50
-    [n] = zet_om([{**oxxio, "netbeheer_maand": None, "vermindering_maand": 50}])[1]
-    assert (n["netbeheerder"], n["vermindering_maand"]) == ("enexis", 50)
+    # een bedrag dat nergens bij past blijft staan; de belastingkorting is altijd die van de overheid
+    [n] = zet_om([{**oxxio, "netbeheer_maand": 41, "vermindering_maand": 50}])[1]
+    assert n == {"vanaf": "2026-12-01", "netbeheerder": None, "aansluiting": "3x25", "netbeheer_maand": 41}
     assert zet_om([])[0] == []
 
 
@@ -289,8 +303,8 @@ async def test_contracts_are_converted_after_the_update(recorder_mock, hass, adm
     e, _ = await _start(hass, freezer, aioclient_mock, **DYNAMISCH)
     kosten = e.runtime_data.contracten
     [c], [n] = kosten.contracten, kosten.netbeheer
-    assert (c["naam"], c["vast_maand"], n["vanaf"], n["netbeheer_maand"]) == ("Zonneplan", 6.25, "2026-12-27", 45.85)
-    assert sum(vaste_kosten(c, kosten.overig, date(2027, 1, d)) for d in range(1, 32)) == pytest.approx(-0.29, abs=0.002)
+    assert (c["naam"], c["vast_maand"], n["vanaf"], n["netbeheerder"]) == ("Zonneplan", 6.25, "2026-12-27", "enexis")
+    assert sum(vaste_kosten(c, kosten.overig, date(2027, 1, d)) for d in range(1, 32)) == pytest.approx(-0.29, abs=0.005)
     # staat meteen omgezet op schijf, en een volgende start zet niet nog eens om
     bewaard = hass_storage["mijnslimhuis.contracten"]["data"]
     assert (bewaard["contracten"], bewaard["netbeheer"]) == ([c], [n])

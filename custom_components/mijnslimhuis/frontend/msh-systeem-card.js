@@ -355,7 +355,7 @@ class MshSysteemCard extends LitElement {
     const c = this._config;
     if (!c.contracten) return nothing;
     return html`<msh-contracten .hass=${this.hass}>
-      ${this._st(c.auto_tariffs) ? this._check(c.auto_tariffs, "Tarieven automatisch bijwerken", "Nieuwe tarieven van je leverancier, netbeheer en belasting gaan vanzelf in op hun datum. Wat je zelf hebt ingevuld, blijft staan.", "mdi:cloud-sync-outline") : nothing}
+      ${this._st(c.auto_tariffs) ? this._check(c.auto_tariffs, "Tarieven automatisch bijwerken", "Nieuwe tarieven van je leverancier gaan vanzelf in op hun datum. Wat je zelf hebt ingevuld, blijft staan.", "mdi:cloud-sync-outline") : nothing}
     </msh-contracten>`;
   }
 
