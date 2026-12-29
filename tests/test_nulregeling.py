@@ -122,6 +122,17 @@ def test_charging_from_the_grid_stops_at_the_target_and_below_the_fuse():
     assert not any(p.w.values())
 
 
+def test_spare_sun_always_goes_in_even_when_grid_charging_is_done():
+    p = Proef(GROOT, KLEIN, soc=80)
+    p.loop(200, 600, N.LADEN, doel=80)
+    assert p.w == {"groot": 0, "klein": 0}                             # zover als gevraagd, en niets voor het huis
+    assert all(-30 <= x <= 30 for x in p.loop(300, -1500, N.LADEN, doel=80)[200:]) and p.soc["groot"] > 80
+    p.loop(300, 600, N.LADEN, doel=80)
+    assert p.w == {"groot": 0, "klein": 0}                             # de zon is weg: niet uit het net verder laden
+    p = Proef(GROOT, KLEIN, soc=20)                                    # leeg: zon die over is gaat er ook in
+    assert all(-30 <= x <= 30 for x in p.loop(300, -1500)[200:])
+
+
 def test_never_below_the_lower_limit_and_no_flutter_around_it():
     p = Proef(GROOT)
     p.soc["groot"] = 20.05

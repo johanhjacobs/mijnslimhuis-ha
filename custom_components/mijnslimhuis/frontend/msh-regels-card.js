@@ -23,7 +23,7 @@ const VAAT = { bezig: "Bezig", groen: "Start", inkoop_negatief: "Start", wacht: 
 /** Uitleg bij de kleuren van de tijdlijnen, in deze volgorde. */
 const UITLEG = { groen: "goedkoop, aan", gewoon: "gewoon", rood: "duur, uit of minder", wacht: "wacht", inkoop: "inkoop onder nul", verkoop: "verkoop onder nul" };
 /** Thuisbatterij, in de woorden van de bewoner: wat hij in een stuk van het plan doet. */
-const PLAN = { laden: ["Laden", "Met goedkope stroom"], bewaren: ["Bewaren", "Voor duurdere uren"], huis: ["Ontladen", "Voor je huis. Zon die over is, gaat erin."],
+const PLAN = { laden: ["Laden", "Met goedkope stroom"], bewaren: ["Bewaren", "Voor duurdere uren"], huis: ["Ontladen", "Voor je huis"],
   zelf: ["Laden en ontladen", "Zon die over is gaat erin, je huis haalt het eruit."], leeg: ["Leeg", "Wacht op goedkope stroom"] };
 const REGELT = { uit: ["Mijn Slim Huis regelt de batterijen niet", ""], regelt: ["Mijn Slim Huis regelt de batterijen", ""],
   start: ["Mijn Slim Huis begint met regelen", ""], meter_weg: ["De batterijen staan stil", "De slimme meter meldt niets. Zodra hij er weer is, gaat het regelen vanzelf verder."],
@@ -394,6 +394,7 @@ class MshRegelsCard extends LitElement {
       ${mis ? html`<div class="alert warn"><ha-icon icon="mdi:alert-outline"></ha-icon><span><b>${mis[0]}.</b> ${mis[1]}</span></div>` : nothing}
       ${accus.length > 1 ? html`<div class="accus">${accus.map((b) => html`<div><span class="grow">${b.naam}</span><span class="doet">${doet(b)}</span><span class="niveau"><i style="width:${b.laadniveau ?? 0}%"></i></span><b>${b.laadniveau ?? "?"}%</b></div>`)}</div>` : nothing}
       ${!st || kwijt ? nothing : html`<div class="part"><h3>Het plan</h3>${deel.length ? html`${this._accuBalk(deel, a.zonuren)}${this._accuLijst(deel)}
+        ${a.zon > 0 ? html`<p class="waarom">Zon die over is, gaat er altijd in, tot de batterij vol is.</p>` : nothing}
         <p class="waarom">${a.uit_net > 0 ? `Goedkoop laden (${kwh(a.uit_net)}) scheelt je ongeveer ${euro(a.voordeel)}.` : `Dit scheelt je ongeveer ${euro(a.voordeel)}.`}</p>`
         : html`<p class="waarom">${a.tot ? "Stroom is de komende uren bijna overal even duur, dus extra laden loont niet. De batterij bewaart zon die over is en helpt je huis." : a.tekst}</p>`}
         ${a.zon > 0 ? html`<div class="stuk zonnig"><i style="background:${SUN}"></i><span class="grow">Zon (schatting): ongeveer ${kwh(a.zon)}<div class="hint">${this._accuZon(a, deel, kwh)}</div></span></div>` : nothing}
