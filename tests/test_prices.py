@@ -2,6 +2,7 @@
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import SupportsResponse
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
@@ -360,6 +361,191 @@ async def test_switch_on_dashboard_turns_dynamic_price_on_and_off(hass, admin, a
     assert entry.options["dynamic_price"] is False and hass.states.get(switch).state == "off"
     assert _state(hass, "msh_dynamic_price") is None
     assert _eid(hass, "select", "msh_select_price_start_chart") is None
+
+
+async def test_selects_change_supplier_and_start_chart(hass, admin, aioclient_mock, freezer):
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    freezer.move_to("2026-12-13T09:00:00+01:00")
+    aioclient_mock.get(STROOMTARIEVEN_URL, json=CATALOG)
+    _nordpool(hass, {"2026-12-13": _rows(date(2026, 12, 13), 80.0)})
+    entry = _entry(hass, dynamic_price=True)
+    await setup(hass, entry)
+    sup = _eid(hass, "select", "msh_select_price_supplier")
+    chart = _eid(hass, "select", "msh_select_price_start_chart")
+    st = hass.states.get(sup)
+    assert st.state == "Eigen opslag" and st.attributes["options"] == ["Eigen opslag", "Groen Stroom"]
+    assert hass.states.get(chart).state == "beide"
+
+    await hass.services.async_call("select", "select_option", {"entity_id": sup, "option": "Groen Stroom"}, blocking=True)
+    await hass.async_block_till_done()
+    assert entry.options["price_supplier"] == "groen" and hass.states.get(sup).state == "Groen Stroom"
+    buy = _state(hass, "msh_dynamic_price")
+    assert buy.attributes["leverancier"] == "Groen Stroom" and buy.attributes["opslag"] == 0.018
+
+    await hass.services.async_call("select", "select_option", {"entity_id": chart, "option": "verkoop"}, blocking=True)
+    assert entry.options["price_start_chart"] == "verkoop" and entry.options["dynamic_price"] is True
+
+
+async def test_hourly_resolution_averages_quarters_and_follows_the_supplier(hass, admin, aioclient_mock, freezer):
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    freezer.move_to("2026-12-13T13:20:00+01:00")
+    catalog = {**CATALOG, "standaard": {**CATALOG["standaard"], "resolutie": "uur"}}
+    catalog["leveranciers"] = [{**CATALOG["leveranciers"][0], "resolutie": "kwartier"}]
+    aioclient_mock.get(STROOMTARIEVEN_URL, json=catalog)
+    _nordpool(hass, {"2026-12-13": _rows(date(2026, 12, 13), 80.0)})
+    entry = _entry(hass, dynamic_price=True)            # eigen opslag: standaard = per uur
+    await setup(hass, entry)
+    own = Tariffs(0.025, -0.01, 0.11085, 21, True, None)
+    buy = _state(hass, "msh_dynamic_price")
+    # 13:00-14:00 = kwartieren 52..55: gemiddeld 80 + 53,5 = 133,5 EUR/MWh
+    assert buy.attributes["beursprijs"] == 0.1335 and float(buy.state) == buy_price(0.1335, own)
+    assert len(buy.attributes["vandaag"]) == 24 and buy.attributes["afrekening"] == "per uur"
+
+    res = er.async_get(hass).async_get_entity_id("select", DOMAIN, "msh_select_price_resolution")
+    assert hass.states.get(res).state == "uur"          # geen "zoals de leverancier" meer: vastgelegd
+    assert entry.options["price_resolution"] == "uur" and "leverancier" not in hass.states.get(res).attributes["options"]
+    sup = er.async_get(hass).async_get_entity_id("select", DOMAIN, "msh_select_price_supplier")
+    await hass.services.async_call("select", "select_option", {"entity_id": sup, "option": "Groen Stroom"}, blocking=True)
+    await hass.async_block_till_done()
+    assert len(_state(hass, "msh_dynamic_price").attributes["vandaag"]) == 96   # Groen rekent per kwartier
+
+    await hass.services.async_call("select", "select_option", {"entity_id": res, "option": "uur"}, blocking=True)
+    await hass.async_block_till_done()
+    buy = _state(hass, "msh_dynamic_price")
+    assert len(buy.attributes["vandaag"]) == 24 and buy.attributes["beursprijs"] == 0.1335
+
+
+async def test_own_markup_and_vat_can_be_set_on_the_dashboard(hass, admin, aioclient_mock, freezer):
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    freezer.move_to("2026-12-13T13:20:00+01:00")
+    aioclient_mock.get(STROOMTARIEVEN_URL, json=CATALOG)
+    _nordpool(hass, {"2026-12-13": _rows(date(2026, 12, 13), 80.0)})
+    entry = _entry(hass, dynamic_price=True, price_resolution="kwartier")
+    await setup(hass, entry)
+    markup = _eid(hass, "number", "msh_number_price_markup")
+    sell = _eid(hass, "number", "msh_number_price_markup_sell")
+    vat = _eid(hass, "number", "msh_number_price_vat")
+    vat_sell = _eid(hass, "switch", "msh_switch_price_vat_sell")
+    # nog niets ingevuld: de standaard van de website, getoond in ct/kWh
+    assert float(hass.states.get(markup).state) == 2.5 and float(hass.states.get(sell).state) == -1.0
+    assert float(hass.states.get(vat).state) == 21 and hass.states.get(vat_sell).state == "on"
+
+    for eid, value in ((markup, 3.1), (sell, -0.5), (vat, 9)):
+        await hass.services.async_call("number", "set_value", {"entity_id": eid, "value": value}, blocking=True)
+    await hass.services.async_call("switch", "turn_off", {"entity_id": vat_sell}, blocking=True)
+    await hass.async_block_till_done()
+    assert entry.options["price_markup"] == 0.031 and entry.options["price_markup_sell"] == -0.005
+    assert entry.options["price_vat"] == 9 and entry.options["price_vat_sell"] is False
+    t = Tariffs(0.031, -0.005, 0.11085, 9, False, None)
+    buy, sold = _state(hass, "msh_dynamic_price"), _state(hass, "msh_dynamic_price_sell")
+    assert float(buy.state) == buy_price(0.133, t) and float(sold.state) == sell_price(0.133, t)
+
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "dynamic_price": False})
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _eid(hass, "number", "msh_number_price_markup") is None and _eid(hass, "switch", "msh_switch_price_vat_sell") is None
+
+
+async def test_supplier_fills_markups_customer_edits_and_button_fetches_again(hass, admin, aioclient_mock, freezer):
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    freezer.move_to("2026-12-13T13:20:00+01:00")
+    aioclient_mock.get(STROOMTARIEVEN_URL, json=CATALOG)
+    _nordpool(hass, {"2026-12-13": _rows(date(2026, 12, 13), 80.0)})
+    # oude installatie: leverancier gekozen, opslagen nog niet overgenomen -> bij het starten één keer invullen
+    entry = _entry(hass, dynamic_price=True, price_supplier="groen", price_markup=0.02)
+    await setup(hass, entry)
+    assert entry.options["price_markup"] == 0.018 and entry.options["price_filled"] is True
+    markup = _eid(hass, "number", "msh_number_price_markup")
+    assert float(hass.states.get(markup).state) == 1.8
+
+    await hass.services.async_call("number", "set_value", {"entity_id": markup, "value": 2.4}, blocking=True)
+    await hass.async_block_till_done()
+    buy = _state(hass, "msh_dynamic_price")
+    assert entry.options["price_markup"] == 0.024 and buy.attributes["opslag"] == 0.024
+    assert buy.attributes["leverancier"] == "Groen Stroom"
+
+    # herstarten houdt de aanpassing
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.options["price_markup"] == 0.024
+
+    # knop: opnieuw ophalen en de opslagen van de leverancier invullen
+    await hass.services.async_call("button", "press", {"entity_id": "button.mijn_slim_huis_stroomtarieven_ophalen"},
+                                   blocking=True)
+    await hass.async_block_till_done()
+    assert entry.options["price_markup"] == 0.018 and _state(hass, "msh_dynamic_price").attributes["opslag"] == 0.018
+
+
+async def test_switching_supplier_back_restores_what_the_customer_filled_in(hass, admin, aioclient_mock, freezer):
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    freezer.move_to("2026-12-13T13:20:00+01:00")
+    aioclient_mock.get(STROOMTARIEVEN_URL, json=CATALOG)
+    _nordpool(hass, {"2026-12-13": _rows(date(2026, 12, 13), 80.0)})
+    entry = _entry(hass, dynamic_price=True)
+    await setup(hass, entry)
+    sup = _eid(hass, "select", "msh_select_price_supplier")
+    markup = _eid(hass, "number", "msh_number_price_markup")
+
+    async def pick(option):
+        await hass.services.async_call("select", "select_option", {"entity_id": sup, "option": option}, blocking=True)
+        await hass.async_block_till_done()
+
+    async def set_markup(ct):
+        await hass.services.async_call("number", "set_value", {"entity_id": markup, "value": ct}, blocking=True)
+        await hass.async_block_till_done()
+
+    await set_markup(3.3)                         # eigen opslag
+    await pick("Groen Stroom")                    # nog nooit gekozen: waarden van de website
+    assert float(hass.states.get(markup).state) == 1.8
+    await set_markup(1.9)                         # aangepast voor Groen
+    await pick("Eigen opslag")                    # terug: eigen getal komt terug
+    assert float(hass.states.get(markup).state) == 3.3
+    await pick("Groen Stroom")                    # en Groen houdt de aanpassing
+    assert float(hass.states.get(markup).state) == 1.9
+    assert _state(hass, "msh_dynamic_price").attributes["opslag"] == 0.019
+
+
+async def test_new_tariffs_from_the_website_follow_unless_the_customer_edited(hass, admin, aioclient_mock, freezer):
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    freezer.move_to("2026-12-13T13:20:00+01:00")
+    aioclient_mock.get(STROOMTARIEVEN_URL, json=CATALOG)
+    _nordpool(hass, {"2026-12-13": _rows(date(2026, 12, 13), 80.0), "2026-12-14": _rows(date(2026, 12, 14), 80.0)})
+    entry = _entry(hass, dynamic_price=True)
+    await setup(hass, entry)
+    sup = _eid(hass, "select", "msh_select_price_supplier")
+    await hass.services.async_call("select", "select_option", {"entity_id": sup, "option": "Groen Stroom"}, blocking=True)
+    sell = _eid(hass, "number", "msh_number_price_markup_sell")
+    await hass.services.async_call("number", "set_value", {"entity_id": sell, "value": -1.5}, blocking=True)
+    await hass.async_block_till_done()
+    assert entry.options["price_markup"] == 0.018 and entry.options["price_markup_sell"] == -0.015
+
+    # kwartaalupdate op de website: Groen wordt duurder
+    new = {**CATALOG, "leveranciers": [{**CATALOG["leveranciers"][0], "inkoopopslag": 0.021, "terugleveropslag": -0.025}]}
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(STROOMTARIEVEN_URL, json=new)
+    freezer.move_to("2026-12-14T09:00:00+01:00")              # volgende dag: dagelijkse ronde
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert entry.options["price_markup"] == 0.021             # niet aangepast door de klant: volgt
+    assert entry.options["price_markup_sell"] == -0.015       # wel aangepast: blijft staan
+
+    reg = er.async_get(hass)
+    btn = reg.async_get(reg.async_get_entity_id("button", DOMAIN, "msh_button_tariffs_refresh"))
+    assert btn.entity_category == "config"                     # alleen voor beheer
+
+    # klantknop: alles weer volgens mijnslimhuis.nl, ook wat de klant zelf had aangepast
+    fill = reg.async_get_entity_id("button", DOMAIN, "msh_button_tariffs_fill")
+    assert reg.async_get(fill).entity_category is None
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "price_vat": 9.0,
+                                                          "price_vat_sell": False, "price_resolution": "kwartier"})
+    await hass.services.async_call("button", "press", {"entity_id": fill}, blocking=True)
+    await hass.async_block_till_done()
+    assert entry.options["price_markup"] == 0.021 and entry.options["price_markup_sell"] == -0.025
+    assert entry.options["price_vat"] == 21.0 and entry.options["price_resolution"] == "uur"   # zoals Groen afrekent
+    assert entry.options["price_vat_sell"] is CATALOG["leveranciers"][0].get("btw_teruglevering", True)
+    await hass.services.async_call("select", "select_option", {"entity_id": sup, "option": "Eigen opslag"}, blocking=True)
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call("button", "press", {"entity_id": fill}, blocking=True)
 
 
 async def test_after_midnight_the_last_hours_of_yesterday_stay(hass, admin, aioclient_mock, freezer):

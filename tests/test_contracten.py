@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from custom_components.mijnslimhuis.const import DOMAIN, STROOMTARIEVEN_URL
-from custom_components.mijnslimhuis.contracten import contract_op, controleer, met_opslagen, uit_lijst, volg
+from custom_components.mijnslimhuis.contracten import controleer, met_opslagen, uit_lijst, volg
 from custom_components.mijnslimhuis.kosten import reken
 from custom_components.mijnslimhuis.tarieven import Tariffs, buy_price, parse_catalog, sell_price
 
@@ -49,21 +49,21 @@ def _bewaard(*contracten, **extra):
 
 # ---- wat klanten al hadden ingevuld ----
 def test_supplier_of_the_price_settings_moves_into_the_contract():
-    # nog geen contract: er komt er een, vanaf het begin
-    [c] = met_opslagen([], BIJ_GROEN, CAT, NU)
-    assert (c["vanaf"], c["naam"]) == ("2026-01-01", "Groen Stroom") and _kort(c) == ("groen", 0.018, -0.02, False, "kwartier", None, 6.25)
+    leeg = controleer([DYN])
+    [c] = met_opslagen(leeg, BIJ_GROEN, CAT, NU)
+    assert c["naam"] == "Groen Stroom" and _kort(c) == ("groen", 0.018, -0.02, False, "kwartier", None, None)
     # zelf aangepaste getallen, ook de btw en per uur, blijven
     [c] = met_opslagen(controleer([{**DYN, "naam": "groen stroom", "vast_maand": 7}]),
                        {**BIJ_GROEN, "price_markup": 0.02, "price_vat": 9, "price_resolution": "uur"}, CAT, NU)
     assert _kort(c) == ("groen", 0.02, -0.02, False, "uur", 9, 7)
     # eigen opslag
-    [c] = met_opslagen([], {"dynamic_price": True, "price_markup": 0.04, "price_markup_sell": 0.0, "price_vat_sell": True}, CAT, NU)
+    [c] = met_opslagen(leeg, {"dynamic_price": True, "price_markup": 0.04, "price_markup_sell": 0.0, "price_vat_sell": True}, CAT, NU)
     assert _kort(c) == (None, 0.04, 0.0, True, "uur", None, None)
     # leverancier die niet meer in de lijst staat: de getallen blijven
-    [c] = met_opslagen([], {**BIJ_GROEN, "price_supplier": "weg"}, CAT, NU)
+    [c] = met_opslagen(leeg, {**BIJ_GROEN, "price_supplier": "weg"}, CAT, NU)
     assert _kort(c)[:3] == (None, 0.018, -0.02)
     # heel oude versie: de opslagen van de leverancier waren nog niet overgenomen
-    [c] = met_opslagen([], {"dynamic_price": True, "price_supplier": "groen", "price_markup": 0.5}, CAT, NU)
+    [c] = met_opslagen(leeg, {"dynamic_price": True, "price_supplier": "groen", "price_markup": 0.5}, CAT, NU)
     assert c["opslag_inkoop"] == 0.018
 
 
@@ -78,33 +78,91 @@ def test_a_planned_switch_gets_the_rates_of_the_new_supplier():
 
 
 @pytest.mark.parametrize(("opties", "contracten"), [
-    ({}, []), ({"dynamic_price": True, "price_resolution": "uur"}, []), ({**BIJ_GROEN, "dynamic_price": False}, []),
+    ({}, []), (BIJ_GROEN, []),
     (BIJ_GROEN, [VAST])])
 def test_nothing_to_move(opties, contracten):
     lijst = controleer(contracten)
     assert met_opslagen(lijst, opties, CAT, NU) == lijst
 
 
-async def test_moving_happens_once_and_the_price_stays(hass, admin, aioclient_mock, freezer, hass_storage):
+EENVOUDIG = (("select", "msh_select_price_supplier"), ("select", "msh_select_price_resolution"), ("number", "msh_number_price_markup"),
+             ("number", "msh_number_price_markup_sell"), ("number", "msh_number_price_vat"), ("switch", "msh_switch_price_vat_sell"),
+             ("button", "msh_button_tariffs_fill"))
+
+
+async def _dag(hass, aioclient_mock, freezer, **opties):
     freezer.move_to("2026-12-13T13:20:00+01:00")
     aioclient_mock.get(STROOMTARIEVEN_URL, json=LIJST)
     _nordpool(hass, {"2026-12-13": _rows(date(2026, 12, 13), 80.0)})
-    entry = _entry(hass, **{**BIJ_GROEN, "price_markup": 0.02})
-    reg = er.async_get(hass)
-    oud = (("select", "msh_select_price_supplier"), ("select", "msh_select_price_resolution"), ("number", "msh_number_price_markup"),
-           ("number", "msh_number_price_markup_sell"), ("number", "msh_number_price_vat"), ("switch", "msh_switch_price_vat_sell"),
-           ("button", "msh_button_tariffs_fill"))
-    for domein, uid in oud:
-        reg.async_get_or_create(domein, DOMAIN, uid, config_entry=entry)
+    entry = _entry(hass, **{**BIJ_GROEN, **opties})
     await setup(hass, entry)
-    t = Tariffs(0.02, -0.02, 0.11085, 21, False, "Groen Stroom")
-    assert float(_state(hass, "msh_dynamic_price").state) == buy_price(0.133, t)
-    assert float(_state(hass, "msh_dynamic_price_sell").state) == sell_price(0.133, t)
-    assert all(reg.async_get_entity_id(d, DOMAIN, u) is None for d, u in oud)      # niet meer op twee plekken
-    # alles weggehaald: komt na een herstart niet terug
-    await entry.runtime_data.contracten.async_bewaar([])
+    return entry
+
+
+async def _kosten(hass, entry, aan):
+    reg = er.async_get(hass)
+    await hass.services.async_call("switch", f"turn_{'on' if aan else 'off'}", {
+        "entity_id": reg.async_get_entity_id("switch", DOMAIN, "msh_switch_costs")}, blocking=True)
+    await hass.async_block_till_done()
+    assert all((reg.async_get_entity_id(d, DOMAIN, u) is None) is aan for d, u in EENVOUDIG)
+    return _state(hass, "msh_dynamic_price").attributes["opslag"]
+
+
+async def test_prices_and_costs_keep_their_own_amounts(hass, admin, aioclient_mock, freezer):
+    """Wens Johan 29-12-2026: niet gekoppeld, bij prijzen mag iets anders staan dan bij kosten."""
+    entry = await _dag(hass, aioclient_mock, freezer, price_markup=0.02)
+    c = lambda: entry.runtime_data.contracten  # noqa: E731
+    assert float(_state(hass, "msh_dynamic_price").state) == buy_price(0.133, Tariffs(0.02, -0.02, 0.11085, 21, False, "Groen Stroom"))
+    assert await _kosten(hass, entry, True) == 0.02 and c().contracten == []       # nog geen contract: niets veranderd
+    await c().async_bewaar([_contract(opslag_inkoop=0.04)])
+    await hass.async_block_till_done()
+    assert _state(hass, "msh_dynamic_price").attributes["opslag"] == 0.04
+    assert await _kosten(hass, entry, False) == 0.02 and c().contracten[0]["opslag_inkoop"] == 0.04
+    markup = er.async_get(hass).async_get_entity_id("number", DOMAIN, "msh_number_price_markup")
+    await hass.services.async_call("number", "set_value", {"entity_id": markup, "value": 3}, blocking=True)
+    await hass.async_block_till_done()
+    assert await _kosten(hass, entry, True) == 0.04
+    assert await _kosten(hass, entry, False) == 0.03
+
+
+async def test_empty_contract_of_an_older_version_is_filled_once(hass, admin, aioclient_mock, freezer, hass_storage):
+    """T/m 0.23.35-beta.3 stonden er geen opslagen in het contract."""
+    hass_storage.update(_bewaard(DYN))
+    entry = await _dag(hass, aioclient_mock, freezer, price_markup=0.02, costs=True)
+    c = entry.runtime_data.contracten
+    assert _kort(c.contracten[0])[:2] == ("groen", 0.02) and _state(hass, "msh_dynamic_price").attributes["opslag"] == 0.02
+    assert hass_storage["mijnslimhuis.contracten"]["data"]["los"] is True
+    await c.async_bewaar([DYN])                                                     # daarna nooit meer
     assert await hass.config_entries.async_reload(entry.entry_id)
-    assert entry.runtime_data.contracten.contracten == [] and hass_storage["mijnslimhuis.contracten"]["data"]["opslagen"] is True
+    assert entry.runtime_data.contracten.contracten[0]["opslag_inkoop"] is None
+
+
+@pytest.mark.parametrize("kosten", [True, False])
+async def test_from_beta_4_the_prices_get_the_amounts_of_the_contract(hass, admin, aioclient_mock, freezer, hass_storage, kosten):
+    """Daar stonden de opslagen alleen in het contract, ook zonder Kosten. De opties kunnen dus oud of leeg zijn."""
+    hass_storage.update(_bewaard(_contract(opslag_inkoop=0.033, btw=9), opslagen=True))
+    entry = await _dag(hass, aioclient_mock, freezer, price_supplier="blauw", price_markup=0.5, costs=kosten)
+    assert _state(hass, "msh_dynamic_price").attributes["opslag"] == 0.033
+    o = entry.options
+    assert (o["price_supplier"], o["price_markup"], o["price_markup_sell"], o["price_vat"], o["price_resolution"]) == ("groen", 0.033, -0.02, 9, "kwartier")
+    assert o["price_auto"]["groen"] == {"price_markup": 0.018, "price_markup_sell": -0.02, "price_vat_sell": False}
+    hass.config_entries.async_update_entry(entry, options={**o, "price_markup": 0.01})
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    assert entry.options["price_markup"] == 0.01 and entry.runtime_data.contracten.contracten[0]["opslag_inkoop"] == 0.033
+
+
+async def test_fill_button_fetches_the_latest_rates_first(hass, admin, aioclient_mock, freezer):
+    entry = await _dag(hass, aioclient_mock, freezer, price_markup=0.02)
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(STROOMTARIEVEN_URL, json={**LIJST, "leveranciers": [{**GROEN, "inkoopopslag": 0.019}]})
+    knop = er.async_get(hass).async_get_entity_id("button", DOMAIN, "msh_button_tariffs_fill")
+    await hass.services.async_call("button", "press", {"entity_id": knop}, blocking=True)
+    assert entry.options["price_markup"] == 0.019
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(STROOMTARIEVEN_URL, status=500)                              # site weg: de laatst bekende
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "price_markup": 0.5})
+    await hass.services.async_call("button", "press", {"entity_id": knop}, blocking=True)
+    assert entry.options["price_markup"] == 0.019
 
 
 # ---- de stroomprijs volgt het contract ----
@@ -113,7 +171,7 @@ async def test_price_switches_on_the_date_of_the_new_contract(hass, admin, aiocl
     freezer.move_to("2026-12-31T13:20:00+01:00")
     aioclient_mock.get(STROOMTARIEVEN_URL, json=LIJST)
     _nordpool(hass, {"2026-12-31": _rows(date(2026, 12, 31), 80.0), "2027-01-01": _rows(date(2027, 1, 1), 80.0)})
-    entry = _entry(hass, dynamic_price=True)
+    entry = _entry(hass, dynamic_price=True, costs=True)
     await setup(hass, entry)
     c = entry.runtime_data.contracten
     a = _state(hass, "msh_dynamic_price").attributes
@@ -158,6 +216,8 @@ async def test_stored_and_calculated_prices_are_the_same(recorder_mock, hass, ad
     """De prijs die bij elk kwartier bewaard is, en die Kosten nu zelf uitrekent."""
     e, _ = await _start(hass, freezer, aioclient_mock, **{**DYNAMISCH, "price_filled": True, "price_resolution": per})
     kwartieren = e.runtime_data.kwartieren.opslag.lees(0, 2**40)
+    await e.runtime_data.contracten.async_bewaar([{**DYN, **{k: v for k, v in uit_lijst(
+        e.runtime_data.contracten.catalogus.catalog, "groen", "2026-12-01").items() if k != "op"}, "leverancier": "groen", "afrekening": per}])
     d = (await _ws(await _client(hass, hass_ws_client), type="kosten/dag", dag="2026-12-27"))["result"]
     assert d["contract"]["afrekening"] == per and len(d["kwartieren"]) == 42
     assert [(k["inkoopprijs"], k["verkoopprijs"]) for k in d["kwartieren"]] == [
@@ -269,16 +329,17 @@ async def test_unreadable_file_is_not_overwritten(recorder_mock, hass, admin, ai
     assert hass_storage["mijnslimhuis.contracten"]["data"] == data
 
 
-async def test_site_out_of_reach_waits_with_moving(hass, admin, aioclient_mock, freezer):
+async def test_site_out_of_reach_waits_with_moving(hass, admin, aioclient_mock, freezer, hass_storage):
     """Eerste start zonder internet en zonder bewaarde lijst: de ingevulde opslagen blijven gelden, later alsnog omzetten."""
     freezer.move_to("2026-12-13T09:00:00+01:00")
     aioclient_mock.get(STROOMTARIEVEN_URL, status=500)
     _nordpool(hass, {"2026-12-13": _rows(date(2026, 12, 13), 80.0)})
-    entry = _entry(hass, **{**BIJ_GROEN, "price_markup": 0.05})
+    hass_storage.update(_bewaard(DYN))
+    entry = _entry(hass, **{**BIJ_GROEN, "price_markup": 0.05, "costs": True})
     await setup(hass, entry)
     c = entry.runtime_data.contracten
-    assert c.contracten == [] and _state(hass, "msh_dynamic_price").attributes["opslag"] == 0.05
+    assert c.contracten[0]["opslag_inkoop"] is None and _state(hass, "msh_dynamic_price").attributes["opslag"] == 0.05
     aioclient_mock.clear_requests()
     aioclient_mock.get(STROOMTARIEVEN_URL, json=LIJST)
     await entry.runtime_data.prices.async_refresh()
-    assert contract_op(c.contracten, NU)["leverancier"] == "groen" and _state(hass, "msh_dynamic_price").attributes["opslag"] == 0.05
+    assert c.contracten[0]["leverancier"] == "groen" and _state(hass, "msh_dynamic_price").attributes["opslag"] == 0.05

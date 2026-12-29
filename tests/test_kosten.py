@@ -6,7 +6,7 @@ import pytest
 import voluptuous as vol
 
 from custom_components.mijnslimhuis.const import DOMAIN
-from custom_components.mijnslimhuis.dashboards import URL_KOSTEN, URL_SYSTEEM, build_systeem
+from custom_components.mijnslimhuis.dashboards import URL_KOSTEN, URL_SYSTEEM
 from custom_components.mijnslimhuis.contracten import Overig, contract_op, controleer, controleer_netbeheer, zet_om
 from custom_components.mijnslimhuis.kosten import KWARTIER, dal_volgens_klok, per_dag, per_maand, reken, vaste_kosten
 from custom_components.mijnslimhuis.kwartieren import Opslag
@@ -276,7 +276,7 @@ async def test_dynamic_customer_sees_costs_right_away(recorder_mock, hass, admin
     await _start(hass, freezer, aioclient_mock, **DYNAMISCH)
     c = await _client(hass, hass_ws_client)
     d = (await _ws(c, type="kosten/dag", dag="2026-12-27"))["result"]
-    assert d["dag"]["zonder_tarief"] == 0 and d["contracten"] == 1 and d["dynamisch_aan"]
+    assert d["dag"]["zonder_tarief"] == 0 and d["contracten"] == 0 and d["dynamisch_aan"] and d["meter"]
     assert d["dag"]["inkoop_eur"] == pytest.approx(sum(k["inkoop"] * k["inkoopprijs"] for k in d["kwartieren"]))
 
 
@@ -308,12 +308,22 @@ async def test_the_kiosk_can_not_change_contracts(recorder_mock, hass, admin, ai
     assert r["error"]["code"] == "not_allowed" and (await _ws(c, type="contracten/lees"))["result"]["contracten"] == []
 
 
-async def test_no_costs_without_a_meter(hass, entry, admin):
+async def test_costs_before_the_meter_is_connected(recorder_mock, hass, entry, admin, hass_ws_client):
+    """Bij de installatie is er nog geen slimme meter. Kosten kan dan al aan, en het contract is in te vullen."""
     from .conftest import setup
     assert await async_setup_component(hass, "lovelace", {})
     await setup(hass, entry)
-    assert URL_KOSTEN not in hass.data[LOVELACE_DATA].dashboards
-    assert build_systeem(lambda d, u: "switch.x", None)["views"][0]["cards"][0]["costs"] is None
+    boards = hass.data[LOVELACE_DATA].dashboards
+    kaart = (await boards[URL_SYSTEEM].async_load(False))["views"][0]["cards"][0]
+    assert kaart["costs"] and kaart["contracten"] is False and URL_KOSTEN not in boards
+    await hass.services.async_call("switch", "turn_on", {"entity_id": kaart["costs"]}, blocking=True)
+    await hass.async_block_till_done()
+    kaart = (await boards[URL_SYSTEEM].async_load(False))["views"][0]["cards"][0]
+    assert kaart["contracten"] is True and URL_KOSTEN in boards
+    c = await _client(hass, hass_ws_client)
+    assert (await _ws(c, type="contracten/bewaar", contracten=[VAST]))["success"]
+    d = (await _ws(c, type="kosten/dag", dag="2026-12-27"))["result"]
+    assert d["meter"] is False and d["contracten"] == 1
 
 
 @pytest.mark.parametrize(("inkoop", "verkoop"), [(24.1, 11.1), (13.6, 2.4), (20.4, 8.1), (27.3, 13.7)])

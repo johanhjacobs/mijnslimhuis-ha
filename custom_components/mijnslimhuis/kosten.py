@@ -187,7 +187,7 @@ class Kosten:
         items = await self.hass.async_add_executor_job(werk)
         return {"items": items, "eerste": None if eerste is None else datetime.fromtimestamp(eerste, zone).date().isoformat(),
                 "contracten": len(contracten), "vanaf": contracten[0]["vanaf"] if contracten else None,
-                "dynamisch_aan": self.dynamisch_aan,
+                "dynamisch_aan": self.dynamisch_aan, "meter": self.kwartieren.hub.p1 is not None,
                 "opslag_leeg": any(c["soort"] == DYNAMISCH and c["opslag_inkoop"] is None for c in contracten)}
 
     async def async_dag(self, dag: date) -> dict[str, Any]:
@@ -198,6 +198,7 @@ class Kosten:
         return {
             "dag": dagen[0] if dagen else None, "contract": c, "contracten": len(self._c.contracten),
             "vanaf": self._c.contracten[0]["vanaf"] if self._c.contracten else None, "dynamisch_aan": self.dynamisch_aan,
+            "meter": self.kwartieren.hub.p1 is not None,
             "van": _middernacht(dag, zone), "tot": _middernacht(dag + timedelta(days=1), zone),
             "kwartieren": [{
                 "start": r["start"], **{s: r[s] for s in ("inkoop", "verkoop", "zon", "batterij_uit", "batterij_in")},

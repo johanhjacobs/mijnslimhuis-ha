@@ -313,11 +313,26 @@ class MshSysteemCard extends LitElement {
             ${s({ entity: c.phase_fuse, name: "Zekering per fase", style: "seg", labels: { 25: "25 A", 35: "35 A" }, icon: "mdi:fuse" })}
             <p class="hint block">Boven ${(num(this._st(c.phase_fuse).state) || 25) * 200} W wordt de balk rood.</p>` : nothing}</div>` : nothing}` : nothing}
       ${c.dynamic_price ? html`
-        <div class="ghd">Stroomprijzen</div>
+        <div class="ghd">Stroomprijzen en kosten</div>
         ${this._check(c.dynamic_price, "Dynamische stroomprijzen tonen", dynOn ? ""
           : "Heb je een dynamisch contract? Zet dit aan voor de actuele stroomprijs op Start en een eigen dashboard Stroomprijzen.", "mdi:cash-clock")}
+        ${this._check(c.costs, "Kosten tonen", c.contracten ? "Dashboard Kosten in de zijbalk. Alles over je tarieven staat bij Stroomcontract."
+          : "Wat je stroom per dag, maand en jaar kost. Je vult dan je hele contract in, met ingangsdatum.", "mdi:currency-eur")}
+        ${dynOn && !c.contracten ? html`
+          <div class="ghd">Leverancier en opslagen</div>
+          ${s({ entity: c.supplier, name: "Leverancier", icon: "mdi:domain" })}
+          ${this._check(c.auto_tariffs, "Tarieven automatisch bijwerken", "Nieuwe opslagen van je leverancier gaan vanzelf in. Wat je zelf hebt ingevuld, blijft staan.", "mdi:cloud-sync-outline")}
+          ${n({ entity: c.markup, name: "Inkoopopslag", unit: "ct/kWh", step: 0.1, decimals: 2, icon: "mdi:cash-plus" })}
+          ${n({ entity: c.markup_sell, name: "Verkoopopslag", unit: "ct/kWh", step: 0.1, decimals: 2, icon: "mdi:cash-minus" })}
+          ${n({ entity: c.vat, name: "Btw", unit: "%", step: 1, decimals: 0, icon: "mdi:percent-outline" })}
+          ${this._check(c.vat_sell, "Btw ook over verkoop", "", "mdi:percent-circle-outline")}
+          ${s({ entity: c.resolution, name: "Prijs per", style: "seg", labels: { uur: "uur", kwartier: "kwartier" }, icon: "mdi:clock-outline" })}
+          <p class="hint block">Opslagen zijn inclusief btw. Staat je leverancier er niet tussen? Kies Eigen opslag.</p>
+          <div class="btns">
+            ${this._button(c.tariffs_fill, "Tarieven invullen", "mdi:auto-fix", "De nieuwste tarieven van je leverancier ophalen bij mijnslimhuis.nl en invullen? Getallen die je zelf hebt aangepast worden overschreven.")}
+          </div>${this._note(c.tariffs_fill)}` : nothing}
         ${dynOn ? html`
-          <p class="hint block">Je leverancier en zijn opslagen staan hieronder bij Stroomcontract.</p>
+          <div class="ghd">Weergave</div>
           ${s({ entity: c.start_chart, name: "Prijs op Start", style: "seg", labels: { inkoop: "inkoop", verkoop: "verkoop", beide: "beide" }, icon: "mdi:chart-bar" })}
           ${s({ entity: c.block_rule, name: "Blokken kiezen", icon: "mdi:chart-bell-curve", labels: BLOCK_RULES, wide: true })}
           ${BLOCK_HINTS[this._st(c.block_rule)?.state] ? html`<p class="hint block">${BLOCK_HINTS[this._st(c.block_rule).state]}</p>` : nothing}
@@ -326,9 +341,6 @@ class MshSysteemCard extends LitElement {
           ${adm && this._st(c.blocks_reset) ? html`<div class="part ${this._hid}"><div class="btns">
             ${this._button(c.blocks_reset, "Blokken opnieuw plannen", "mdi:calendar-refresh", "Alle goedkoopste en duurste blokken vergeten en opnieuw kiezen? Ook blokken die nu lopen.")}
           </div>${this._note(c.blocks_reset)}</div>` : nothing}` : nothing}` : nothing}
-      ${this._st(c.costs) ? html`
-        <div class="ghd">Kosten</div>
-        ${this._check(c.costs, "Kosten tonen", "Dashboard Kosten in de zijbalk. Je tarieven vul je hieronder in bij Stroomcontract.", "mdi:currency-eur")}` : nothing}
       ${this._st(c.smart_rules) && (this._st(c.dynamic_price)?.state !== "off" || this._on(c.smart_rules)) ? html`
         <div class="ghd">Slimme regels</div>
         ${this._check(c.smart_rules, "Slimme regels", "In ontwikkeling, gebruik alleen in overleg met Johan.", "mdi:auto-mode")}` : nothing}
@@ -338,8 +350,8 @@ class MshSysteemCard extends LitElement {
   _contract() {
     const c = this._config;
     if (!c.contracten) return nothing;
-    return html`<msh-contracten .hass=${this.hass} .kosten=${this._on(c.costs)}>
-      ${this._st(c.auto_tariffs) ? this._check(c.auto_tariffs, "Tarieven automatisch bijwerken", `Nieuwe tarieven van je leverancier${this._on(c.costs) ? ", netbeheer en belasting" : ""} gaan vanzelf in op hun datum. Wat je zelf hebt ingevuld, blijft staan.`, "mdi:cloud-sync-outline") : nothing}
+    return html`<msh-contracten .hass=${this.hass}>
+      ${this._st(c.auto_tariffs) ? this._check(c.auto_tariffs, "Tarieven automatisch bijwerken", "Nieuwe tarieven van je leverancier, netbeheer en belasting gaan vanzelf in op hun datum. Wat je zelf hebt ingevuld, blijft staan.", "mdi:cloud-sync-outline") : nothing}
     </msh-contracten>`;
   }
 
