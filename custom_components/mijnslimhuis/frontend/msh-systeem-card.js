@@ -3,6 +3,7 @@
 import { LitElement, html, nothing, css } from "./lit.js";
 import { num, ms, fx, timeFmt, baseStyles, followConfig, navigate } from "./msh-common.js";
 import "./msh-contracten.js";
+import { zoekBackup, haalBackup, IN_APPLE_APP } from "./msh-backup.js";
 
 const GOOD = "#4fae7f", BAD = "#d9604a", WAIT = "#e3b341";
 const OFF = ["unknown", "unavailable", ""];
@@ -21,6 +22,7 @@ class MshSysteemCard extends LitElement {
     _ask: { state: true },        // knop die op bevestiging wacht
     _busy: { state: true },       // {entity: tekst} tijdens of na een actie
     _draft: { state: true },      // getallen die nog worden verstuurd
+    _bk: { state: true },         // backup die klaarstaat om te downloaden (zoekBackup), of "zoek"
     _sb: { state: true },         // zijbalk van een andere gebruiker: {users, userId, shown, hidden, keep, msg}
   };
 
@@ -359,6 +361,30 @@ class MshSysteemCard extends LitElement {
     </msh-contracten>`;
   }
 
+  /** Backup downloaden: alleen voor beheerders, dus altijd een grijs vlak (net als Zijbalk). */
+  _backupDownload() {
+    if (!this.hass.user?.is_admin || !this._config.last_backup) return nothing;
+    const ID = "backup_download", b = this._bk, f = timeFmt(this.hass);
+    const fout = (e) => { this._bk = null; this._flash(ID, e?.message || String(e)); };
+    const zoek = async () => {
+      this._bk = "zoek";
+      try { this._bk = await zoekBackup(this.hass); } catch (e) { fout(e); }
+    };
+    const haal = async () => {
+      try { await haalBackup(this.hass, b); this._bk = null; this._flash(ID, "De download is gestart."); } catch (e) { fout(e); }
+    };
+    const mb = b?.bytes / 1e6;
+    return html`<div class="part hid"><div class="btns">${b && b !== "zoek" ? html`<div class="ask">
+        <span>Backup van ${f.when(b.tijd)} downloaden (${mb < 1000 ? `${fx(Math.max(mb, 1), 0)}\u00a0MB` : `${fx(mb / 1000, 1)}\u00a0GB`})?</span>
+        <span class="hint">In dit bestand staan al je wachtwoorden en het is niet versleuteld. Bewaar het op een veilige plek en stuur het
+          niet door. Bij het terugzetten heb je geen sleutel nodig.${IN_APPLE_APP
+            ? " Kies na het downloaden Bewaar in Bestanden, anders is het bestand weer weg." : ""}</span>
+        <span class="btns"><button class="btn" @click=${haal}><ha-icon icon="mdi:download"></ha-icon>Ja, downloaden</button>
+        <button class="btn quiet" @click=${() => { this._bk = null; }}>Nee</button></span></div>`
+      : html`<button class="btn" ?disabled=${b === "zoek"} @click=${zoek}><ha-icon icon="mdi:download"></ha-icon>${
+        b === "zoek" ? "Backup zoeken…" : "Backup downloaden"}</button>`}</div>${this._note(ID)}</div>`;
+  }
+
   _computer() {
     const c = this._config, f = timeFmt(this.hass), adm = this._admin;
     const online = (id, label, icon) => {
@@ -396,6 +422,7 @@ class MshSysteemCard extends LitElement {
           ${this._button(c.reboot, "Herstarten", "mdi:restart", "Computer herstarten? Home Assistant is een paar minuten weg.")}
           ${this._button(c.shutdown, "Uitzetten", "mdi:power", "Computer uitzetten? Hij gaat pas weer aan als je op de aan-knop van het kastje drukt.", "danger")}
         </div>${this._note(c.backup)}${this._note(c.reboot)}${this._note(c.shutdown)}
+        ${this._backupDownload()}
       </section>
       ${adm && upd ? html`<section class="box ${this._hid}">
         <div class="head"><h2>Updates</h2><span class="pill" style="background:${n ? "#3b78b0" : "#5f6368"}">${n ? `${n} beschikbaar` : "bijgewerkt"}</span></div>
