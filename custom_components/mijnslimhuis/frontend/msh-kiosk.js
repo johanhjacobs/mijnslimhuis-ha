@@ -42,7 +42,7 @@ const holding = () => ({ hold: keep ? wakkerDoor() : undefined, age: Math.round(
 
 const ha = () => document.querySelector("home-assistant");
 const hass = () => ha()?.hass;
-const isOn = () => !!opts?.enabled && !paused;
+export const isOn = () => !!opts?.enabled && !paused;
 
 function setBars(hide) {
   if (hass() && !!hass().kioskMode !== hide) {

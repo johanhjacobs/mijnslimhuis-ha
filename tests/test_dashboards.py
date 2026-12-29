@@ -150,3 +150,14 @@ async def test_phase_fuse_default_and_saved(hass, entry, admin):
     assert hass.states.get(eid).state == "25"
     await hass.services.async_call("select", "select_option", {"entity_id": eid, "option": "35"}, blocking=True)
     assert hass.states.get(eid).state == "35" and entry.options["phase_fuse"] == "35"
+
+
+async def test_open_pages_can_ask_the_version(hass, entry, hass_ws_client, hass_read_only_access_token):
+    """Na een update ververst een open pagina zichzelf; ook bij familie. De versie is die uit het pad van de kaarten."""
+    assert await async_setup_component(hass, "lovelace", {})
+    await setup(hass, entry)
+    client = await hass_ws_client(hass, hass_read_only_access_token)
+    await client.send_json_auto_id({"type": "mijnslimhuis/versie"})
+    versie = (await client.receive_json())["result"]["versie"]
+    urls = hass.data["mijnslimhuis_card_urls"]
+    assert f"/mijnslimhuis_static_{versie}/msh-ververs.js" in urls

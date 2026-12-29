@@ -59,7 +59,7 @@ Mijn Slim Huis de Kempen installeert Home Assistant bij mensen thuis. Deze integ
 
 ## Dashboards
 
-De integratie zet haar dashboards in de zijbalk. Ze worden bij het openen samengesteld uit de entiteiten van die installatie, zijn alleen-lezen voor de bewoner en worden met elke nieuwe versie vanzelf bijgewerkt. Een onderdeel verschijnt alleen als de gegevens ervoor er zijn: zonder batterij geen batterijmeter, zonder dynamisch contract geen prijzen.
+De integratie zet haar dashboards in de zijbalk. Ze worden bij het openen samengesteld uit de entiteiten van die installatie, zijn alleen-lezen voor de bewoner en worden met elke nieuwe versie vanzelf bijgewerkt. Staat er na een update nog een pagina open, dan ververst die zichzelf; is de bewoner bezig, dan verschijnt er eerst een knop. Een onderdeel verschijnt alleen als de gegevens ervoor er zijn: zonder batterij geen batterijmeter, zonder dynamisch contract geen prijzen.
 
 De uitleg voor bewoners staat in de [handleiding op mijnslimhuis.nl](https://mijnslimhuis.nl/handleiding).
 
