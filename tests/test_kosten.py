@@ -324,6 +324,8 @@ async def test_costs_before_the_meter_is_connected(recorder_mock, hass, entry, a
     assert (await _ws(c, type="contracten/bewaar", contracten=[VAST]))["success"]
     d = (await _ws(c, type="kosten/dag", dag="2026-12-27"))["result"]
     assert d["meter"] is False and d["contracten"] == 1
+    m = (await _ws(c, type="kosten/periode", van="2026-12-01", tot="2027-01-01", per="dag"))["result"]
+    assert (d["dag"], m["items"], m["meter"]) == (None, [], False)                  # de kaart zegt dan dat de meter nog komt
 
 
 @pytest.mark.parametrize(("inkoop", "verkoop"), [(24.1, 11.1), (13.6, 2.4), (20.4, 8.1), (27.3, 13.7)])
