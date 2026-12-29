@@ -8,6 +8,7 @@ beta en van de officiële versie. Per wijziging meteen een regel erbij. Na een o
 - Toevoegen kan de beheerder op de pagina van de integratie, met **Grootverbruiker toevoegen**. Kies het soort apparaat en de sensoren die je hebt; alleen het vermogen of de status is nodig. Kies je allebei, dan gaat de status voor: een vaatwasser is pas klaar als hij dat zelf zegt.
 - Kiosk: in het prijsverloop is elk uur nu één aaneengesloten stuk, met alleen ruimte tussen de uren.
 - Kiosk: staan er meer grootverbruikers aan dan er naast elkaar passen, dan zie je de grootste. De strook wisselt niet steeds, en als er een apparaat wisselt, schuift het rustig in beeld. Het icoon en de tekst blijven op hun plek als het wattage langer of korter wordt. De kop met de klok is kleiner, dus er is meer ruimte voor de rest.
+- **Thuisbatterij: duidelijkere teksten in het plan.** Bij elk tijdblok staat nu kort wat de batterij doet (Laden, Ontladen, Bewaren of Leeg) en eronder wat dat voor je huis betekent. Bovenaan staan dezelfde woorden.
 
 ### Kosten
 
