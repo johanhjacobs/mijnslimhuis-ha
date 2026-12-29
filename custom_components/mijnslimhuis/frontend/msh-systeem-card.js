@@ -428,10 +428,12 @@ class MshSysteemCard extends LitElement {
           ${val(c.disk_free, "Schijf vrij", "mdi:harddisk", 1)}
           ${boot ? this._status("Draait sinds", bootT === null ? "–" : age(bootT), null, "mdi:timer-outline") : nothing}
         </div>
-        <div class="btns">
+        <div class="btns paar">
           ${this._adminButton(c.backup, "Backup maken", "mdi:content-save", "Nu een backup maken?")}
-          ${this._adminButton(c.reboot, "Herstarten", "mdi:restart", "Computer herstarten? Home Assistant is een paar minuten weg.")}
           ${this._backupDownload()}
+        </div>
+        <div class="btns">
+          ${this._adminButton(c.reboot, "Herstarten", "mdi:restart", "Computer herstarten? Home Assistant is een paar minuten weg.")}
           ${this._adminButton(c.shutdown, "Uitzetten", "mdi:power", "Computer uitzetten? Hij gaat pas weer aan als je op de aan-knop van het kastje drukt.", "danger")}
         </div>${this._note(c.backup)}${this._note(c.reboot)}${this._note(c.shutdown)}${this._note("backup_download")}${this._note("admin_only")}
       </section>
@@ -486,6 +488,8 @@ class MshSysteemCard extends LitElement {
     .ck input:checked::after { content: ""; width: 6px; height: 11px; border: solid #fff; border-width: 0 2.5px 2.5px 0;
       transform: translateY(-1px) rotate(45deg); }
     .ck input:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); outline-offset: 2px; }
+    .btns.paar + .btns { margin-top: 8px; }
+    .btns.paar > .btn { padding-left: 10px; padding-right: 10px; }   /* zo passen ze ook op een telefoon naast elkaar */
     .btns + .flash { margin-top: 8px; }
     .btn.locked { background: var(--msh-field); color: var(--secondary-text-color); cursor: default; }
     .hint { font-size: 12.5px; color: var(--secondary-text-color); line-height: 1.4; }
