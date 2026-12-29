@@ -314,12 +314,12 @@ async def test_new_rates_come_in_by_themselves(recorder_mock, hass, admin, aiocl
     assert [x["opslag_inkoop"] for x in c.contracten] == [0.02]
 
 
-async def test_switched_off_nothing_changes(recorder_mock, hass, admin, aioclient_mock, freezer, hass_storage):
+async def test_switched_off_the_contract_stays_but_grid_and_tax_follow(recorder_mock, hass, admin, aioclient_mock, freezer, hass_storage):
     hass_storage.update(_bewaard(_contract(), opslagen=True))
     with patch.dict(CATALOG, NIEUW):
         e, _ = await _start(hass, freezer, aioclient_mock, costs=True, auto_tariffs=False, **DYNAMISCH)
     c = e.runtime_data.contracten
-    assert c.contracten == [_contract()] and round(c.overig.netbeheer(date(2026, 12, 27)), 2) == 39.65
+    assert c.contracten == [_contract()] and c.overig.netbeheer(date(2026, 12, 27)) == 50 and c.overig.vermindering(date(2026, 12, 27)) == 55
 
 
 async def test_unreadable_file_is_not_overwritten(recorder_mock, hass, admin, aioclient_mock, freezer, hass_storage):
