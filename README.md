@@ -444,10 +444,10 @@ Wanneer het scherm aan moet zijn, verschilt per huis. Dat regel je met een eigen
 | Goedkoopste / Duurste N uur, Nu in goedkoopste / duurste N uur | sensor, binary_sensor | zie [blokken](#goedkoopste-en-duurste-blokken-in-automations) |
 | Prijzen morgen bekend | binary_sensor | |
 | Zon verwacht boven drempel | binary_sensor | attributen `periodes` en `per_uur`; bestaat ook zonder dynamische prijzen |
-| Leverancier stroomprijs, Prijs per uur of kwartier, Grafiek op Start, Groene en rode blokken kiezen | select | |
-| Inkoopopslag, Terugleveropslag, Btw stroomprijs, Zon-drempel | number | opslagen in ct/kWh incl. btw; zon-drempel standaard 1000 W |
-| Btw over teruglevering, Kleurenblind-vriendelijke kleuren | switch | |
-| Tarieven van Mijn Slim Huis invullen, Blokschema opnieuw plannen, Dynamische prijzen ophalen bij mijnslimhuis.nl | button | de laatste alleen op de apparaatpagina |
+| Grafiek op Start, Groene en rode blokken kiezen | select | |
+| Zon-drempel | number | standaard 1000 W |
+| Kleurenblind-vriendelijke kleuren | switch | |
+| Blokschema opnieuw plannen, Dynamische prijzen ophalen bij mijnslimhuis.nl | button | de laatste alleen op de apparaatpagina |
 
 **Kwartieren** (bij iedereen met een slimme meter)
 
