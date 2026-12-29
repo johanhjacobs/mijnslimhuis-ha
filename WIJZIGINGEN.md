@@ -16,12 +16,13 @@ beta en van de officiële versie. Per wijziging meteen een regel erbij. Na een o
 
 - **Twee vinkjes op Systeem.** Met **Dynamische stroomprijzen tonen** zie je de stroomprijs van nu en straks. Met **Kosten tonen** zie je wat je stroom per dag, maand en jaar kost. Je ziet alleen wat je daarvoor moet invullen.
 - **Alleen stroomprijzen?** Kies je leverancier en controleer de opslagen, zonder datums. De knop **Tarieven invullen** haalt de nieuwste tarieven op.
-- **Ook kosten?** Dan vul je alles in bij Stroomcontract, met ingangsdatum. Je stroomprijs rekent daar dan ook mee. Kies je dynamische leverancier uit de lijst, dan vullen we de opslagen en de vaste leveringskosten in. Aanpassen kan altijd.
+- **Ook kosten?** Dan vul je alles in bij Kosten op Systeem, met ingangsdatum. Je stroomprijs rekent daar dan ook mee. Kies je dynamische leverancier uit de lijst, dan vullen we de opslagen en de vaste leveringskosten in. Aanpassen kan altijd.
 - **De twee delen staan los van elkaar.** Zet je Kosten uit, dan rekent je stroomprijs weer met wat je bij Stroomprijzen had ingevuld. Je contract blijft bewaard.
 - **Stap je over? Zet het nieuwe contract er alvast in met de ingangsdatum.** De stroomprijs en je kosten wisselen die dag vanzelf mee.
 - Kosten tonen kan nu ook als de slimme meter nog niet gekoppeld is. Je contract kun je dan al invullen.
 - Kosten staat in de zijbalk nu boven Systeem. Heb je zelf een andere volgorde gekozen, dan blijft die zo.
 - Op Systeem heeft Slimme regels een eigen blok onderaan. Alles over prijzen en kosten staat zo bij elkaar.
+- Het blok Stroomcontract op Systeem heet nu Kosten. Wat daar Contract heette, heet nu Energieleverancier.
 - Wat je al had ingevuld, blijft bewaard.
 
 ### Kosten

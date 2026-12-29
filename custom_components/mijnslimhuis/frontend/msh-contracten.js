@@ -1,4 +1,4 @@
-// Mijn Slim Huis: blok Stroomcontract op Systeem. De bewoner vult hier per ingangsdatum zijn tarieven in, of kiest zijn
+// Mijn Slim Huis: blok Kosten op Systeem. De bewoner vult hier per ingangsdatum zijn tarieven in, of kiest zijn
 // dynamische leverancier uit de lijst van mijnslimhuis.nl. Alleen als Kosten aan staat. De stroomprijzen en het dashboard Kosten rekenen daarmee
 // (contracten.py). Een nieuw tarief is een nieuwe regel, dus oude kosten blijven staan.
 // Daaronder Netbeheer: alleen kiezen welke netbeheerder je hebt, en vanaf wanneer (verhuisd). En Belasting, alleen om te zien.
@@ -280,18 +280,18 @@ class MshContracten extends LitElement {
   render() {
     const d = this._d;
     if (!d) return nothing;
-    if (d.fout) return html`<section class="box"><h2>Stroomcontract</h2><p class="hint let">Lukt niet: ${d.fout}</p></section>`;
+    if (d.fout) return html`<section class="box"><h2>Kosten</h2><p class="hint let">Lukt niet: ${d.fout}</p></section>`;
     const lijst = [...d.contracten].reverse(), net = [...d.netbeheer].reverse();
     const dyn = d.contracten.some((c) => c.soort === "dynamisch");
-    return html`<section class="box"><h2>Stroomcontract</h2>
+    return html`<section class="box"><h2>Kosten</h2>
       <p class="hint">${d.dynamisch_aan ? "Hiermee rekenen we je stroomprijs en je kosten uit." : "Hiermee rekent Kosten uit wat je stroom kost."}
         Verandert er iets, voeg dan een regel toe met de nieuwe datum. Eerdere dagen houden zo hun eigen tarief.</p>
-      <h3>Contract</h3>
+      <h3>Energieleverancier</h3>
       ${this._f ? this._formulier() : html`
         <p class="hint">Wat je leverancier bepaalt. Nieuwe regel als je tarief verandert of je overstapt.</p>
         ${d.dynamisch_aan && !dyn ? html`<p class="hint">Je hebt nog geen dynamisch contract ingevuld. Zolang rekent je stroomprijs met wat er bij Stroomprijzen stond.</p>` : nothing}
         ${lijst.map((c, i) => this._regel(c, i, lijst))}
-        <div class="btns"><button class="btn" @click=${() => this._open(null)}><ha-icon icon="mdi:plus"></ha-icon>${lijst.length ? "Nieuw tarief of contract" : "Contract invullen"}</button></div>`}
+        <div class="btns"><button class="btn" @click=${() => this._open(null)}><ha-icon icon="mdi:plus"></ha-icon>${lijst.length ? "Nieuw tarief of contract" : "Energieleverancier invullen"}</button></div>`}
       <slot></slot>
       <h3>Netbeheer</h3>
       ${this._n ? this._formNetbeheer() : html`
@@ -301,7 +301,7 @@ class MshContracten extends LitElement {
       <h3>Belasting</h3>
       <p class="hint">Stelt de overheid vast, voor elk huis gelijk. Dit gaat vanzelf.</p>
       ${this._overheid()}
-      <div class="btns"><button class="btn quiet" @click=${() => navigate("/slimhuis-kosten")}><ha-icon icon="mdi:currency-eur"></ha-icon>Naar Kosten</button></div>
+      <div class="btns"><button class="btn quiet" @click=${() => navigate("/slimhuis-kosten")}><ha-icon icon="mdi:currency-eur"></ha-icon>Naar dashboard Kosten</button></div>
     </section>`;
   }
 

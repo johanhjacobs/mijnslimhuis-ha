@@ -102,7 +102,7 @@ class MshKostenCard extends LitElement {
 
   /** Bij de installatie is de slimme meter er vaak nog niet. */
   _leeg() {
-    return this._data.meter ? "Hier zijn nog geen metingen van." : "Je kosten komen hier zodra de slimme meter gekoppeld is. Je contract kun je alvast invullen op Systeem.";
+    return this._data.meter ? "Hier zijn nog geen metingen van." : "Je kosten komen hier zodra de slimme meter gekoppeld is. Je energieleverancier kun je alvast invullen op Systeem.";
   }
 
   _cijfers(t) {
@@ -126,7 +126,7 @@ class MshKostenCard extends LitElement {
     const buiten = bekend(t) && !(oud && t.voor_contract) ? `${kwh(t.inkoop_zonder)} kWh inkoop telt niet mee.` : "";
     const zonder = t.zonder_tarief - t.voor_contract;
     // zonder contract rekenen we met de bewaarde dynamische prijzen: bij een vast of variabel contract klopt dat niet
-    if (!d.contracten && !oud) uit.push(html`<b>${bekend(t) ? "Gerekend met dynamische prijzen, zonder vaste kosten." : "Nog geen prijzen."}</b> ${knop("Vul je contract in")}`);
+    if (!d.contracten && !oud) uit.push(html`<b>${bekend(t) ? "Gerekend met dynamische prijzen, zonder vaste kosten." : "Nog geen prijzen."}</b> ${knop("Vul je energieleverancier in")}`);
     if (t.voor_contract && !oud) uit.push(html`<b>Geen contract vóór ${datum(d.vanaf)}.</b> ${buiten} ${knop("Vorig contract toevoegen")}`);
     else if (zonder && (d.contracten || (bekend(t) && !oud))) uit.push(html`<b>Geen prijs van ${uren(zonder)}.</b> ${buiten}
       ${d.opslag_leeg ? knop("Vul je opslagen in") : nothing}`);

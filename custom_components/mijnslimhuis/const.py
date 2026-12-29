@@ -14,7 +14,7 @@ PHASE_FUSES = ["25", "35"]
 DEFAULT_PHASE_FUSE = "25"
 DEFAULT_ADMIN_USER = "admin"
 CONF_SMART_RULES = "smart_rules"            # slimme regels: in ontwikkeling, standaard uit
-CONF_COSTS = "costs"                        # dashboard Kosten en blok Stroomcontract: standaard uit
+CONF_COSTS = "costs"                        # dashboard Kosten en blok Kosten: standaard uit
 CONF_AUTO_TARIFFS = "auto_tariffs"          # nieuwe tarieven van mijnslimhuis.nl vanzelf laten ingaan: standaard aan
 CONF_KIOSK = "kiosk"                        # tablet aan de muur: in ontwikkeling, standaard uit
 

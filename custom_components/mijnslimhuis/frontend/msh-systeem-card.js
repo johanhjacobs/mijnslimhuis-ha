@@ -316,7 +316,7 @@ class MshSysteemCard extends LitElement {
         <div class="ghd">Stroomprijzen en kosten</div>
         ${this._check(c.dynamic_price, "Dynamische stroomprijzen tonen", dynOn ? ""
           : "Heb je een dynamisch contract? Zet dit aan voor de actuele stroomprijs op Start en een eigen dashboard Stroomprijzen.", "mdi:cash-clock")}
-        ${this._check(c.costs, "Kosten tonen", c.contracten ? "Dashboard Kosten in de zijbalk. Alles over je tarieven staat bij Stroomcontract."
+        ${this._check(c.costs, "Kosten tonen", c.contracten ? "Dashboard Kosten in de zijbalk. Je tarieven staan hieronder bij Kosten."
           : "Wat je stroom per dag, maand en jaar kost. Je vult dan je hele contract in, met ingangsdatum.", "mdi:currency-eur")}
         ${dynOn && !c.contracten ? html`
           <div class="ghd">Leverancier en opslagen</div>
