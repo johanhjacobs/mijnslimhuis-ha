@@ -23,8 +23,8 @@ const VAAT = { bezig: "Bezig", groen: "Start", inkoop_negatief: "Start", wacht: 
 /** Uitleg bij de kleuren van de tijdlijnen, in deze volgorde. */
 const UITLEG = { groen: "goedkoop, aan", gewoon: "gewoon", rood: "duur, uit of minder", wacht: "wacht", inkoop: "inkoop onder nul", verkoop: "verkoop onder nul" };
 /** Thuisbatterij, in de woorden van de bewoner: wat hij in een stuk van het plan doet. */
-const PLAN = { laden: "Laden op goedkope stroom", bewaren: "Bewaren voor duurdere uren", huis: "Je huis draait op de batterij",
-  zelf: "Zon opslaan, en je huis helpen", leeg: "Leeg, wacht op goedkope stroom" };
+const PLAN = { laden: ["Laden", "Met goedkope stroom"], bewaren: ["Bewaren", "Voor duurdere uren"], huis: ["Ontladen", "Voor je huis"],
+  zelf: ["Laden en ontladen", "Zon die over is gaat erin, je huis haalt het eruit."], leeg: ["Leeg", "Wacht op goedkope stroom"] };
 const REGELT = { uit: ["Mijn Slim Huis regelt de batterijen niet", ""], regelt: ["Mijn Slim Huis regelt de batterijen", ""],
   start: ["Mijn Slim Huis begint met regelen", ""], meter_weg: ["De batterijen staan stil", "De slimme meter meldt niets. Zodra hij er weer is, gaat het regelen vanzelf verder."],
   accu_weg: ["Mijn Slim Huis regelt, maar mist een batterij", "Controleer of de batterij aan staat en wifi heeft."],
@@ -324,7 +324,7 @@ class MshRegelsCard extends LitElement {
       if (vorig?.stand === d.stand) { vorig.t = d.t; vorig.pct = d.pct; } else if (uit.length && ["bewaren", "leeg"].includes(d.stand) && d.t - d.v <= 5400000 && d !== deel[deel.length - 1]) vorig.t = d.t; else uit.push({ ...d });
     }
     return html`<div class="plan">${uit.map((d, i) => html`<div class="stuk"><i class=${["bewaren", "leeg"].includes(d.stand) ? "leeg" : ""} style="background:${this._accuKleur(d.stand)}"></i>
-      <span class="tijd">${i === 0 ? `Tot ${eind(d.t)}` : `${f.hm(d.v)}–${eind(d.t)}`}</span><span class="grow">${PLAN[d.stand]}${d.stand === "laden" ? `, tot ${d.pct}%` : ""}</span></div>`)}</div>`;
+      <span class="tijd">${i === 0 ? `Tot ${eind(d.t)}` : `${f.hm(d.v)}–${eind(d.t)}`}</span><span class="grow">${PLAN[d.stand][0]}<div class="hint">${PLAN[d.stand][1]}${d.stand === "laden" ? `, tot ${d.pct}%` : ""}</div></span></div>`)}</div>`;
   }
   _accuVeld(id, i) {
     const st = this._st(id);
@@ -351,10 +351,10 @@ class MshRegelsCard extends LitElement {
   /** Wat de batterijen nu samen doen, uit de meting: [kop, uitleg, kleur]. */
   _accuNu(d) {
     const w = (d.batterijen || []).reduce((s, b) => s + (b.bereikbaar ? b.vermogen || 0 : 0), 0);
-    if (w > 15) return ["Je huis draait op de batterij", `${Math.round(w)} W komt nu uit de batterij${d.duur ? ", want stroom is duur" : ""}.`, "huis"];
-    if (w < -15 && d.mag === "laden") return ["Laadt op goedkope stroom", `Met ${Math.round(-w)} W. Je huis gebruikt het straks, als stroom duurder is.`, "laden"];
-    if (w < -15) return ["Slaat zonnestroom op", `Met ${Math.round(-w)} W. Je huis gebruikt het later zelf.`, "zelf"];
-    if (d.mag === "bewaren") return ["Bewaart stroom voor straks", "Later vandaag is stroom duurder. Dan gebruikt je huis de batterij.", ""];
+    if (w > 15) return ["Ontladen", `Je huis krijgt nu ${Math.round(w)} W uit de batterij${d.duur ? ", want stroom is duur" : ""}.`, "huis"];
+    if (w < -15 && d.mag === "laden") return ["Laden met goedkope stroom", `Er gaat nu ${Math.round(-w)} W in. Je huis gebruikt het straks, als stroom duurder is.`, "laden"];
+    if (w < -15) return ["Laden met zon", `Er is nu ${Math.round(-w)} W zon over. ${d.mag === "bewaren" ? "Je huis gebruikt het straks, als stroom duurder is." : "Vraagt je huis meer dan de zon geeft, dan gaat de batterij ontladen."}`, "zelf"];
+    if (d.mag === "bewaren") return ["Bewaren", "Later vandaag is stroom duurder. Dan gebruikt je huis de batterij.", ""];
     return ["Staat klaar", "Er is nu geen zon over en de batterij hoeft niet te helpen.", ""];
   }
   /** Voor de beheerder: techniek, overnemen of teruggeven en de instellingen. Dichtgeklapt zolang alles gewoon loopt. */
@@ -383,7 +383,7 @@ class MshRegelsCard extends LitElement {
     const deel = this._accuDelen(a.verloop), accus = r.batterijen || [];
     const teksten = accus.length === 1 && accus[0].merk ? MARSTEK : REGELT, kwijt = teksten === MARSTEK && regelt.state === "accu_weg";
     const [kop, uitleg, wat] = kwijt ? ["Geen contact met de batterij", "Mijn Slim Huis kan de batterij nu niet regelen. Zodra er weer contact is, gaat het vanzelf verder.", ""] : loopt ? this._accuNu(r) : actief ? [...teksten[regelt.state], ""]
-      : [st && st.state !== "onbekend" ? `Zou nu: ${PLAN[deel[0]?.stand || st.state].toLowerCase()}` : "Thuisbatterij", "Mijn Slim Huis stuurt de batterij nog niet aan.", ""];
+      : [st && st.state !== "onbekend" ? `Zou nu: ${PLAN[deel[0]?.stand || st.state][0].toLowerCase()}` : "Thuisbatterij", "Mijn Slim Huis stuurt de batterij nog niet aan.", ""];
     const mis = ["accu_weg", "anders"].includes(regelt?.state) ? teksten[regelt.state] : null;
     const euro = (x) => `€\u00a0${x.toFixed(2).replace(".", ",")}`, kwh = (x) => `${String(x).replace(".", ",")}\u00a0kWh`, vol = a.laadniveau ?? (accus.length === 1 ? accus[0].laadniveau : null);
     const doet = (b) => (!b.bereikbaar ? "niet bereikbaar" : Math.abs(b.vermogen) < 15 ? "staat stil" : `${b.vermogen > 0 ? "levert" : "laadt"} ${Math.abs(b.vermogen)} W`);
@@ -394,6 +394,7 @@ class MshRegelsCard extends LitElement {
       ${mis ? html`<div class="alert warn"><ha-icon icon="mdi:alert-outline"></ha-icon><span><b>${mis[0]}.</b> ${mis[1]}</span></div>` : nothing}
       ${accus.length > 1 ? html`<div class="accus">${accus.map((b) => html`<div><span class="grow">${b.naam}</span><span class="doet">${doet(b)}</span><span class="niveau"><i style="width:${b.laadniveau ?? 0}%"></i></span><b>${b.laadniveau ?? "?"}%</b></div>`)}</div>` : nothing}
       ${!st || kwijt ? nothing : html`<div class="part"><h3>Het plan</h3>${deel.length ? html`${this._accuBalk(deel, a.zonuren)}${this._accuLijst(deel)}
+        ${a.zon > 0 ? html`<p class="waarom">Zon die over is, gaat er altijd in, tot de batterij vol is.</p>` : nothing}
         <p class="waarom">${a.uit_net > 0 ? `Goedkoop laden (${kwh(a.uit_net)}) scheelt je ongeveer ${euro(a.voordeel)}.` : `Dit scheelt je ongeveer ${euro(a.voordeel)}.`}</p>`
         : html`<p class="waarom">${a.tot ? "Stroom is de komende uren bijna overal even duur, dus extra laden loont niet. De batterij bewaart zon die over is en helpt je huis." : a.tekst}</p>`}
         ${a.zon > 0 ? html`<div class="stuk zonnig"><i style="background:${SUN}"></i><span class="grow">Zon (schatting): ongeveer ${kwh(a.zon)}<div class="hint">${this._accuZon(a, deel, kwh)}</div></span></div>` : nothing}
