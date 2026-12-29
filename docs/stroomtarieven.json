@@ -77,6 +77,26 @@
     "2026": 0.11085,
     "2027": 0.10648
   },
+  "netbeheer_toelichting": "Netbeheerkosten stroom in euro per jaar, inclusief btw, per ingangsdatum, netbeheerder en aansluiting (tot en met). Alles samen voor een bemeten aansluiting: vastrecht transport, capaciteitstarief, periodieke aansluitvergoeding en meettarief. Bron: tariefbladen kleinverbruik van de netbeheerders, 29 december 2026. Nieuwe tarieven met hun ingangsdatum erbij zetten en oude laten staan. Vermindering energiebelasting: per aansluiting per jaar, inclusief btw.",
+  "netbeheer": {
+    "2026-01-01": {
+      "coteq": {"1x10": 135.42, "3x25": 456.35, "3x35": 1951.92, "3x50": 2869.68, "3x63": 3801.79, "3x80": 4735.05},
+      "enexis": {"1x10": 152.55, "3x25": 475.83, "3x35": 1971.04, "3x50": 2894.79, "3x63": 3818.51, "3x80": 4742.22},
+      "liander": {"1x10": 162.7, "3x25": 478.04, "3x35": 1936.15, "3x50": 2837.12, "3x63": 3746.56, "3x80": 4647.53},
+      "rendo": {"1x10": 161.35, "3x25": 444.96, "3x35": 1777.5, "3x50": 2587.84, "3x63": 3398.18, "3x80": 4208.52},
+      "stedin": {"1x10": 167.86, "3x25": 476.76, "3x35": 1924.28, "3x50": 2806.85, "3x63": 3689.42, "3x80": 4572.0},
+      "westland": {"1x10": 162.33, "3x25": 500.2, "3x35": 2049.53, "3x50": 3048.85, "3x63": 4025.66, "3x80": 4996.95}
+    },
+    "2027-01-01": {
+      "coteq": {"1x10": 132.65, "3x25": 465.1, "3x35": 2003.45, "3x50": 2955.62, "3x63": 3912.58, "3x80": 4873.32},
+      "enexis": {"1x10": 164.91, "3x25": 550.16, "3x35": 2329.57, "3x50": 3430.34, "3x63": 4531.06, "3x80": 5631.79},
+      "liander": {"1x10": 177.45, "3x25": 582.45, "3x35": 2451.95, "3x50": 3609.08, "3x63": 4775.47, "3x80": 5932.6},
+      "rendo": {"1x10": 180.28, "3x25": 499.6, "3x35": 1999.76, "3x50": 2912.1, "3x63": 3824.44, "3x80": 4736.78},
+      "stedin": {"1x10": 190.53, "3x25": 556.86, "3x35": 2272.97, "3x50": 3319.61, "3x63": 4366.27, "3x80": 5412.92},
+      "westland": {"1x10": 161.01, "3x25": 493.29, "3x35": 2016.91, "3x50": 2999.19, "3x63": 3959.66, "3x80": 4914.79}
+    }
+  },
+  "vermindering_energiebelasting": {"2026-01-01": 628.96, "2027-01-01": 628.69},
   "standaard": {
     "inkoopopslag": 0.02,
     "terugleveropslag": 0.0,

@@ -15,6 +15,7 @@ DEFAULT_PHASE_FUSE = "25"
 DEFAULT_ADMIN_USER = "admin"
 CONF_SMART_RULES = "smart_rules"            # slimme regels: in ontwikkeling, standaard uit
 CONF_COSTS = "costs"                        # dashboard Kosten en blok Stroomcontract: standaard uit
+CONF_AUTO_TARIFFS = "auto_tariffs"          # nieuwe tarieven van mijnslimhuis.nl vanzelf laten ingaan: standaard aan
 CONF_KIOSK = "kiosk"                        # tablet aan de muur: in ontwikkeling, standaard uit
 
 # Dynamische stroomprijs (Nord Pool, NL)
@@ -42,7 +43,7 @@ DEFAULT_PRICE_MARKUP = 0.02
 DEFAULT_PRICE_MARKUP_SELL = 0.0
 DEFAULT_PRICE_VAT = 21.0
 DEFAULT_PRICE_VAT_SELL = False          # na salderen (2027) betalen leveranciers de kale prijs
-DEFAULT_ENERGY_TAX = {2026: 0.11085}         # energiebelasting per kWh incl. btw, per jaar
+DEFAULT_ENERGY_TAX = {2026: 0.11085, 2027: 0.10648}   # energiebelasting per kWh incl. btw, per jaar
 STROOMTARIEVEN_URL = "https://mijnslimhuis.nl/stroomtarieven.json"
 STROOMTARIEVEN_PAGE = "https://mijnslimhuis.nl/stroomtarieven"   # dezelfde gegevens, leesbaar
 PRICE_SCAN_INTERVAL = timedelta(minutes=30)

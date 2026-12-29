@@ -30,6 +30,7 @@ from homeassistant.util import dt as dt_util
 
 from .blokken import GROEN, KWARTIER, REGELS, ROOD, Planner, eenheden
 from .const import (
+    CONF_AUTO_TARIFFS,
     CONF_BLOCK_RULE,
     CONF_PRICE_AUTO,
     CONF_PRICE_FILLED,
@@ -304,6 +305,8 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
         doorvoeren, maar alleen voor waarden die de klant niet zelf heeft aangepast."""
         entry = self.config_entry
         opts = dict(entry.options)
+        if not opts.get(CONF_AUTO_TARIFFS, True):
+            return
         supplier = opts.get(CONF_PRICE_SUPPLIER, SUPPLIER_OWN)
         if supplier == SUPPLIER_OWN or not self.catalog.catalog.supplier(supplier, local_today()):
             return

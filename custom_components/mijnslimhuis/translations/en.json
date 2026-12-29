@@ -276,6 +276,9 @@
       "smart_rules": {
         "name": "Use smart rules"
       },
+      "auto_tariffs": {
+        "name": "Update rates automatically"
+      },
       "costs": {
         "name": "Show costs"
       },

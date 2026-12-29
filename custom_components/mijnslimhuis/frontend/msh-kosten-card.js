@@ -109,7 +109,7 @@ class MshKostenCard extends LitElement {
         : t.voor_contract ? `, vanaf ${datum(this._data.vanaf)}` : ""}</span><span class="big">${weet ? euro(Math.abs(netto(t))) : "–"}</span></div>
       ${vak(BUY, "Inkoop", euro(t.inkoop_eur), `${kwh(kwhBij(t, "inkoop"))} kWh`)}
       ${vak(SELL, "Verkoop", euro(-t.verkoop_eur), `${kwh(kwhBij(t, "verkoop"))} kWh`)}
-      ${vak(VASTE, "Vaste kosten", euro(t.vast_eur), t.vast_eur ? "na belastingkorting" : "niet ingevuld")}
+      ${vak(VASTE, "Vaste kosten", euro(t.vast_eur), t.zonder_netbeheer ? "zonder netbeheerkosten" : t.vast_eur ? "na belastingkorting" : "niet ingevuld")}
     </div>`;
   }
 

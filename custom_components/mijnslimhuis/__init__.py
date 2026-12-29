@@ -104,6 +104,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
         entry.runtime_data.kwartieren.async_start()
         entry.runtime_data.kosten = Kosten(hass, entry, entry.runtime_data.kwartieren)
         await entry.runtime_data.kosten.async_load()
+        await entry.runtime_data.kosten.async_start()
     if slim and accus(entry):
         entry.runtime_data.accusturing = AccuSturing(hass, entry, hub)
         await entry.runtime_data.accusturing.async_start()

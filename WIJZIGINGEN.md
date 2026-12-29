@@ -8,3 +8,13 @@ beta en van de officiële versie. Per wijziging meteen een regel erbij. Na een o
 - Toevoegen kan de beheerder op de pagina van de integratie, met **Grootverbruiker toevoegen**. Kies het soort apparaat en de sensoren die je hebt; alleen het vermogen of de status is nodig. Kies je allebei, dan gaat de status voor: een vaatwasser is pas klaar als hij dat zelf zegt.
 - Kiosk: in het prijsverloop is elk uur nu één aaneengesloten stuk, met alleen ruimte tussen de uren.
 - Kiosk: staan er meer grootverbruikers aan dan er naast elkaar passen, dan zie je de grootste. De strook wisselt niet steeds, en als er een apparaat wisselt, schuift het rustig in beeld. Het icoon en de tekst blijven op hun plek als het wattage langer of korter wordt. De kop met de klok is kleiner, dus er is meer ruimte voor de rest.
+
+### Kosten
+
+- **Netbeheer en belasting staan nu apart van je contract.** In het contract staat alleen nog wat je leverancier bepaalt. Bij een overstap hoef je je netbeheerkosten en belastingkorting dus niet opnieuw in te vullen.
+- **Kies je netbeheerder** (Coteq, Enexis, Liander, RENDO, Stedin of Westland Infra) en je aansluiting, dan vullen we de netbeheerkosten van 2026 en 2027 vanzelf in. Had je nog niets ingevuld, dan staat Enexis er alvast; dat kun je altijd wijzigen. Zelf een bedrag invullen kan ook. De belastingkorting en de energiebelasting staan er al.
+- **Tarieven automatisch bijwerken.** Nieuwe tarieven van je leverancier, je netbeheerder en de belasting gaan vanzelf in op hun datum, ook zonder update. Wat je zelf hebt ingevuld en vaste contracten blijven zoals ze zijn. Dit staat standaard aan; op Systeem kun je het uitzetten.
+- Alles heeft een ingangsdatum. Verandert er iets of verhuis je, dan blijven de kosten van eerder met de oude bedragen berekend.
+- Bij een vast of variabel contract vul je de prijs per kWh in zonder energiebelasting. Die komt er vanzelf bij, elk jaar met het juiste bedrag. Je ziet meteen wat het samen is.
+- **Had je al een contract ingevuld?** Dat wordt vanzelf omgezet, je hoeft niets opnieuw in te vullen. Staan je netbeheerkosten er als "Zelf ingevuld", kies dan één keer je netbeheerder. Dan gaan ook die bedragen voortaan vanzelf mee.
+- Waren je netbeheerkosten of je belastingkorting nog leeg? Die tellen nu mee, ook over eerdere dagen. Je vaste kosten kunnen daardoor anders zijn dan eerst.
