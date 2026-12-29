@@ -104,7 +104,7 @@ def build_systeem(r: Resolver, admin_id: str | None, phases: Phases = Phases(),
         "type": f"custom:{SYSTEEM_CARD}", "admin_id": admin_id, "versie": versie,
         "logo": f"{CARDS_URL}/logo.svg", "logo_dark": f"{CARDS_URL}/logo-donker.svg", "help_mail": HELP_MAIL,
         "phases_found": len(phases.items), "phases_disabled": phases.disabled,
-        # Kosten aan: het blok Stroomcontract, waar alles in staat. Uit: leverancier en opslagen bij de stroomprijzen
+        # Kosten aan: het blok Kosten, waar alles in staat. Uit: leverancier en opslagen bij de stroomprijzen
         "costs": r("switch", "msh_switch_costs"), "contracten": kosten,
         **ids("switch", remote_access="msh_switch_remote_access", show_admin="msh_switch_show_admin_fields",
               auto_updates="msh_switch_auto_updates", auto_tariffs="msh_switch_auto_tariffs", show_house="msh_switch_show_house_power",
