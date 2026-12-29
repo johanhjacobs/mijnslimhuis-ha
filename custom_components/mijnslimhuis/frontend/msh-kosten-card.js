@@ -124,7 +124,7 @@ class MshKostenCard extends LitElement {
     if (!d.contracten && !oud) uit.push(html`<b>${bekend(t) ? "Gerekend met dynamische prijzen, zonder vaste kosten." : "Nog geen prijzen."}</b> ${knop("Vul je contract in")}`);
     if (t.voor_contract && !oud) uit.push(html`<b>Geen contract vóór ${datum(d.vanaf)}.</b> ${buiten} ${knop("Vorig contract toevoegen")}`);
     else if (zonder && (d.contracten || (bekend(t) && !oud))) uit.push(html`<b>Geen prijs van ${uren(zonder)}.</b> ${buiten}
-      ${d.contracten && !d.dynamisch_aan ? knop("Dynamische stroomprijzen aanzetten") : nothing}`);
+      ${d.opslag_leeg ? knop("Vul je opslagen in") : nothing}`);
     if (t.ontbreekt) uit.push(html`<b>Geen metingen van ${uren(t.ontbreekt)}.</b> Het bedrag is niet compleet.`);
     return uit.length ? html`<div class="meldingen">${uit.map((m) => html`<div class="alert warn"><ha-icon icon="mdi:information-outline"></ha-icon><span>${m}</span></div>`)}</div>` : nothing;
   }

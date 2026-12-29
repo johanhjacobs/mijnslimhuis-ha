@@ -24,10 +24,12 @@ from .dashboards import async_remove_dashboards, async_setup_dashboards
 from .hub import MshHub
 from .laadadvies import LaadAdviseur, geschikt
 from .kiosk import async_complete_options, async_had_kiosk, async_setup_kiosk_acties, async_setup_kiosk_ws, async_start_wekker
+from .contracten import Contracten, async_setup_contracten_ws
 from .kosten import Kosten, async_setup_kosten_ws
 from .kwartieren import Kwartieren, async_setup_kwartieren_actie
 from .nordpool import async_setup_nordpool
 from .prices import PriceCoordinator
+from .tarieven import CatalogManager
 from .ingrijpen import async_setup_ingrijpen
 from .regelaar import Regelaar, async_alles_terug, store
 from .sidebar import async_apply_default_sidebar, async_setup_sidebar_ws
@@ -47,13 +49,14 @@ class MshData:
     coordinator: SystemCoordinator
     access: AccessManager
     updater: UpdateManager
+    contracten: Contracten                             # stroomcontracten en netbeheer van de klant
     prices: PriceCoordinator | None = None
     regelaar: Regelaar | None = None                   # slimme regels, None als de optie uit staat
     nazorg: Regelaar | None = None                     # optie net uitgezet: alles terug naar gewoon
     laadadvies: LaadAdviseur | None = None             # thuisbatterij, het laadplan
     accusturing: AccuSturing | None = None             # gekoppelde batterijen; regelt pas na overnemen
     kwartieren: Kwartieren | None = None               # kWh en prijs per kwartier bewaren
-    kosten: Kosten | None = None                       # contracten van de klant en wat de stroom kost
+    kosten: Kosten | None = None                       # wat de stroom kost
 
 
 type MshConfigEntry = ConfigEntry[MshData]
@@ -65,6 +68,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async_setup_accu_ws(hass)
     async_setup_kwartieren_actie(hass)
     async_setup_kosten_ws(hass)
+    async_setup_contracten_ws(hass)
     return True
 
 
@@ -88,9 +92,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
         hass, entry, hub.collect_updates, lambda: bool((coordinator.data or {}).get("restart_required"))
     )
     await updater.async_start()
+    contracten = Contracten(hass, entry, CatalogManager(hass))
+    await contracten.async_load()
+    contracten.async_start()
     prices: PriceCoordinator | None = None
     if entry.options.get(CONF_DYNAMIC_PRICE):
-        prices = PriceCoordinator(hass, entry)
+        prices = PriceCoordinator(hass, entry, contracten)
         await prices.async_setup()
         # Geen first_refresh: ontbreekt Nord Pool even, dan moet de rest gewoon starten.
         await prices.async_refresh()
@@ -98,13 +105,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: MshConfigEntry) -> bool:
     if slim or (await store(hass).async_load() or {}).get("regels"):
         regelaar = Regelaar(hass, entry, hub, prices, mag=slim)
         await regelaar.async_start()
-    entry.runtime_data = MshData(hub, coordinator, access, updater, prices, regelaar if slim else None, None if slim else regelaar)
+    entry.runtime_data = MshData(hub, coordinator, access, updater, contracten, prices, regelaar if slim else None, None if slim else regelaar)
     if "recorder" in hass.config.components:
         entry.runtime_data.kwartieren = Kwartieren(hass, entry, hub, prices)
         entry.runtime_data.kwartieren.async_start()
-        entry.runtime_data.kosten = Kosten(hass, entry, entry.runtime_data.kwartieren)
-        await entry.runtime_data.kosten.async_load()
-        await entry.runtime_data.kosten.async_start()
+        entry.runtime_data.kosten = Kosten(hass, entry, entry.runtime_data.kwartieren, contracten)
     if slim and accus(entry):
         entry.runtime_data.accusturing = AccuSturing(hass, entry, hub)
         await entry.runtime_data.accusturing.async_start()
