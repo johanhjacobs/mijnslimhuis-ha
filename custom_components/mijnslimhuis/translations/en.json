@@ -32,21 +32,9 @@
       },
       "prices": {
         "title": "Electricity prices",
-        "description": "Choose the customer's supplier to use the markups published by Mijn Slim Huis (kept up to date). Otherwise choose Enter yourself. The market price excludes VAT; the VAT below is added. Markups per kWh include VAT. Energy tax is added automatically. All suppliers and markups are listed at {tarieven_url}.",
+        "description": "Choose what Start shows. The supplier and its markups are filled in under Stroomcontract on the Systeem dashboard. All suppliers and markups are listed on {tarieven_url}.",
         "data": {
-          "price_start_chart": "Chart on Start",
-          "price_supplier": "Supplier",
-          "price_markup": "Purchase markup (own)",
-          "price_markup_sell": "Feed-in markup (own)",
-          "price_vat_sell": "VAT on the market price for feed-in (own)",
-          "price_vat": "VAT",
-          "price_resolution": "Price per hour or per quarter"
-        },
-        "data_description": {
-          "price_markup": "What the supplier adds per kWh on top of the market price, including VAT, excluding energy tax.",
-          "price_markup_sell": "Added per kWh fed in, including VAT. Positive = you get extra, negative = the supplier deducts a fee.",
-          "price_vat": "VAT on the market price, usually 21%.",
-          "price_resolution": "Since October 2025 the market price is per quarter hour. Most suppliers still bill the hourly average. Choosing a supplier sets this to how they bill (mijnslimhuis.nl)."
+          "price_start_chart": "Chart on Start"
         }
       }
     }
@@ -243,9 +231,6 @@
       "show_house_power": {
         "name": "Show house consumption"
       },
-      "price_vat_sell": {
-        "name": "VAT on feed-in"
-      },
       "colourblind": {
         "name": "Colour-blind friendly colours"
       },
@@ -287,22 +272,12 @@
       }
     },
     "select": {
-      "price_supplier": {
-        "name": "Electricity price supplier"
-      },
       "price_start_chart": {
         "name": "Chart on Start",
         "state": {
           "inkoop": "Purchase price",
           "verkoop": "Sell price (feed-in)",
           "beide": "Both"
-        }
-      },
-      "price_resolution": {
-        "name": "Price per hour or quarter",
-        "state": {
-          "uur": "Per hour (hourly average)",
-          "kwartier": "Per quarter hour"
         }
       },
       "block_rule": {
@@ -362,15 +337,6 @@
       }
     },
     "number": {
-      "price_markup": {
-        "name": "Purchase markup"
-      },
-      "price_markup_sell": {
-        "name": "Feed-in markup"
-      },
-      "price_vat": {
-        "name": "Electricity price VAT"
-      },
       "regel_doel_groen": {
         "name": "Temperature at green"
       },
@@ -426,9 +392,6 @@
     },
     "tariffs_unreachable": {
       "message": "Could not fetch the electricity tariffs from mijnslimhuis.nl. The last known tariffs stay in use."
-    },
-    "tariffs_no_supplier": {
-      "message": "Choose your supplier first. With your own markup you enter the markups yourself."
     }
   },
   "selector": {
@@ -437,12 +400,6 @@
         "inkoop": "Purchase price",
         "verkoop": "Sell price (feed-in)",
         "beide": "Both"
-      }
-    },
-    "price_resolution": {
-      "options": {
-        "uur": "Per hour (hourly average)",
-        "kwartier": "Per quarter hour"
       }
     },
     "slim_wanneer": {

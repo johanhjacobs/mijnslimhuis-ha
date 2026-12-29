@@ -19,32 +19,15 @@ from .const import (
     CHART_SELL,
     CONF_ADMIN_USER,
     CONF_DYNAMIC_PRICE,
-    CONF_PRICE_AUTO,
-    CONF_PRICE_FILLED,
-    CONF_PRICE_MARKUP,
-    CONF_PRICE_MARKUP_SELL,
-    CONF_PRICE_RESOLUTION,
     CONF_PRICE_START_CHART,
-    CONF_PRICE_SUPPLIER,
-    CONF_PRICE_VAT,
-    CONF_PRICE_VAT_SELL,
     CONF_SHOW_HOUSE_POWER,
     CONF_TUNNEL_EXTERNAL_CHECK,
     DEFAULT_ADMIN_USER,
-    DEFAULT_PRICE_MARKUP,
-    DEFAULT_PRICE_MARKUP_SELL,
-    DEFAULT_PRICE_VAT,
-    DEFAULT_PRICE_VAT_SELL,
     DOMAIN,
-    RES_HOUR,
-    RES_QUARTER,
     STROOMTARIEVEN_PAGE,
-    SUPPLIER_OWN,
 )
-from .prices import local_today
 from .regel_flow import SlimApparaatFlow
 from .regelaar import SUBENTRY
-from .tarieven import Catalog, CatalogManager, catalog_values, supplier_resolution
 from .verbruiker_flow import VerbruikerFlow
 from .verbruikers import SUBENTRY as SUBENTRY_VERBRUIKER
 
@@ -64,44 +47,14 @@ def _schema(defaults: dict[str, Any]) -> vol.Schema:
     )
 
 
-def _eur(minimum: float) -> selector.NumberSelector:
-    return selector.NumberSelector(selector.NumberSelectorConfig(
-        min=minimum, max=1, step="any", mode=selector.NumberSelectorMode.BOX, unit_of_measurement="€/kWh"))
-
-
-def _price_schema(defaults: dict[str, Any], catalog: Catalog) -> vol.Schema:
-    """Stap 2: leverancier, grafiek op Start, opslagen en btw. Standaardwaarden uit mijnslimhuis.nl."""
-    suppliers = [selector.SelectOptionDict(value=SUPPLIER_OWN, label="Zelf invullen (hieronder)")] + [
-        selector.SelectOptionDict(value=i, label=n) for i, n in catalog.choices().items()
-    ]
-    chosen = defaults.get(CONF_PRICE_SUPPLIER, SUPPLIER_OWN)
-    if chosen not in {o["value"] for o in suppliers}:
-        chosen = SUPPLIER_OWN
-    return vol.Schema(
-        {
-            vol.Optional(CONF_PRICE_START_CHART, default=defaults.get(CONF_PRICE_START_CHART, CHART_BOTH)):
-                selector.SelectSelector(selector.SelectSelectorConfig(
-                    options=[CHART_BUY, CHART_SELL, CHART_BOTH], translation_key=CONF_PRICE_START_CHART,
-                    mode=selector.SelectSelectorMode.LIST)),
-            vol.Optional(CONF_PRICE_SUPPLIER, default=chosen): selector.SelectSelector(
-                selector.SelectSelectorConfig(options=suppliers, mode=selector.SelectSelectorMode.DROPDOWN)),
-            vol.Optional(CONF_PRICE_RESOLUTION, default=defaults.get(CONF_PRICE_RESOLUTION) if defaults.get(
-                CONF_PRICE_RESOLUTION) in (RES_HOUR, RES_QUARTER) else supplier_resolution(catalog, chosen, local_today())):
-                selector.SelectSelector(selector.SelectSelectorConfig(
-                    options=[RES_HOUR, RES_QUARTER], translation_key=CONF_PRICE_RESOLUTION,
-                    mode=selector.SelectSelectorMode.LIST)),
-            vol.Optional(CONF_PRICE_MARKUP, default=defaults.get(
-                CONF_PRICE_MARKUP, catalog.default("inkoopopslag", DEFAULT_PRICE_MARKUP))): _eur(-1),
-            vol.Optional(CONF_PRICE_MARKUP_SELL, default=defaults.get(
-                CONF_PRICE_MARKUP_SELL, catalog.default("terugleveropslag", DEFAULT_PRICE_MARKUP_SELL))): _eur(-1),
-            vol.Optional(CONF_PRICE_VAT_SELL, default=defaults.get(
-                CONF_PRICE_VAT_SELL, catalog.default("btw_teruglevering", DEFAULT_PRICE_VAT_SELL))):
-                selector.BooleanSelector(),
-            vol.Optional(CONF_PRICE_VAT, default=defaults.get(CONF_PRICE_VAT, catalog.default("btw", DEFAULT_PRICE_VAT))):
-                selector.NumberSelector(selector.NumberSelectorConfig(
-                    min=0, max=100, step=0.1, mode=selector.NumberSelectorMode.BOX, unit_of_measurement="%")),
-        }
-    )
+def _price_schema(defaults: dict[str, Any]) -> vol.Schema:
+    """Stap 2: de grafiek op Start. Leverancier en opslagen staan in het stroomcontract, op dashboard Systeem."""
+    return vol.Schema({
+        vol.Optional(CONF_PRICE_START_CHART, default=defaults.get(CONF_PRICE_START_CHART, CHART_BOTH)):
+            selector.SelectSelector(selector.SelectSelectorConfig(
+                options=[CHART_BUY, CHART_SELL, CHART_BOTH], translation_key=CONF_PRICE_START_CHART,
+                mode=selector.SelectSelectorMode.LIST)),
+    })
 
 
 class MijnSlimHuisConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -136,26 +89,10 @@ class MijnSlimHuisOptionsFlow(OptionsFlowWithReload):
             return self.async_create_entry(data=self._options)
         return self.async_show_form(step_id="init", data_schema=_schema(dict(self.config_entry.options)))
 
-    async def _catalog(self) -> Catalog:
-        """De tarieven van mijnslimhuis.nl: van de draaiende integratie, of nu even ophalen."""
-        data = getattr(self.config_entry, "runtime_data", None)
-        manager = data.prices.catalog if data is not None and getattr(data, "prices", None) else None
-        if manager is None:
-            manager = CatalogManager(self.hass)
-            await manager.async_load()
-        await manager.async_refresh(local_today())
-        return manager.catalog
-
     async def async_step_prices(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
-            options = {**self._options, **user_input}
-            if options.get(CONF_PRICE_SUPPLIER, SUPPLIER_OWN) != SUPPLIER_OWN:
-                # leverancier gekozen: diens opslagen overnemen (aanpassen kan daarna op Systeem)
-                values = catalog_values(await self._catalog(), options[CONF_PRICE_SUPPLIER], local_today())
-                auto = dict(options.get(CONF_PRICE_AUTO) or {}) | {options[CONF_PRICE_SUPPLIER]: values}
-                options |= {**values, CONF_PRICE_FILLED: True, CONF_PRICE_AUTO: auto}
-            return self.async_create_entry(data=options)
+            return self.async_create_entry(data={**self._options, **user_input})
         return self.async_show_form(
-            step_id="prices", data_schema=_price_schema(self._options, await self._catalog()), last_step=True,
+            step_id="prices", data_schema=_price_schema(self._options), last_step=True,
             description_placeholders={"tarieven_url": STROOMTARIEVEN_PAGE},
         )

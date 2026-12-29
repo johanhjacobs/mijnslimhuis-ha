@@ -105,14 +105,14 @@ Wat de stroom echt kost, per dag, per maand en per jaar, met elk soort contract.
 
 Standaard uit; de bewoner of het beheer-account zet *Kosten tonen* aan op Systeem. Dan komt Kosten in de zijbalk en het blok *Stroomcontract* op Systeem. De kwartieren worden altijd bewaard, dus wie het later aanzet ziet ook de tijd ervoor.
 
-Tik op een dag voor de kwartieren. Er is een slimme meter (HomeWizard of DSMR) voor nodig, geen dynamisch contract. De bewoner vult bij *Stroomcontract* op Systeem per ingangsdatum zijn contract in: vast of variabel (enkel, of normaal en dal, met terugleververgoeding en terugleverkosten) of dynamisch, met de vaste leveringskosten per maand. Een nieuw tarief is een nieuwe regel, dus eerdere kosten veranderen niet mee. De knop *Tarieven invullen* op Systeem vult ook lege vaste leveringskosten in bij het dynamische contract dat nu geldt.
+Tik op een dag voor de kwartieren. Er is een slimme meter (HomeWizard of DSMR) voor nodig, geen dynamisch contract. De bewoner vult bij *Stroomcontract* op Systeem per ingangsdatum zijn contract in: vast of variabel (enkel, of normaal en dal, met terugleververgoeding en terugleverkosten) of dynamisch (zie [Dynamische stroomprijzen](#dynamische-stroomprijzen)), met de vaste leveringskosten per maand. Een nieuw tarief is een nieuwe regel, dus eerdere kosten veranderen niet mee.
 
 Wat niet van de leverancier afhangt, staat in hetzelfde blok apart onder *Netbeheer en belasting*. Standaard staat daar Enexis, tot en met 3x25A. De bewoner kan een andere netbeheerder kiezen (Coteq, Enexis, Liander, RENDO, Stedin of Westland Infra) en aansluiting, of het bedrag zelf invullen, ook met een ingangsdatum. De belastingkorting en de energiebelasting per kWh zijn al ingevuld. De bedragen staan met hun ingangsdatum in `netbeheer.py`; nieuwe komen vanzelf uit `stroomtarieven.json`. Prijzen per kWh van een vast of variabel contract zijn inclusief btw en zonder energiebelasting. Contracten van 0.23.34 en ouder worden bij de eerste start vanzelf omgezet.
 
-Met *Tarieven automatisch bijwerken* (standaard aan) gaan nieuwe tarieven van mijnslimhuis.nl vanzelf in op hun ingangsdatum, zonder update: opslagen, netbeheerkosten, belasting, en een nieuwe regel in een dynamisch contract als de vaste leveringskosten veranderen. Zelf ingevulde bedragen en vaste contracten blijven staan. Zet een wijziging in `stroomtarieven.json` altijd neer als nieuwe regel met `geldig_vanaf` (leverancier) of een nieuwe datum (netbeheer, vermindering), en laat de oude staan.
+Met *Tarieven automatisch bijwerken* (standaard aan) gaan nieuwe tarieven van mijnslimhuis.nl vanzelf in op hun ingangsdatum, zonder update: netbeheerkosten, belasting, en een nieuwe regel in een dynamisch contract als de opslagen of de vaste leveringskosten van de leverancier veranderen. Zelf ingevulde bedragen en vaste contracten blijven staan. Zet een wijziging in `stroomtarieven.json` altijd neer als nieuwe regel met `geldig_vanaf` (leverancier) of een nieuwe datum (netbeheer, vermindering), en laat de oude staan.
 
 - Normaal en dal komen van de tellers in de meter zelf. Geeft de meter ze niet apart door, dan geldt dal van 23:00 tot 07:00 en in het weekend, en dat staat erbij.
-- Bij een dynamisch contract geldt de prijs die bij elk kwartier bewaard is.
+- Een dynamisch contract rekent met de bewaarde beursprijs van elk kwartier (of het uurgemiddelde) en de opslagen van het contract. Staan er geen opslagen in, dan geldt de prijs die bij het kwartier bewaard is.
 - De balken zijn inkoop, verkoop en vaste kosten; de lijn is wat een dag of maand samen kostte. Bij de vaste kosten is de vermindering energiebelasting (belastingkorting) er al af.
 - Ontbreekt er een contract, een prijs of een meting, dan staat dat bovenaan. Over 2026 vraagt Kosten niet om een contract.
 - Niet meegerekend: gas, salderen (tot 2027) en bonussen van de leverancier.
@@ -179,7 +179,7 @@ De opties van de integratie zijn bedoeld voor beheer. Alles wat de bewoner nodig
 | Huisverbruik tonen | aan | sensor *Huisverbruik* en de tegel op Start |
 | Gebruikersnaam beheer-account | `admin` | het account dat met *Beheer op afstand* op slot gaat |
 | Tunnel van buitenaf controleren | uit | controleert de Cloudflare-tunnel ook van buiten (kan door Cloudflare-regels geblokkeerd worden) |
-| Dynamische stroomprijzen tonen | uit | aangevinkt volgt een tweede stap met leverancier, opslagen, btw, uur of kwartier en de grafiek op Start |
+| Dynamische stroomprijzen tonen | uit | aangevinkt volgt een tweede stap met de grafiek op Start; de leverancier vult de bewoner in bij Stroomcontract op Systeem |
 
 ## Hoe de integratie aan zijn gegevens komt
 
@@ -231,7 +231,9 @@ verkoop = beursprijs [× (1 + btw) als de leverancier btw betaalt] + teruglevero
 - Geen salderen (stopt op 1 januari 2027) en geen vaste kosten.
 - Prijzen worden overal in ct/kWh getoond; de sensoren zelf zijn in EUR/kWh, zoals het Energiedashboard van Home Assistant vraagt.
 
-**Wat de bewoner zelf kiest (op Systeem):** leverancier of *Eigen opslag*, inkoop- en verkoopopslag, btw, btw over verkoop, prijs per uur of per kwartier, wat de strook op Start toont, de zon-drempel en kleurenblind-vriendelijke kleuren. Een leverancier kiezen vult alles in met de waarden van de website; zelf aangepaste waarden blijven staan en worden per leverancier onthouden. Waarden die de bewoner niet heeft aangepast volgen vanzelf de kwartaalupdate. De knop **Tarieven van Mijn Slim Huis invullen** zet alles terug naar de website.
+**Leverancier en opslagen staan in het stroomcontract**, op Systeem bij *Stroomcontract*, met een ingangsdatum. De bewoner kiest zijn leverancier uit de lijst; inkoop- en verkoopopslag, btw over verkoop, prijs per uur of per kwartier en vaste leveringskosten worden dan ingevuld en zijn aan te passen. Staat de leverancier er niet tussen, dan vult de bewoner ze zelf in. Bij een overstap wisselt de stroomprijs vanzelf op de ingangsdatum. Zonder dynamisch contract rekenen we met gemiddelde opslagen. Bedragen die de bewoner niet heeft aangepast volgen de lijst: een nieuw tarief wordt een nieuwe regel in het contract. Tot en met 0.23.35-beta.3 stonden leverancier en opslagen bij Stroomprijzen; die worden bij de eerste start vanzelf overgenomen.
+
+**Bij Stroomprijzen op Systeem** staat alleen nog de weergave: wat de strook op Start toont, hoe de blokken gekozen worden, de zon-drempel en kleurenblind-vriendelijke kleuren.
 
 <details>
 <summary><b>Formaat van stroomtarieven.json</b></summary>
@@ -442,10 +444,10 @@ Wanneer het scherm aan moet zijn, verschilt per huis. Dat regel je met een eigen
 | Goedkoopste / Duurste N uur, Nu in goedkoopste / duurste N uur | sensor, binary_sensor | zie [blokken](#goedkoopste-en-duurste-blokken-in-automations) |
 | Prijzen morgen bekend | binary_sensor | |
 | Zon verwacht boven drempel | binary_sensor | attributen `periodes` en `per_uur`; bestaat ook zonder dynamische prijzen |
-| Leverancier stroomprijs, Prijs per uur of kwartier, Grafiek op Start, Groene en rode blokken kiezen | select | |
-| Inkoopopslag, Terugleveropslag, Btw stroomprijs, Zon-drempel | number | opslagen in ct/kWh incl. btw; zon-drempel standaard 1000 W |
-| Btw over teruglevering, Kleurenblind-vriendelijke kleuren | switch | |
-| Tarieven van Mijn Slim Huis invullen, Blokschema opnieuw plannen, Dynamische prijzen ophalen bij mijnslimhuis.nl | button | de laatste alleen op de apparaatpagina |
+| Grafiek op Start, Groene en rode blokken kiezen | select | |
+| Zon-drempel | number | standaard 1000 W |
+| Kleurenblind-vriendelijke kleuren | switch | |
+| Blokschema opnieuw plannen, Dynamische prijzen ophalen bij mijnslimhuis.nl | button | de laatste alleen op de apparaatpagina |
 
 **Kwartieren** (bij iedereen met een slimme meter)
 

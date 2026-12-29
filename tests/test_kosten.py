@@ -1,6 +1,5 @@
 """Kosten per kwartier, dag en maand, en de contracten die de bewoner invult."""
 from datetime import date, datetime, timedelta
-from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -8,17 +7,15 @@ import voluptuous as vol
 
 from custom_components.mijnslimhuis.const import DOMAIN
 from custom_components.mijnslimhuis.dashboards import URL_KOSTEN, URL_SYSTEEM, build_systeem
-from custom_components.mijnslimhuis.kosten import (
-    KWARTIER, Overig, contract_op, controleer, controleer_netbeheer, dal_volgens_klok, per_dag, per_maand, reken, vaste_kosten, zet_om)
+from custom_components.mijnslimhuis.contracten import Overig, contract_op, controleer, controleer_netbeheer, zet_om
+from custom_components.mijnslimhuis.kosten import KWARTIER, dal_volgens_klok, per_dag, per_maand, reken, vaste_kosten
 from custom_components.mijnslimhuis.kwartieren import Opslag
 from custom_components.mijnslimhuis.netbeheer import AANSLUITINGEN, NAMEN, Tarieven
-from custom_components.mijnslimhuis.tarieven import Tariffs, buy_price, parse_catalog, sell_price
+from custom_components.mijnslimhuis.tarieven import Tariffs, buy_price, sell_price
 
 from homeassistant.components.lovelace.const import LOVELACE_DATA
-from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 
-from .test_prices import CATALOG
 from .test_kwartieren import DYNAMISCH, _eigen_map, _enable_custom_integrations, _start, bronnen  # noqa: F401
 
 NL = ZoneInfo("Europe/Amsterdam")
@@ -279,10 +276,8 @@ async def test_dynamic_customer_sees_costs_right_away(recorder_mock, hass, admin
     await _start(hass, freezer, aioclient_mock, **DYNAMISCH)
     c = await _client(hass, hass_ws_client)
     d = (await _ws(c, type="kosten/dag", dag="2026-12-27"))["result"]
-    assert d["dag"]["zonder_tarief"] == 0 and d["contracten"] == 0 and d["dynamisch_aan"]
+    assert d["dag"]["zonder_tarief"] == 0 and d["contracten"] == 1 and d["dynamisch_aan"]
     assert d["dag"]["inkoop_eur"] == pytest.approx(sum(k["inkoop"] * k["inkoopprijs"] for k in d["kwartieren"]))
-    v = (await _ws(c, type="contracten/lees"))["result"]["voorstel"]
-    assert (v["soort"], v["leverancier"]) == ("dynamisch", "Groen Stroom")
 
 
 async def test_contracts_are_converted_after_the_update(recorder_mock, hass, admin, aioclient_mock, freezer, hass_storage):
@@ -292,7 +287,7 @@ async def test_contracts_are_converted_after_the_update(recorder_mock, hass, adm
                         "verkoop": None, "verkoop_dal": None, "verkoopkosten": None, "vast_maand": 6.25,
                         "netbeheer_maand": 45.85, "vermindering_maand": 52.39}]}}
     e, _ = await _start(hass, freezer, aioclient_mock, **DYNAMISCH)
-    kosten = e.runtime_data.kosten
+    kosten = e.runtime_data.contracten
     [c], [n] = kosten.contracten, kosten.netbeheer
     assert (c["naam"], c["vast_maand"], n["vanaf"], n["netbeheer_maand"]) == ("Zonneplan", 6.25, "2026-12-27", 45.85)
     assert sum(vaste_kosten(c, kosten.overig, date(2027, 1, d)) for d in range(1, 32)) == pytest.approx(-0.29, abs=0.002)
@@ -300,7 +295,7 @@ async def test_contracts_are_converted_after_the_update(recorder_mock, hass, adm
     bewaard = hass_storage["mijnslimhuis.contracten"]["data"]
     assert (bewaard["contracten"], bewaard["netbeheer"]) == ([c], [n])
     assert await hass.config_entries.async_reload(e.entry_id)
-    assert (e.runtime_data.kosten.contracten, e.runtime_data.kosten.netbeheer) == ([c], [n])
+    assert (e.runtime_data.contracten.contracten, e.runtime_data.contracten.netbeheer) == ([c], [n])
 
 
 async def test_the_kiosk_can_not_change_contracts(recorder_mock, hass, admin, aioclient_mock, freezer, hass_ws_client, monkeypatch):
@@ -327,84 +322,3 @@ def test_buy_and_sell_price_belong_together(inkoop, verkoop):
     t = Tariffs(0.02, 0.02, 0.11085, 21, False, "Zonneplan")
     assert any(round(buy_price(m / 1e5, t) * 100, 1) == inkoop and round(sell_price(m / 1e5, t) * 100, 1) == verkoop
                for m in range(0, 20000, 5))
-
-
-async def test_fill_button_only_fills_what_is_empty(recorder_mock, hass, admin, aioclient_mock, freezer):
-    tarieven = {**CATALOG, "leveranciers": [{**CATALOG["leveranciers"][0], "vaste_kosten_maand": 6.25}]}
-    with patch.dict(CATALOG, tarieven):
-        e, _ = await _start(hass, freezer, aioclient_mock, costs=True, **DYNAMISCH)
-    kosten, nu = e.runtime_data.kosten, {**DYN, "vanaf": "2026-12-27"}
-    knop = er.async_get(hass).async_get_entity_id("button", DOMAIN, "msh_button_tariffs_fill")
-
-    async def na_de_knop(*lijst):
-        await kosten.async_bewaar(list(lijst))
-        await hass.services.async_call("button", "press", {"entity_id": knop}, blocking=True)
-        return [c["vast_maand"] for c in kosten.contracten]
-
-    assert await na_de_knop({**VAST, "vanaf": "2026-12-01"}, nu) == [None, 6.25]
-    assert await na_de_knop({**nu, "vast_maand": 0}) == [0]
-    assert await na_de_knop({**nu, "naam": "Andere Leverancier"}) == [None]
-    assert await na_de_knop({**nu, "naam": "groen stroom"}) == [6.25]
-    assert await na_de_knop({**VAST, "vanaf": "2026-12-01"}, DYN) == [None, None]      # nu nog vast
-    assert await na_de_knop() == []
-
-
-# ---- nieuwe tarieven vanzelf ----
-NIEUW = {**CATALOG, "netbeheer": {"2026-12-20": {"enexis": {"3x25": 600, "3x35": "fout"}, "onbekend": {"3x25": 1}}, "fout": {}},
-         "vermindering_energiebelasting": {"2026-12-20": 660, "2027-01-01": -5},
-         "leveranciers": [{**CATALOG["leveranciers"][0], "vaste_kosten_maand": 6.25},
-                          {**CATALOG["leveranciers"][0], "vaste_kosten_maand": 7, "geldig_vanaf": "2026-12-20"},
-                          {**CATALOG["leveranciers"][0], "vaste_kosten_maand": 8, "geldig_vanaf": "2027-04-01"}]}
-GROEN = {**DYN, "vanaf": "2026-12-01", "naam": "Groen Stroom", "vast_maand": 6.25}
-
-
-def test_unusable_amounts_from_the_site_are_skipped():
-    c = parse_catalog(NIEUW)
-    assert c.netbeheer == {"2026-12-20": {"enexis": {"3x25": 600}}} and c.vermindering == {"2026-12-20": 660}
-    assert parse_catalog({**CATALOG, "netbeheer": [1], "vermindering_energiebelasting": "x"}).netbeheer == {}
-
-
-@pytest.mark.parametrize("dynamisch", [True, False])
-async def test_new_rates_start_on_their_date(recorder_mock, hass, admin, aioclient_mock, freezer, hass_storage, dynamisch):
-    """Met en zonder dynamische stroomprijzen op het dashboard. Het is 27-12-2026."""
-    hass_storage["mijnslimhuis.contracten"] = {"version": 1, "minor_version": 1, "key": "mijnslimhuis.contracten", "data": {
-        "contracten": [GROEN], "netbeheer": [{"vanaf": "2026-01-01", "netbeheerder": "enexis"}]}}
-    with patch.dict(CATALOG, NIEUW):
-        e, _ = await _start(hass, freezer, aioclient_mock, costs=True, **(DYNAMISCH if dynamisch else {}))
-    kosten = e.runtime_data.kosten
-    assert [(c["vanaf"], c["vast_maand"]) for c in kosten.contracten] == [("2026-12-01", 6.25), ("2026-12-20", 7)]
-    assert round(kosten.overig.netbeheer(date(2026, 12, 19)), 2) == 39.65 and kosten.overig.netbeheer(date(2026, 12, 20)) == 50
-    assert round(kosten.overig.vermindering(date(2026, 12, 19)), 2) == 52.41 and kosten.overig.vermindering(date(2026, 12, 20)) == 55
-    # weggehaald door de bewoner: komt niet terug
-    await kosten.async_bewaar([GROEN])
-    await kosten.async_werk_bij()
-    assert len(kosten.contracten) == 1
-    freezer.move_to("2027-04-01 08:00:00+00:00")                       # 6,25 is dan niet meer het tarief ervoor
-    await kosten.async_werk_bij()
-    assert len(kosten.contracten) == 1
-    # uitgezet: wat er was blijft, er komt niets bij
-    e.runtime_data.kosten._gedaan = []
-    await kosten.async_bewaar([GROEN])
-    hass.config_entries.async_update_entry(e, options={**e.options, "auto_tariffs": False})
-    assert await hass.config_entries.async_reload(e.entry_id)
-    await hass.async_block_till_done(wait_background_tasks=True)
-    assert len(e.runtime_data.kosten.contracten) == 1 and e.runtime_data.kosten.overig.netbeheer(date(2026, 12, 20)) == 50
-
-
-@pytest.mark.parametrize("eigen", [
-    {**GROEN, "vast_maand": 5}, {**GROEN, "vast_maand": None}, {**GROEN, "naam": "Andere Leverancier"},
-    {**VAST, "vanaf": "2026-12-01", "naam": "Groen Stroom", "vast_maand": 6.25}])
-async def test_own_amounts_and_fixed_contracts_stay(recorder_mock, hass, admin, aioclient_mock, freezer, hass_storage, eigen):
-    hass_storage["mijnslimhuis.contracten"] = {"version": 1, "minor_version": 1, "key": "mijnslimhuis.contracten", "data": {
-        "contracten": [eigen], "netbeheer": [{"vanaf": "2026-01-01", "netbeheer_maand": 41}]}}
-    with patch.dict(CATALOG, NIEUW):
-        e, _ = await _start(hass, freezer, aioclient_mock, costs=True, **DYNAMISCH)
-    assert e.runtime_data.kosten.contracten == controleer([eigen])
-    assert e.runtime_data.kosten.overig.netbeheer(date(2026, 12, 27)) == 41
-
-
-async def test_unreadable_file_is_not_overwritten(recorder_mock, hass, admin, aioclient_mock, freezer, hass_storage):
-    data = {"contracten": [{**GROEN, "soort": "nieuw soort"}], "netbeheer": []}
-    hass_storage["mijnslimhuis.contracten"] = {"version": 1, "minor_version": 1, "key": "mijnslimhuis.contracten", "data": data}
-    await _start(hass, freezer, aioclient_mock, costs=True)
-    assert hass_storage["mijnslimhuis.contracten"]["data"] == data

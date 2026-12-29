@@ -32,21 +32,9 @@
       },
       "prices": {
         "title": "Stroomprijzen",
-        "description": "Kies de leverancier van de klant: dan komen de opslagen van Mijn Slim Huis en worden ze vanzelf bijgewerkt. Staat de leverancier er niet bij, kies dan Zelf invullen. De beursprijs is zonder btw; de btw hieronder komt erbij. Opslagen per kWh inclusief btw. De energiebelasting rekent Mijn Slim Huis er zelf bij. Alle leveranciers en opslagen staan op {tarieven_url}.",
+        "description": "Kies wat Start laat zien. De leverancier met zijn opslagen vult de klant in bij Stroomcontract op dashboard Systeem. Alle leveranciers en opslagen staan op {tarieven_url}.",
         "data": {
-          "price_start_chart": "Grafiek op Start",
-          "price_supplier": "Leverancier",
-          "price_markup": "Inkoopopslag (zelf invullen)",
-          "price_markup_sell": "Terugleveropslag (zelf invullen)",
-          "price_vat_sell": "Btw over de beursprijs bij teruglevering (zelf invullen)",
-          "price_vat": "Btw",
-          "price_resolution": "Prijs per uur of per kwartier"
-        },
-        "data_description": {
-          "price_markup": "Wat de leverancier per kWh bovenop de beursprijs rekent (inkoopvergoeding), inclusief btw en zonder energiebelasting.",
-          "price_markup_sell": "Wat je per teruggeleverde kWh bovenop de beursprijs krijgt, inclusief btw. Positief = je krijgt extra (bijvoorbeeld 0,02 bij Zonneplan), negatief = de leverancier houdt kosten in.",
-          "price_vat": "Btw over de beursprijs, meestal 21%.",
-          "price_resolution": "Sinds oktober 2025 is de beursprijs per kwartier. De meeste leveranciers rekenen nog het uurgemiddelde. Een leverancier kiezen zet dit zoals die afrekent (mijnslimhuis.nl)."
+          "price_start_chart": "Grafiek op Start"
         }
       }
     }
@@ -243,9 +231,6 @@
       "show_house_power": {
         "name": "Huisverbruik tonen"
       },
-      "price_vat_sell": {
-        "name": "Btw over teruglevering"
-      },
       "colourblind": {
         "name": "Kleurenblind-vriendelijke kleuren"
       },
@@ -287,22 +272,12 @@
       }
     },
     "select": {
-      "price_supplier": {
-        "name": "Leverancier stroomprijs"
-      },
       "price_start_chart": {
         "name": "Grafiek op Start",
         "state": {
           "inkoop": "Inkoopprijs",
           "verkoop": "Verkoopprijs (teruglevering)",
           "beide": "Beide"
-        }
-      },
-      "price_resolution": {
-        "name": "Prijs per uur of kwartier",
-        "state": {
-          "uur": "Per uur (uurgemiddelde)",
-          "kwartier": "Per kwartier"
         }
       },
       "block_rule": {
@@ -362,15 +337,6 @@
       }
     },
     "number": {
-      "price_markup": {
-        "name": "Inkoopopslag"
-      },
-      "price_markup_sell": {
-        "name": "Terugleveropslag"
-      },
-      "price_vat": {
-        "name": "Btw stroomprijs"
-      },
       "regel_doel_groen": {
         "name": "Temperatuur bij groen"
       },
@@ -426,9 +392,6 @@
     },
     "tariffs_unreachable": {
       "message": "De stroomtarieven konden niet worden opgehaald bij mijnslimhuis.nl. De laatst bekende tarieven blijven gelden."
-    },
-    "tariffs_no_supplier": {
-      "message": "Kies eerst je leverancier. Bij Eigen opslag vul je de opslagen zelf in."
     }
   },
   "selector": {
@@ -437,12 +400,6 @@
         "inkoop": "Inkoopprijs",
         "verkoop": "Verkoopprijs (teruglevering)",
         "beide": "Beide"
-      }
-    },
-    "price_resolution": {
-      "options": {
-        "uur": "Per uur (uurgemiddelde)",
-        "kwartier": "Per kwartier"
       }
     },
     "slim_wanneer": {

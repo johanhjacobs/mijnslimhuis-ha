@@ -84,7 +84,6 @@ class MshSysteemCard extends LitElement {
       this._ask = null;
       if (!await this._call(id, "button", "press")) return;
       this._flash(id, "Gedaan.");
-      if (id === this._config.tariffs_fill) this.renderRoot.querySelector("msh-contracten")?.ververs();
     };
     if (this._ask === id) {
       return html`<div class="ask"><span>${confirm}</span>
@@ -296,8 +295,6 @@ class MshSysteemCard extends LitElement {
     const c = this._config, adm = this._admin, dynOn = this._on(c.dynamic_price);
     if (!c.show_house && !c.dynamic_price && !c.house_style && !c.festive && !c.show_battery_24h) return nothing;
     const n = (r) => this._number(r), s = (r) => this._select(r);
-    // één vinkje voor alle tarieven: bij Stroomprijzen, en zonder dynamische prijzen bij Kosten
-    const auto = this._check(c.auto_tariffs, "Tarieven automatisch bijwerken", "Nieuwe tarieven van je leverancier, netbeheer en belasting gaan vanzelf in op hun datum. Wat je zelf hebt ingevuld, blijft staan.", "mdi:cloud-sync-outline");
     return html`<section class="box">
       <h2>Instellingen</h2>
       ${c.show_house || c.house_style || c.festive || c.show_battery_24h ? html`<div class="ghd">Start</div>
@@ -320,36 +317,30 @@ class MshSysteemCard extends LitElement {
         ${this._check(c.dynamic_price, "Dynamische stroomprijzen tonen", dynOn ? ""
           : "Heb je een dynamisch contract? Zet dit aan voor de actuele stroomprijs op Start en een eigen dashboard Stroomprijzen.", "mdi:cash-clock")}
         ${dynOn ? html`
-          ${s({ entity: c.supplier, name: "Leverancier", icon: "mdi:domain" })}
-          ${auto}
-          <p class="hint block">De opslagen komen van mijnslimhuis.nl/stroomtarieven. Klopt iets niet met je contract, pas het
-            dan hieronder aan (inclusief btw); jouw getallen blijven dan staan.
-            Staat je leverancier er niet tussen? Kies Eigen opslag.</p>
-          ${n({ entity: c.markup, name: "Inkoopopslag", unit: "ct/kWh", step: 0.1, decimals: 2, icon: "mdi:cash-plus" })}
-          ${n({ entity: c.markup_sell, name: "Verkoopopslag", unit: "ct/kWh", step: 0.1, decimals: 2, icon: "mdi:cash-minus" })}
-          ${n({ entity: c.vat, name: "Btw", unit: "%", step: 1, decimals: 0, icon: "mdi:percent-outline" })}
-          ${this._check(c.vat_sell, "Btw ook over verkoop", "", "mdi:percent-circle-outline")}
-          ${s({ entity: c.resolution, name: "Prijs per", style: "seg", labels: { uur: "uur", kwartier: "kwartier" }, icon: "mdi:clock-outline" })}
+          <p class="hint block">Je leverancier en zijn opslagen staan hieronder bij Stroomcontract.</p>
           ${s({ entity: c.start_chart, name: "Prijs op Start", style: "seg", labels: { inkoop: "inkoop", verkoop: "verkoop", beide: "beide" }, icon: "mdi:chart-bar" })}
           ${s({ entity: c.block_rule, name: "Blokken kiezen", icon: "mdi:chart-bell-curve", labels: BLOCK_RULES, wide: true })}
           ${BLOCK_HINTS[this._st(c.block_rule)?.state] ? html`<p class="hint block">${BLOCK_HINTS[this._st(c.block_rule).state]}</p>` : nothing}
           ${n({ entity: c.solar_threshold, name: "Zon-drempel", unit: "W", step: 100, decimals: 0, icon: "mdi:solar-power-variant" })}
           ${this._check(c.colourblind, "Kleurenblind-vriendelijke kleuren", "", "mdi:eye-outline")}
-          <div class="btns">
-            ${this._button(c.tariffs_fill, "Tarieven invullen", "mdi:auto-fix", `De opslagen voor je leverancier opnieuw invullen met de tarieven van Mijn Slim Huis? Getallen die je zelf hebt aangepast worden overschreven.${
-              c.contracten ? " Lege vaste kosten in je stroomcontract worden ook ingevuld." : ""}`)}
-          </div>${this._note(c.tariffs_fill)}
           ${adm && this._st(c.blocks_reset) ? html`<div class="part ${this._hid}"><div class="btns">
             ${this._button(c.blocks_reset, "Blokken opnieuw plannen", "mdi:calendar-refresh", "Alle goedkoopste en duurste blokken vergeten en opnieuw kiezen? Ook blokken die nu lopen.")}
           </div>${this._note(c.blocks_reset)}</div>` : nothing}` : nothing}` : nothing}
       ${this._st(c.costs) ? html`
         <div class="ghd">Kosten</div>
-        ${this._check(c.costs, "Kosten tonen", "Dashboard Kosten in de zijbalk, en hieronder een blok Stroomcontract om de tarieven in te vullen.", "mdi:currency-eur")}
-        ${!dynOn && this._on(c.costs) ? auto : nothing}` : nothing}
+        ${this._check(c.costs, "Kosten tonen", "Dashboard Kosten in de zijbalk. Je tarieven vul je hieronder in bij Stroomcontract.", "mdi:currency-eur")}` : nothing}
       ${this._st(c.smart_rules) && (this._st(c.dynamic_price)?.state !== "off" || this._on(c.smart_rules)) ? html`
         <div class="ghd">Slimme regels</div>
         ${this._check(c.smart_rules, "Slimme regels", "In ontwikkeling, gebruik alleen in overleg met Johan.", "mdi:auto-mode")}` : nothing}
     </section>`;
+  }
+
+  _contract() {
+    const c = this._config;
+    if (!c.contracten) return nothing;
+    return html`<msh-contracten .hass=${this.hass} .kosten=${this._on(c.costs)}>
+      ${this._st(c.auto_tariffs) ? this._check(c.auto_tariffs, "Tarieven automatisch bijwerken", `Nieuwe tarieven van je leverancier${this._on(c.costs) ? ", netbeheer en belasting" : ""} gaan vanzelf in op hun datum. Wat je zelf hebt ingevuld, blijft staan.`, "mdi:cloud-sync-outline") : nothing}
+    </msh-contracten>`;
   }
 
   _computer() {
@@ -406,7 +397,7 @@ class MshSysteemCard extends LitElement {
     if (!this.hass || !this._config) return nothing;
     return html`<div class="page"><div class="cols">
       <div class="col">${this._mijnSlimHuis()}${this._sidebar()}${this._kioskBox()}</div>
-      <div class="col">${this._settings()}${this._config.contracten ? html`<msh-contracten .hass=${this.hass}></msh-contracten>` : nothing}</div>
+      <div class="col">${this._settings()}${this._contract()}</div>
       <div class="col">${this._computer()}</div>
     </div>${this._config.versie ? html`<div class="versie">Mijn Slim Huis ${this._config.versie}</div>` : nothing}</div>`;
   }

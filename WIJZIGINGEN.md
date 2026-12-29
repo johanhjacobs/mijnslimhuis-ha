@@ -8,6 +8,15 @@ beta en van de officiële versie. Per wijziging meteen een regel erbij. Na een o
 - Toevoegen kan de beheerder op de pagina van de integratie, met **Grootverbruiker toevoegen**. Kies het soort apparaat en de sensoren die je hebt; alleen het vermogen of de status is nodig. Kies je allebei, dan gaat de status voor: een vaatwasser is pas klaar als hij dat zelf zegt.
 - Kiosk: in het prijsverloop is elk uur nu één aaneengesloten stuk, met alleen ruimte tussen de uren.
 - Kiosk: staan er meer grootverbruikers aan dan er naast elkaar passen, dan zie je de grootste. De strook wisselt niet steeds, en als er een apparaat wisselt, schuift het rustig in beeld. Het icoon en de tekst blijven op hun plek als het wattage langer of korter wordt. De kop met de klok is kleiner, dus er is meer ruimte voor de rest.
+- **Thuisbatterij: duidelijkere teksten in het plan.** Bij elk tijdblok staat nu kort wat de batterij doet (Laden, Ontladen, Bewaren of Leeg) en eronder wat dat voor je huis betekent. Bovenaan staan dezelfde woorden.
+- **Zon die over is, gaat altijd in de batterij**, tot hij vol is. Ook als hij in een goedkoop uur al genoeg uit het net heeft geladen; dan ging die zon eerst nog naar het net.
+
+### Stroomcontract en leverancier
+
+- **Je leverancier en zijn opslagen staan nu op één plek: bij Stroomcontract op Systeem.** Eerst stonden ze bij Stroomprijzen, en dat was verwarrend. Bij Stroomprijzen kies je alleen nog wat je wilt zien.
+- **Kies je dynamische leverancier uit de lijst**, dan vullen we de opslagen en de vaste leveringskosten in. Klopt iets niet met je contract, dan pas je het daar aan. Staat je leverancier er niet tussen, dan vul je ze zelf in.
+- **Stap je over? Zet het nieuwe contract er alvast in met de ingangsdatum.** De stroomprijs en je kosten wisselen die dag vanzelf mee. Pas je een opslag aan, dan rekenen we ook de kosten vanaf die ingangsdatum opnieuw uit.
+- **Wat je al had ingevuld, nemen we over.** Je hoeft niets opnieuw in te vullen en je stroomprijs blijft gelijk. Had je wel een leverancier gekozen maar nog geen contract, dan staat dat er nu. Je vaste kosten tellen daardoor mee in Kosten.
 
 ### Kosten
 

@@ -18,7 +18,8 @@ CONF_COSTS = "costs"                        # dashboard Kosten en blok Stroomcon
 CONF_AUTO_TARIFFS = "auto_tariffs"          # nieuwe tarieven van mijnslimhuis.nl vanzelf laten ingaan: standaard aan
 CONF_KIOSK = "kiosk"                        # tablet aan de muur: in ontwikkeling, standaard uit
 
-# Dynamische stroomprijs (Nord Pool, NL)
+# Dynamische stroomprijs (Nord Pool, NL). Leverancier, opslagen, btw en uur/kwartier staan sinds 0.23.35-beta.4 in het
+# stroomcontract; deze opties worden alleen nog gelezen om ze één keer over te nemen (contracten.py).
 CONF_DYNAMIC_PRICE = "dynamic_price"
 CONF_PRICE_SUPPLIER = "price_supplier"        # id uit stroomtarieven.json, of SUPPLIER_OWN
 CONF_PRICE_MARKUP = "price_markup"            # inkoopopslag leverancier, EUR/kWh incl. btw
@@ -32,8 +33,6 @@ CONF_PRICE_START_CHART = "price_start_chart"  # inkoop, verkoop of beide
 CONF_PRICE_RESOLUTION = "price_resolution"    # uur of kwartier ("leverancier" = oude waarde, wordt omgezet)
 CONF_BLOCK_RULE = "block_rule"                # hoe groene en rode blokken gekozen worden (REGELS in blokken.py)
 SUPPLIER_OWN = "eigen"
-CONF_PRICE_SAVED = "price_saved"              # per leverancier de laatst ingevulde opslagen (terugschakelen)
-CONF_PRICE_AUTO = "price_auto"                # per leverancier de laatst van mijnslimhuis.nl overgenomen waarden
 CONF_PRICE_FILLED = "price_filled"            # opslagen al eens overgenomen van de gekozen leverancier
 CHART_BUY, CHART_SELL, CHART_BOTH = "inkoop", "verkoop", "beide"
 RES_SUPPLIER, RES_HOUR, RES_QUARTER = "leverancier", "uur", "kwartier"
