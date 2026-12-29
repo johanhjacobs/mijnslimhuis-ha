@@ -406,6 +406,9 @@
     }
   },
   "exceptions": {
+    "admin_only": {
+      "message": "Log in as admin."
+    },
     "updates_busy": {
       "message": "Updates are in progress. Try again when they have finished."
     },

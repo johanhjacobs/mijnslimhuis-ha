@@ -128,6 +128,8 @@ Hulp (logo en mailknop), de instellingen die de bewoner zelf regelt, en hoe het 
 
 Bewoners kunnen niet bij *Instellingen* van Home Assistant. Alles wat zij zelf moeten kunnen regelen staat daarom op Systeem, niet alleen in de opties van de integratie. Beheervelden (toegang op afstand, updates) ziet alleen het beheer-account, of iedereen als *Beheervelden ook voor familie tonen* aan staat. Vlakken die de familie niet ziet, hebben voor de beheerder een grijze achtergrond. Een HA-beheerder ziet daarnaast het blok **Zijbalk**, om de zijbalk van een andere gebruiker (bijvoorbeeld familie) te ordenen en onderdelen te verbergen.
 
+Bij *Computer* staan **Backup maken**, **Backup downloaden**, **Herstarten** en **Uitzetten**. Die werken alleen voor een HA-beheerder: andere gebruikers zien ze grijs, met bij een tik "Log in als admin", en Home Assistant weigert het ook als zo'n gebruiker de knop op een andere manier indrukt. Automatiseringen mogen het wel. **Backup downloaden** haalt de laatste backup op als tar-bestand. Home Assistant haalt de versleuteling er tijdens het downloaden af, dus het bestand is zonder sleutel terug te zetten, maar ook door iedereen te lezen: bewaar het op een veilige plek.
+
 ## Vooraf nodig
 
 | | Waarvoor | Nodig? |
