@@ -1,7 +1,7 @@
 // Mijn Slim Huis: blok Stroomcontract op Systeem. De bewoner vult hier per ingangsdatum zijn tarieven in, of kiest zijn
 // dynamische leverancier uit de lijst van mijnslimhuis.nl. Alleen als Kosten aan staat. De stroomprijzen en het dashboard Kosten rekenen daarmee
 // (contracten.py). Een nieuw tarief is een nieuwe regel, dus oude kosten blijven staan.
-// Daaronder Netbeheer en belasting: wat niet van de leverancier afhangt, ook per ingangsdatum.
+// Daaronder Netbeheer: alleen kiezen welke netbeheerder je hebt, en vanaf wanneer (verhuisd). En Belasting, alleen om te zien.
 import { LitElement, html, nothing, css } from "./lit.js";
 import { num, fx, baseStyles, navigate } from "./msh-common.js";
 
@@ -18,10 +18,6 @@ const VELDEN = {
   opslag_inkoop: ["Inkoopopslag", ...CT], opslag_verkoop: ["Verkoopopslag", ...CT],
   btw: ["Btw", "%", 1, 1],
   vast_maand: ["Vaste leveringskosten per maand", ...EUR],
-};
-const NETBEHEER = {
-  netbeheer_maand: ["Netbeheerkosten per maand", ...EUR],
-  vermindering_maand: ["Vermindering energiebelasting per maand (belastingkorting)", ...EUR],
 };
 const AANSLUITING = { "1x10": "t/m 1x10A", "3x25": "t/m 3x25A (meeste huizen)", "3x35": "3x35A", "3x50": "3x50A", "3x63": "3x63A", "3x80": "3x80A" };
 const PER_KWH = ["inkoop", "inkoop_dal", "verkoop", "verkoop_dal", "verkoopkosten"];
@@ -132,25 +128,19 @@ class MshContracten extends LitElement {
   _openNetbeheer(n) {
     const l = this._d.netbeheer, vorige = l[l.length - 1], c = this._d.contracten[0];
     const basis = n || { vanaf: l.length ? vandaag() : c?.vanaf || `${vandaag().slice(0, 7)}-01`, netbeheerder: vorige?.netbeheerder || "", aansluiting: vorige?.aansluiting || "3x25" };
-    const tekst = {};
-    for (const [k, [, , dec]] of Object.entries(NETBEHEER)) tekst[k] = toon(basis[k], dec);
     this._fout = ""; this._weg = null; this._f = null;
-    this._n = { oud: n?.vanaf || null, vanaf: basis.vanaf, netbeheerder: basis.netbeheerder || (n ? "zelf" : ""), aansluiting: basis.aansluiting, tekst };
+    this._n = { oud: n?.vanaf || null, vanaf: basis.vanaf, netbeheerder: basis.netbeheerder || "", aansluiting: basis.aansluiting };
   }
 
   _klaarNetbeheer() {
-    const f = this._n, zelf = f.netbeheerder === "zelf";
+    const f = this._n;
     if (!f.vanaf) { this._fout = "Vul de ingangsdatum in."; return; }
     if (!f.netbeheerder) { this._fout = "Kies je netbeheerder."; return; }
-    const n = { vanaf: f.vanaf, netbeheerder: zelf ? null : f.netbeheerder, aansluiting: f.aansluiting };
-    for (const [k, [naam]] of Object.entries(NETBEHEER)) {
-      const v = k === "netbeheer_maand" && !zelf ? null : lees(f.tekst[k]);
-      if (Number.isNaN(v)) { this._fout = `${naam}: dit is geen getal.`; return; }
-      n[k] = k === "vermindering_maand" && v ? Math.abs(v) : v;                      // op een contract staat hij vaak met een min
-    }
-    if (zelf && n.netbeheer_maand === null) { this._fout = "Vul de netbeheerkosten in."; return; }
+    const n = { vanaf: f.vanaf, netbeheerder: f.netbeheerder, aansluiting: f.aansluiting };
     const rest = this._d.netbeheer.filter((x) => x.vanaf !== f.oud);
     if (rest.some((x) => x.vanaf === f.vanaf)) { this._fout = `Er is al een regel vanaf ${datum(f.vanaf)}. Pas die aan of kies een andere datum.`; return; }
+    const ervoor = rest.findLast((x) => x.vanaf < f.vanaf);
+    if (!f.oud && ervoor?.netbeheerder === f.netbeheerder && ervoor.aansluiting === f.aansluiting) { this._fout = "Deze netbeheerder heb je al. Een nieuwe regel is alleen nodig als je verhuist."; return; }
     this._bewaar([...rest, n], "netbeheer");
   }
 
@@ -162,19 +152,13 @@ class MshContracten extends LitElement {
   }
 
   _formNetbeheer() {
-    const f = this._n, zet = (d) => { this._n = { ...this._n, ...d }; }, zelf = f.netbeheerder === "zelf";
-    const veld = (k, leeg) => this._veld(k, undefined, f, (tekst) => zet({ tekst }), leeg);
-    const kies = (...a) => this._kies(...a);
+    const f = this._n, zet = (d) => { this._n = { ...this._n, ...d }; }, kies = (...a) => this._kies(...a);
     return html`<div class="form">
       <label class="field"><span class="grow">Geldt vanaf</span><input type="date" .value=${f.vanaf} @change=${(e) => zet({ vanaf: e.target.value })}></label>
-      <label class="field wrap"><span class="grow">Netbeheerder</span>${kies(f.netbeheerder, [["", "Kies"], ...this._d.netbeheerders.map((x) => [x.id, x.naam]), ["zelf", "Bedrag zelf invullen"]], (netbeheerder) => zet({ netbeheerder }))}</label>
-      ${zelf ? veld("netbeheer_maand") : html`
-        <label class="field wrap"><span class="grow">Aansluiting</span>${kies(f.aansluiting, Object.entries(AANSLUITING), (aansluiting) => zet({ aansluiting }))}</label>
-        ${f.netbeheerder && f.vanaf ? html`<p class="hint">Netbeheerkosten: <b>${this._bedragen(f.netbeheerder, f.aansluiting, f.vanaf)}</b>.</p>` : nothing}`}
-      <p class="hint">${zelf ? "Alleen voor stroom, inclusief btw. Op je contract heten ze soms bedragen voor diensten van de distributiesysteembeheerder."
-        : "Je netbeheerder staat op je energierekening. Hij hangt af van waar je woont, niet van je leverancier."}</p>
-      ${veld("vermindering_maand", toon(this._belasting(f.vanaf).vermindering_maand, 2))}
-      <p class="hint">Dit is een vaste korting van de overheid, voor elk huis met een stroomaansluiting. Hij gaat van je kosten af. Laat leeg, dan vullen we elk jaar het juiste bedrag in.</p>
+      <label class="field wrap"><span class="grow">Netbeheerder</span>${kies(f.netbeheerder, [["", "Kies"], ...this._d.netbeheerders.map((x) => [x.id, x.naam])], (netbeheerder) => zet({ netbeheerder }))}</label>
+      <label class="field wrap"><span class="grow">Aansluiting</span>${kies(f.aansluiting, Object.entries(AANSLUITING), (aansluiting) => zet({ aansluiting }))}</label>
+      ${f.netbeheerder && f.vanaf ? html`<p class="hint">Netbeheerkosten: <b>${this._bedragen(f.netbeheerder, f.aansluiting, f.vanaf)}</b>.</p>` : nothing}
+      <p class="hint">Je netbeheerder staat op je energierekening. Hij hangt af van waar je woont, niet van je leverancier. De meeste huizen hebben 3x25A.</p>
       ${this._fout ? html`<p class="hint let" role="alert">${this._fout}</p>` : nothing}
       <div class="btns"><button class="btn" @click=${() => this._klaarNetbeheer()}><ha-icon icon="mdi:check"></ha-icon>Opslaan</button>
         <button class="btn quiet" @click=${() => { this._n = null; this._fout = ""; }}>Annuleren</button></div>
@@ -186,17 +170,17 @@ class MshContracten extends LitElement {
     if (this._weg === sleutel) return this._weghalen(`Netbeheerkosten vanaf ${datum(n.vanaf)} weghalen?`, () => this._bewaar(this._d.netbeheer.filter((x) => x !== n), "netbeheer"));
     const naam = this._d.netbeheerders.find((x) => x.id === n.netbeheerder)?.naam;
     const bedrag = naam ? this._bedragen(n.netbeheerder, n.aansluiting, n.vanaf, tot) : n.netbeheer_maand === null ? "nog leeg" : `${eur(n.netbeheer_maand)} per maand`;
-    return html`<div class="item"><span class="grow"><span>${tot ? `${datum(n.vanaf)} tot ${datum(tot)}` : `Vanaf ${datum(n.vanaf)}`} <b>${naam || "Zelf ingevuld"}</b></span>
+    return html`<div class="item"><span class="grow"><span>${tot ? `${datum(n.vanaf)} tot ${datum(tot)}` : `Vanaf ${datum(n.vanaf)}`} <b>${naam || "Zelf ingevuld bedrag"}</b></span>
         <span class="hint">netbeheerkosten ${bedrag}</span>
-        ${n.vermindering_maand === null ? nothing : html`<span class="hint">belastingkorting ${eur(n.vermindering_maand)} per maand, zelf ingevuld</span>`}</span>
-      ${this._knoppen(sleutel, () => this._openNetbeheer(n))}</div>`;
+        ${naam ? nothing : html`<span class="hint">Kies je netbeheerder, dan gaan de bedragen van elk jaar vanzelf.</span>`}</span>
+      ${this._knoppen(sleutel, () => this._openNetbeheer(n), lijst.length > 1)}</div>`;
   }
 
   /** Wat de overheid vaststelt: dit jaar en eerder, en vanaf december ook het volgende jaar. */
   _overheid() {
     const nu = vandaag(), tot = nu.slice(5, 7) === "12" ? `${Number(nu.slice(0, 4)) + 1}-01-01` : nu;
     return [...this._d.belasting].reverse().filter((b) => b.vanaf <= tot).map((b) => html`<div class="item"><span class="grow">
-      <span>Vanaf ${datum(b.vanaf)} <b>Belasting</b></span>
+      <span>Vanaf ${datum(b.vanaf)}</span>
       <span class="hint">belastingkorting ${eur(b.vermindering_maand)} per maand, energiebelasting ${toon(b.energiebelasting * 100, 3)} ct per kWh</span></span></div>`);
   }
 
@@ -207,13 +191,13 @@ class MshContracten extends LitElement {
       ${this._fout ? html`<span class="hint let">${this._fout}</span>` : nothing}</div>`;
   }
 
-  _knoppen(sleutel, open) {
+  _knoppen(sleutel, open, weg = true) {
     return html`<button class="ib" aria-label="Aanpassen" title="Aanpassen" @click=${open}><ha-icon icon="mdi:pencil-outline"></ha-icon></button>
-      <button class="ib" aria-label="Weghalen" title="Weghalen" @click=${() => { this._weg = sleutel; this._fout = ""; }}><ha-icon icon="mdi:delete-outline"></ha-icon></button>`;
+      ${weg ? html`<button class="ib" aria-label="Weghalen" title="Weghalen" @click=${() => { this._weg = sleutel; this._fout = ""; }}><ha-icon icon="mdi:delete-outline"></ha-icon></button>` : nothing}`;
   }
 
-  _veld(k, naam = (VELDEN[k] || NETBEHEER[k])[0], f = this._f, zet = (tekst) => { this._f = { ...f, tekst }; }, leeg = "–") {
-    const eenheid = (VELDEN[k] || NETBEHEER[k])[1];
+  _veld(k, naam = VELDEN[k][0], f = this._f, zet = (tekst) => { this._f = { ...f, tekst }; }, leeg = "–") {
+    const eenheid = VELDEN[k][1];
     return html`<label class="field"><span class="grow">${naam}<span class="sub"> ${eenheid === "ct/kWh" ? eenheid : ""}</span></span>
       <span class="in">${eenheid === "€" ? html`<span class="sub">€</span>` : nothing}<input inputmode="decimal" .value=${f.tekst[k]} placeholder=${leeg}
         @input=${(e) => zet({ ...f.tekst, [k]: e.target.value })}>${eenheid === "%" ? html`<span class="sub">%</span>` : nothing}</span></label>`;
@@ -268,7 +252,7 @@ class MshContracten extends LitElement {
         <p class="hint">Op je contract heten deze laatste terugleververgoeding en terugleverkosten.</p>`
       : this._dynamisch(zet)}
       ${f.soort === "vast" || f.leverancier ? html`${this._veld("vast_maand")}
-        <p class="hint">Alleen voor stroom, inclusief btw. Netbeheerkosten en belastingkorting staan bij Netbeheer en belasting.</p>` : nothing}
+        <p class="hint">Alleen voor stroom, inclusief btw. Netbeheerkosten en belasting komen er vanzelf bij.</p>` : nothing}
       ${f.soort === "dynamisch" && this._lijst(f) && !this._volgtLijst(f) ? html`<div class="btns"><button class="btn quiet" @click=${() => { this._f = this._uitLijst(this._f); }}><ha-icon icon="mdi:auto-fix"></ha-icon>Bedragen van mijnslimhuis.nl invullen</button></div>` : nothing}
       ${this._fout ? html`<p class="hint let" role="alert">${this._fout}</p>` : nothing}
       <div class="btns"><button class="btn" @click=${() => this._klaar()}><ha-icon icon="mdi:check"></ha-icon>Opslaan</button>
@@ -308,13 +292,15 @@ class MshContracten extends LitElement {
         ${d.dynamisch_aan && !dyn ? html`<p class="hint">Je hebt nog geen dynamisch contract ingevuld. Zolang rekent je stroomprijs met wat er bij Stroomprijzen stond.</p>` : nothing}
         ${lijst.map((c, i) => this._regel(c, i, lijst))}
         <div class="btns"><button class="btn" @click=${() => this._open(null)}><ha-icon icon="mdi:plus"></ha-icon>${lijst.length ? "Nieuw tarief of contract" : "Contract invullen"}</button></div>`}
-      <h3>Netbeheer en belasting</h3>
-      ${this._n ? this._formNetbeheer() : html`
-        <p class="hint">Bij elke leverancier gelijk. Controleer één keer of je netbeheerder klopt, dan komen de bedragen van elk jaar er vanzelf bij.</p>
-        ${net.map((n, i) => this._regelNetbeheer(n, i, net))}
-        ${this._overheid()}
-        <div class="btns"><button class="btn" @click=${() => this._openNetbeheer(null)}><ha-icon icon="mdi:plus"></ha-icon>${net.length ? "Andere netbeheerder of bedrag" : "Netbeheerder kiezen"}</button></div>`}
       <slot></slot>
+      <h3>Netbeheer</h3>
+      ${this._n ? this._formNetbeheer() : html`
+        <p class="hint">Kies welke netbeheerder je hebt. De bedragen van elk jaar komen vanzelf. Verhuis je, voeg dan een regel toe.</p>
+        ${net.map((n, i) => this._regelNetbeheer(n, i, net))}
+        <div class="btns"><button class="btn" @click=${() => this._openNetbeheer(null)}><ha-icon icon="mdi:plus"></ha-icon>${net.length ? "Verhuisd? Nieuwe regel" : "Netbeheerder kiezen"}</button></div>`}
+      <h3>Belasting</h3>
+      <p class="hint">Stelt de overheid vast, voor elk huis gelijk. Dit gaat vanzelf.</p>
+      ${this._overheid()}
       <div class="btns"><button class="btn quiet" @click=${() => navigate("/slimhuis-kosten")}><ha-icon icon="mdi:currency-eur"></ha-icon>Naar Kosten</button></div>
     </section>`;
   }
