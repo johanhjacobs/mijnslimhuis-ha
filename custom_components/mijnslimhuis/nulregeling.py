@@ -110,6 +110,7 @@ class NulRegeling:
     _vragen: deque[tuple[float, float]] = field(default_factory=lambda: deque(maxlen=30))   # (tijd, vraag van het huis)
     _terug: float = 0                                  # Wh uit de batterijen naar het net, loopt langzaam weer leeg
     _te_veel: bool = False
+    _was_klaar: bool = False                           # bij laden uit het net: ze zijn allemaal al zover als gevraagd
     _vorige: float | None = None
 
     def __post_init__(self) -> None:
@@ -153,12 +154,16 @@ class NulRegeling:
         if fasen:
             self._per_fase.append((nu, {f: w + sum(v for i, v in per_accu.items() if fasen.van[i] == f) for f, w in fasen.net.items()}))
         self._tel_terug(nu, min(max(0.0, -net), max(0.0, toen)))
-        if mag == LADEN:
+        klaar = mag == LADEN and all(self._s[t.id].vol or metingen[t.id].soc >= doel for t in mee)
+        if mag == LADEN and not (klaar and self._was_klaar):
             self._vraag_sinds.clear()
             self._tekort_sinds = self._sluimert_sinds = None
             uit = self._uit_het_net(nu, mee, metingen, doel, net_max, fasen)
+        elif klaar:                                                      # genoeg uit het net, maar zon die over is gaat er altijd in
+            uit = self._nul(nu, mee, vraag, BEWAREN, duur and not self._te_veel)
         else:
             uit = self._nul(nu, mee, vraag, mag, duur and not self._te_veel)
+        self._was_klaar = klaar
         for t in mee:
             s, w = self._s[t.id], uit.get(t.id, 0)
             r = (w > 0) - (w < 0)
