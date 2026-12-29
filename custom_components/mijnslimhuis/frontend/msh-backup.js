@@ -1,5 +1,5 @@
 // De laatste backup downloaden, net als de knop in Home Assistant zelf. Alleen voor beheerders: Home Assistant weigert het
-// bij anderen, en in een backup staan alle wachtwoorden. Home Assistant haalt de versleuteling eraf tijdens het downloaden.
+// bij anderen, en in een backup staan tokens en de wachtwoorden van koppelingen. Home Assistant haalt de versleuteling eraf tijdens het downloaden.
 
 const LOKAAL = ["hassio.local", "backup.local"];
 

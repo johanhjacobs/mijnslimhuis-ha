@@ -376,8 +376,8 @@ class MshSysteemCard extends LitElement {
     const mb = b?.bytes / 1e6;
     return html`<div class="part hid"><div class="btns">${b && b !== "zoek" ? html`<div class="ask">
         <span>Backup van ${f.when(b.tijd)} downloaden (${mb < 1000 ? `${fx(Math.max(mb, 1), 0)}\u00a0MB` : `${fx(mb / 1000, 1)}\u00a0GB`})?</span>
-        <span class="hint">In dit bestand staan al je wachtwoorden en het is niet versleuteld. Bewaar het op een veilige plek en stuur het
-          niet door. Bij het terugzetten heb je geen sleutel nodig.${IN_APPLE_APP
+        <span class="hint">Het bestand is niet versleuteld. Er staan gegevens in waarmee iemand bij je systeem kan. Bewaar het op een
+          veilige plek en stuur het niet door. Bij het terugzetten heb je geen sleutel nodig.${IN_APPLE_APP
             ? " Kies na het downloaden Bewaar in Bestanden, anders is het bestand weer weg." : ""}</span>
         <span class="btns"><button class="btn" @click=${haal}><ha-icon icon="mdi:download"></ha-icon>Ja, downloaden</button>
         <button class="btn quiet" @click=${() => { this._bk = null; }}>Nee</button></span></div>`
