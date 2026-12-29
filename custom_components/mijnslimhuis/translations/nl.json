@@ -406,6 +406,9 @@
     }
   },
   "exceptions": {
+    "admin_only": {
+      "message": "Log in als admin."
+    },
     "updates_busy": {
       "message": "Er wordt nu bijgewerkt. Probeer het opnieuw zodra dat klaar is."
     },

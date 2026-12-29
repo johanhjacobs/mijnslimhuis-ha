@@ -31,6 +31,7 @@ def _ensure_not_busy(data: MshData) -> None:
 @dataclass(frozen=True, kw_only=True)
 class MshButtonDescription(ButtonEntityDescription):
     press_fn: Callable[[HomeAssistant, MshData], Awaitable[None]]
+    admin_only: bool = False
 
 
 async def _backup(hass: HomeAssistant, data: MshData) -> None:
@@ -79,10 +80,10 @@ async def _temp_stop(hass: HomeAssistant, data: MshData) -> None:
 
 
 BUTTONS: tuple[MshButtonDescription, ...] = (
-    MshButtonDescription(key="backup", translation_key="backup", icon="mdi:content-save", press_fn=_backup),
+    MshButtonDescription(key="backup", translation_key="backup", icon="mdi:content-save", press_fn=_backup, admin_only=True),
     MshButtonDescription(key="updates_now", translation_key="updates_now", icon="mdi:download", press_fn=_updates_now),
-    MshButtonDescription(key="reboot", translation_key="reboot", icon="mdi:restart", press_fn=_reboot),
-    MshButtonDescription(key="shutdown", translation_key="shutdown", icon="mdi:power", press_fn=_shutdown),
+    MshButtonDescription(key="reboot", translation_key="reboot", icon="mdi:restart", press_fn=_reboot, admin_only=True),
+    MshButtonDescription(key="shutdown", translation_key="shutdown", icon="mdi:power", press_fn=_shutdown, admin_only=True),
     MshButtonDescription(
         key="temp_access_start", translation_key="temp_access_start", icon="mdi:account-clock", press_fn=_temp_start
     ),
@@ -103,7 +104,18 @@ class MshButton(ButtonEntity):
         self._attr_device_info = data.hub.device_info
 
     async def async_press(self) -> None:
+        if self.entity_description.admin_only:
+            await self._ensure_admin()
         await self.entity_description.press_fn(self.hass, self._data)
+
+    async def _ensure_admin(self) -> None:
+        """Een gewone gebruiker (familie) mag dit niet. Zonder gebruiker is het een automatisering: die maakt alleen een beheerder."""
+        user_id = self._context.user_id if self._context else None
+        if user_id is None:
+            return
+        user = await self.hass.auth.async_get_user(user_id)
+        if user is None or not user.is_admin:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="admin_only")
 
 
 NOTIFY_TARIFFS = "msh_stroomtarieven"

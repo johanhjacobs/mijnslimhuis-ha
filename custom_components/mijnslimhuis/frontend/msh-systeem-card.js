@@ -96,6 +96,16 @@ class MshSysteemCard extends LitElement {
       <ha-icon icon=${icon}></ha-icon>${label}</button>`;
   }
 
+  /** Knop alleen voor beheerders. Familie ziet hem grijs, met bij een tik wat er moet gebeuren; button.py weigert het ook. */
+  _adminButton(id, label, icon, confirm = "", kind = "") {
+    return this.hass.user?.is_admin ? this._button(id, label, icon, confirm, kind) : this._st(id) ? this._locked(label, icon) : nothing;
+  }
+
+  _locked(label, icon) {
+    return html`<button class="btn locked" aria-disabled="true" @click=${() => this._flash("admin_only", "Log in als admin.")}>
+      <ha-icon icon=${icon}></ha-icon>${label}</button>`;
+  }
+
   _number(row) {
     const st = this._st(row.entity);
     if (!st) return nothing;
@@ -361,27 +371,28 @@ class MshSysteemCard extends LitElement {
     </msh-contracten>`;
   }
 
-  /** Backup downloaden: alleen voor beheerders, dus altijd een grijs vlak (net als Zijbalk). */
+  /** Backup downloaden: geen knop van de integratie, Home Assistant geeft het bestand (msh-backup.js). */
   _backupDownload() {
-    if (!this.hass.user?.is_admin || !this._config.last_backup) return nothing;
-    const ID = "backup_download", b = this._bk, f = timeFmt(this.hass);
-    const fout = (e) => { this._bk = null; this._flash(ID, e?.message || String(e)); };
+    if (!this._config.last_backup) return nothing;
+    if (!this.hass.user?.is_admin) return this._locked("Backup downloaden", "mdi:download");
+    const b = this._bk, f = timeFmt(this.hass);
+    const fout = (e) => { this._bk = null; this._flash("backup_download", e?.message || String(e)); };
     const zoek = async () => {
       this._bk = "zoek";
       try { this._bk = await zoekBackup(this.hass); } catch (e) { fout(e); }
     };
     const haal = async () => {
-      try { await haalBackup(this.hass, b); this._bk = null; this._flash(ID, "De download is gestart."); } catch (e) { fout(e); }
+      try { await haalBackup(this.hass, b); this._bk = null; this._flash("backup_download", "De download is gestart."); } catch (e) { fout(e); }
     };
     const mb = b?.bytes / 1e6;
-    return html`<div class="part hid"><div class="btns">${b && b !== "zoek" ? html`<div class="ask">
+    return b && b !== "zoek" ? html`<div class="ask">
         <span>Backup van ${f.when(b.tijd)} downloaden (${mb < 1000 ? `${fx(Math.max(mb, 1), 0)}\u00a0MB` : `${fx(mb / 1000, 1)}\u00a0GB`})?</span>
         <span class="hint">Het bestand is niet versleuteld, dus bewaar het op een veilige plek.${IN_APPLE_APP
             ? " Kies na het downloaden Bewaar in Bestanden, anders is het bestand weer weg." : ""}</span>
         <span class="btns"><button class="btn" @click=${haal}><ha-icon icon="mdi:download"></ha-icon>Ja, downloaden</button>
         <button class="btn quiet" @click=${() => { this._bk = null; }}>Nee</button></span></div>`
       : html`<button class="btn" ?disabled=${b === "zoek"} @click=${zoek}><ha-icon icon="mdi:download"></ha-icon>${
-        b === "zoek" ? "Backup zoeken…" : "Backup downloaden"}</button>`}</div>${this._note(ID)}</div>`;
+        b === "zoek" ? "Backup zoeken…" : "Backup downloaden"}</button>`;
   }
 
   _computer() {
@@ -405,7 +416,8 @@ class MshSysteemCard extends LitElement {
     const lines = String(upd?.attributes.lijst || "").split("\n").map((l) => l.replace(/^-\s*/, "").replace(/\*/g, "")).filter(Boolean);
     return html`
       ${this._on(c.restart_required) ? html`<div class="alert warn"><ha-icon icon="mdi:restart-alert"></ha-icon>
-        <span><b>Herstart nodig.</b> Er zijn instellingen gewijzigd die pas werken na Herstarten. Home Assistant is dan een paar minuten weg.</span></div>` : nothing}
+        <span><b>Herstart nodig.</b> Er zijn instellingen gewijzigd die pas werken na Herstarten. ${this.hass.user?.is_admin
+          ? "Home Assistant is dan een paar minuten weg." : "Log in als admin om dat te doen."}</span></div>` : nothing}
       <section class="box">
         <h2>Computer</h2>
         <div class="list">
@@ -417,11 +429,11 @@ class MshSysteemCard extends LitElement {
           ${boot ? this._status("Draait sinds", bootT === null ? "–" : age(bootT), null, "mdi:timer-outline") : nothing}
         </div>
         <div class="btns">
-          ${this._button(c.backup, "Backup maken", "mdi:content-save", "Nu een backup maken?")}
-          ${this._button(c.reboot, "Herstarten", "mdi:restart", "Computer herstarten? Home Assistant is een paar minuten weg.")}
-          ${this._button(c.shutdown, "Uitzetten", "mdi:power", "Computer uitzetten? Hij gaat pas weer aan als je op de aan-knop van het kastje drukt.", "danger")}
-        </div>${this._note(c.backup)}${this._note(c.reboot)}${this._note(c.shutdown)}
-        ${this._backupDownload()}
+          ${this._adminButton(c.backup, "Backup maken", "mdi:content-save", "Nu een backup maken?")}
+          ${this._adminButton(c.reboot, "Herstarten", "mdi:restart", "Computer herstarten? Home Assistant is een paar minuten weg.")}
+          ${this._backupDownload()}
+          ${this._adminButton(c.shutdown, "Uitzetten", "mdi:power", "Computer uitzetten? Hij gaat pas weer aan als je op de aan-knop van het kastje drukt.", "danger")}
+        </div>${this._note(c.backup)}${this._note(c.reboot)}${this._note(c.shutdown)}${this._note("backup_download")}${this._note("admin_only")}
       </section>
       ${adm && upd ? html`<section class="box ${this._hid}">
         <div class="head"><h2>Updates</h2><span class="pill" style="background:${n ? "#3b78b0" : "#5f6368"}">${n ? `${n} beschikbaar` : "bijgewerkt"}</span></div>
@@ -474,6 +486,8 @@ class MshSysteemCard extends LitElement {
     .ck input:checked::after { content: ""; width: 6px; height: 11px; border: solid #fff; border-width: 0 2.5px 2.5px 0;
       transform: translateY(-1px) rotate(45deg); }
     .ck input:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); outline-offset: 2px; }
+    .btns + .flash { margin-top: 8px; }
+    .btn.locked { background: var(--msh-field); color: var(--secondary-text-color); cursor: default; }
     .hint { font-size: 12.5px; color: var(--secondary-text-color); line-height: 1.4; }
     .hint.block { margin: 6px 0 4px; }
     .flash { color: var(--primary-color, #03a9f4); }
