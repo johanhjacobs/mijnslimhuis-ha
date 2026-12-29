@@ -341,10 +341,14 @@ class MshSysteemCard extends LitElement {
           ${adm && this._st(c.blocks_reset) ? html`<div class="part ${this._hid}"><div class="btns">
             ${this._button(c.blocks_reset, "Blokken opnieuw plannen", "mdi:calendar-refresh", "Alle goedkoopste en duurste blokken vergeten en opnieuw kiezen? Ook blokken die nu lopen.")}
           </div>${this._note(c.blocks_reset)}</div>` : nothing}` : nothing}` : nothing}
-      ${this._st(c.smart_rules) && (this._st(c.dynamic_price)?.state !== "off" || this._on(c.smart_rules)) ? html`
-        <div class="ghd">Slimme regels</div>
-        ${this._check(c.smart_rules, "Slimme regels", "In ontwikkeling, gebruik alleen in overleg met Johan.", "mdi:auto-mode")}` : nothing}
     </section>`;
+  }
+
+  _regels() {
+    const c = this._config;
+    if (!this._st(c.smart_rules) || (this._st(c.dynamic_price)?.state === "off" && !this._on(c.smart_rules))) return nothing;
+    return html`<section class="box"><h2>Slimme regels</h2>
+      ${this._check(c.smart_rules, "Slimme regels", "In ontwikkeling, gebruik alleen in overleg met Johan.", "mdi:auto-mode")}</section>`;
   }
 
   _contract() {
@@ -409,7 +413,7 @@ class MshSysteemCard extends LitElement {
     if (!this.hass || !this._config) return nothing;
     return html`<div class="page"><div class="cols">
       <div class="col">${this._mijnSlimHuis()}${this._sidebar()}${this._kioskBox()}</div>
-      <div class="col">${this._settings()}${this._contract()}</div>
+      <div class="col">${this._settings()}${this._contract()}${this._regels()}</div>
       <div class="col">${this._computer()}</div>
     </div>${this._config.versie ? html`<div class="versie">Mijn Slim Huis ${this._config.versie}</div>` : nothing}</div>`;
   }

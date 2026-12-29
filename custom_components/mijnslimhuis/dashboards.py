@@ -12,9 +12,11 @@ from pathlib import Path
 from collections.abc import Callable
 from typing import Any
 
-from homeassistant.components import frontend
+import voluptuous as vol
+
+from homeassistant.components import frontend, websocket_api
 from homeassistant.const import EVENT_PANELS_UPDATED
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.json import json_bytes, json_fragment
 
@@ -55,6 +57,7 @@ KOSTEN_CARD = "msh-kosten-card"
 KIOSK_CARD = "msh-kiosk-card"
 KIOSK_BEHEER_CARD = "msh-kiosk-beheer-card"
 KIOSK_MODULE = "msh-kiosk"            # geen kaart: kioskmodus, doet alleen iets voor gebruiker kiosk
+VERVERS_MODULE = "msh-ververs"        # geen kaart: ververst een open pagina na een update
 CARDS = (PRICES_CARD, START_CARD, SYSTEEM_CARD, KOSTEN_CARD, REGELS_CARD, KIOSK_CARD, KIOSK_BEHEER_CARD)
 HELP_MAIL = "mailto:info@mijnslimhuis.nl?subject=Hulp%20nodig%20met%20Home%20Assistant"
 
@@ -247,6 +250,13 @@ def _resolver(hass: HomeAssistant) -> Resolver:
     return lambda domain, uid: reg.async_get_entity_id(domain, DOMAIN, uid)
 
 
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/versie"})
+@callback
+def ws_versie(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Welke versie de kaarten nu hebben; is een open pagina ouder, dan ververst hij (msh-ververs.js)."""
+    connection.send_result(msg["id"], {"versie": hass.data[f"{DOMAIN}_versie"]})
+
+
 async def _async_register_cards(hass: HomeAssistant) -> None:
     """Serveer frontend/ op CARDS_URL en laad de eigen kaarten als module in de frontend
     (met de versie in het pad, zodat een update meteen de nieuwe kaarten en hun imports geeft).
@@ -265,10 +275,12 @@ async def _async_register_cards(hass: HomeAssistant) -> None:
                 await hass.http.async_register_static_paths(
                     [StaticPathConfig(p, str(CARDS_DIR), cache_headers=False) for p in paths])
                 done.update(paths)
-        urls = [f"{CARDS_URL}_{version}/{card}.js" for card in (*CARDS, KIOSK_MODULE)]
+        urls = [f"{CARDS_URL}_{version}/{card}.js" for card in (*CARDS, KIOSK_MODULE, VERVERS_MODULE)]
         for url in urls:
             frontend.add_extra_js_url(hass, url)
         hass.data[f"{DOMAIN}_card_urls"] = urls
+        hass.data[f"{DOMAIN}_versie"] = str(version)
+        websocket_api.async_register_command(hass, ws_versie)
     except Exception:  # noqa: BLE001
         _LOGGER.warning("Kaarten van Mijn Slim Huis konden niet worden geladen", exc_info=True)
 
