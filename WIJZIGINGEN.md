@@ -2,3 +2,4 @@
 beta en van de officiële versie. Per wijziging meteen een regel erbij. Na een officiële versie: leegmaken en opnieuw beginnen. -->
 
 ## Nieuw in deze versie
+- **Vinkjes blijven goed staan.** Zette je op Systeem of bij Slimme regels een vinkje aan, dan kon het heel even leeg lijken terwijl het dashboard opnieuw laadde. Nu blijft het vinkje staan.

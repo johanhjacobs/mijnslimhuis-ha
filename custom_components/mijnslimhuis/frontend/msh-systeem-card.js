@@ -28,7 +28,7 @@ class MshSysteemCard extends LitElement {
 
   constructor() {
     super();
-    this._ask = null; this._busy = {}; this._draft = {}; this._timers = {};
+    this._ask = null; this._busy = {}; this._draft = {}; this._timers = {}; this._stand = {};
   }
 
   setConfig(config) { this._config = config || {}; }
@@ -68,9 +68,10 @@ class MshSysteemCard extends LitElement {
   _check(id, label, hint = "", icon = "") {
     const st = this._st(id);
     if (!st) return nothing;
-    const on = st.state === "on";
+    // bij het herladen is de schakelaar even weg: het vinkje houdt dan zijn laatste stand
+    const weg = OFF.includes(st.state), on = (weg ? this._stand[id] : (this._stand[id] = st.state)) === "on";
     return html`<label class="ck">
-      <input type="checkbox" .checked=${on} ?disabled=${OFF.includes(st.state)}
+      <input type="checkbox" .checked=${on} ?disabled=${weg}
         @change=${(e) => this._call(id, "switch", e.target.checked ? "turn_on" : "turn_off")}>
       <span class="grow"><span>${label}</span>
         ${hint ? html`<div class="hint">${hint}</div>` : nothing}${this._note(id)}</span>
