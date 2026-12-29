@@ -59,7 +59,7 @@ Mijn Slim Huis de Kempen installeert Home Assistant bij mensen thuis. Deze integ
 
 ## Dashboards
 
-De integratie zet haar dashboards in de zijbalk. Ze worden bij het openen samengesteld uit de entiteiten van die installatie, zijn alleen-lezen voor de bewoner en worden met elke nieuwe versie vanzelf bijgewerkt. Een onderdeel verschijnt alleen als de gegevens ervoor er zijn: zonder batterij geen batterijmeter, zonder dynamisch contract geen prijzen.
+De integratie zet haar dashboards in de zijbalk. Ze worden bij het openen samengesteld uit de entiteiten van die installatie, zijn alleen-lezen voor de bewoner en worden met elke nieuwe versie vanzelf bijgewerkt. Staat er na een update nog een pagina open, dan ververst die zichzelf; is de bewoner bezig, dan verschijnt er eerst een knop. Een onderdeel verschijnt alleen als de gegevens ervoor er zijn: zonder batterij geen batterijmeter, zonder dynamisch contract geen prijzen.
 
 De uitleg voor bewoners staat in de [handleiding op mijnslimhuis.nl](https://mijnslimhuis.nl/handleiding).
 
@@ -337,7 +337,7 @@ De integratie praat met de Supervisor via `aiohasupervisor`, de client die Home 
 
 ### Zijbalk
 
-Voor een gebruiker die nog geen zijbalk heeft ingesteld, zet de integratie eenmalig **Start, Energie, Systeem** bovenaan en verbergt ze Mediabrowser en Takenlijst (voor niet-beheerders ook Logboek en Geschiedenis). Wat een gebruiker zelf instelt blijft ongemoeid. Een beheerder past de zijbalk van een ander aan in het blok Zijbalk op Systeem.
+Voor een gebruiker die nog geen zijbalk heeft ingesteld, zet de integratie eenmalig **Start, Energie, Stroomprijzen, Kosten, Systeem** bovenaan en verbergt ze Mediabrowser en Takenlijst (voor niet-beheerders ook Logboek en Geschiedenis). Wat een gebruiker zelf instelt blijft ongemoeid. Komen Stroomprijzen of Kosten er later bij, dan komen ze boven Systeem, tenzij de gebruiker ze zelf al een plek gaf. Een beheerder past de zijbalk van een ander aan in het blok Zijbalk op Systeem.
 
 ## In ontwikkeling
 

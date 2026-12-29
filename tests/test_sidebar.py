@@ -12,10 +12,10 @@ async def test_sets_default_sidebar_once_and_respects_existing_choices(hass, ent
     await setup(hass, entry)
 
     adm = (await async_user_store(hass, admin.id)).data["sidebar"]
-    assert adm["panelOrder"] == ["slimhuis-start", "energy", "slimhuis-systeem"]
+    assert adm["panelOrder"] == ["slimhuis-start", "energy", "slimhuis-stroomprijzen", "slimhuis-kosten", "slimhuis-systeem"]
     assert adm["hiddenPanels"] == ["media-browser", "todo"]
     fam = (await async_user_store(hass, family.id)).data["sidebar"]
-    assert fam["panelOrder"] == ["slimhuis-start", "energy", "slimhuis-systeem"]
+    assert fam["panelOrder"] == ["slimhuis-start", "energy", "slimhuis-stroomprijzen", "slimhuis-kosten", "slimhuis-systeem"]
     assert set(fam["hiddenPanels"]) == {"media-browser", "todo", "logbook", "history"}
     assert (await async_user_store(hass, chosen.id)).data["sidebar"]["panelOrder"] == ["map"]
 
@@ -88,3 +88,17 @@ async def test_admin_keeps_systeem(hass, entry, admin, hass_ws_client):
                                     "panel_order": [], "hidden_panels": ["slimhuis-systeem", "todo"]})
     assert (await client.receive_json())["success"]
     assert (await async_user_store(hass, admin.id)).data["sidebar"]["hiddenPanels"] == ["todo"]
+
+
+async def test_costs_go_before_systeem_unless_the_user_chose(hass, entry, admin):
+    """Wie de zijbalk al had: Kosten was er nog niet en kwam daardoor onder Systeem."""
+    orders = {"familie": ["slimhuis-start", "energy", "slimhuis-stroomprijzen", "slimhuis-systeem"], "oud": ["slimhuis-start", "energy", "slimhuis-systeem", "map"],
+              "eigen": ["slimhuis-start", "slimhuis-stroomprijzen", "slimhuis-systeem", "slimhuis-kosten"], "anders": ["map"]}
+    users = {n: await hass.auth.async_create_user(n, group_ids=["system-users"]) for n in orders}
+    for n, order in orders.items():
+        (await async_user_store(hass, users[n].id)).data["sidebar"] = {"panelOrder": order, "hiddenPanels": ["todo"]}
+    await setup(hass, entry)
+    na = {n: (await async_user_store(hass, u.id)).data["sidebar"] for n, u in users.items()}
+    assert na["familie"] == {"panelOrder": ["slimhuis-start", "energy", "slimhuis-stroomprijzen", "slimhuis-kosten", "slimhuis-systeem"], "hiddenPanels": ["todo"]}
+    assert na["oud"]["panelOrder"] == ["slimhuis-start", "energy", "slimhuis-stroomprijzen", "slimhuis-kosten", "slimhuis-systeem", "map"]
+    assert na["eigen"]["panelOrder"] == orders["eigen"] and na["anders"]["panelOrder"] == ["map"]

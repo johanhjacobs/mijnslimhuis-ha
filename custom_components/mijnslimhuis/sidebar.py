@@ -1,4 +1,4 @@
-"""Standaardvolgorde van de zijbalk: Start, Energie, Systeem.
+"""Standaardvolgorde van de zijbalk: Start, Energie, Stroomprijzen, Kosten, Systeem.
 
 De zijbalk is een instelling per gebruiker (in de gebruikersdata van Home Assistant).
 Voor een gebruiker die zelf nog niets heeft ingesteld, zetten we die eenmalig. Wat een
@@ -22,11 +22,11 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, STORAGE_VERSION
-from .dashboards import URL_START, URL_SYSTEEM
+from .dashboards import URL_KOSTEN, URL_PRIJZEN, URL_START, URL_SYSTEEM
 
 _LOGGER = logging.getLogger(__name__)
 
-PANEL_ORDER = [URL_START, "energy", URL_SYSTEEM]
+PANEL_ORDER = [URL_START, "energy", URL_PRIJZEN, URL_KOSTEN, URL_SYSTEEM]
 HIDDEN_ADMIN = ["media-browser", "todo"]
 HIDDEN_FAMILY = ["media-browser", "todo", "logbook", "history"]   # zoals in de golden machine
 
@@ -53,21 +53,29 @@ async def async_apply_default_sidebar(hass: HomeAssistant) -> None:
         changed = True
     if changed:
         await store.async_save({"done": sorted(done)})
-    await async_unhide_systeem_for_admins(hass)
+    await _async_nakijken(hass)
 
 
-async def async_unhide_systeem_for_admins(hass: HomeAssistant) -> None:
-    """Een beheerder mag Systeem niet kwijtraken (wens Johan 22-12): staat het bij een admin op
-    verborgen, dan halen we het weer tevoorschijn."""
+def _nagekeken(sb: dict[str, Any], is_admin: bool) -> dict[str, Any]:
+    """Een beheerder mag Systeem niet kwijtraken (wens Johan 22-12): staat het bij een admin op verborgen, dan halen we
+    het weer tevoorschijn. En Stroomprijzen en Kosten horen vóór Systeem (wens Johan 29-12), tenzij de gebruiker ze zelf
+    al een plek gaf: dan staan ze in de volgorde. Anders zet HA ze helemaal onderaan."""
+    order, hidden = list(sb.get("panelOrder") or []), list(sb.get("hiddenPanels") or [])
+    if is_admin and URL_SYSTEEM in hidden:
+        hidden.remove(URL_SYSTEEM)
+    if URL_SYSTEEM in order:
+        i = order.index(URL_SYSTEEM)
+        order[i:i] = [p for p in (URL_PRIJZEN, URL_KOSTEN) if p not in order]
+    return {**sb, "panelOrder": order, "hiddenPanels": hidden}
+
+
+async def _async_nakijken(hass: HomeAssistant) -> None:
     for user in _real_users(await hass.auth.async_get_users()):
-        if not user.is_admin:
-            continue
         try:
             user_store = await async_user_store(hass, user.id)
             sb = user_store.data.get("sidebar")
-            if isinstance(sb, dict) and URL_SYSTEEM in (sb.get("hiddenPanels") or []):
-                await user_store.async_set_item("sidebar", {
-                    **sb, "hiddenPanels": [p for p in sb["hiddenPanels"] if p != URL_SYSTEEM]})
+            if isinstance(sb, dict) and (nieuw := _nagekeken(sb, user.is_admin)) != {"panelOrder": [], "hiddenPanels": [], **sb}:
+                await user_store.async_set_item("sidebar", nieuw)
         except Exception:  # noqa: BLE001
             _LOGGER.warning("Zijbalk van %s niet kunnen nakijken", user.name, exc_info=True)
 
