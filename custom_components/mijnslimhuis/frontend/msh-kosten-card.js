@@ -100,6 +100,11 @@ class MshKostenCard extends LitElement {
     </div>`;
   }
 
+  /** Bij de installatie is de slimme meter er vaak nog niet. */
+  _leeg() {
+    return this._data.meter ? "Hier zijn nog geen metingen van." : "Je kosten komen hier zodra de slimme meter gekoppeld is. Je contract kun je alvast invullen op Systeem.";
+  }
+
   _cijfers(t) {
     const weet = bekend(t);
     const vak = (kleur, naam, bedrag, sub) => html`<div class="cijfer"><span class="lab merk">${blokje(kleur)}<span>${naam}</span></span>
@@ -194,7 +199,7 @@ class MshKostenCard extends LitElement {
 
   _periode() {
     const { items, z } = this._data, jaar = z.soort === "jaar";
-    if (!items.length) return html`<section class="box">${this._kop()}<p class="leeg">Hier zijn nog geen metingen van.</p></section>`;
+    if (!items.length) return html`<section class="box">${this._kop()}<p class="leeg">${this._leeg()}</p></section>`;
     const t = {};
     for (const k of Object.keys(items[0])) if (k !== "begin") t[k] = items.reduce((a, d) => a + d[k], 0);
     const plek = new Map(items.map((d) => [d.begin, d])), tot = plusMaand(z.begin, jaar ? 12 : 1), H = [];
@@ -224,7 +229,7 @@ class MshKostenCard extends LitElement {
 
   _dag() {
     const { dag: t, kwartieren: K, van, tot, z } = this._data, f = timeFmt(this.hass);
-    if (!t) return html`<section class="box">${this._kop()}<p class="leeg">Hier zijn nog geen metingen van.</p></section>`;
+    if (!t) return html`<section class="box">${this._kop()}<p class="leeg">${this._leeg()}</p></section>`;
     const n = Math.round((tot - van) / KWARTIER), H = Array(n).fill(null);
     for (const k of K) H[(k.start - van) / KWARTIER] = { k, leeg: !k.bekend, netto: k.inkoop_eur - k.verkoop_eur, delen: [[k.inkoop_eur, BUY], [-k.verkoop_eur, SELL]] };
     const tijd = (k) => `${f.hm(k.start * 1000)}–${f.hm((k.start + KWARTIER) * 1000)}`;

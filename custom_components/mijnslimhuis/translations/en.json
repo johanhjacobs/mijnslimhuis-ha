@@ -32,7 +32,7 @@
       },
       "prices": {
         "title": "Electricity prices",
-        "description": "Choose what Start shows. The supplier and its markups are filled in under Stroomcontract on the Systeem dashboard. All suppliers and markups are listed on {tarieven_url}.",
+        "description": "Choose what Start shows. The supplier and its markups are filled in on the Systeem dashboard. All suppliers and markups are listed on {tarieven_url}.",
         "data": {
           "price_start_chart": "Chart on Start"
         }
@@ -269,6 +269,9 @@
       },
       "kiosk": {
         "name": "Use kiosk"
+      },
+      "price_vat_sell": {
+        "name": "VAT on feed-in"
       }
     },
     "select": {
@@ -334,6 +337,16 @@
           "25": "25 A",
           "35": "35 A"
         }
+      },
+      "price_supplier": {
+        "name": "Electricity price supplier"
+      },
+      "price_resolution": {
+        "name": "Price per hour or quarter",
+        "state": {
+          "uur": "Per hour (hourly average)",
+          "kwartier": "Per quarter hour"
+        }
       }
     },
     "number": {
@@ -366,6 +379,15 @@
       },
       "battery_grid_limit": {
         "name": "Battery: maximum grid power while charging"
+      },
+      "price_markup": {
+        "name": "Purchase markup"
+      },
+      "price_markup_sell": {
+        "name": "Feed-in markup"
+      },
+      "price_vat": {
+        "name": "Electricity price VAT"
       }
     }
   },
@@ -392,6 +414,9 @@
     },
     "tariffs_unreachable": {
       "message": "Could not fetch the electricity tariffs from mijnslimhuis.nl. The last known tariffs stay in use."
+    },
+    "tariffs_no_supplier": {
+      "message": "Choose your supplier first. With your own markup you enter the markups yourself."
     }
   },
   "selector": {

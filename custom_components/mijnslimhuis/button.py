@@ -15,7 +15,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from . import MshConfigEntry, MshData
-from .const import DOMAIN, NOTIFY_BACKUP
+from .const import CONF_PRICE_SUPPLIER, DOMAIN, NOTIFY_BACKUP, SUPPLIER_OWN
 from .prices import PriceCoordinator, local_today
 from .regel_entiteiten import voeg_toe
 from .updates import is_busy
@@ -118,6 +118,7 @@ class TariffsButton(ButtonEntity):
     _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(self, data: MshData, prices: PriceCoordinator) -> None:
+        self._data = data
         self._prices = prices
         self._attr_unique_id = "msh_button_tariffs_refresh"
         self._attr_device_info = data.hub.device_info
@@ -140,7 +141,9 @@ class TariffsButton(ButtonEntity):
     async def async_press(self) -> None:
         if not await self._prices.catalog.async_refresh(local_today(), force=True):
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="tariffs_unreachable")
-        await self._prices.async_refresh()                             # neemt nieuwe tarieven over in het contract
+        if self._data.contracten.eenvoudig:
+            self._prices.apply_catalog(everything=True)                # opslagen van de gekozen leverancier invullen
+        await self._prices.async_refresh()                             # Kosten aan: neemt nieuwe tarieven over in het contract
         self.async_write_ha_state()
         peil = self._prices.catalog.catalog.peildatum
         persistent_notification.async_create(
@@ -149,6 +152,30 @@ class TariffsButton(ButtonEntity):
             + (f" (peildatum {peil.strftime('%d-%m-%Y')})." if peil else "."),
             "Stroomprijzen", NOTIFY_TARIFFS,
         )
+
+
+class TariffsFillButton(ButtonEntity):
+    """Voor de klant: de nieuwste tarieven ophalen bij mijnslimhuis.nl en de opslagen van de gekozen leverancier
+    invullen. Overschrijft eigen getallen; daarna volgen ze weer automatisch nieuwe tarieven, tot de klant ze opnieuw
+    aanpast. Staat Kosten aan, dan zit deze knop in het formulier van het stroomcontract."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Tarieven van Mijn Slim Huis invullen"
+    _attr_icon = "mdi:auto-fix"
+
+    def __init__(self, data: MshData, prices: PriceCoordinator) -> None:
+        self._prices = prices
+        self._attr_unique_id = "msh_button_tariffs_fill"
+        self._attr_device_info = data.hub.device_info
+
+    async def async_press(self) -> None:
+        entry = self._prices.config_entry
+        await self._prices.catalog.async_refresh(local_today(), force=True)      # lukt dat niet: de laatst bekende
+        supplier = entry.options.get(CONF_PRICE_SUPPLIER, SUPPLIER_OWN)
+        if supplier == SUPPLIER_OWN or not self._prices.catalog.catalog.supplier(supplier, local_today()):
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="tariffs_no_supplier")
+        self._prices.apply_catalog(everything=True)
+        await self._prices.async_refresh()
 
 
 class BlocksResetButton(ButtonEntity):
@@ -175,7 +202,12 @@ async def async_setup_entry(
     voeg_toe("button", data.regelaar, data.hub, async_add_entities)
     if data.prices is not None:
         async_add_entities([TariffsButton(data, data.prices), BlocksResetButton(data, data.prices)])
-    reg = er.async_get(hass)            # uit het register: invullen kan nu in het stroomcontract
-    for uid in ("msh_button_tariffs_fill", *(() if data.prices else ("msh_button_tariffs_refresh", "msh_button_blocks_reset"))):
+    weg = [] if data.prices else ["msh_button_tariffs_refresh", "msh_button_blocks_reset"]
+    if data.prices is not None and data.contracten.eenvoudig:
+        async_add_entities([TariffsFillButton(data, data.prices)])
+    else:                               # Kosten aan: invullen kan in het stroomcontract
+        weg.append("msh_button_tariffs_fill")
+    reg = er.async_get(hass)
+    for uid in weg:
         if (eid := reg.async_get_entity_id("button", DOMAIN, uid)) is not None:
             reg.async_remove(eid)

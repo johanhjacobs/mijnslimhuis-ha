@@ -1,4 +1,8 @@
-"""Stroomcontracten van de bewoner, per ingangsdatum: de enige plek waar staat wat zijn leverancier rekent.
+"""Stroomcontracten van de bewoner, per ingangsdatum: alles wat nodig is om de kosten te laten zien.
+
+Alleen als Kosten aan staat; de stroomprijs volgt dan ook het contract. Wie alleen de stroomprijs van nu wil zien, vult
+leverancier en opslagen in bij de stroomprijzen, zonder datum (opties, zie prices.py). Die twee staan los van elkaar:
+elk bewaart zijn eigen bedragen, ook als het andere aan staat.
 
 Een nieuw tarief of een overstap is een nieuwe regel, dus eerdere dagen veranderen niet mee. Er zijn twee soorten:
 
@@ -30,7 +34,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import (
-    CONF_AUTO_TARIFFS, CONF_COSTS, CONF_DYNAMIC_PRICE, CONF_PRICE_FILLED, CONF_PRICE_MARKUP, CONF_PRICE_MARKUP_SELL,
+    CONF_AUTO_TARIFFS, CONF_COSTS, CONF_DYNAMIC_PRICE, CONF_PRICE_AUTO, CONF_PRICE_FILLED, CONF_PRICE_MARKUP, CONF_PRICE_MARKUP_SELL,
     CONF_PRICE_RESOLUTION, CONF_PRICE_SUPPLIER, CONF_PRICE_VAT, CONF_PRICE_VAT_SELL, DEFAULT_ENERGY_TAX, DEFAULT_PRICE_VAT,
     DOMAIN, RES_HOUR, RES_QUARTER, SUPPLIER_OWN)
 from .netbeheer import AANSLUITINGEN, NAMEN, VERMINDERING, Tarieven
@@ -252,8 +256,8 @@ def _opties_gevuld(opties: dict[str, Any]) -> bool:
 
 
 def met_opslagen(contracten: list[dict[str, Any]], opties: dict[str, Any], cat: Catalog, vandaag: date) -> list[dict[str, Any]]:
-    """T/m 0.23.35-beta.3 stonden leverancier en opslagen bij Stroomprijzen, zonder datum. Zet ze in het dynamische
-    contract dat nu geldt, zodat de stroomprijs gelijk blijft. Is er nog geen contract, dan komt het er.
+    """T/m 0.23.35-beta.3 stonden leverancier en opslagen bij Stroomprijzen, zonder datum. Zet ze bij het bijwerken
+    één keer in het dynamische contract dat nu geldt, want met Kosten aan rekent de stroomprijs daarmee.
 
     Een contract bij een andere leverancier (een overstap die al klaarstaat) krijgt de bedragen van die leverancier.
     Contracten die voorbij zijn blijven leeg: daar geldt de prijs die bij elk kwartier bewaard is."""
@@ -263,9 +267,6 @@ def met_opslagen(contracten: list[dict[str, Any]], opties: dict[str, Any], cat: 
         for k in (CONF_PRICE_MARKUP, CONF_PRICE_MARKUP_SELL, CONF_PRICE_VAT_SELL):
             opties.pop(k, None)
     lev = gekozen if gekozen in cat.choices() else None
-    if not contracten and gevuld and opties.get(CONF_DYNAMIC_PRICE):
-        lijst = uit_lijst(cat, lev, vandaag.isoformat())
-        contracten = [CONTRACT({"vanaf": min(VERMINDERING), "soort": DYNAMISCH, "vast_maand": lijst and lijst["vast_maand"]})]
     t, geldt, uit = resolve(opties, cat, vandaag), contract_op(contracten, vandaag), []
     for c in contracten:
         if c["soort"] == DYNAMISCH and c["opslag_inkoop"] is None and (c is geldt or c["vanaf"] > vandaag.isoformat()):
@@ -293,7 +294,8 @@ class Contracten:
         self.netbeheer: list[dict[str, Any]] = []
         # wat we van mijnslimhuis.nl overnamen; blijft staan, want eerdere kosten worden ermee berekend
         self._tarieven: dict[str, Any] = {}
-        self._opslagen = False                           # leverancier en opslagen uit de opties al overgenomen
+        self._opslagen = False                           # bewaard door beta.4: opslagen staan alleen in het contract
+        self._los = False                                # beide delen hebben hun eigen bedragen (omzetten is klaar)
         self._leesbaar = True                            # onleesbaar: dan niet uit onszelf eroverheen schrijven
         self.gewijzigd: Callable[[], None] | None = None  # de stroomprijzen rekenen dan meteen opnieuw
 
@@ -308,22 +310,42 @@ class Contracten:
                     await self._schrijf(*zet_om(data.get("contracten", [])))
                 else:
                     self._tarieven, self._opslagen = data.get("tarieven") or {}, bool(data.get("opslagen"))
+                    self._los = bool(data.get("los"))
                     netbeheer = controleer_netbeheer(data.get("netbeheer", []))
                     self.contracten, self.netbeheer = controleer(data.get("contracten", [])), netbeheer
             except (vol.Invalid, TypeError, ValueError) as err:   # bv. bewaard door een nieuwere versie
                 self._leesbaar = False
                 _LOGGER.warning("De bewaarde stroomcontracten zijn onleesbaar: %s", err)
-        await self._neem_opslagen_over()
+        await self._maak_los()
 
-    async def _neem_opslagen_over(self) -> None:
-        """Eén keer. Wacht zo nodig tot de lijst met leveranciers er is, en tot de stroomprijzen aan staan."""
-        cat, opties = self.catalogus.catalog, self.entry.options
-        if self._opslagen or not self._leesbaar or not cat.suppliers:
+    @property
+    def eenvoudig(self) -> bool:
+        """Kosten uit: de stroomprijs rekent met de opties. Kosten aan: met het contract."""
+        return not self.entry.options.get(CONF_COSTS)
+
+    async def _maak_los(self) -> None:
+        """Eén keer na het bijwerken: zorg dat de stroomprijzen én het contract hun bedragen hebben. Daarna nemen ze
+        niets meer van elkaar over."""
+        cat, opties, vandaag = self.catalogus.catalog, self.entry.options, dt_util.now().date()
+        if self._los or not self._leesbaar:
             return
-        nieuw = met_opslagen(self.contracten, opties, cat, dt_util.now().date())
-        self._opslagen = bool(opties.get(CONF_DYNAMIC_PRICE)) or not _opties_gevuld(opties)
-        if nieuw != self.contracten:
-            await self._schrijf(controleer(nieuw), self.netbeheer)
+        contracten = self.contracten
+        if self._opslagen:                               # 0.23.35-beta.4
+            if (c := self._dynamisch(vandaag)) is not None and c["opslag_inkoop"] is not None:
+                t, auto = self._tarief(c, vandaag), dict(opties.get(CONF_PRICE_AUTO) or {})
+                if c["lijst"]:                           # zo blijven nieuwe tarieven ook daar vanzelf ingaan
+                    auto[c["leverancier"]] = {OPTIES[k]: c["lijst"][k] for k in ("opslag_inkoop", "opslag_verkoop", "btw_verkoop")}
+                self.hass.config_entries.async_update_entry(self.entry, options={
+                    **opties, CONF_PRICE_SUPPLIER: c["leverancier"] or SUPPLIER_OWN, CONF_PRICE_MARKUP: t.markup_buy,
+                    CONF_PRICE_MARKUP_SELL: t.markup_sell, CONF_PRICE_VAT_SELL: t.vat_sell, CONF_PRICE_VAT: t.vat,
+                    CONF_PRICE_RESOLUTION: t.resolution, CONF_PRICE_FILLED: True, CONF_PRICE_AUTO: auto})
+        elif any(c["soort"] == DYNAMISCH for c in contracten):
+            if not cat.suppliers:                        # wacht op de lijst; tot dan gelden de opties
+                return
+            contracten = controleer(met_opslagen(contracten, opties, cat, vandaag))
+        self._los = True
+        if contracten:
+            await self._schrijf(contracten, self.netbeheer)
 
     async def async_bewaar(self, lijst: list[dict[str, Any]]) -> None:
         """Zoals ingevuld op Systeem. Onthoudt per contract wat de lijst zegt, zodat nieuwe tarieven mee kunnen."""
@@ -344,7 +366,7 @@ class Contracten:
     async def _schrijf(self, contracten: list[dict[str, Any]], netbeheer: list[dict[str, Any]]) -> None:
         self.contracten, self.netbeheer, self._leesbaar = contracten, netbeheer, True
         await self._store.async_save({"contracten": contracten, "netbeheer": netbeheer, "tarieven": self._tarieven,
-                                      "opslagen": self._opslagen})
+                                      "opslagen": self._opslagen, "los": self._los})
         if self.gewijzigd is not None:
             self.gewijzigd()
 
@@ -355,19 +377,26 @@ class Contracten:
                       Tarieven(t.get("netbeheer"), t.get("vermindering")),
                       float(self.catalogus.catalog.default("btw", DEFAULT_PRICE_VAT)))
 
-    def tariffs(self, dag: date) -> Tariffs:
-        """Opslagen voor de stroomprijs van die dag. Is er dan geen dynamisch contract, dan van het eerstvolgende of
-        anders het vorige; zonder dynamisch contract gemiddelde opslagen."""
-        cat, c = self.catalogus.catalog, contract_op(self.contracten, dag)
+    def _dynamisch(self, dag: date) -> dict[str, Any] | None:
+        """Het dynamische contract van die dag, anders het eerstvolgende of het vorige."""
+        c = contract_op(self.contracten, dag)
         if c is None or c["soort"] != DYNAMISCH:
             dyn = [x for x in self.contracten if x["soort"] == DYNAMISCH]
             c = next((x for x in dyn if x["vanaf"] > dag.isoformat()), dyn[-1] if dyn else None)
-        if c is None:
-            # nog niet overgenomen, of een vast contract terwijl de stroomprijzen aan staan: wat er in de opties stond
-            return resolve(dict(self.entry.options), cat, dag)
+        return c
+
+    def _tarief(self, c: dict[str, Any], dag: date) -> Tariffs:
         opties = {optie: c[k] for k, optie in OPTIES.items() if c[k] is not None}
-        t = resolve({**opties, CONF_PRICE_SUPPLIER: c["leverancier"] or SUPPLIER_OWN}, cat, dag)
+        t = resolve({**opties, CONF_PRICE_SUPPLIER: c["leverancier"] or SUPPLIER_OWN}, self.catalogus.catalog, dag)
         return replace(t, supplier=t.supplier or c["naam"] or None)
+
+    def tariffs(self, dag: date) -> Tariffs:
+        """Opslagen voor de stroomprijs van die dag: uit het contract als Kosten aan staat, anders uit de opties. Ook
+        uit de opties zolang er met Kosten aan nog geen dynamisch contract is ingevuld."""
+        c = None if self.eenvoudig else self._dynamisch(dag)
+        if c is None or (not self._los and c["opslag_inkoop"] is None):
+            return resolve(dict(self.entry.options), self.catalogus.catalog, dag)
+        return self._tarief(c, dag)
 
     def async_start(self) -> None:
         """Nieuwe tarieven van mijnslimhuis.nl, ook zonder dynamische stroomprijzen (die halen ze zelf al op)."""
@@ -384,7 +413,7 @@ class Contracten:
         """Lijst ophalen (hooguit één keer per dag) en nieuwe tarieven laten ingaan, als de bewoner dat aan heeft staan."""
         vandaag = dt_util.now().date()
         await self.catalogus.async_refresh(vandaag)
-        await self._neem_opslagen_over()
+        await self._maak_los()
         if not self._leesbaar or not self.entry.options.get(CONF_AUTO_TARIFFS, True):
             return
         cat, t = self.catalogus.catalog, self._tarieven

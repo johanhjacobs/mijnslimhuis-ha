@@ -63,7 +63,7 @@ async def test_panels_stay_while_reloading(hass, entry, admin):
         assert async_panel_exists(hass, URL_PRIJZEN) is on and (URL_PRIJZEN in boards) is on
         assert boards[URL_SYSTEEM] is not old
         card = (await boards[URL_SYSTEEM].async_load(False))["views"][0]["cards"][0]
-        assert bool(card["start_chart"]) is on and card["contracten"] is on
+        assert bool(card["start_chart"]) is on and bool(card["supplier"]) is on and card["contracten"] is False
     assert seen and all(seen)
 
 
