@@ -337,7 +337,7 @@ De integratie praat met de Supervisor via `aiohasupervisor`, de client die Home 
 
 ### Zijbalk
 
-Voor een gebruiker die nog geen zijbalk heeft ingesteld, zet de integratie eenmalig **Start, Energie, Systeem** bovenaan en verbergt ze Mediabrowser en Takenlijst (voor niet-beheerders ook Logboek en Geschiedenis). Wat een gebruiker zelf instelt blijft ongemoeid. Een beheerder past de zijbalk van een ander aan in het blok Zijbalk op Systeem.
+Voor een gebruiker die nog geen zijbalk heeft ingesteld, zet de integratie eenmalig **Start, Energie, Stroomprijzen, Kosten, Systeem** bovenaan en verbergt ze Mediabrowser en Takenlijst (voor niet-beheerders ook Logboek en Geschiedenis). Wat een gebruiker zelf instelt blijft ongemoeid. Komen Stroomprijzen of Kosten er later bij, dan komen ze boven Systeem, tenzij de gebruiker ze zelf al een plek gaf. Een beheerder past de zijbalk van een ander aan in het blok Zijbalk op Systeem.
 
 ## In ontwikkeling
 

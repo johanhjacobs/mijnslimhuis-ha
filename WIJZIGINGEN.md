@@ -19,6 +19,8 @@ beta en van de officiële versie. Per wijziging meteen een regel erbij. Na een o
 - **De twee delen staan los van elkaar.** Zet je Kosten uit, dan rekent je stroomprijs weer met wat je bij Stroomprijzen had ingevuld. Je contract blijft bewaard.
 - **Stap je over? Zet het nieuwe contract er alvast in met de ingangsdatum.** De stroomprijs en je kosten wisselen die dag vanzelf mee.
 - Kosten tonen kan nu ook als de slimme meter nog niet gekoppeld is. Je contract kun je dan al invullen.
+- Kosten staat in de zijbalk nu boven Systeem. Heb je zelf een andere volgorde gekozen, dan blijft die zo.
+- Op Systeem heeft Slimme regels een eigen blok onderaan. Alles over prijzen en kosten staat zo bij elkaar.
 - Wat je al had ingevuld, blijft bewaard.
 
 ### Kosten
