@@ -77,11 +77,12 @@ Wat er nu gebeurt, de afgelopen 24 uur, de stroomprijs en de zon.
 - **Gas afgelopen 24 uur** per uur, als er een gasmeter in het Energiedashboard staat.
 - **Stroomprijs** van nu met prijsniveau en de goedkoopste 3 uur (alleen met dynamische prijzen).
 - **Zon**: opgewekt vandaag, nog verwacht en morgen, met per uur gemeten tegenover verwacht.
+- **Grootverbruikers**: welke grote apparaten nu aan staan, met hun vermogen en hoe laat ze klaar zijn. Bijvoorbeeld vaatwasser, wasmachine, droger, oven, kookplaat, auto, boiler of warmtepomp. Wat uit staat, zie je niet. Tik op een apparaat voor de geschiedenis: vermogen, temperatuur en een tijdlijn van wat het deed. Toevoegen doet de beheerder op de pagina van de integratie met *Grootverbruiker toevoegen*; alleen een sensor voor het vermogen of de status is nodig. Dit onderdeel schakelt niets.
 - **Fases** (standaard uit, beheerveld op Systeem): inkoop en verkoop van nu per fase (L1, L2, L3), als de P1-meter dat doorgeeft. Tik erop voor het verloop van alle fases in één grafiek (1, 6 of 24 uur), met een lichte band tot de hoogste en laagste meting zodat korte pieken zichtbaar blijven; tik op L1, L2 of L3 in de legenda om een fase te verbergen. De balk is vol bij 5000 W (zekering 25 A) of 7000 W (35 A, te kiezen op Systeem) en wordt daarboven rood. Bij een DSMR-meter staan de fasesensoren standaard uit; zet ze eerst aan bij het apparaat.
 
-| Geschiedenis | Afgelopen 24 uur, met thuisbatterij | Zon |
-|:---:|:---:|:---:|
-| <img src="docs/images/start-historie.webp" alt="Historievenster" width="260"> | <img src="docs/images/start-24-uur-batterij.webp" alt="Afgelopen 24 uur: overdag laden uit de zon, 's avonds en 's nachts ontladen voor het huis" width="260"> | <img src="docs/images/start-zon.webp" alt="Zon vandaag, gemeten en verwacht per uur" width="260"> |
+| Geschiedenis | Afgelopen 24 uur, met thuisbatterij | Zon | Grootverbruikers |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/images/start-historie.webp" alt="Historievenster" width="200"> | <img src="docs/images/start-24-uur-batterij.webp" alt="Afgelopen 24 uur: overdag laden uit de zon, 's avonds en 's nachts ontladen voor het huis" width="200"> | <img src="docs/images/start-zon.webp" alt="Zon vandaag, gemeten en verwacht per uur" width="200"> | <img src="docs/images/start-grootverbruikers.webp" alt="Grootverbruikers: vaatwasser, auto en warmtepomp staan aan, de wasmachine is klaar" width="200"> |
 
 ### Stroomprijzen
 
@@ -367,7 +368,7 @@ Laat apparaten vanzelf draaien als stroom goedkoop is. Geen AI, maar vaste regel
 
 De batterij levert aan het huis en niet aan het net: er wordt **niet gehandeld** in stroom. Laden uit het net gebeurt alleen als die stroom later een duurder uur vervangt, en het verschil groter is dan het verlies en de slijtage.
 
-- **Advies**: hoeveel kWh laden uit het net, wanneer bewaren en wanneer het huis voorzien. Laden uit het net laat ruimte voor zon die boven de *Zon-drempel* van Systeem uitkomt. Het advies kijkt alleen mee en stuurt niets aan. Nodig: slimme regels, dynamische prijzen en een batterij in het Energiedashboard.
+- **Advies**: hoeveel kWh laden uit het net, wanneer bewaren en wanneer het huis voorzien. Laden uit het net laat ruimte voor zon die boven de *Zon-drempel* van Systeem uitkomt. Zon die over is, gaat altijd in de batterij tot hij vol is. Het advies kijkt alleen mee en stuurt niets aan. Nodig: slimme regels, dynamische prijzen en een batterij in het Energiedashboard.
 - **Zelf regelen** (na *Thuisbatterij toevoegen*, apart aan te zetten): nul op de meter, het laadplan volgen, en twee batterijen samen laten werken. Korte pieken slaat hij over. Is stroom duurder dan gemiddeld, dan volgt hij wat langer duurt; daarbij kan er even een beetje naar het net gaan, met een grens eraan. Bij een korte onderbreking, zoals een wolk, blijft hij op een laag pitje klaarstaan. Levert een batterij minder dan gevraagd, dan springt de andere bij.
 - **Grens op de inkoop**: bij laden uit het net blijft de inkoop onder een grens die je zelf instelt (standaard 5000 W). Meldt de meter elke fase en is na *Snelheid meten* bekend op welke fase elke batterij zit, dan geldt de grens per fase (5000 W bij 25 A, 7000 W bij 35 A).
 - **Overnemen en teruggeven**: *Regelen overnemen* op Slimme regels zet automatiseringen uit die dezelfde batterijen aansturen; *Teruggeven* zet ze weer aan.
@@ -395,6 +396,7 @@ Het kioskdashboard vult precies het scherm. Wat erop staat kies je zelf:
 | Nu | huis, inkoop of verkoop, zon en batterij, als getallen, wijzers of energiestroom |
 | Slimme regels | per apparaat wat het doet en wanneer het aangaat, bijvoorbeeld de vaatwasser; wat nu bezig is staat bovenaan, daarna op tijd. Bij meer dan 6 apparaten staan de eerste 5 er, en de rest na een tik |
 | Prijsverloop | de prijs per kwartier, vanaf het begin van dit uur; een driehoekje wijst aan waar het nu is, met een genummerd rondje op elk moment dat er iets begint; hetzelfde nummer staat bij het apparaat |
+| Grootverbruikers | wat nu aan of klaar is, met vermogen; past niet alles naast elkaar, dan de grootste |
 | Zon, eigen sensoren | opwek en verwachting, en hooguit 6 sensoren naar keuze |
 
 | Andere keuze | Wat het doet |
@@ -514,7 +516,9 @@ custom_components/mijnslimhuis/
 ├── __init__.py, hub.py          opstarten, het apparaat, bronnen zoeken
 ├── p1.py, battery.py, calc.py   P1, batterij, rekenwerk (zon, huisverbruik)
 ├── energy_link.py               Energiedashboard lezen en herstellen
-├── kwartieren.py, kosten.py     kWh en prijs per kwartier bewaren, contracten en kosten
+├── kwartieren.py, kosten.py     kWh en prijs per kwartier bewaren, kosten berekenen
+├── contracten.py, netbeheer.py  stroomcontract, netbeheerkosten en belasting per datum
+├── verbruikers.py, verbruiker_flow.py   grootverbruikers
 ├── prices.py, tarieven.py, blokken.py   Nord Pool, stroomtarieven.json, groene en rode blokken
 ├── regels.py, regelaar.py, koppelen.py, vaatwasser.py, ingrijpen.py   slimme regels
 ├── laadplan.py, laadadvies.py   advies voor de thuisbatterij
