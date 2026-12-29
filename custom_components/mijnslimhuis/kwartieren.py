@@ -138,10 +138,16 @@ class Opslag:
                 db.execute("INSERT OR IGNORE INTO kwartier (start) VALUES (?)", (start,))
                 db.execute(f"UPDATE kwartier SET {zet} WHERE start = :start AND beursprijs IS NULL", {**p, "start": start})
 
-    def lees(self, van: int, tot: int) -> list[dict[str, Any]]:
+    def lees(self, van: int, tot: int, uur: bool = False) -> list[dict[str, Any]]:
+        """uur: ook de gemiddelde beursprijs van het hele uur (beurs_uur), en van hoeveel kwartieren (beurs_n)."""
+        sql, waarden = "SELECT * FROM kwartier WHERE start >= ? AND start < ? AND inkoop IS NOT NULL ORDER BY start", (van, tot)
+        if uur:
+            sql = ("SELECT k.*, u.beurs_uur, u.beurs_n FROM kwartier k JOIN (SELECT start / 3600 AS uur, avg(beursprijs) AS "
+                   "beurs_uur, count(beursprijs) AS beurs_n FROM kwartier WHERE start >= ? AND start < ? GROUP BY 1) u "
+                   "ON u.uur = k.start / 3600 WHERE k.start >= ? AND k.start < ? AND k.inkoop IS NOT NULL ORDER BY k.start")
+            waarden *= 2
         with self._open() as db:
-            return [dict(r) for r in db.execute(
-                "SELECT * FROM kwartier WHERE start >= ? AND start < ? AND inkoop IS NOT NULL ORDER BY start", (van, tot))]
+            return [dict(r) for r in db.execute(sql, waarden)]
 
     def overzicht(self) -> dict[str, Any]:
         with self._open() as db:

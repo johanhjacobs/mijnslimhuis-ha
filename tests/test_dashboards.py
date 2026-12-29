@@ -63,7 +63,7 @@ async def test_panels_stay_while_reloading(hass, entry, admin):
         assert async_panel_exists(hass, URL_PRIJZEN) is on and (URL_PRIJZEN in boards) is on
         assert boards[URL_SYSTEEM] is not old
         card = (await boards[URL_SYSTEEM].async_load(False))["views"][0]["cards"][0]
-        assert bool(card["supplier"]) is on
+        assert bool(card["start_chart"]) is on and card["contracten"] is on
     assert seen and all(seen)
 
 
@@ -91,14 +91,14 @@ def test_start_is_one_card_with_the_entities_it_finds():
 
 def test_systeem_is_one_card_that_knows_the_admin():
     ids = {"msh_switch_remote_access": "switch.a", "msh_switch_show_admin_fields": "switch.b",
-           "msh_switch_dynamic_price": "switch.dyn", "msh_number_price_markup": "number.op",
-           "msh_button_shutdown": "button.uit", "msh_select_price_supplier": "select.lev"}
+           "msh_switch_dynamic_price": "switch.dyn", "msh_number_solar_threshold": "number.zon",
+           "msh_button_shutdown": "button.uit", "msh_select_price_start_chart": "select.g"}
     view = build_systeem(lambda d, u: ids.get(u), "abc123")["views"][0]
     card = view["cards"][0]
     assert view["type"] == "panel" and card["type"] == "custom:msh-systeem-card"
     assert card["admin_id"] == "abc123" and card["show_admin"] == "switch.b" and card["remote_access"] == "switch.a"
-    assert (card["dynamic_price"], card["markup"], card["shutdown"], card["supplier"]) == (
-        "switch.dyn", "number.op", "button.uit", "select.lev")
+    assert (card["dynamic_price"], card["solar_threshold"], card["shutdown"], card["start_chart"]) == (
+        "switch.dyn", "number.zon", "button.uit", "select.g")
     assert card["logo"] == "/mijnslimhuis_static/logo.svg" and card["logo_dark"].endswith("logo-donker.svg") and card["help_mail"].startswith("mailto:")
     json.dumps(build_systeem(lambda d, u: None, None))
 

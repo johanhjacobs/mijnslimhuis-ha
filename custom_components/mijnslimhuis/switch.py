@@ -11,8 +11,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import MshConfigEntry, MshData
-from .const import CONF_AUTO_TARIFFS, CONF_COSTS, CONF_DYNAMIC_PRICE, CONF_KIOSK, CONF_PRICE_VAT_SELL, CONF_SHOW_HOUSE_POWER, CONF_SMART_RULES, DOMAIN
-from .prices import PriceCoordinator
+from .const import CONF_AUTO_TARIFFS, CONF_COSTS, CONF_DYNAMIC_PRICE, CONF_KIOSK, CONF_SHOW_HOUSE_POWER, CONF_SMART_RULES, DOMAIN
 from .regel_entiteiten import voeg_toe
 
 UNIQUE_VAT_SELL = "msh_switch_price_vat_sell"
@@ -184,39 +183,6 @@ class OptionSwitch(SwitchEntity):
         await self._set(False)
 
 
-class VatSellSwitch(SwitchEntity):
-    """Btw ook over de beursprijs bij teruglevering (bij eigen opslag). Geen herladen nodig."""
-
-    _attr_has_entity_name = True
-    _attr_translation_key = "price_vat_sell"
-    _attr_icon = "mdi:percent-circle"
-    _attr_should_poll = False
-
-    def __init__(self, entry: ConfigEntry, data: MshData, prices: PriceCoordinator) -> None:
-        self._entry = entry
-        self._prices = prices
-        self._attr_unique_id = UNIQUE_VAT_SELL
-        self._attr_device_info = data.hub.device_info
-
-    @property
-    def is_on(self) -> bool:
-        return self._prices.tariffs().vat_sell
-
-    async def async_added_to_hass(self) -> None:
-        self.async_on_remove(self._prices.async_add_listener(self.async_write_ha_state))
-
-    async def _set(self, on: bool) -> None:
-        self.hass.config_entries.async_update_entry(self._entry, options={**self._entry.options, CONF_PRICE_VAT_SELL: on})
-        self._prices.async_update_listeners()
-        self.async_write_ha_state()
-
-    async def async_turn_on(self, **kwargs: Any) -> None:
-        await self._set(True)
-
-    async def async_turn_off(self, **kwargs: Any) -> None:
-        await self._set(False)
-
-
 async def async_setup_entry(
     hass: HomeAssistant, entry: MshConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
@@ -234,8 +200,6 @@ async def async_setup_entry(
     data = entry.runtime_data
     voeg_toe("switch", data.regelaar, data.hub, async_add_entities)
     registry = er.async_get(hass)
-    for uid in (UNIQUE_SECOND_CHOICE,) if data.prices else (UNIQUE_SECOND_CHOICE, UNIQUE_VAT_SELL):
+    for uid in (UNIQUE_SECOND_CHOICE, UNIQUE_VAT_SELL):         # de btw over verkoop staat nu in het stroomcontract
         if (eid := registry.async_get_entity_id("switch", DOMAIN, uid)) is not None:
             registry.async_remove(eid)
-    if data.prices is not None:
-        async_add_entities([VatSellSwitch(entry, data, data.prices)])
