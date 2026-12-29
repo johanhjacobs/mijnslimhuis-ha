@@ -10,10 +10,12 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.entity_platform import async_get_platforms
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, STORAGE_VERSION
@@ -149,17 +151,35 @@ def repair_sources(
     return out, changed, dead_solar
 
 
+def _wacht_op_apparaat(hass: HomeAssistant, entity: er.RegistryEntry) -> bool:
+    """De integratie van deze sensor is nog ingesteld, maar kon (nog) niet starten: de omvormer is bijvoorbeeld
+    in het donker uit. Home Assistant toont de sensor dan net als een echt verdwenen sensor alleen als bewaard."""
+    if entity.config_entry_id:
+        ce = hass.config_entries.async_get_entry(entity.config_entry_id)
+        return ce is not None and ce.disabled_by is None and ce.state is not ConfigEntryState.LOADED
+    # Uit YAML (zoals rest): een platform dat nog wacht staat er wel, maar is niet klaar. Na het weghalen van een
+    # package is er geen platform meer, of alleen platforms van andere sensoren die wel klaar zijn. Kent Home
+    # Assistant dit veld ooit niet meer, dan geldt een bewaarde sensor weer gewoon als verdwenen.
+    return any(
+        p.config_entry is None and p.domain == entity.domain and not getattr(p, "_setup_complete", True)
+        for p in async_get_platforms(hass, entity.platform)
+    )
+
+
 def _is_dead(hass: HomeAssistant, reg: er.EntityRegistry, entity_id: Any) -> bool:
     """Een sensor die niet meer bestaat: geen toestand, of alleen nog een bewaarde (restored) toestand
-    van een integratie of package die weg is. Gewoon even niet beschikbaar (P1 offline) telt niet."""
+    van een integratie of package die weg is. Gewoon even niet beschikbaar (P1 offline, omvormer uit) telt niet."""
     if not isinstance(entity_id, str) or not entity_id.startswith("sensor."):
+        return False
+    entity = reg.async_get(entity_id)
+    if entity is not None and entity.disabled_by is None and _wacht_op_apparaat(hass, entity):
         return False
     st = hass.states.get(entity_id)
     if st is None:
         return True
     if st.attributes.get("restored"):
         return True
-    return st.state == STATE_UNAVAILABLE and reg.async_get(entity_id) is None
+    return st.state == STATE_UNAVAILABLE and entity is None
 
 
 async def async_repair_energy_dashboard(hass: HomeAssistant) -> None:

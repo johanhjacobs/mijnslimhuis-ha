@@ -3,3 +3,4 @@ beta en van de officiële versie. Per wijziging meteen een regel erbij. Na een o
 
 ## Nieuw in deze versie
 - **Vinkjes blijven goed staan.** Zette je op Systeem of bij Slimme regels een vinkje aan, dan kon het heel even leeg lijken terwijl het dashboard opnieuw laadde. Nu blijft het vinkje staan.
+- **Geen vals alarm meer over je zonnepanelen.** Werd Home Assistant in het donker opnieuw gestart, dan kon er een melding komen dat de sensor van je zonnepanelen niet meer bestaat, terwijl de omvormer gewoon uit stond. Die melding komt nu alleen nog als de sensor echt weg is.
