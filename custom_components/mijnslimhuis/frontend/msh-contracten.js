@@ -244,7 +244,7 @@ class MshContracten extends LitElement {
         <div class="btns"><button class="btn" @click=${() => this._open(null)}><ha-icon icon="mdi:plus"></ha-icon>${lijst.length ? "Nieuw tarief of contract" : "Contract invullen"}</button></div>`}
       <h3>Netbeheer en belasting</h3>
       ${this._n ? this._formNetbeheer() : html`
-        <p class="hint">Bij elke leverancier gelijk. Kies één keer je netbeheerder, dan komen de bedragen van elk jaar er vanzelf bij.</p>
+        <p class="hint">Bij elke leverancier gelijk. Controleer één keer of je netbeheerder klopt, dan komen de bedragen van elk jaar er vanzelf bij.</p>
         ${net.map((n, i) => this._regelNetbeheer(n, i, net))}
         ${this._overheid()}
         <div class="btns"><button class="btn" @click=${() => this._openNetbeheer(null)}><ha-icon icon="mdi:plus"></ha-icon>${net.length ? "Andere netbeheerder of bedrag" : "Netbeheerder kiezen"}</button></div>`}

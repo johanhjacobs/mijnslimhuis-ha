@@ -296,6 +296,8 @@ class MshSysteemCard extends LitElement {
     const c = this._config, adm = this._admin, dynOn = this._on(c.dynamic_price);
     if (!c.show_house && !c.dynamic_price && !c.house_style && !c.festive && !c.show_battery_24h) return nothing;
     const n = (r) => this._number(r), s = (r) => this._select(r);
+    // één vinkje voor alle tarieven: bij Stroomprijzen, en zonder dynamische prijzen bij Kosten
+    const auto = this._check(c.auto_tariffs, "Tarieven automatisch bijwerken", "Nieuwe tarieven van je leverancier, netbeheer en belasting gaan vanzelf in op hun datum. Wat je zelf hebt ingevuld, blijft staan.", "mdi:cloud-sync-outline");
     return html`<section class="box">
       <h2>Instellingen</h2>
       ${c.show_house || c.house_style || c.festive || c.show_battery_24h ? html`<div class="ghd">Start</div>
@@ -319,8 +321,9 @@ class MshSysteemCard extends LitElement {
           : "Heb je een dynamisch contract? Zet dit aan voor de actuele stroomprijs op Start en een eigen dashboard Stroomprijzen.", "mdi:cash-clock")}
         ${dynOn ? html`
           ${s({ entity: c.supplier, name: "Leverancier", icon: "mdi:domain" })}
-          <p class="hint block">De opslagen komen van mijnslimhuis.nl/stroomtarieven en worden bijgewerkt als die tarieven
-            veranderen. Klopt iets niet met je contract, pas het dan hieronder aan (inclusief btw); jouw getallen blijven dan staan.
+          ${auto}
+          <p class="hint block">De opslagen komen van mijnslimhuis.nl/stroomtarieven. Klopt iets niet met je contract, pas het
+            dan hieronder aan (inclusief btw); jouw getallen blijven dan staan.
             Staat je leverancier er niet tussen? Kies Eigen opslag.</p>
           ${n({ entity: c.markup, name: "Inkoopopslag", unit: "ct/kWh", step: 0.1, decimals: 2, icon: "mdi:cash-plus" })}
           ${n({ entity: c.markup_sell, name: "Verkoopopslag", unit: "ct/kWh", step: 0.1, decimals: 2, icon: "mdi:cash-minus" })}
@@ -341,7 +344,8 @@ class MshSysteemCard extends LitElement {
           </div>${this._note(c.blocks_reset)}</div>` : nothing}` : nothing}` : nothing}
       ${this._st(c.costs) ? html`
         <div class="ghd">Kosten</div>
-        ${this._check(c.costs, "Kosten tonen", "Dashboard Kosten in de zijbalk, en hieronder een blok Stroomcontract om de tarieven in te vullen.", "mdi:currency-eur")}` : nothing}
+        ${this._check(c.costs, "Kosten tonen", "Dashboard Kosten in de zijbalk, en hieronder een blok Stroomcontract om de tarieven in te vullen.", "mdi:currency-eur")}
+        ${!dynOn && this._on(c.costs) ? auto : nothing}` : nothing}
       ${this._st(c.smart_rules) && (this._st(c.dynamic_price)?.state !== "off" || this._on(c.smart_rules)) ? html`
         <div class="ghd">Slimme regels</div>
         ${this._check(c.smart_rules, "Slimme regels", "In ontwikkeling, gebruik alleen in overleg met Johan.", "mdi:auto-mode")}` : nothing}

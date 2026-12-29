@@ -13,6 +13,8 @@ Formaat (alle bedragen in EUR per kWh, inclusief btw; alleen de beursprijs is zo
       "bijgewerkt": "2026-12-13",
       "peildatum": "2026-12-13",          # datum waarop Mijn Slim Huis de tarieven heeft gecontroleerd
       "energiebelasting": {"2026": 0.11085, "2027": 0.1...},
+      "netbeheer": {"2027-01-01": {"enexis": {"3x25": 550.16, ...}, ...}},     # EUR per jaar, per ingangsdatum
+      "vermindering_energiebelasting": {"2027-01-01": 628.69},                 # idem, per aansluiting
       "standaard": {"inkoopopslag": 0.02, "terugleveropslag": 0.0, "btw": 21, "btw_teruglevering": true,
                     "resolutie": "uur"},
       "leveranciers": [
@@ -26,7 +28,9 @@ Formaat (alle bedragen in EUR per kWh, inclusief btw; alleen de beursprijs is zo
 "kwartier" (elk kwartier een eigen prijs).
 
 Een leverancier mag vaker voorkomen met een ander "geldig_vanaf": dan geldt de nieuwste
-die al is ingegaan. Zo kan een tariefwijziging per 1 januari vooraf klaarstaan.
+die al is ingegaan. Zo kan een tariefwijziging per 1 januari vooraf klaarstaan. Zet een wijziging altijd zo neer en
+laat de oude regel staan: alleen dan kan het stroomcontract van de klant (kosten.py) op die datum meegaan.
+Netbeheer: zie netbeheer.py voor wat erin zit en welke netbeheerders en aansluitingen er zijn.
 """
 from __future__ import annotations
 
@@ -61,6 +65,7 @@ from .const import (
     STROOMTARIEVEN_URL,
     SUPPLIER_OWN,
 )
+from .netbeheer import AANSLUITINGEN, NAMEN
 
 _LOGGER = logging.getLogger(__name__)
 _TIMEOUT = aiohttp.ClientTimeout(total=15)
@@ -85,6 +90,8 @@ class Catalog:
     energy_tax: dict[int, float] = field(default_factory=lambda: dict(DEFAULT_ENERGY_TAX))
     defaults: dict[str, Any] = field(default_factory=dict)
     suppliers: list[Supplier] = field(default_factory=list)
+    netbeheer: dict[str, dict[str, dict[str, float]]] = field(default_factory=dict)   # datum -> id -> aansluiting
+    vermindering: dict[str, float] = field(default_factory=dict)                      # datum -> EUR per jaar
     bijgewerkt: str | None = None
     peildatum: date | None = None
 
@@ -123,6 +130,27 @@ def _resolution(value: Any) -> str | None:
     return value if value in (RES_HOUR, RES_QUARTER) else None
 
 
+def _per_datum(raw: Any) -> dict[str, Any]:
+    uit = {}
+    for datum, waarde in raw.items() if isinstance(raw, dict) else ():
+        try:
+            uit[date.fromisoformat(datum).isoformat()] = waarde
+        except (TypeError, ValueError):
+            continue
+    return uit
+
+
+def _netbeheer(raw: Any) -> dict[str, dict[str, dict[str, float]]]:
+    """Alleen netbeheerders en aansluitingen die we kennen, met een bedrag dat kan kloppen."""
+    uit: dict[str, dict[str, dict[str, float]]] = {}
+    for datum, lijst in _per_datum(raw).items():
+        for i, t in lijst.items() if isinstance(lijst, dict) else ():
+            goed = {a: v for a in AANSLUITINGEN if isinstance(t, dict) and (v := _num(t.get(a))) is not None and 0 < v < 12000}
+            if i in NAMEN and goed:
+                uit.setdefault(datum, {})[i] = goed
+    return uit
+
+
 def parse_catalog(raw: Any) -> Catalog:
     """Leest stroomtarieven.json; onbruikbare delen worden overgeslagen, nooit een fout."""
     cat = Catalog()
@@ -131,6 +159,9 @@ def parse_catalog(raw: Any) -> Catalog:
     for year, value in (raw.get("energiebelasting") or {}).items():
         if (v := _num(value)) is not None and str(year).isdigit():
             cat.energy_tax[int(year)] = v
+    cat.netbeheer = _netbeheer(raw.get("netbeheer"))
+    cat.vermindering = {d: v for d, w in _per_datum(raw.get("vermindering_energiebelasting")).items()
+                        if (v := _num(w)) is not None and 0 <= v < 5000}
     std = raw.get("standaard") or {}
     if isinstance(std, dict):
         for key in ("inkoopopslag", "terugleveropslag", "btw"):

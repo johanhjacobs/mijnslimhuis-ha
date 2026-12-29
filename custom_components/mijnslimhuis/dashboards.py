@@ -104,7 +104,7 @@ def build_systeem(r: Resolver, admin_id: str | None, phases: Phases = Phases(),
         # vinkje voor het dashboard Kosten (ook voor familie), en als het aan staat het blok Stroomcontract met de tarieven
         "costs": r("switch", "msh_switch_costs") if meter else None, "contracten": kosten,
         **ids("switch", remote_access="msh_switch_remote_access", show_admin="msh_switch_show_admin_fields",
-              auto_updates="msh_switch_auto_updates", show_house="msh_switch_show_house_power",
+              auto_updates="msh_switch_auto_updates", auto_tariffs="msh_switch_auto_tariffs", show_house="msh_switch_show_house_power",
               dynamic_price="msh_switch_dynamic_price", vat_sell="msh_switch_price_vat_sell",
               colourblind="msh_switch_colourblind", festive="msh_switch_festive",
               show_phases="msh_switch_show_phases", smart_rules="msh_switch_smart_rules",

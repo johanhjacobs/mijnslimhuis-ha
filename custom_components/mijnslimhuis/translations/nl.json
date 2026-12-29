@@ -276,6 +276,9 @@
       "smart_rules": {
         "name": "Slimme regels gebruiken"
       },
+      "auto_tariffs": {
+        "name": "Tarieven automatisch bijwerken"
+      },
       "costs": {
         "name": "Kosten tonen"
       },

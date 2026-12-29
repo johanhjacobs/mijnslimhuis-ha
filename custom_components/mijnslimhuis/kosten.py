@@ -26,12 +26,14 @@ import voluptuous as vol
 
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_COSTS, CONF_DYNAMIC_PRICE, CONF_PRICE_SUPPLIER, DEFAULT_ENERGY_TAX, DOMAIN
+from .const import CONF_AUTO_TARIFFS, CONF_COSTS, CONF_DYNAMIC_PRICE, CONF_PRICE_SUPPLIER, DEFAULT_ENERGY_TAX, DOMAIN
 from .kwartieren import KWARTIER, Kwartieren
-from .netbeheer import AANSLUITINGEN, NAMEN, VERMINDERING, netbeheer_maand, per_datum, vermindering_maand
+from .netbeheer import AANSLUITINGEN, NAMEN, VERMINDERING, Tarieven
+from .tarieven import Catalog, CatalogManager
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -85,6 +87,14 @@ def controleer(lijst: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return uit
 
 
+# Zolang de bewoner niets koos: Enexis, want het werkgebied is Brabant (Johan, 29-12-2026)
+STANDAARD = {"netbeheerder": "enexis", "aansluiting": "3x25"}
+
+
+def standaard_netbeheer() -> list[dict[str, Any]]:
+    return [NETBEHEER({"vanaf": min(VERMINDERING), **STANDAARD})]
+
+
 def controleer_netbeheer(lijst: list[dict[str, Any]]) -> list[dict[str, Any]]:
     uit = sorted((NETBEHEER(n) for n in lijst), key=lambda n: n["vanaf"])
     if len({n["vanaf"] for n in uit}) != len(uit):
@@ -100,19 +110,21 @@ def controleer_netbeheer(lijst: list[dict[str, Any]]) -> list[dict[str, Any]]:
 class Overig:
     """Wat niet van de leverancier afhangt, per dag. lijst: wat de bewoner invulde (NETBEHEER)."""
 
-    def __init__(self, lijst: list[dict[str, Any]] | None = None, belasting: dict[int, float] | None = None) -> None:
+    def __init__(self, lijst: list[dict[str, Any]] | None = None, belasting: dict[int, float] | None = None,
+                 tarieven: Tarieven | None = None) -> None:
         self.lijst, self.belasting = lijst or [], belasting or DEFAULT_ENERGY_TAX
+        self.tarieven = tarieven or Tarieven()
 
     def netbeheer(self, dag: date) -> float | None:
         """EUR per maand; None als het niet is ingevuld."""
         n = contract_op(self.lijst, dag)
         if n is None or not n["netbeheerder"]:
             return n and n["netbeheer_maand"]
-        return netbeheer_maand(n["netbeheerder"], n["aansluiting"], dag)
+        return self.tarieven.netbeheer_maand(n["netbeheerder"], n["aansluiting"], dag)
 
     def vermindering(self, dag: date) -> float:
         n = contract_op(self.lijst, dag)
-        return vermindering_maand(dag) if n is None or n["vermindering_maand"] is None else n["vermindering_maand"]
+        return self.tarieven.vermindering_maand(dag) if n is None or n["vermindering_maand"] is None else n["vermindering_maand"]
 
     def energiebelasting(self, jaar: int) -> float:
         """EUR per kWh; ontbreekt het jaar, dan het laatst bekende ervoor."""
@@ -123,27 +135,30 @@ def zet_om(lijst: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict
     """T/m 0.23.34 stonden netbeheerkosten en vermindering in het contract, en zat de energiebelasting in de vaste
     prijs per kWh. Geeft de contracten en de lijst voor Overig, met dezelfde datums en bedragen.
 
-    Alleen een lege vermindering, of een die een paar cent afwijkt, wordt het bedrag van de overheid."""
+    Alleen een lege vermindering, of een die een paar cent afwijkt, wordt het bedrag van de overheid. Was er nergens een
+    bedrag voor netbeheer ingevuld, dan komt de standaard netbeheerder erbij."""
     oud, contracten, overig = sorted(lijst, key=lambda c: str(c.get("vanaf"))), [], []
-    netbeheer = None
+    netbeheer, vast = None, Overig()
     for c in oud:
         n = {k: v for k, v in c.items() if k not in ("netbeheer_maand", "vermindering_maand", "vermindering_jaar")}
         dag = date.fromisoformat(_datum(c.get("vanaf")))
         if n.get("soort") == VAST:
             for k in ("inkoop", "inkoop_dal"):
                 if n.get(k) is not None:
-                    n[k] = round(float(n[k]) - Overig().energiebelasting(dag.year), 6)
+                    n[k] = round(float(n[k]) - vast.energiebelasting(dag.year), 6)
         contracten.append(n)
         korting = c.get("vermindering_maand")
         if c.get("vermindering_jaar") is not None:       # zo bewaarden 0.23.32-beta.39 en beta.40 het
             korting = float(c["vermindering_jaar"]) / 12
         if korting is not None:
-            korting = None if abs(float(korting) - vermindering_maand(dag)) < 0.05 else round(float(korting), 2)
+            korting = None if abs(float(korting) - vast.vermindering(dag)) < 0.05 else round(float(korting), 2)
         netbeheer = netbeheer if c.get("netbeheer_maand") is None else c["netbeheer_maand"]
         nieuw = {"netbeheer_maand": netbeheer, "vermindering_maand": korting}
         vorige = {k: overig[-1][k] for k in nieuw} if overig else dict.fromkeys(nieuw)
         if nieuw != vorige:
             overig.append({"vanaf": n["vanaf"], **nieuw})
+    if netbeheer is None:
+        overig = [{**n, **STANDAARD} for n in overig] or standaard_netbeheer()
     contracten = controleer(contracten)
     # een contract dat er alleen was om een nieuw bedrag voor netbeheer of belasting, is niet meer nodig
     samen = [c for i, c in enumerate(contracten) if not i or {**c, "vanaf": ""} != {**contracten[i - 1], "vanaf": ""}]
@@ -270,16 +285,26 @@ class Kosten:
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.contracten")
         self.contracten: list[dict[str, Any]] = []
         self.netbeheer: list[dict[str, Any]] = []
+        # wat we van mijnslimhuis.nl overnamen; blijft staan, want eerdere kosten worden ermee berekend
+        self._tarieven: dict[str, Any] = {}
+        self._gedaan: list[str] = []                     # tariefwijzigingen van leveranciers die al verwerkt zijn
+        self._leesbaar = True                            # onleesbaar: dan niet uit onszelf eroverheen schrijven
+        self._eigen_catalogus: CatalogManager | None = None
 
     async def async_load(self) -> None:
-        data = await self._store.async_load() or {}
+        data = await self._store.async_load()
+        if not data:
+            self.netbeheer = standaard_netbeheer()
+            return
         try:
-            if data and "netbeheer" not in data:         # t/m 0.23.34
+            if "netbeheer" not in data:         # t/m 0.23.34
                 await self._schrijf(*zet_om(data.get("contracten", [])))
                 return
+            self._tarieven, self._gedaan = data.get("tarieven") or {}, data.get("gedaan") or []
             netbeheer = controleer_netbeheer(data.get("netbeheer", []))
             self.contracten, self.netbeheer = controleer(data.get("contracten", [])), netbeheer
         except (vol.Invalid, TypeError, ValueError) as err:   # bv. bewaard door een nieuwere versie
+            self._leesbaar = False
             _LOGGER.warning("De bewaarde stroomcontracten zijn onleesbaar: %s", err)
 
     async def async_bewaar(self, lijst: list[dict[str, Any]]) -> None:
@@ -289,23 +314,85 @@ class Kosten:
         await self._schrijf(self.contracten, controleer_netbeheer(lijst))
 
     async def _schrijf(self, contracten: list[dict[str, Any]], netbeheer: list[dict[str, Any]]) -> None:
-        await self._store.async_save({"contracten": contracten, "netbeheer": netbeheer})
-        self.contracten, self.netbeheer = contracten, netbeheer
+        self.contracten, self.netbeheer, self._leesbaar = contracten, netbeheer, True
+        await self._store.async_save({"contracten": contracten, "netbeheer": netbeheer, "tarieven": self._tarieven,
+                                      "gedaan": self._gedaan})
 
     @property
     def overig(self) -> Overig:
-        prices = self.entry.runtime_data.prices
-        return Overig(self.netbeheer, {**DEFAULT_ENERGY_TAX, **prices.catalog.catalog.energy_tax} if prices else None)
+        t = self._tarieven
+        return Overig(self.netbeheer, {**DEFAULT_ENERGY_TAX, **{int(j): b for j, b in t.get("belasting", {}).items()}},
+                      Tarieven(t.get("netbeheer"), t.get("vermindering")))
+
+    async def async_start(self) -> None:
+        """Nieuwe tarieven van mijnslimhuis.nl vanzelf overnemen, ook zonder dynamische stroomprijzen."""
+        if not (self.entry.options.get(CONF_COSTS) and self.entry.options.get(CONF_AUTO_TARIFFS, True)):
+            return
+        if self.entry.runtime_data.prices is None:
+            self._eigen_catalogus = CatalogManager(self.hass)
+            await self._eigen_catalogus.async_load()
+
+        async def werk_bij(_nu: datetime | None = None) -> None:
+            await self.async_werk_bij()
+
+        self.entry.async_on_unload(async_track_time_interval(self.hass, werk_bij, timedelta(hours=1)))
+        self.entry.async_create_background_task(self.hass, werk_bij(), "mijnslimhuis_tarieven")
+
+    async def async_werk_bij(self) -> None:
+        """Bedragen van netbeheer en belasting overnemen, en een nieuw tarief van de leverancier op zijn ingangsdatum
+        als nieuwe regel in het contract zetten. Wat er al staat, verandert niet."""
+        vandaag = dt_util.now().date()
+        if (manager := self._eigen_catalogus) is None:
+            manager = self.entry.runtime_data.prices.catalog
+        await manager.async_refresh(vandaag)             # hooguit één keer per dag
+        if not self._leesbaar:
+            return
+        cat = manager.catalog
+        t = self._tarieven
+        netbeheer = {d: dict(lijst) for d, lijst in t.get("netbeheer", {}).items()}
+        for d, lijst in cat.netbeheer.items():
+            for i, bedragen in lijst.items():
+                netbeheer.setdefault(d, {})[i] = {**netbeheer.get(d, {}).get(i, {}), **bedragen}
+        nieuw = {"netbeheer": netbeheer, "vermindering": {**t.get("vermindering", {}), **cat.vermindering},
+                 "belasting": {**t.get("belasting", {}), **{str(j): b for j, b in cat.energy_tax.items()}}}
+        contracten, gedaan = self._nieuwe_tarieven(cat, vandaag)
+        if nieuw != t or gedaan != self._gedaan:
+            self._tarieven, self._gedaan = nieuw, gedaan
+            await self._schrijf(contracten, self.netbeheer)
+
+    def _nieuwe_tarieven(self, cat: Catalog, vandaag: date) -> tuple[list[dict[str, Any]], list[str]]:
+        """Vaste leveringskosten van een dynamisch contract, als ze tot nu toe gelijk waren aan die op mijnslimhuis.nl.
+        Zelf ingevulde of lege bedragen en vaste contracten blijven zoals ze zijn. Elke wijziging doen we één keer:
+        haalt de bewoner de regel weg, dan komt hij niet terug."""
+        contracten, gedaan = self.contracten, list(self._gedaan)
+        c = contract_op(contracten, vandaag)
+        if c is None or c["soort"] != DYNAMISCH:
+            return contracten, gedaan
+        naam = c["naam"].strip().casefold()
+        soort = next((s.id for s in cat.suppliers if s.naam.casefold() == naam), None)
+        for s in sorted((s for s in cat.suppliers if s.id == soort and s.geldig_vanaf), key=lambda s: s.geldig_vanaf):
+            sleutel = f"{s.id} {s.geldig_vanaf.isoformat()}"
+            if sleutel in gedaan or not c["vanaf"] < s.geldig_vanaf.isoformat() <= vandaag.isoformat():
+                continue
+            gedaan.append(sleutel)
+            vorige = cat.supplier(s.id, s.geldig_vanaf - timedelta(days=1))
+            if vorige is None or c["vast_maand"] is None or c["vast_maand"] != vorige.vaste_kosten_maand \
+                    or s.vaste_kosten_maand in (None, c["vast_maand"]):
+                continue
+            c = {**c, "vanaf": s.geldig_vanaf.isoformat(), "vast_maand": s.vaste_kosten_maand}
+            contracten = controleer([*contracten, c])
+        return contracten, gedaan
 
     def bekend(self) -> dict[str, Any]:
         """Voor het formulier: tarieven per netbeheerder (EUR per maand, per ingangsdatum) en de belasting per jaar."""
-        overig = Overig(None, self.overig.belasting)
+        overig = self.overig
+        t = overig.tarieven
         return {
             "netbeheerders": [{"id": i, "naam": naam, "tarieven": {
-                a: [[d, b / 12] for d, b in sorted(per_datum(i, a).items())] for a in AANSLUITINGEN}}
+                a: [[d, b / 12] for d, b in sorted(t.per_datum(i, a).items())] for a in AANSLUITINGEN}}
                 for i, naam in NAMEN.items()],
-            "belasting": [{"vanaf": d, "vermindering_maand": VERMINDERING[d] / 12,
-                           "energiebelasting": overig.energiebelasting(int(d[:4]))} for d in sorted(VERMINDERING)]}
+            "belasting": [{"vanaf": d, "vermindering_maand": t.vermindering[d] / 12,
+                           "energiebelasting": overig.energiebelasting(int(d[:4]))} for d in sorted(t.vermindering)]}
 
     @property
     def dynamisch_aan(self) -> bool:

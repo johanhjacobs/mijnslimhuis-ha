@@ -41,14 +41,22 @@ def _op(tabel: dict[str, float], dag: date) -> float:
     return tabel[max((d for d in tabel if d <= dag.isoformat()), default=min(tabel))]
 
 
-def per_datum(netbeheerder: str, aansluiting: str) -> dict[str, float]:
-    i = AANSLUITINGEN.index(aansluiting)
-    return {datum: t[netbeheerder][i] for datum, t in _TARIEVEN.items()}
+class Tarieven:
+    """De bedragen hierboven, aangevuld met wat er later op mijnslimhuis.nl bij is gekomen (stroomtarieven.json)."""
 
+    def __init__(self, netbeheer: dict[str, dict[str, dict[str, float]]] | None = None,
+                 vermindering: dict[str, float] | None = None) -> None:
+        self._netbeheer = {d: {i: dict(zip(AANSLUITINGEN, b, strict=True)) for i, b in t.items()} for d, t in _TARIEVEN.items()}
+        for datum, lijst in (netbeheer or {}).items():
+            for i, t in lijst.items():
+                self._netbeheer.setdefault(datum, {}).setdefault(i, {}).update(t)
+        self.vermindering = {**VERMINDERING, **(vermindering or {})}
 
-def netbeheer_maand(netbeheerder: str, aansluiting: str, dag: date) -> float:
-    return _op(per_datum(netbeheerder, aansluiting), dag) / 12
+    def per_datum(self, netbeheerder: str, aansluiting: str) -> dict[str, float]:
+        return {d: b for d, t in self._netbeheer.items() if (b := t.get(netbeheerder, {}).get(aansluiting)) is not None}
 
+    def netbeheer_maand(self, netbeheerder: str, aansluiting: str, dag: date) -> float:
+        return _op(self.per_datum(netbeheerder, aansluiting), dag) / 12
 
-def vermindering_maand(dag: date) -> float:
-    return _op(VERMINDERING, dag) / 12
+    def vermindering_maand(self, dag: date) -> float:
+        return _op(self.vermindering, dag) / 12
