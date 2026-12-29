@@ -91,7 +91,7 @@ def build_start(r: Resolver, chart: str = CHART_BOTH, phases: Phases = Phases(),
 
 
 def build_systeem(r: Resolver, admin_id: str | None, phases: Phases = Phases(),
-                  meter: bool = False, kosten: bool = False, versie: str = "") -> dict[str, Any]:
+                  kosten: bool = False, versie: str = "") -> dict[str, Any]:
     """Dashboard Systeem: één eigen kaart (custom:msh-systeem-card). Beheervelden ziet alleen het
     beheer-account, of iedereen als 'beheervelden tonen' aan staat; dat regelt de kaart zelf."""
     def ids(domain: str, **keys: str) -> dict[str, str | None]:
@@ -101,11 +101,11 @@ def build_systeem(r: Resolver, admin_id: str | None, phases: Phases = Phases(),
         "type": f"custom:{SYSTEEM_CARD}", "admin_id": admin_id, "versie": versie,
         "logo": f"{CARDS_URL}/logo.svg", "logo_dark": f"{CARDS_URL}/logo-donker.svg", "help_mail": HELP_MAIL,
         "phases_found": len(phases.items), "phases_disabled": phases.disabled,
-        # vinkje voor het dashboard Kosten (ook voor familie); het blok Stroomcontract is er voor Kosten en voor de stroomprijzen
-        "costs": r("switch", "msh_switch_costs") if meter else None, "contracten": kosten or bool(r("sensor", "msh_dynamic_price")),
+        # Kosten aan: het blok Stroomcontract, waar alles in staat. Uit: leverancier en opslagen bij de stroomprijzen
+        "costs": r("switch", "msh_switch_costs"), "contracten": kosten,
         **ids("switch", remote_access="msh_switch_remote_access", show_admin="msh_switch_show_admin_fields",
               auto_updates="msh_switch_auto_updates", auto_tariffs="msh_switch_auto_tariffs", show_house="msh_switch_show_house_power",
-              dynamic_price="msh_switch_dynamic_price",
+              dynamic_price="msh_switch_dynamic_price", vat_sell="msh_switch_price_vat_sell",
               colourblind="msh_switch_colourblind", festive="msh_switch_festive",
               show_phases="msh_switch_show_phases", smart_rules="msh_switch_smart_rules",
               kiosk="msh_switch_kiosk"),
@@ -113,15 +113,17 @@ def build_systeem(r: Resolver, admin_id: str | None, phases: Phases = Phases(),
         "show_battery_24h": r("switch", "msh_switch_show_battery_24h") if r("sensor", "msh_battery_power") else None,
         **ids("button", access_start="msh_button_temp_access_start", access_stop="msh_button_temp_access_stop",
               updates_now="msh_button_updates_now", backup="msh_button_backup", reboot="msh_button_reboot",
-              shutdown="msh_button_shutdown",
+              shutdown="msh_button_shutdown", tariffs_fill="msh_button_tariffs_fill",
               blocks_reset="msh_button_blocks_reset"),
         **ids("sensor", access_until="msh_temp_access_until", updates="msh_updates_available",
               cpu_temp="msh_cpu_temp", disk_free="msh_disk_free", booted="msh_booted", last_backup="msh_last_backup"),
         **ids("binary_sensor", p1_online="msh_p1_online", tunnel="msh_cloudflare_tunnel",
               restart_required="msh_restart_required"),
-        **ids("select", start_chart="msh_select_price_start_chart", house_style="msh_select_house_style",
+        **ids("select", supplier="msh_select_price_supplier", resolution="msh_select_price_resolution",
+              start_chart="msh_select_price_start_chart", house_style="msh_select_house_style",
               block_rule="msh_select_block_rule", phase_fuse="msh_select_phase_fuse"),
-        **ids("number", solar_threshold="msh_number_solar_threshold"),
+        **ids("number", markup="msh_number_price_markup", markup_sell="msh_number_price_markup_sell",
+              vat="msh_number_price_vat", solar_threshold="msh_number_solar_threshold"),
     })
 
 
@@ -317,14 +319,13 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
         async def build_start_() -> dict[str, Any]:
             return build_start(_resolver(hass), entry.options.get(CONF_PRICE_START_CHART, CHART_BOTH), phases(), groot())
 
-        # zonder slimme meter of recorder zijn er geen kwartieren, en dus ook geen kosten
-        meter = entry.runtime_data.kosten is not None and entry.runtime_data.hub.p1 is not None
-        kosten = meter and bool(entry.options.get(CONF_COSTS))
+        # ook zonder slimme meter: bij de installatie is die er nog niet, het contract invullen kan dan al
+        kosten = bool(entry.options.get(CONF_COSTS))
 
         versie = str(entry.runtime_data.hub.device_info.get("sw_version") or "")
 
         async def build_systeem_() -> dict[str, Any]:
-            return build_systeem(_resolver(hass), await admin_user_id(), phases(), meter, kosten, versie)
+            return build_systeem(_resolver(hass), await admin_user_id(), phases(), kosten, versie)
 
         async def build_kosten_() -> dict[str, Any]:
             return build_kosten()
@@ -356,7 +357,7 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
                        (URL_KIOSK_BEHEER, "Kiosk", "mdi:tablet-dashboard", build_kiosk_beheer_, True)]
         if entry.options.get(CONF_DYNAMIC_PRICE):
             boards.append((URL_PRIJZEN, "Stroomprijzen", "mdi:chart-bar", build_prijzen_, False))
-        if kosten:
+        if kosten and entry.runtime_data.kosten is not None:
             boards.append((URL_KOSTEN, "Kosten", "mdi:currency-eur", build_kosten_, False))
         if regelaar and (entry.options.get(CONF_DYNAMIC_PRICE) or apparaten):
             # nog niets gekoppeld: alleen de beheerder ziet het dashboard, met uitleg hoe je begint

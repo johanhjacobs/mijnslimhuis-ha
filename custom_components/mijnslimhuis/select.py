@@ -14,7 +14,9 @@ from .const import (
     CHART_BUY,
     CHART_SELL,
     CONF_BLOCK_RULE,
+    CONF_PRICE_RESOLUTION,
     CONF_PRICE_START_CHART,
+    CONF_PRICE_SUPPLIER,
     CONF_HOUSE_STYLE,
     CONF_PHASE_FUSE,
     DEFAULT_HOUSE_STYLE,
@@ -22,10 +24,14 @@ from .const import (
     HOUSE_STYLES,
     PHASE_FUSES,
     DOMAIN,
+    RES_HOUR,
+    RES_QUARTER,
+    SUPPLIER_OWN,
 )
 from .prices import PriceCoordinator
 from .regel_entiteiten import voeg_toe
 
+OWN_LABEL = "Eigen opslag"
 UNIQUE_SUPPLIER = "msh_select_price_supplier"
 UNIQUE_CHART = "msh_select_price_start_chart"
 UNIQUE_RESOLUTION = "msh_select_price_resolution"
@@ -37,6 +43,44 @@ UNIQUE_FUSE = "msh_select_phase_fuse"
 def _set_option(hass: HomeAssistant, entry: ConfigEntry, key: str, value: str) -> None:
     """Optie opslaan zonder herladen (de opties-flow herlaadt wel; dit hoeft niet)."""
     hass.config_entries.async_update_entry(entry, options={**entry.options, key: value})
+
+
+class SupplierSelect(SelectEntity):
+    """Leverancier: opslagen uit stroomtarieven.json, of "Eigen opslag" (in te vullen bij de opties)."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "price_supplier"
+    _attr_icon = "mdi:domain"
+    _attr_should_poll = False
+
+    def __init__(self, entry: ConfigEntry, data: MshData, prices: PriceCoordinator) -> None:
+        self._entry = entry
+        self._prices = prices
+        self._attr_unique_id = UNIQUE_SUPPLIER
+        self._attr_device_info = data.hub.device_info
+
+    def _choices(self) -> dict[str, str]:
+        """id -> naam; een gekozen leverancier die niet meer in de lijst staat blijft zichtbaar."""
+        choices = {SUPPLIER_OWN: OWN_LABEL, **self._prices.catalog.catalog.choices()}
+        chosen = self._entry.options.get(CONF_PRICE_SUPPLIER, SUPPLIER_OWN)
+        choices.setdefault(chosen, chosen)
+        return choices
+
+    @property
+    def options(self) -> list[str]:
+        return list(self._choices().values())
+
+    @property
+    def current_option(self) -> str | None:
+        return self._choices().get(self._entry.options.get(CONF_PRICE_SUPPLIER, SUPPLIER_OWN))
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(self._prices.async_add_listener(self.async_write_ha_state))
+
+    async def async_select_option(self, option: str) -> None:
+        supplier = next((k for k, v in self._choices().items() if v == option), SUPPLIER_OWN)
+        self._prices.switch_supplier(supplier)          # bewaart en herstelt de ingevulde opslagen
+        self.async_write_ha_state()
 
 
 class StartChartSelect(SelectEntity):
@@ -60,6 +104,36 @@ class StartChartSelect(SelectEntity):
     async def async_select_option(self, option: str) -> None:
         # Start wordt bij elk openen opnieuw opgebouwd en leest dan deze optie.
         _set_option(self.hass, self._entry, CONF_PRICE_START_CHART, option)
+        self.async_write_ha_state()
+
+
+class ResolutionSelect(SelectEntity):
+    """Prijs per uur (uurgemiddelde) of per kwartier. Een leverancier kiezen of de tarieven invullen
+    zet hem zoals die leverancier afrekent; daarna kiest de klant zelf."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "price_resolution"
+    _attr_icon = "mdi:clock-time-four-outline"
+    _attr_should_poll = False
+    _attr_options = [RES_HOUR, RES_QUARTER]
+
+    def __init__(self, entry: ConfigEntry, data: MshData, prices: PriceCoordinator) -> None:
+        self._entry = entry
+        self._prices = prices
+        self._attr_unique_id = UNIQUE_RESOLUTION
+        self._attr_device_info = data.hub.device_info
+
+    @property
+    def current_option(self) -> str | None:
+        return self._prices.tariffs().resolution
+
+    async def async_added_to_hass(self) -> None:
+        # leverancier gewisseld of tarieven ingevuld: keuze kan meeveranderen
+        self.async_on_remove(self._prices.async_add_listener(self.async_write_ha_state))
+
+    async def async_select_option(self, option: str) -> None:
+        _set_option(self.hass, self._entry, CONF_PRICE_RESOLUTION, option)
+        self._prices.async_update_listeners()
         self.async_write_ha_state()
 
 
@@ -143,10 +217,13 @@ async def async_setup_entry(
     async_add_entities([HouseStyleSelect(entry, data), PhaseFuseSelect(entry, data)])
     voeg_toe("select", data.regelaar, data.hub, async_add_entities)
     if data.prices is not None:
-        async_add_entities([
-            StartChartSelect(entry, data), BlockRuleSelect(entry, data, data.prices),
-        ])
-    reg = er.async_get(hass)                        # uit het register: leverancier staat nu in het stroomcontract
-    for uid in (UNIQUE_SUPPLIER, UNIQUE_RESOLUTION, *(() if data.prices else (UNIQUE_CHART, UNIQUE_BLOCK_RULE))):
+        async_add_entities([StartChartSelect(entry, data), BlockRuleSelect(entry, data, data.prices)])
+    weg = [] if data.prices else [UNIQUE_CHART, UNIQUE_BLOCK_RULE]
+    if data.prices is not None and data.contracten.eenvoudig:
+        async_add_entities([SupplierSelect(entry, data, data.prices), ResolutionSelect(entry, data, data.prices)])
+    else:                                           # Kosten aan: de leverancier staat in het stroomcontract
+        weg += [UNIQUE_SUPPLIER, UNIQUE_RESOLUTION]
+    reg = er.async_get(hass)
+    for uid in weg:
         if (eid := reg.async_get_entity_id("select", DOMAIN, uid)) is not None:
             reg.async_remove(eid)

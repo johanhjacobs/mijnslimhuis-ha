@@ -1,5 +1,5 @@
 // Mijn Slim Huis: blok Stroomcontract op Systeem. De bewoner vult hier per ingangsdatum zijn tarieven in, of kiest zijn
-// dynamische leverancier uit de lijst van mijnslimhuis.nl. De stroomprijzen en het dashboard Kosten rekenen daarmee
+// dynamische leverancier uit de lijst van mijnslimhuis.nl. Alleen als Kosten aan staat. De stroomprijzen en het dashboard Kosten rekenen daarmee
 // (contracten.py). Een nieuw tarief is een nieuwe regel, dus oude kosten blijven staan.
 // Daaronder Netbeheer en belasting: wat niet van de leverancier afhangt, ook per ingangsdatum.
 import { LitElement, html, nothing, css } from "./lit.js";
@@ -37,7 +37,7 @@ const lees = (tekst) => {
 const toon = (v, dec) => (v === null || v === undefined ? "" : fx(v, dec).replace("−", "-").replace(/(,\d\d)0$/, "$1").replace(/,0+$/, ""));
 
 class MshContracten extends LitElement {
-  static properties = { hass: { attribute: false }, kosten: { type: Boolean }, _d: { state: true }, _f: { state: true }, _weg: { state: true }, _n: { state: true }, _fout: { state: true } };
+  static properties = { hass: { attribute: false }, _d: { state: true }, _f: { state: true }, _weg: { state: true }, _n: { state: true }, _fout: { state: true } };
 
   updated() {
     if (this.hass && this._d === undefined) { this._d = null; this._laad(); }
@@ -268,7 +268,7 @@ class MshContracten extends LitElement {
         <p class="hint">Op je contract heten deze laatste terugleververgoeding en terugleverkosten.</p>`
       : this._dynamisch(zet)}
       ${f.soort === "vast" || f.leverancier ? html`${this._veld("vast_maand")}
-        <p class="hint">Alleen voor stroom, inclusief btw.${this.kosten ? " Netbeheerkosten en belastingkorting staan bij Netbeheer en belasting." : ""}</p>` : nothing}
+        <p class="hint">Alleen voor stroom, inclusief btw. Netbeheerkosten en belastingkorting staan bij Netbeheer en belasting.</p>` : nothing}
       ${f.soort === "dynamisch" && this._lijst(f) && !this._volgtLijst(f) ? html`<div class="btns"><button class="btn quiet" @click=${() => { this._f = this._uitLijst(this._f); }}><ha-icon icon="mdi:auto-fix"></ha-icon>Bedragen van mijnslimhuis.nl invullen</button></div>` : nothing}
       ${this._fout ? html`<p class="hint let" role="alert">${this._fout}</p>` : nothing}
       <div class="btns"><button class="btn" @click=${() => this._klaar()}><ha-icon icon="mdi:check"></ha-icon>Opslaan</button>
@@ -289,7 +289,7 @@ class MshContracten extends LitElement {
     return html`<div class="item"><span class="grow"><span>${volgende ? `${datum(c.vanaf)} tot ${datum(volgende.vanaf)}` : `Vanaf ${datum(c.vanaf)}`}${c.naam ? html` <b>${c.naam}</b>` : nothing}</span>
         <span class="hint">${prijs}</span>
         ${c.vast_maand !== null ? html`<span class="hint">vaste leveringskosten ${eur(c.vast_maand)} per maand</span>`
-          : this.kosten ? html`<span class="hint">Nog leeg: vaste leveringskosten</span>` : nothing}</span>
+          : html`<span class="hint">Nog leeg: vaste leveringskosten</span>`}</span>
       ${this._knoppen(c.vanaf, () => this._open(c))}</div>`;
   }
 
@@ -300,22 +300,22 @@ class MshContracten extends LitElement {
     const lijst = [...d.contracten].reverse(), net = [...d.netbeheer].reverse();
     const dyn = d.contracten.some((c) => c.soort === "dynamisch");
     return html`<section class="box"><h2>Stroomcontract</h2>
-      <p class="hint">${!this.kosten ? "Hiermee rekenen we je stroomprijs uit." : d.dynamisch_aan ? "Hiermee rekenen we je stroomprijs en je kosten uit." : "Hiermee rekent Kosten uit wat je stroom kost."}
+      <p class="hint">${d.dynamisch_aan ? "Hiermee rekenen we je stroomprijs en je kosten uit." : "Hiermee rekent Kosten uit wat je stroom kost."}
         Verandert er iets, voeg dan een regel toe met de nieuwe datum. Eerdere dagen houden zo hun eigen tarief.</p>
-      ${this.kosten ? html`<h3>Contract</h3>` : nothing}
+      <h3>Contract</h3>
       ${this._f ? this._formulier() : html`
         <p class="hint">Wat je leverancier bepaalt. Nieuwe regel als je tarief verandert of je overstapt.</p>
-        ${d.dynamisch_aan && !dyn ? html`<p class="hint">Je hebt nog geen dynamisch contract ingevuld. Stroomprijzen rekent daarom met gemiddelde opslagen.</p>` : nothing}
+        ${d.dynamisch_aan && !dyn ? html`<p class="hint">Je hebt nog geen dynamisch contract ingevuld. Zolang rekent je stroomprijs met wat er bij Stroomprijzen stond.</p>` : nothing}
         ${lijst.map((c, i) => this._regel(c, i, lijst))}
         <div class="btns"><button class="btn" @click=${() => this._open(null)}><ha-icon icon="mdi:plus"></ha-icon>${lijst.length ? "Nieuw tarief of contract" : "Contract invullen"}</button></div>`}
-      ${!this.kosten ? nothing : html`<h3>Netbeheer en belasting</h3>
+      <h3>Netbeheer en belasting</h3>
       ${this._n ? this._formNetbeheer() : html`
         <p class="hint">Bij elke leverancier gelijk. Controleer één keer of je netbeheerder klopt, dan komen de bedragen van elk jaar er vanzelf bij.</p>
         ${net.map((n, i) => this._regelNetbeheer(n, i, net))}
         ${this._overheid()}
-        <div class="btns"><button class="btn" @click=${() => this._openNetbeheer(null)}><ha-icon icon="mdi:plus"></ha-icon>${net.length ? "Andere netbeheerder of bedrag" : "Netbeheerder kiezen"}</button></div>`}`}
+        <div class="btns"><button class="btn" @click=${() => this._openNetbeheer(null)}><ha-icon icon="mdi:plus"></ha-icon>${net.length ? "Andere netbeheerder of bedrag" : "Netbeheerder kiezen"}</button></div>`}
       <slot></slot>
-      ${this.kosten ? html`<div class="btns"><button class="btn quiet" @click=${() => navigate("/slimhuis-kosten")}><ha-icon icon="mdi:currency-eur"></ha-icon>Naar Kosten</button></div>` : nothing}
+      <div class="btns"><button class="btn quiet" @click=${() => navigate("/slimhuis-kosten")}><ha-icon icon="mdi:currency-eur"></ha-icon>Naar Kosten</button></div>
     </section>`;
   }
 

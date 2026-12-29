@@ -6,7 +6,8 @@ nordpool.py er altijd bij. Sinds oktober 2025 zijn
 het kwartierprijzen; uurprijzen werken net zo.
 
 De opslagen, de energiebelasting en de standaard-btw komen uit stroomtarieven.json op
-mijnslimhuis.nl (zie tarieven.py) en staan in het stroomcontract van die dag (contracten.py):
+mijnslimhuis.nl (zie tarieven.py), of uit wat de klant zelf invult. Staat Kosten aan, dan staan ze in het
+stroomcontract van die dag (contracten.py); anders in de opties:
 
     inkoop  = beursprijs x (1 + btw/100) + inkoopopslag + energiebelasting
     verkoop = beursprijs x (1 + btw/100) + terugleveropslag    btw alleen als de leverancier die betaalt
@@ -30,14 +31,26 @@ from homeassistant.util import dt as dt_util
 
 from .blokken import GROEN, KWARTIER, REGELS, ROOD, Planner, eenheden
 from .const import (
+    CONF_AUTO_TARIFFS,
     CONF_BLOCK_RULE,
+    CONF_PRICE_AUTO,
+    CONF_PRICE_FILLED,
+    CONF_PRICE_MARKUP,
+    CONF_PRICE_MARKUP_SELL,
+    CONF_PRICE_RESOLUTION,
+    CONF_PRICE_SAVED,
+    CONF_PRICE_SUPPLIER,
+    CONF_PRICE_VAT,
+    CONF_PRICE_VAT_SELL,
+    DEFAULT_PRICE_VAT,
     DOMAIN,
     PRICE_SCAN_INTERVAL,
     RES_HOUR,
     RES_QUARTER,
+    SUPPLIER_OWN,
 )
 from .contracten import Contracten
-from .tarieven import Tariffs, buy_price, sell_price
+from .tarieven import Tariffs, buy_price, catalog_values, resolve, sell_price, supplier_resolution
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -253,6 +266,91 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
             self._older[day] = []
         return self._older[day]
 
+    # ---- leverancier en opslagen in de opties: zonder datum en los van het stroomcontract ----
+    def _fix_resolution(self) -> None:
+        """De keuze "zoals de leverancier afrekent" bestaat niet meer: vastleggen als uur of kwartier."""
+        opts = self.config_entry.options
+        if opts.get(CONF_PRICE_RESOLUTION) not in (RES_HOUR, RES_QUARTER):
+            self.hass.config_entries.async_update_entry(self.config_entry, options={
+                **opts, CONF_PRICE_RESOLUTION: resolve(dict(opts), self.catalog.catalog, local_today()).resolution})
+
+    def _fill_once(self) -> None:
+        """Oudere versies namen de opslagen van een gekozen leverancier niet over in de opties: één keer doen."""
+        opts = self.config_entry.options
+        if opts.get(CONF_PRICE_SUPPLIER, SUPPLIER_OWN) != SUPPLIER_OWN and not opts.get(CONF_PRICE_FILLED) \
+                and self.catalog.catalog.supplier(opts[CONF_PRICE_SUPPLIER], local_today()):
+            self.apply_catalog()
+
+    def _auto(self, opts: dict[str, Any], supplier: str, values: dict[str, Any]) -> dict[str, Any]:
+        """Onthoud welke waarden van mijnslimhuis.nl komen: die mogen later automatisch mee veranderen."""
+        auto = {k: dict(v) for k, v in (opts.get(CONF_PRICE_AUTO) or {}).items() if isinstance(v, dict)}
+        auto[supplier] = dict(values)
+        return auto
+
+    def apply_catalog(self, everything: bool = False) -> None:
+        """Opslagen van de gekozen leverancier (of de standaard) invullen; de klant kan ze daarna aanpassen.
+        everything: ook het btw-percentage (standaard uit het bestand) en uur/kwartier zoals de
+        leverancier afrekent (de knoppen "invullen" en "ophalen")."""
+        entry = self.config_entry
+        supplier = entry.options.get(CONF_PRICE_SUPPLIER, SUPPLIER_OWN)
+        values = catalog_values(self.catalog.catalog, supplier, local_today())
+        extra = {CONF_PRICE_VAT: float(self.catalog.catalog.default("btw", DEFAULT_PRICE_VAT)),
+                 CONF_PRICE_RESOLUTION: supplier_resolution(self.catalog.catalog, supplier, local_today())
+                 } if everything else {}
+        self.hass.config_entries.async_update_entry(entry, options={
+            **entry.options, **values, **extra, CONF_PRICE_FILLED: True,
+            CONF_PRICE_AUTO: self._auto(dict(entry.options), supplier, values),
+        })
+        self.async_update_listeners()
+
+    def _follow_catalog(self) -> None:
+        """Nieuwe tarieven van mijnslimhuis.nl (kwartaalupdate, of een nieuw tarief per 1 januari)
+        doorvoeren, maar alleen voor waarden die de klant niet zelf heeft aangepast."""
+        entry = self.config_entry
+        opts = dict(entry.options)
+        if not opts.get(CONF_AUTO_TARIFFS, True):
+            return
+        supplier = opts.get(CONF_PRICE_SUPPLIER, SUPPLIER_OWN)
+        if supplier == SUPPLIER_OWN or not self.catalog.catalog.supplier(supplier, local_today()):
+            return
+        last = (opts.get(CONF_PRICE_AUTO) or {}).get(supplier)
+        if not isinstance(last, dict):
+            return                                       # herkomst onbekend: niets aanraken
+        new = catalog_values(self.catalog.catalog, supplier, local_today())
+        if new == last:
+            return
+        changed = {k: v for k, v in new.items() if k in last and opts.get(k) == last[k]}
+        self.hass.config_entries.async_update_entry(entry, options={
+            **opts, **changed, CONF_PRICE_AUTO: self._auto(opts, supplier, new),
+        })
+
+    def switch_supplier(self, supplier: str) -> None:
+        """Andere leverancier kiezen. De opslagen van de vorige worden bewaard; is deze al eens
+        gekozen, dan komen diens eerder ingevulde opslagen terug, anders die van mijnslimhuis.nl."""
+        entry = self.config_entry
+        opts = dict(entry.options)
+        old = opts.get(CONF_PRICE_SUPPLIER, SUPPLIER_OWN)
+        if supplier == old:
+            return
+        current = resolve(opts, self.catalog.catalog, local_today())
+        saved = {k: dict(v) for k, v in (opts.get(CONF_PRICE_SAVED) or {}).items() if isinstance(v, dict)}
+        saved[old] = {CONF_PRICE_MARKUP: current.markup_buy, CONF_PRICE_MARKUP_SELL: current.markup_sell,
+                      CONF_PRICE_VAT_SELL: current.vat_sell, CONF_PRICE_RESOLUTION: current.resolution}
+        auto = opts.get(CONF_PRICE_AUTO) or {}
+        if supplier in saved:
+            values = saved[supplier]
+        elif supplier != SUPPLIER_OWN:
+            values = catalog_values(self.catalog.catalog, supplier, local_today())
+            auto = self._auto(opts, supplier, values)
+            values = {**values, CONF_PRICE_RESOLUTION: supplier_resolution(self.catalog.catalog, supplier, local_today())}
+        else:
+            values = {}                                  # eigen opslag voor het eerst: huidige getallen houden
+        self.hass.config_entries.async_update_entry(entry, options={
+            **opts, **values, CONF_PRICE_SUPPLIER: supplier, CONF_PRICE_SAVED: saved, CONF_PRICE_FILLED: True,
+            CONF_PRICE_AUTO: auto,
+        })
+        self.async_update_listeners()
+
     def tariffs(self, day: date | None = None) -> Tariffs:
         return self.contracten.tariffs(day or local_today())
 
@@ -263,6 +361,9 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
         now = dt_util.utcnow()
         today = local_today(now)
         await self.contracten.async_werk_bij()           # tarieven van mijnslimhuis.nl
+        self._fill_once()
+        self._fix_resolution()
+        self._follow_catalog()
         np_entry = nordpool_entry(self.hass)
         if np_entry is None:
             # toevoegen en de reparatiemelding: zie nordpool.py
@@ -299,6 +400,7 @@ class PriceCoordinator(DataUpdateCoordinator[dict[date, list[Slot]]]):
 
     async def async_kwartierprijs(self, start: datetime) -> dict[str, Any] | None:
         """Beursprijs en eindprijzen van het kwartier dat dan begint, om te bewaren. None als de beursprijs ontbreekt."""
+        self._follow_catalog()                           # een nieuw tarief per 1 januari geldt meteen om middernacht
         if (slots := self._cache.get(local_today(start))) is None:
             if (np_entry := nordpool_entry(self.hass)) is None:
                 return None
