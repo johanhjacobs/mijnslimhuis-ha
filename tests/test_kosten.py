@@ -9,8 +9,9 @@ import voluptuous as vol
 from custom_components.mijnslimhuis.const import DOMAIN
 from custom_components.mijnslimhuis.dashboards import URL_KOSTEN, URL_SYSTEEM, build_systeem
 from custom_components.mijnslimhuis.kosten import (
-    KWARTIER, contract_op, controleer, dal_volgens_klok, per_dag, per_maand, reken, vaste_kosten)
+    KWARTIER, Overig, contract_op, controleer, controleer_netbeheer, dal_volgens_klok, per_dag, per_maand, reken, vaste_kosten, zet_om)
 from custom_components.mijnslimhuis.kwartieren import Opslag
+from custom_components.mijnslimhuis.netbeheer import AANSLUITINGEN, NAMEN, netbeheer_maand
 from custom_components.mijnslimhuis.tarieven import Tariffs, buy_price, sell_price
 
 from homeassistant.components.lovelace.const import LOVELACE_DATA
@@ -21,8 +22,9 @@ from .test_prices import CATALOG
 from .test_kwartieren import DYNAMISCH, _eigen_map, _enable_custom_integrations, _start, bronnen  # noqa: F401
 
 NL = ZoneInfo("Europe/Amsterdam")
-VAST = {"vanaf": "2027-01-01", "soort": "vast", "inkoop": 0.30, "verkoop": 0.06, "verkoopkosten": 0.01}
-DAL = {**VAST, "inkoop_dal": 0.20, "verkoop_dal": 0.05}
+VAST = {"vanaf": "2027-01-01", "soort": "vast", "inkoop": 0.19352, "verkoop": 0.06, "verkoopkosten": 0.01}
+DAL = {**VAST, "inkoop_dal": 0.09352, "verkoop_dal": 0.05}
+OVERIG = Overig()
 DYN = {"vanaf": "2027-02-01", "soort": "dynamisch"}
 
 
@@ -38,7 +40,7 @@ def _rij(start, inkoop=1.0, verkoop=0.0, prijs=None, **extra):
 def _een(r, *lijst):
     moment = datetime.fromtimestamp(r["start"], NL)
     c = controleer(list(lijst))
-    return reken(r, contract_op(c, moment.date()), not c, moment)
+    return reken(r, contract_op(c, moment.date()), OVERIG, not c, moment)
 
 
 # ---- rekenen ----
@@ -63,7 +65,7 @@ def test_low_tariff_follows_the_meter_and_else_the_clock():
 
 def test_the_contract_of_that_day_counts():
     lijst = (DYN, VAST)                                                  # volgorde van invullen maakt niet uit
-    assert _een(_rij(_ts(2027, 1, 31, 23, 45), prijs=0.1), *lijst)["inkoopprijs"] == 0.30
+    assert _een(_rij(_ts(2027, 1, 31, 23, 45), prijs=0.1), *lijst)["inkoopprijs"] == pytest.approx(0.30)
     assert _een(_rij(_ts(2027, 2, 1), prijs=0.1), *lijst)["inkoopprijs"] == 0.1
     assert not _een(_rij(_ts(2026, 12, 31), prijs=0.1), *lijst)["bekend"]          # voor het eerste contract
     assert not _een(_rij(_ts(2027, 2, 1)), *lijst)["bekend"]                       # dynamisch zonder prijs
@@ -71,45 +73,104 @@ def test_the_contract_of_that_day_counts():
 
 
 def test_fixed_costs_add_up_to_the_month_and_the_year():
-    c = controleer([{**VAST, "vast_maand": 7, "netbeheer_maand": 40, "vermindering_maand": 30}])[0]
-    feb = [vaste_kosten(c, date(2027, 2, d)) for d in range(1, 29)]
-    assert sum(feb) == pytest.approx(17)
-    jaar = [vaste_kosten(c, date(2027, 1, 1) + timedelta(days=i)) for i in range(365)]
+    c = controleer([{**VAST, "vast_maand": 7}])[0]
+    o = Overig(controleer_netbeheer([{"vanaf": "2027-01-01", "netbeheer_maand": 40, "vermindering_maand": 30}]))
+    assert sum(vaste_kosten(c, o, date(2027, 2, d)) for d in range(1, 29)) == pytest.approx(17)
+    jaar = [vaste_kosten(c, o, date(2027, 1, 1) + timedelta(days=i)) for i in range(365)]
     assert sum(jaar) == pytest.approx(12 * 17)
-    assert vaste_kosten(None, date(2027, 1, 1)) == 0
-    # bewaard door beta.39 of beta.40, toen nog per jaar
-    [oud] = controleer([{**VAST, "vermindering_jaar": 628.69}])
-    assert oud["vermindering_maand"] == 52.39 and "vermindering_jaar" not in oud
-    assert controleer([{**VAST, "vermindering_jaar": None}])[0]["vermindering_maand"] is None
+    assert vaste_kosten(None, o, date(2027, 1, 1)) == 0
+
+
+def test_grid_costs_follow_the_date_and_the_past_stays():
+    """Eén keer kiezen: op 1 januari het nieuwe tarief. Na een verhuizing blijft het oude tot de verhuisdatum."""
+    enexis = {"vanaf": "2026-12-01", "netbeheerder": "enexis"}
+    o = Overig(controleer_netbeheer([enexis]))
+    assert o.netbeheer(date(2026, 11, 30)) is None
+    assert round(o.netbeheer(date(2026, 12, 31)), 2) == 39.65 and round(o.netbeheer(date(2027, 1, 1)), 2) == 45.85
+    assert o.netbeheer(date(2029, 1, 1)) == o.netbeheer(date(2027, 1, 1))          # nog geen nieuw tarief bekend
+    assert round(o.vermindering(date(2026, 12, 31)), 2) == 52.41 and round(o.vermindering(date(2027, 1, 1)), 2) == 52.39
+    na = Overig(controleer_netbeheer([{"vanaf": "2027-07-01", "netbeheerder": "stedin", "aansluiting": "3x35"}, enexis]))
+    assert all(na.netbeheer(d) == o.netbeheer(d) for d in (date(2026, 12, 5), date(2027, 6, 30)))
+    assert round(na.netbeheer(date(2027, 7, 1)), 2) == 189.41
+    for i in NAMEN:                                                    # een typefout in de lijst valt zo op
+        for dag in (date(2026, 1, 1), date(2027, 1, 1)):
+            bedragen = [netbeheer_maand(i, a, dag) for a in AANSLUITINGEN]
+            assert bedragen == sorted(bedragen) and 11 < bedragen[0] < 16 and 37 < bedragen[1] < 49 and 145 < bedragen[2] < 205
+
+
+def test_energy_tax_of_a_fixed_price_follows_the_year():
+    c = {**VAST, "vanaf": "2026-01-01", "inkoop": 0.20}
+    assert _een(_rij(_ts(2026, 12, 31, 23, 45)), c)["inkoopprijs"] == pytest.approx(0.31085)
+    assert _een(_rij(_ts(2027, 1, 1)), c)["inkoopprijs"] == pytest.approx(0.30648)
+
+
+def test_contracts_of_customers_are_converted():
+    """Zoals bewaard door 0.23.34: alles in het contract. De bedragen per dag blijven gelijk."""
+    leeg = {"inkoop": None, "inkoop_dal": None, "verkoop": None, "verkoop_dal": None, "verkoopkosten": None}
+    dyn = {"soort": "dynamisch", "naam": "Zonneplan", **leeg, "vast_maand": 6.25}
+    # twee regels, alleen vanwege het nieuwe jaar: wordt één contract en twee keer netbeheer
+    c, n = zet_om([{**dyn, "vanaf": "2027-01-01", "netbeheer_maand": 45.85, "vermindering_maand": 52.39},
+                   {**dyn, "vanaf": "2026-12-27", "netbeheer_maand": 39.66, "vermindering_maand": 52.41}])
+    assert [x["vanaf"] for x in c] == ["2026-12-27"]
+    assert [(x["vanaf"], x["netbeheer_maand"], x["vermindering_maand"]) for x in n] == [("2026-12-27", 39.66, None), ("2027-01-01", 45.85, None)]
+    for dag, bedrag in ((date(2026, 12, 31), 6.25 + 39.66 - 52.41), (date(2027, 1, 1), 6.25 + 45.85 - 52.39)):
+        assert vaste_kosten(contract_op(c, dag), Overig(n), dag) == pytest.approx(bedrag / 31, abs=0.0003)
+    # overstap: twee contracten, netbeheer loopt door, ook als het bij het tweede leeg was
+    oxxio = {**dyn, "naam": "Oxxio", "vanaf": "2026-12-01", "vast_maand": 6.49, "netbeheer_maand": 39.66, "vermindering_maand": 52.41}
+    c, n = zet_om([oxxio, {**dyn, "vanaf": "2027-01-01", "netbeheer_maand": None, "vermindering_maand": None}])
+    assert [x["naam"] for x in c] == ["Oxxio", "Zonneplan"] and [x["vanaf"] for x in n] == ["2026-12-01"]
+    # vaste prijs normaal/dal: de energiebelasting gaat eraf en komt er bij het rekenen weer bij
+    essent = {**dyn, "soort": "vast", "naam": "Essent", "vanaf": "2026-12-01", "inkoop": 0.27178, "inkoop_dal": 0.26936,
+              "verkoop": 0.0665, "verkoopkosten": 0.064}
+    c, n = zet_om([essent])
+    assert n == [] and (c[0]["inkoop"], c[0]["inkoop_dal"]) == (0.16093, 0.15851)
+    assert _een(_rij(_ts(2026, 12, 15), inkoop_dal=0.0), *c)["inkoopprijs"] == pytest.approx(0.27178)
+    # een eigen, echt ander bedrag blijft; per jaar (beta.39 en beta.40) wordt per maand
+    assert zet_om([{**oxxio, "vermindering_maand": 50}])[1][0]["vermindering_maand"] == 50
+    assert zet_om([{**oxxio, "vermindering_maand": 0}])[1][0]["vermindering_maand"] == 0
+    zonder = {k: v for k, v in oxxio.items() if k != "vermindering_maand"}
+    assert zet_om([{**zonder, "vermindering_jaar": 628.96}])[1][0]["vermindering_maand"] is None
+    assert zet_om([{**zonder, "vermindering_jaar": 600}])[1][0]["vermindering_maand"] == 50
+    assert zet_om([]) == ([], [])
+
+
+@pytest.mark.parametrize("fout", [
+    [{"vanaf": "2027-01-01"}], [{"vanaf": "2027-01-01", "netbeheerder": "nuon"}],
+    [{"vanaf": "2027-01-01", "netbeheerder": "enexis", "aansluiting": "9x99"}], [{"vanaf": "2027-01-01", "netbeheer_maand": 40}] * 2])
+def test_wrong_grid_costs_are_refused(fout):
+    with pytest.raises(vol.Invalid):
+        controleer_netbeheer(fout)
 
 
 @pytest.mark.parametrize(("dag", "aantal"), [(date(2027, 3, 28), 92), (date(2027, 3, 29), 96), (date(2027, 10, 31), 100)])
 def test_days_when_the_clock_changes(dag, aantal):
     a = _ts(dag.year, dag.month, dag.day)
     rijen = [_rij(a + i * KWARTIER) for i in range(-4, aantal + 4)]
-    [d] = per_dag(rijen, controleer([VAST]), dag, dag + timedelta(days=1), NL, a - 3600, a + 10 * 86400)
+    [d] = per_dag(rijen, controleer([VAST]), OVERIG, dag, dag + timedelta(days=1), NL, a - 3600, a + 10 * 86400)
     assert (d["kwartieren"], d["ontbreekt"]) == (aantal, 0) and d["inkoop_eur"] == pytest.approx(aantal * 0.30)
 
 
 def test_what_is_missing_or_estimated_is_counted():
     a = _ts(2027, 1, 5)
     rijen = [_rij(a + i * KWARTIER, geschat="inkoop verkoop" if i == 20 else "") for i in range(8, 40) if i not in (10, 11)]
-    dagen = per_dag(rijen, controleer([DYN]), date(2027, 1, 1), date(2027, 2, 1), NL, rijen[0]["start"], a + 40 * KWARTIER)
+    dagen = per_dag(rijen, controleer([DYN]), OVERIG, date(2027, 1, 1), date(2027, 2, 1), NL, rijen[0]["start"], a + 40 * KWARTIER)
     [d] = dagen                                                          # dagen zonder gegevens komen er niet in
     assert (d["begin"], d["kwartieren"], d["ontbreekt"], d["geschat"], d["zonder_tarief"]) == ("2027-01-05", 30, 2, 1, 30)
     assert (d["inkoop"], d["inkoop_zonder"], d["voor_contract"]) == (30, 30, 30)       # DYN begint pas in februari
     # een hele dag weg telt wel, met zijn vaste kosten
     c = controleer([{**VAST, "vast_maand": 31}])
-    dagen = per_dag([_rij(a), _rij(a + 2 * 86400)], c, date(2027, 1, 1), date(2027, 2, 1), NL, a, a + 2 * 86400 + KWARTIER)
-    assert [x["ontbreekt"] for x in dagen] == [95, 96, 0] and dagen[1]["vast_eur"] == pytest.approx(1)
+    dagen = per_dag([_rij(a), _rij(a + 2 * 86400)], c, OVERIG, date(2027, 1, 1), date(2027, 2, 1), NL, a, a + 2 * 86400 + KWARTIER)
+    netto = 1 - 628.69 / 12 / 31                                        # vaste leveringskosten min belastingkorting
+    assert [x["ontbreekt"] for x in dagen] == [95, 96, 0] and dagen[1]["vast_eur"] == pytest.approx(netto)
+    assert [x["zonder_netbeheer"] for x in dagen] == [1, 1, 1]
     [m] = per_maand(dagen)
-    assert (m["begin"], m["ontbreekt"], m["kwartieren"]) == ("2027-01-01", 191, 2) and m["vast_eur"] == pytest.approx(3)
-    assert per_dag([], c, date(2027, 1, 1), date(2027, 2, 1), NL, None, a) == []
+    assert (m["begin"], m["ontbreekt"], m["kwartieren"]) == ("2027-01-01", 191, 2) and m["vast_eur"] == pytest.approx(3 * netto)
+    assert per_dag([], c, OVERIG, date(2027, 1, 1), date(2027, 2, 1), NL, None, a) == []
 
 
 @pytest.mark.parametrize("fout", [
     [VAST, VAST], [{**VAST, "inkoop": None}], [{**VAST, "vanaf": "1-1-2027"}], [{**VAST, "inkoop": 26.8}],
-    [{**VAST, "soort": "anders"}], [{**VAST, "onbekend": 1}], [{**VAST, "inkoop": float("nan")}]])
+    [{**VAST, "soort": "anders"}], [{**VAST, "netbeheer_maand": 1}], [{**VAST, "inkoop": float("nan")}]])
 def test_wrong_contracts_are_refused(fout):
     with pytest.raises(vol.Invalid):
         controleer(fout)
@@ -134,7 +195,7 @@ def test_kwh_without_a_price_is_kept_apart():
     """Zoals bij Johan op 27-12-2026: het contract gaat halverwege de maand in."""
     a = _ts(2027, 1, 30)
     rijen = [_rij(a, 2.0, 1.0, prijs=0.1), _rij(_ts(2027, 2, 1), 3.0, 0.5, prijs=0.1), _rij(_ts(2027, 2, 1, 0, 15), 1.0)]
-    d, _, n = per_dag(rijen, controleer([DYN]), date(2027, 1, 30), date(2027, 2, 2), NL, a, _ts(2027, 2, 1, 0, 30))
+    d, _, n = per_dag(rijen, controleer([DYN]), OVERIG, date(2027, 1, 30), date(2027, 2, 2), NL, a, _ts(2027, 2, 1, 0, 30))
     assert (d["inkoop_zonder"], d["verkoop_zonder"], d["voor_contract"], d["inkoop_eur"]) == (2, 1, 1, 0)
     # wel een contract, maar bij dat kwartier is geen prijs bewaard
     assert (n["inkoop"], n["inkoop_zonder"], n["zonder_tarief"], n["voor_contract"]) == (4, 1, 1, 0)
@@ -169,7 +230,10 @@ async def test_family_fills_in_a_contract_and_sees_the_costs(
     assert (await boards[URL_SYSTEEM].async_load(False))["views"][0]["cards"][0]["contracten"] is True
     c = await _client(hass, hass_ws_client, "system-users")
     voor = (await _ws(c, type="contracten/lees"))["result"]
-    assert voor["contracten"] == [] and voor["voorstel"]["soort"] == "vast" and voor["voorstel"]["vermindering_maand"] == 52.41
+    assert voor["contracten"] == [] and voor["voorstel"]["soort"] == "vast"
+    assert voor["netbeheer"] == [] and [x["naam"] for x in voor["netbeheerders"]] == [
+        "Coteq", "Enexis", "Liander", "RENDO", "Stedin", "Westland Infra"]
+    assert [b["energiebelasting"] for b in voor["belasting"]] == [0.11085, 0.10648]
     periode = {"type": "kosten/periode", "van": "2026-12-01", "tot": "2027-01-01"}
     [d] = (await _ws(c, **periode))["result"]["items"]
     assert d["zonder_tarief"] == d["kwartieren"] == 42 and d["ontbreekt"] == 0
@@ -178,7 +242,7 @@ async def test_family_fills_in_a_contract_and_sees_the_costs(
     assert r["success"] and r["result"]["contracten"][0]["vanaf"] == "2026-12-01"
     [d] = (await _ws(c, **periode))["result"]["items"]
     # tarief 1 is dal: 0,30 kWh per kwartier, tarief 2 normaal: 0,15 kWh; verkoop 0,06 kWh, alles op tarief 1
-    assert d["inkoop_eur"] == pytest.approx(42 * (0.30 * 0.20 + 0.15 * 0.30)) and d["klok"] == d["zonder_tarief"] == 0
+    assert d["inkoop_eur"] == pytest.approx(42 * (0.30 * (0.09352 + 0.11085) + 0.15 * (0.19352 + 0.11085))) and d["klok"] == d["zonder_tarief"] == 0
     assert d["verkoop_eur"] == pytest.approx(42 * 0.06 * 0.04)
     dag = (await _ws(c, type="kosten/dag", dag="2026-12-27"))["result"]
     assert dag["dag"] == d and len(dag["kwartieren"]) == 42 and dag["tot"] - dag["van"] == 86400
@@ -189,9 +253,16 @@ async def test_family_fills_in_a_contract_and_sees_the_costs(
     fout = await _ws(c, type="contracten/bewaar", contracten=[{**VAST, "inkoop": None}])
     assert not fout["success"] and "inkoopprijs" in fout["error"]["message"]
     assert not (await _ws(c, type="kosten/periode", van="2025-01-01", tot="2027-01-01"))["success"]
+    fout = await _ws(c, type="netbeheer/bewaar", netbeheer=[{"vanaf": "2026-12-01"}])
+    assert not fout["success"] and "netbeheerder" in fout["error"]["message"]
+    r = await _ws(c, type="netbeheer/bewaar", netbeheer=[{"vanaf": "2026-12-01", "netbeheerder": "liander"}])
+    assert r["success"] and r["result"]["netbeheer"][0]["aansluiting"] == "3x25"
+    [d] = (await _ws(c, **periode))["result"]["items"]
+    assert d["vast_eur"] == pytest.approx((478.04 - 628.96) / 12 / 31) and d["zonder_netbeheer"] == 0
     # na een herstart staat het er nog
     assert await hass.config_entries.async_reload(e.entry_id)
-    assert (await _ws(c, type="contracten/lees"))["result"]["contracten"][0]["inkoop_dal"] == 0.20
+    assert (await _ws(c, type="contracten/lees"))["result"]["contracten"][0]["inkoop_dal"] == 0.09352
+    assert (await _ws(c, type="contracten/lees"))["result"]["netbeheer"][0]["netbeheerder"] == "liander"
     await hass.services.async_call("switch", "turn_off", {"entity_id": kaart["costs"]}, blocking=True)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert URL_KOSTEN not in boards
@@ -207,17 +278,22 @@ async def test_dynamic_customer_sees_costs_right_away(recorder_mock, hass, admin
     assert (v["soort"], v["leverancier"]) == ("dynamisch", "Groen Stroom")
 
 
-async def test_reduction_saved_per_year_becomes_per_month_after_the_update(
-        recorder_mock, hass, admin, aioclient_mock, freezer, hass_storage):
-    """De opslag van beta.39 en beta.40, met de getallen van Johan."""
+async def test_contracts_are_converted_after_the_update(recorder_mock, hass, admin, aioclient_mock, freezer, hass_storage):
+    """De opslag van een oudere versie, met de getallen van Johan."""
     hass_storage["mijnslimhuis.contracten"] = {"version": 1, "minor_version": 1, "key": "mijnslimhuis.contracten", "data": {
         "contracten": [{"vanaf": "2026-12-27", "soort": "dynamisch", "naam": "Zonneplan", "inkoop": None, "inkoop_dal": None,
                         "verkoop": None, "verkoop_dal": None, "verkoopkosten": None, "vast_maand": 6.25,
-                        "netbeheer_maand": 45.85, "vermindering_jaar": 628.96}]}}
+                        "netbeheer_maand": 45.85, "vermindering_maand": 52.39}]}}
     e, _ = await _start(hass, freezer, aioclient_mock, **DYNAMISCH)
-    [c] = e.runtime_data.kosten.contracten
-    assert c["vermindering_maand"] == 52.41 and "vermindering_jaar" not in c
-    assert sum(vaste_kosten(c, date(2027, 1, d)) for d in range(1, 32)) == pytest.approx(-0.31)
+    kosten = e.runtime_data.kosten
+    [c], [n] = kosten.contracten, kosten.netbeheer
+    assert (c["naam"], c["vast_maand"], n["vanaf"], n["netbeheer_maand"]) == ("Zonneplan", 6.25, "2026-12-27", 45.85)
+    assert sum(vaste_kosten(c, kosten.overig, date(2027, 1, d)) for d in range(1, 32)) == pytest.approx(-0.29, abs=0.002)
+    # staat meteen omgezet op schijf, en een volgende start zet niet nog eens om
+    bewaard = hass_storage["mijnslimhuis.contracten"]["data"]
+    assert bewaard == {"contracten": [c], "netbeheer": [n]}
+    assert await hass.config_entries.async_reload(e.entry_id)
+    assert (e.runtime_data.kosten.contracten, e.runtime_data.kosten.netbeheer) == ([c], [n])
 
 
 async def test_the_kiosk_can_not_change_contracts(recorder_mock, hass, admin, aioclient_mock, freezer, hass_ws_client, monkeypatch):
@@ -225,6 +301,8 @@ async def test_the_kiosk_can_not_change_contracts(recorder_mock, hass, admin, ai
     monkeypatch.setattr("custom_components.mijnslimhuis.kiosk.is_kiosk", lambda user: True)
     c = await _client(hass, hass_ws_client)
     r = await _ws(c, type="contracten/bewaar", contracten=[VAST])
+    n = await _ws(c, type="netbeheer/bewaar", netbeheer=[{"vanaf": "2027-01-01", "netbeheerder": "enexis"}])
+    assert n["error"]["code"] == "not_allowed"
     assert r["error"]["code"] == "not_allowed" and (await _ws(c, type="contracten/lees"))["result"]["contracten"] == []
 
 
@@ -254,11 +332,11 @@ async def test_fill_button_only_fills_what_is_empty(recorder_mock, hass, admin, 
     async def na_de_knop(*lijst):
         await kosten.async_bewaar(list(lijst))
         await hass.services.async_call("button", "press", {"entity_id": knop}, blocking=True)
-        return [(c["vast_maand"], c["netbeheer_maand"], c["vermindering_maand"]) for c in kosten.contracten]
+        return [c["vast_maand"] for c in kosten.contracten]
 
-    assert await na_de_knop({**VAST, "vanaf": "2026-12-01"}, nu) == [(None, None, None), (6.25, None, 52.41)]
-    assert await na_de_knop({**nu, "vast_maand": 0, "netbeheer_maand": 45.85, "vermindering_maand": 50}) == [(0, 45.85, 50)]
-    assert await na_de_knop({**nu, "naam": "Andere Leverancier"}) == [(None, None, 52.41)]
-    assert await na_de_knop({**nu, "naam": "groen stroom"}) == [(6.25, None, 52.41)]
-    assert await na_de_knop({**VAST, "vanaf": "2026-12-01"}, DYN) == [(None, None, None)] * 2      # nu nog vast
+    assert await na_de_knop({**VAST, "vanaf": "2026-12-01"}, nu) == [None, 6.25]
+    assert await na_de_knop({**nu, "vast_maand": 0}) == [0]
+    assert await na_de_knop({**nu, "naam": "Andere Leverancier"}) == [None]
+    assert await na_de_knop({**nu, "naam": "groen stroom"}) == [6.25]
+    assert await na_de_knop({**VAST, "vanaf": "2026-12-01"}, DYN) == [None, None]      # nu nog vast
     assert await na_de_knop() == []
