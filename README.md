@@ -550,7 +550,8 @@ De tests laden de integratie in een echte Home Assistant, met een echt gebruiker
 - **Officiële release**: een versie zonder `-beta`, via een pull request. Zodra Validate op `main` groen is, zet de workflow de tag `v<versie>` en maakt hij de release. Bij elke installatie verschijnt dan een update; na het bijwerken is een herstart nodig.
 
 ## Licentie en Merkrecht
+Deze code is beschikbaar voor inzage en persoonlijk, niet-commercieel thuisgebruik. Commerciële doorverkoop, herdistributie als eigen product en gebruik van de website **Mijn Slim Huis** (`mijnslimhuis.nl`), de bedrijfsnaam **Mijn Slim Huis de Kempen** of het bijbehorende logo zijn niet toegestaan zonder schriftelijke toestemming. Zie [`LICENSE`](LICENSE) en [`TRADEMARKS.md`](TRADEMARKS.md) voor de volledige voorwaarden.
 
-Deze code is beschikbaar voor inzage en persoonlijk, niet-commercieel thuisgebruik. Commerciële doorverkoop, herdistributie als eigen product en gebruik van de website **Mijn Slim Huis** (mijnslimhuis.nl), de bedrijfsnaam **Mijn Slim Huis de Kempen** of het bijbehorende logo zijn niet toegestaan zonder schriftelijke toestemming. Zie [`LICENSE`](LICENSE) en [`TRADEMARKS.md`](TRADEMARKS.md) voor de volledige voorwaarden.
+
 
 <p align="center"><sub>Gemaakt door <a href="https://mijnslimhuis.nl">Mijn Slim Huis de Kempen</a>, regio Veldhoven/Eindhoven.</sub></p>
