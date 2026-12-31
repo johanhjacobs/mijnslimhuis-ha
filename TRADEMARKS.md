@@ -1,3 +1,11 @@
+# Trademarks and Logo
+
+The website **Mijn Slim Huis** (`mijnslimhuis.nl`), the business name **Mijn Slim Huis de Kempen**, the logo, icons, and other brand identity elements are **not** covered by the source code license.
+
+You may not use these names, this website, or this logo for forks, modified versions, integrations, or commercial services without prior written permission. Any modified version or fork must use its own name and visual identity.
+
+---
+
 # Merknaam en logo
 
 De website **Mijn Slim Huis** (`mijnslimhuis.nl`), de bedrijfsnaam **Mijn Slim Huis de Kempen**, het logo, iconen en overige huisstijl-elementen vallen **niet** onder de licentie van de broncode.
