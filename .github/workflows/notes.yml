@@ -1,0 +1,14 @@
+name: Releasetekst
+on:
+  push:
+    branches: [claude/releasetekst-0.23.37]
+permissions:
+  contents: write
+jobs:
+  tekst:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit v0.23.37 --notes-file notes.md
