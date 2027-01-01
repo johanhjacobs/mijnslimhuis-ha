@@ -3,8 +3,9 @@
 # de tag v<versie> en maakt de volledige GitHub-release (een tag alleen is niet
 # genoeg voor de Marketplace). Bestaat de release al, dan gebeurt er niets.
 # Handmatig een tag pushen (git tag v0.x.y && git push origin v0.x.y) werkt ook nog.
-# Beta (bijv. 0.23.32-beta.1, niet 0.23.32b1: dan ziet de Marketplace de volgende beta niet): bij de push naar main een pre-release, zonder op
-# Validate te wachten, zodra hij start op de nieuwste Home Assistant. HACS toont die alleen met de schakelaar Pre-release aan; klanten zien hem niet.
+# Beta (bijv. 0.23.32-beta.1, niet 0.23.32b1: dan ziet de Marketplace de volgende beta niet): bij de push naar main meteen een pre-release als
+# dezelfde code op zijn tak al groen door Validate kwam; anders eerst de startproef op de nieuwste Home Assistant.
+# HACS toont die alleen met de schakelaar Pre-release aan; klanten zien hem niet.
 # De release notes zijn WIJZIGINGEN.md. Werk verzamelen gebeurt op de tak volgende: daar komt geen versie van.
 name: Release
 on:
@@ -17,6 +18,10 @@ on:
     branches: [main]
 permissions:
   contents: write
+  actions: read
+# de push en de groene Validate van dezelfde commit na elkaar, anders maken ze allebei de release
+concurrency:
+  group: release-${{ github.event.workflow_run.head_sha || github.sha }}
 jobs:
   release:
     if: github.event_name == 'push' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
@@ -37,15 +42,21 @@ jobs:
           fi
           echo "tag=v$ver" >> "$GITHUB_OUTPUT"
           echo "beta=$beta" >> "$GITHUB_OUTPUT"
-      # Een beta wacht niet op Validate, maar moet wel starten op de nieuwste Home Assistant (ongeveer een minuut).
-      - if: steps.v.outputs.skip != 'true'
+      # Na een groene Validate is de startproef al gedaan. Alleen code die nog niet getest is moet hier nog starten.
+      - name: Kijken of deze code al getest is
+        id: kijk
+        if: steps.v.outputs.skip != 'true' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tests/al_getest.sh
+      - if: steps.v.outputs.skip != 'true' && steps.kijk.outputs.ja == 'false'
         uses: actions/setup-python@v5
         with:
           python-version: "3.14"
       - name: Starten op de nieuwste Home Assistant
-        if: steps.v.outputs.skip != 'true'
+        if: steps.v.outputs.skip != 'true' && steps.kijk.outputs.ja == 'false'
         run: |
-          python -m venv /tmp/ha && /tmp/ha/bin/pip install -q homeassistant     # zonder venv start hij niet
+          pip install -q uv && uv venv -q /tmp/ha && uv pip install -q --python /tmp/ha/bin/python homeassistant     # zonder venv start hij niet
           /tmp/ha/bin/python tests/opstart/start.py
       - name: Release maken als die nog niet bestaat
         if: steps.v.outputs.skip != 'true'

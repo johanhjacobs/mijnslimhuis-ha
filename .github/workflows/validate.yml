@@ -1,16 +1,42 @@
+# Draait bij elke push, op elke tak. Een pull request laat de uitslag van zijn tak zien en test niet nog eens.
+# Dezelfde code wordt maar één keer per etmaal getest: na samenvoegen (tak -> main -> volgende) is er niets
+# veranderd en is deze workflow in een paar tellen groen. Opnieuw starten (Re-run) test altijd alles.
 name: Validate
 on:
   push:
-  pull_request:
+    branches: ["**"]
+    paths-ignore: ["**.md", "docs/images/**"]
   schedule:
     - cron: "0 5 * * 1"
+permissions:
+  contents: read
+  actions: read
+# een nieuwe push op een werktak stopt de test van de vorige; main loopt altijd af
+concurrency:
+  group: validate-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
+  al_getest:
+    runs-on: ubuntu-latest
+    outputs:
+      ja: ${{ steps.kijk.outputs.ja }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: kijk
+        if: github.event_name == 'push' && github.run_attempt == 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tests/al_getest.sh
   hassfest:
+    needs: al_getest
+    if: needs.al_getest.outputs.ja != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: home-assistant/actions/hassfest@master
   hacs:
+    needs: al_getest
+    if: needs.al_getest.outputs.ja != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,13 +56,15 @@ jobs:
           category: integration
           ignore: license
   tests:
+    needs: al_getest
+    if: needs.al_getest.outputs.ja != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.14"
-      - run: pip install -r requirements_test.txt
+      - run: pip install -q uv && uv pip install --system -r requirements_test.txt
       # de versies die deze Home Assistant zelf vraagt; pip pakt anders nieuwere die er niet bij passen
       - run: |
           python - <<'EOF' > /tmp/eisen.txt
@@ -44,15 +72,17 @@ jobs:
           for naam in ("bluetooth", "nordpool", "recorder", "rest"):
               print(*json.loads((pathlib.Path(c.__path__[0]) / naam / "manifest.json").read_text())["requirements"], sep="\n")
           EOF
-          pip install -r /tmp/eisen.txt
-      - run: python -m pytest -q
+          uv pip install --system -r /tmp/eisen.txt
+      - run: python -m pytest -q -n auto     # verdeeld over alle processorkernen
   # start de nieuwste Home Assistant echt op: de tests hierboven lopen een paar weken achter op wat klanten hebben
   opstart:
+    needs: al_getest
+    if: needs.al_getest.outputs.ja != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.14"
-      - run: python -m venv /tmp/ha && /tmp/ha/bin/pip install -q homeassistant     # zonder venv start hij niet
+      - run: pip install -q uv && uv venv -q /tmp/ha && uv pip install -q --python /tmp/ha/bin/python homeassistant     # zonder venv start hij niet
       - run: /tmp/ha/bin/python tests/opstart/start.py
