@@ -833,7 +833,8 @@
             "doel": "Ingestelde temperatuur",
             "laadniveau": "Laadniveau",
             "watertemperatuur": "Temperatuur warm water",
-            "waterdoel": "Doeltemperatuur warm water"
+            "waterdoel": "Doeltemperatuur warm water",
+            "teller": "kWh-teller"
           },
           "data_description": {
             "vermogen": "In W of kW, bijvoorbeeld van een slimme stekker.",
@@ -842,7 +843,8 @@
             "klaar_om": "Een tijdstip of de resterende tijd.",
             "watertemperatuur": "Van de boiler van de warmtepomp. Die hoef je dan niet apart toe te voegen.",
             "waterdoel": "Komt als stippellijn in de grafiek van het warme water. Koos je hierboven een thermostaat, laat dit dan leeg.",
-            "doel": "Komt als stippellijn in de grafiek van de temperatuur. Koos je hierboven een thermostaat, laat dit dan leeg."
+            "doel": "Komt als stippellijn in de grafiek van de temperatuur. Koos je hierboven een thermostaat, laat dit dan leeg.",
+            "teller": "Voor het verbruik per beurt. Leeg laten mag: hoort er een teller bij het apparaat van het vermogen, dan gebruiken we die."
           }
         }
       }

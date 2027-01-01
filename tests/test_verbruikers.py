@@ -250,3 +250,26 @@ def test_ingesteld_en_huidig_in_een_grafiek(soort, data, ids):
     assert [x["naam"] for x in m] == ["Huidig", "Ingesteld"][:len(ids)]
     assert [x.get("attr") for x in m] == (["current_temperature", "temperature"] if ids[0].startswith("climate") else [None] * len(ids))
     assert all(v in V.SJABLONEN[soort].velden for v in data)
+
+
+@pytest.mark.parametrize(("namen", "verwacht"), [
+    (["stekker_energy"], "stekker_energy"),
+    (["stekker_energy", "stekker_energy_returned", "stekker_energy_yesterday", "stekker_energy_today"], "stekker_energy"),
+    (["stekker_1_energy", "stekker_2_energy"], "stekker_2_energy"),
+    (["stekker_energy_a", "stekker_energy_b"], None),
+    ([], None)])
+async def test_kwh_teller_bij_dezelfde_stekker(hass, namen, verwacht):
+    """Johan 1-1: er is altijd wel een kWh-entiteit."""
+    from homeassistant.helpers import device_registry as dr, entity_registry as er
+    sh = MockConfigEntry(domain="shelly")
+    sh.add_to_hass(hass)
+    dev = dr.async_get(hass).async_get_or_create(config_entry_id=sh.entry_id, identifiers={("shelly", "x")})
+    w = "stekker_2_power" if "stekker_2_energy" in namen else "stekker_power"
+    for n in [w, *namen]:
+        er.async_get(hass).async_get_or_create(
+            "sensor", "shelly", n, suggested_object_id=n, device_id=dev.id, config_entry=sh, original_device_class="power" if n == w else "energy",
+            capabilities={"state_class": "measurement" if n == w else "total_increasing"})
+    k = {"soort": "droger", "vermogen": f"sensor.{w}"}
+    assert V.teller(hass, k) == (f"sensor.{verwacht}" if verwacht else None)
+    assert V.teller(hass, {**k, "teller": "sensor.zelf"}) == "sensor.zelf"
+    assert V.teller(hass, {**k, "soort": "oven"}) is None

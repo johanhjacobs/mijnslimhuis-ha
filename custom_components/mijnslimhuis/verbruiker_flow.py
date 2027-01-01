@@ -9,7 +9,7 @@ from homeassistant.config_entries import SOURCE_RECONFIGURE, ConfigSubentryFlow,
 from homeassistant.helpers import selector
 
 from .verbruikers import (
-    ANDERS, DOEL, ICOON, KLAAR_OM, LAADNIVEAU, NAAM, SJABLONEN, SOORT, STATUS, TEMPERATUUR, VANAF, VERMOGEN, WATER, WATERDOEL)
+    ANDERS, DOEL, ICOON, KLAAR_OM, LAADNIVEAU, NAAM, SJABLONEN, SOORT, STATUS, TELLER, TEMPERATUUR, VANAF, VERMOGEN, WATER, WATERDOEL)
 
 NAMEN = {s: s.capitalize() for s in SJABLONEN} | {ANDERS: "Apparaat"}
 WARM = [selector.EntityFilterSelectorConfig(domain="sensor", device_class="temperature"),
@@ -22,6 +22,7 @@ def _entiteit(**filter_: Any) -> selector.EntitySelector:
 
 
 VELDEN: dict[str, Any] = {
+    TELLER: _entiteit(domain="sensor", device_class="energy"),
     KLAAR_OM: _entiteit(domain="sensor"),
     TEMPERATUUR: _entiteit(filter=WARM),
     DOEL: _entiteit(filter=INGESTELD),

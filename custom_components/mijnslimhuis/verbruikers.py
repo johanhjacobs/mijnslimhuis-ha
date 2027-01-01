@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+import re
 from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
@@ -25,8 +26,8 @@ from .const import DOMAIN
 
 SUBENTRY = "verbruiker"
 SOORT, NAAM, ICOON = "soort", "naam", "icoon"
-VERMOGEN, VANAF, STATUS, KLAAR_OM, TEMPERATUUR, DOEL, LAADNIVEAU, WATER, WATERDOEL = (
-    "vermogen", "vanaf", "status", "klaar_om", "temperatuur", "doel", "laadniveau", "watertemperatuur", "waterdoel")
+VERMOGEN, VANAF, STATUS, KLAAR_OM, TEMPERATUUR, DOEL, LAADNIVEAU, WATER, WATERDOEL, TELLER = (
+    "vermogen", "vanaf", "status", "klaar_om", "temperatuur", "doel", "laadniveau", "watertemperatuur", "waterdoel", "teller")
 ANDERS = "anders"
 UIT, BEZIG, KLAAR = "uit", "bezig", "klaar"
 
@@ -40,9 +41,9 @@ class Sjabloon:
 
 
 SJABLONEN: dict[str, Sjabloon] = {
-    "vaatwasser": Sjabloon(10, (KLAAR_OM,), 600, True),       # droogt een tijd zonder verbruik
-    "wasmachine": Sjabloon(10, (KLAAR_OM,), 300, True),
-    "droger": Sjabloon(10, (KLAAR_OM,), 300, True),
+    "vaatwasser": Sjabloon(10, (TELLER, KLAAR_OM), 600, True),       # droogt een tijd zonder verbruik
+    "wasmachine": Sjabloon(10, (TELLER, KLAAR_OM), 300, True),
+    "droger": Sjabloon(10, (TELLER, KLAAR_OM), 300, True),
     "oven": Sjabloon(50, (TEMPERATUUR, DOEL), 300),
     "magnetron": Sjabloon(50),
     "kookplaat": Sjabloon(30, (), 60),
@@ -134,6 +135,34 @@ def deur(hass: HomeAssistant, k: dict[str, Any]) -> str | None:
     return None
 
 
+NIET = re.compile("return|export|terug|yesterday|gisteren|last_|vorige|previous")
+PERIODE = re.compile("today|vandaag|day|dag|week|month|maand|year|jaar")
+
+
+def teller(hass: HomeAssistant, k: dict[str, Any]) -> str | None:
+    """De kWh-teller voor het verbruik per beurt (Johan 1-1): gekozen, of gevonden op hetzelfde apparaat als het vermogen.
+    Blijven er meer over die even goed passen, dan raden we niet: de kaart telt dan het vermogen op."""
+    if k.get(TELLER):
+        return k[TELLER]
+    reg = er.async_get(hass)
+    if SJABLONEN[k[SOORT]].meldt_klaar and (w := reg.async_get(k.get(VERMOGEN) or "")) is not None and w.device_id is not None:
+        def past(e: er.RegistryEntry) -> tuple[int, bool, bool]:
+            gelijk = 0                                 # een meter met meer kanalen: stekker_2_power hoort bij stekker_2_energy
+            for a, b in zip(w.entity_id.split("_"), e.entity_id.split("_")):
+                if a != b:
+                    break
+                gelijk += 1
+            return gelijk, not PERIODE.search(e.entity_id), "tota" in e.entity_id
+
+        alle = sorted(((past(e), e.entity_id) for e in er.async_entries_for_device(reg, w.device_id)
+                       if e.domain == "sensor" and "energy" in (e.device_class, e.original_device_class)
+                       and (e.capabilities or {}).get("state_class") in ("total", "total_increasing") and not NIET.search(e.entity_id)),
+                      reverse=True)
+        if alle and (len(alle) == 1 or alle[0][0] != alle[1][0]):
+            return alle[0][1]
+    return None
+
+
 def klaar_om(hass: HomeAssistant, entiteit: str | None) -> datetime | None:
     """Eindtijd uit een tijdstip, of uit een resterende tijd (getal met eenheid, of 1:23 / 1:23:00)."""
     st = hass.states.get(entiteit or "")
@@ -152,7 +181,7 @@ def klaar_om(hass: HomeAssistant, entiteit: str | None) -> datetime | None:
         return None
 
 
-def kaart(sub: ConfigSubentry, status: str | None) -> dict[str, Any]:
+def kaart(sub: ConfigSubentry, status: str | None, kwh: str | None = None) -> dict[str, Any]:
     """Wat de kaarten nodig hebben (frontend/msh-verbruikers.js)."""
     k = sub.data
     def thermostaat(e: str) -> bool:
@@ -178,7 +207,7 @@ def kaart(sub: ConfigSubentry, status: str | None) -> dict[str, Any]:
         metingen.append({"id": k[LAADNIVEAU], "naam": "Laadniveau"})
     return {"id": sub.subentry_id, "naam": sub.title, "soort": k[SOORT], "status": status, "metingen": metingen,
             **{v: k[v] for v in (ICOON, VERMOGEN, TEMPERATUUR, DOEL, LAADNIVEAU, WATER) if k.get(v)},
-            **({"bron": k[STATUS]} if k.get(STATUS) else {})}
+            **({"teller": kwh} if kwh else {}), **({"bron": k[STATUS]} if k.get(STATUS) else {})}
 
 
 class VerbruikerSensor(RestoreEntity, SensorEntity):

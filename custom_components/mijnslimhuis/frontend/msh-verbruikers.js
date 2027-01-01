@@ -2,7 +2,7 @@
 // Watt kost dat. Elk apparaat heeft één sensor van de integratie (verbruikers.py) met de stand uit, bezig of klaar, sinds
 // wanneer en tot hoe laat. Watt, graden, laadniveau en status komen rechtstreeks uit de sensoren die de beheerder koos.
 import { LitElement, html, nothing, css } from "./lit.js";
-import { laadHistorie, geschiedenis, kwh, historieVenster, historieStyles } from "./msh-historie.js";
+import { laadHistorie, geschiedenis, tellerStand, kwh, historieVenster, historieStyles } from "./msh-historie.js";
 import { Top } from "./msh-top.js";
 import { baseStyles, num, ms, fx, euro, watt, timeFmt } from "./msh-common.js";
 
@@ -39,13 +39,16 @@ export function beurten(rijen, van) {
   return uit;
 }
 
-/** Gemiddeld {kwh, eur} per beurt; eur is null als we van een stuk de prijs niet kennen. p = [{t, v (W)}], prijzen = [[s, euro]]. */
-export function perBeurt(lijst, p, tot, prijzen) {
+/** Vermogen [{t, v (W)}] als stukjes verbruik [{t, d, v (kWh)}], net als van een teller. */
+export const uitVermogen = (p, tot) => p.map((q, i) => ({ t: q.t, d: (p[i + 1]?.t ?? tot) - q.t })).map((q, i) => ({ ...q, v: (p[i].v || 0) * q.d / 3.6e9 }));
+
+/** Gemiddeld {kwh, eur} per beurt; eur is null als we van een stuk de prijs niet kennen. stukjes = [{t, d, v (kWh)}], prijzen = [[s, euro]]. */
+export function perBeurt(lijst, stukjes, prijzen) {
   let som = 0, eur = 0, j = 0;
-  for (const b of lijst) for (let i = 0; i < p.length; i++) {
-    const a = Math.max(p[i].t, b.v - VIJF), e = Math.min(p[i + 1]?.t ?? tot, b.t + VIJF);
-    if (e <= a || !p[i].v) continue;
-    const deel = p[i].v * (e - a) / 3.6e9;
+  for (const b of lijst) for (const s of stukjes) {
+    const a = Math.max(s.t, b.v - VIJF), e = Math.min(s.t + s.d, b.t + VIJF);
+    if (e < a || (s.d && e === a) || !s.v) continue;
+    const deel = s.d ? s.v * (e - a) / s.d : s.v;
     while (j && prijzen[j][0] * 1000 > a) j--;
     while (prijzen[j + 1] && prijzen[j + 1][0] * 1000 <= a) j++;
     const d = prijzen[j] ? a - prijzen[j][0] * 1000 : -1;         // het laatste kwartier komt wat later binnen
@@ -91,7 +94,11 @@ class MshVerbruikDetail extends LitElement {
       const ons = await geschiedenis(this.hass, a.status, data.van, data.tot).catch(() => []);
       if (ons.length && this._bron.status !== a.status) data.stand = klaarVolgtOns(data.stand, ons, data.tot);
       const lijst = beurten(ons, data.van), w = data.metingen.find((m) => m.id === a.vermogen);
-      if (lijst.length && w) data.beurt = perBeurt(lijst, w.p, data.tot, await this.hass.callWS({ type: "mijnslimhuis/kosten/inkoopprijzen", uren }).catch(() => []));
+      // de kWh-teller van het apparaat is nauwkeuriger dan het opgetelde vermogen (Johan 1-1)
+      let st = a.teller ? await tellerStand(this.hass, a.teller, data.van, data.tot).catch(() => []) : [];
+      if (!st.some((s) => s.v > 0)) st = w ? uitVermogen(w.p, data.tot) : [];
+      else if (w) w.totaal = st.reduce((n, s) => n + s.v, 0);
+      if (lijst.length) data.beurt = perBeurt(lijst, st, await this.hass.callWS({ type: "mijnslimhuis/kosten/inkoopprijzen", uren }).catch(() => []));
     }
     if (this.a?.id === id && this._h?.uren === uren) this._h = { ...this._h, data, hv: null };
   }

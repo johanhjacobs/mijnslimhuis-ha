@@ -57,6 +57,9 @@ async function energie(hass, id, van, tot, lang, maal) {
   return p.slice(1).map((r, i) => ({ t: r.t, d: 0, v: Math.max(0, r.v - p[i].v) * maal }));      // een teller die op nul springt telt niet
 }
 
+/** Verbruik volgens een kWh-teller in stukjes van vijf minuten. */
+export const tellerStand = (hass, id, van, tot) => energie(hass, id, van, tot, false, ENERGIE[hass.states[id]?.attributes.unit_of_measurement] || 1);
+
 /** Verbruik sinds middernacht (kWh), voor op de kaart; null als het niet te bepalen is. */
 export async function verbruikVandaag(hass, id) {
   const van = timeFmt(hass).midnight(Date.now());
@@ -254,7 +257,7 @@ export function historieVenster(hass, a, h, { soort, kies, wijs, sluit, los = fa
       ${samen.length ? html`<div class="legend">${samen.map((l) => sleutel(lijntje(l.kleur, l.stip), l.naam))}</div>` : nothing}
       <div class="hsom">${twee.flatMap((l) => [l.twee.neer, l.twee.op].map((k, i) => html`<div><div class="lab merk"><i style="background:${k.kleur}"></i><span>${k.som}</span></div>
         <div class="hval">${kwh(opgeteld(l.p.map((p) => ({ t: p.t, v: Math.max(0, i ? p.v : -p.v) })), d.tot))} kWh</div></div>`))}${vlakken.flatMap((v) => (v.lijnen || []).filter((l) => l.som)).map((l) => html`<div><div class="lab merk"><i style="background:${l.kleur}"></i><span>${l.som === true ? "Verbruik" : l.som}</span></div>
-        <div class="hval">${kwh(opgeteld(l.p, d.tot))} kWh</div></div>`)}${vlakken.filter((v) => v.staven).map((v) => html`<div><div class="lab merk"><i style="background:${ACCENT}"></i><span>${v.kort}</span></div>
+        <div class="hval">${kwh(l.totaal ?? opgeteld(l.p, d.tot))} kWh</div></div>`)}${vlakken.filter((v) => v.staven).map((v) => html`<div><div class="lab merk"><i style="background:${ACCENT}"></i><span>${v.kort}</span></div>
         <div class="hval">${kwh(v.staven.reduce((s, b) => s + b.kwh, 0))} kWh</div></div>`)}${extra.map((e) => html`<div><div class="lab">${e.naam}</div><div class="hval">${e.waarde}</div>${e.sub ? html`<div class="sub">${e.sub}</div>` : nothing}</div>`)}${standen.map((s) => som(s.banden, s.naam))}${alleenNaam ? nothing : som(banden)}</div>`;
   }
   const periode = html`<div class="hseg" role="group" aria-label="Periode">${PERIODES.map(([u, t]) => html`<button class=${u === h.uren ? "on" : ""}

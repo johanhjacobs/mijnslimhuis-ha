@@ -329,7 +329,7 @@ async def async_setup_dashboards(hass: HomeAssistant, entry: Any, admin_user_id:
 
         def groot() -> list[dict[str, Any]]:
             r = _resolver(hass)
-            return [verbruikers.kaart(s, r("sensor", verbruikers.uid(s.subentry_id))) for s in verbruikers.verbruikers(entry)]
+            return [verbruikers.kaart(s, r("sensor", verbruikers.uid(s.subentry_id)), verbruikers.teller(hass, s.data)) for s in verbruikers.verbruikers(entry)]
 
         async def build_start_() -> dict[str, Any]:
             return build_start(_resolver(hass), entry.options.get(CONF_PRICE_START_CHART, CHART_BOTH), phases(), groot())
