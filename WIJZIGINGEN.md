@@ -6,5 +6,6 @@ beta en van de officiële versie. Per wijziging meteen een regel erbij. Na een o
 - **Geen vals alarm meer over je zonnepanelen.** Werd Home Assistant in het donker opnieuw gestart, dan kon er een melding komen dat de sensor van je zonnepanelen niet meer bestaat, terwijl de omvormer gewoon uit stond. Die melding komt nu alleen nog als de sensor echt weg is.
 - **Grootverbruikers: zie wat de rest van het huis verbruikt.** Op Start staat rechtsboven niet meer het totaal van de grote apparaten, maar wat je huis daarnaast nog verbruikt.
 - **Hoofdletters overal gelijk.** Elke regel en elke waarde begint nu met een hoofdletter, zoals "Klaar om 11:00" bij de vaatwasser.
+- **Voltage per fase.** Staat het grafiekje Fases aan, dan zie je achter L1, L2 en L3 ook het voltage van dat moment, zoals "L1 (224 Volt)". De spanningssensoren van de slimme meter moeten daarvoor aan staan; Systeem meldt het als dat nog niet zo is.
 - **Duidelijkere licentie.** Je mag de code aanpassen voor je eigen huis. Verspreiden mag alleen met toestemming van Mijn Slim Huis de Kempen. Voor jou als bewoner verandert er niets.
 - **Vaatwasser, wasmachine en droger staan minder lang op "Klaar".** Dat is nu hooguit 1 uur in plaats van 4. Meldt het apparaat zelf dat de deur opengaat, zoals bij Home Connect, dan verdwijnt "Klaar" meteen.

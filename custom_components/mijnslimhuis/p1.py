@@ -124,15 +124,18 @@ def discover_p1(hass: HomeAssistant) -> P1Sources | None:
 
 @dataclass(frozen=True)
 class Phases:
-    """Vermogen per fase van de P1-meter, voor het grafiekje Fases op Start."""
+    """Vermogen en voltage per fase van de P1-meter, voor het grafiekje Fases op Start."""
 
-    items: tuple[dict[str, str | None], ...] = ()   # {name, plus, minus}; minus alleen bij DSMR
+    items: tuple[dict[str, str | None], ...] = ()   # {name, plus, minus, volt}; minus alleen bij DSMR
     disabled: bool = False                            # de meter heeft ze wel, maar ze staan uit (standaard bij DSMR)
+    volt_disabled: bool = False                       # hetzelfde voor het voltage (standaard uit bij HomeWizard en DSMR)
 
 
 # HomeWizard: één sensor per fase (negatief = verkoop). DSMR: inkoop en verkoop apart, standaard uitgeschakeld.
 _HW_PHASE = "_active_power_l{}_w"
 _DSMR_PHASE = "instantaneous_active_power_l{}_{}"
+_HW_VOLT = "_active_voltage_l{}_v"
+_DSMR_VOLT = "instantaneous_voltage_l{}"
 
 
 def discover_phases(hass: HomeAssistant, p1: P1Sources | None) -> Phases:
@@ -144,17 +147,25 @@ def discover_phases(hass: HomeAssistant, p1: P1Sources | None) -> Phases:
         return Phases()
     entries = er.async_entries_for_device(reg, main.device_id, include_disabled_entities=True)
     items: list[dict[str, str | None]] = []
-    disabled = False
+    disabled = volt_disabled = False
     for n in (1, 2, 3):
-        plus = minus = None
+        plus = minus = volt = None
         for ent in entries:
             if ent.domain != "sensor" or ent.platform != main.platform:
                 continue
             if ent.platform == "homewizard":
                 is_plus, is_minus = (ent.unique_id or "").endswith(_HW_PHASE.format(n)), False
+                is_volt = (ent.unique_id or "").endswith(_HW_VOLT.format(n))
             else:
                 is_plus = ent.translation_key == _DSMR_PHASE.format(n, "positive")
                 is_minus = ent.translation_key == _DSMR_PHASE.format(n, "negative")
+                is_volt = ent.translation_key == _DSMR_VOLT.format(n)
+            if is_volt:
+                if ent.disabled_by:
+                    volt_disabled = True
+                else:
+                    volt = ent.entity_id
+                continue
             if not (is_plus or is_minus):
                 continue
             if ent.disabled_by:
@@ -164,5 +175,5 @@ def discover_phases(hass: HomeAssistant, p1: P1Sources | None) -> Phases:
             else:
                 minus = ent.entity_id
         if plus:
-            items.append({"name": f"L{n}", "plus": plus, "minus": minus})
-    return Phases(tuple(items), disabled)
+            items.append({"name": f"L{n}", "plus": plus, "minus": minus, "volt": volt})
+    return Phases(tuple(items), disabled, volt_disabled)
