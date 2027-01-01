@@ -15,6 +15,8 @@ Formaat (alle bedragen in EUR per kWh, inclusief btw; alleen de beursprijs is zo
       "energiebelasting": {"2026": 0.11085, "2027": 0.1...},
       "netbeheer": {"2027-01-01": {"enexis": {"3x25": 550.16, ...}, ...}},     # EUR per jaar, per ingangsdatum
       "vermindering_energiebelasting": {"2027-01-01": 628.69},                 # idem, per aansluiting
+      "energiebelasting_gas": {"2027": 0.74569},                               # EUR per m³, per jaar
+      "netbeheer_gas": {"2027-01-01": {"enexis": {"500-4000": 314.19, ...}, ...}},   # EUR per jaar, per m³ per jaar
       "standaard": {"inkoopopslag": 0.02, "terugleveropslag": 0.0, "btw": 21, "btw_teruglevering": true,
                     "resolutie": "uur"},
       "leveranciers": [
@@ -65,7 +67,7 @@ from .const import (
     STROOMTARIEVEN_URL,
     SUPPLIER_OWN,
 )
-from .netbeheer import AANSLUITINGEN, NAMEN
+from .netbeheer import AANSLUITINGEN, GASVERBRUIK, NAMEN
 
 _LOGGER = logging.getLogger(__name__)
 _TIMEOUT = aiohttp.ClientTimeout(total=15)
@@ -92,6 +94,8 @@ class Catalog:
     suppliers: list[Supplier] = field(default_factory=list)
     netbeheer: dict[str, dict[str, dict[str, float]]] = field(default_factory=dict)   # datum -> id -> aansluiting
     vermindering: dict[str, float] = field(default_factory=dict)                      # datum -> EUR per jaar
+    gas_tax: dict[int, float] = field(default_factory=dict)                           # jaar -> EUR per m³
+    gas_netbeheer: dict[str, dict[str, dict[str, float]]] = field(default_factory=dict)   # datum -> id -> verbruik
     bijgewerkt: str | None = None
     peildatum: date | None = None
 
@@ -140,12 +144,12 @@ def _per_datum(raw: Any) -> dict[str, Any]:
     return uit
 
 
-def _netbeheer(raw: Any) -> dict[str, dict[str, dict[str, float]]]:
+def _netbeheer(raw: Any, soorten: tuple[str, ...] = AANSLUITINGEN) -> dict[str, dict[str, dict[str, float]]]:
     """Alleen netbeheerders en aansluitingen die we kennen, met een bedrag dat kan kloppen."""
     uit: dict[str, dict[str, dict[str, float]]] = {}
     for datum, lijst in _per_datum(raw).items():
         for i, t in lijst.items() if isinstance(lijst, dict) else ():
-            goed = {a: v for a in AANSLUITINGEN if isinstance(t, dict) and (v := _num(t.get(a))) is not None and 0 < v < 12000}
+            goed = {a: v for a in soorten if isinstance(t, dict) and (v := _num(t.get(a))) is not None and 0 < v < 12000}
             if i in NAMEN and goed:
                 uit.setdefault(datum, {})[i] = goed
     return uit
@@ -160,6 +164,10 @@ def parse_catalog(raw: Any) -> Catalog:
         if (v := _num(value)) is not None and str(year).isdigit():
             cat.energy_tax[int(year)] = v
     cat.netbeheer = _netbeheer(raw.get("netbeheer"))
+    cat.gas_netbeheer = _netbeheer(raw.get("netbeheer_gas"), GASVERBRUIK)
+    gas = raw.get("energiebelasting_gas")
+    cat.gas_tax = {int(j): v for j, w in (gas.items() if isinstance(gas, dict) else ())
+                   if str(j).isdigit() and (v := _num(w)) is not None and 0 <= v < 5}
     cat.vermindering = {d: v for d, w in _per_datum(raw.get("vermindering_energiebelasting")).items()
                         if (v := _num(w)) is not None and 0 <= v < 5000}
     std = raw.get("standaard") or {}

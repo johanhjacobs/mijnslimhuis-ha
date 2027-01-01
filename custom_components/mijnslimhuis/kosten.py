@@ -1,10 +1,13 @@
-"""Wat de stroom kost: per kwartier, dag en maand, uit de bewaarde kwartieren (kwartieren.py).
+"""Wat de stroom en het gas kosten: per kwartier, dag en maand, uit de bewaarde kwartieren (kwartieren.py).
 
 Welke prijs geldt, staat in het contract van die dag (contracten.py). Een dynamisch contract rekent met de bewaarde
 beursprijs en de opslagen uit het contract; ontbreekt een van beide, dan met de prijs die bij het kwartier bewaard is.
 
 Is er nog niets ingevuld, dan rekenen we met de bewaarde prijzen: wie dynamische stroomprijzen aan heeft staan, ziet
 zo meteen kosten. Vóór de eerste ingangsdatum weten we het tarief niet, en dan zeggen we dat ook.
+
+Gas telt mee zodra de bewoner een gasprijs invult. Het verbruik komt per uur uit de statistiek van Home Assistant, van
+de gasmeter in het Energiedashboard; daar bewaren we dus zelf niets van.
 
 Alle bedragen zijn in euro, inclusief btw en energiebelasting. Er wordt niet gesaldeerd: dat stopt op 1-1-2027.
 """
@@ -18,7 +21,9 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.util import dt as dt_util
+from homeassistant.util.unit_conversion import EnergyConverter
 
+from .battery import async_energy_sources
 from .const import CONF_DYNAMIC_PRICE, DOMAIN, RES_HOUR
 from .contracten import DYNAMISCH, VAST, Contracten, Overig, als_datum, contract_op
 from .kwartieren import KWARTIER, Kwartieren
@@ -26,6 +31,8 @@ from .tarieven import Tariffs, buy_price, sell_price
 
 MAX_DAGEN = 370
 UUR = 3600
+MAX_GAS = 50                     # m³ per uur; meer is een meterwissel
+KWH_PER_M3 = 9.769               # sommige meters tellen gas in kWh
 
 
 def dal_volgens_klok(moment: datetime) -> bool:
@@ -33,13 +40,16 @@ def dal_volgens_klok(moment: datetime) -> bool:
     return moment.weekday() >= 5 or moment.hour >= 23 or moment.hour < 7
 
 
+def _dagen_maand(dag: date) -> int:
+    volgende = (dag.replace(day=1) + timedelta(days=32)).replace(day=1)
+    return (volgende - dag.replace(day=1)).days
+
+
 def vaste_kosten(c: dict[str, Any] | None, overig: Overig, dag: date) -> float:
     """Vaste kosten van één dag, na aftrek van de vermindering energiebelasting."""
     if c is None:
         return 0.0
-    volgende = (dag.replace(day=1) + timedelta(days=32)).replace(day=1)
-    dagen_maand = (volgende - dag.replace(day=1)).days
-    return ((c["vast_maand"] or 0) + (overig.netbeheer(dag) or 0) - overig.vermindering(dag)) / dagen_maand
+    return ((c["vast_maand"] or 0) + (overig.netbeheer(dag) or 0) - overig.vermindering(dag)) / _dagen_maand(dag)
 
 
 def _deel_dal(r: dict[str, Any], soort: str, moment: datetime) -> tuple[float, bool]:
@@ -98,8 +108,33 @@ def _middernacht(dag: date, zone: tzinfo) -> int:
     return int(datetime.combine(dag, time(), zone).timestamp())
 
 
+def gasprijs(gas: list[dict[str, Any]], overig: Overig, dag: date) -> float | None:
+    """EUR per m³ met energiebelasting; None vóór de eerste ingangsdatum."""
+    g = contract_op(gas, dag)
+    return None if g is None else g["prijs"] + overig.gasbelasting(dag.year)
+
+
+def met_gas(dagen: list[dict[str, Any]], uren: dict[int, float], gas: list[dict[str, Any]], overig: Overig,
+            zone: tzinfo) -> list[dict[str, Any]]:
+    """Gas bij de dagen van per_dag optellen. Vaste kosten van gas komen bij de vaste kosten van stroom."""
+    per: dict[str, float] = {}
+    for start, m3 in uren.items():
+        dag = datetime.fromtimestamp(start, zone).date().isoformat()
+        per[dag] = per.get(dag, 0.0) + m3
+    for d in dagen:
+        dag = date.fromisoformat(d["begin"])
+        d["gas"], prijs = per.get(d["begin"], 0.0), gasprijs(gas, overig, dag)
+        if prijs is None:
+            d["gas_zonder"] = d["gas"]
+            continue
+        g = contract_op(gas, dag)
+        d["gas_eur"] = d["gas"] * prijs
+        d["vast_eur"] += ((g["vast_maand"] or 0) + overig.gas_netbeheer(g, dag)) / _dagen_maand(dag)
+    return dagen
+
+
 SOMMEN = ("inkoop", "verkoop", "inkoop_eur", "verkoop_eur", "vast_eur", "kwartieren", "ontbreekt", "geschat",
-          "zonder_tarief", "klok", "voor_contract", "inkoop_zonder", "verkoop_zonder", "zonder_netbeheer")
+          "zonder_tarief", "klok", "voor_contract", "inkoop_zonder", "verkoop_zonder", "zonder_netbeheer", "gas", "gas_eur", "gas_zonder")
 
 
 def per_dag(rijen: list[dict[str, Any]], contracten: list[dict[str, Any]], overig: Overig, van: date, tot: date,
@@ -175,17 +210,51 @@ class Kosten:
         klaar = nu if o["laatste"] is None else o["laatste"] + KWARTIER
         return rijen, o["eerste"], klaar if nu - klaar < UUR else nu
 
+    async def _gasmeters(self) -> set[str]:
+        return {sid for bron in await async_energy_sources(self.hass) or []
+                if bron.get("type") == "gas" and isinstance(sid := bron.get("stat_energy_from"), str)}
+
+    async def _gas(self, meters: set[str], van: int, tot: int) -> dict[int, float]:
+        """Begin van het uur -> m³, zoals het Energiedashboard het telt."""
+        if not meters or not self._c.gas:
+            return {}
+        from homeassistant.components.recorder import get_instance  # noqa: PLC0415
+        from homeassistant.components.recorder.statistics import get_metadata, statistics_during_period  # noqa: PLC0415
+
+        def lees() -> dict[int, float]:
+            eenheid = {i: m["unit_of_measurement"] for i, (_, m) in get_metadata(self.hass, statistic_ids=meters).items()}
+            rijen = statistics_during_period(
+                self.hass, dt_util.utc_from_timestamp(van - UUR), dt_util.utc_from_timestamp(tot), set(eenheid), "hour",
+                {"volume": "m³", "energy": "kWh"}, {"change"}) if eenheid else {}
+            uit: dict[int, float] = {}
+            for i, reeks in rijen.items():
+                deel = KWH_PER_M3 if eenheid[i] in EnergyConverter.VALID_UNITS else 1
+                # het eerste uur van een nieuwe meter is vaak de hele meterstand
+                for r in reeks[1:]:
+                    m3 = (r.get("change") or 0) / deel
+                    if r["start"] >= van and 0 < m3 <= MAX_GAS:
+                        uit[int(r["start"])] = uit.get(int(r["start"]), 0.0) + m3
+            return uit
+
+        return await get_instance(self.hass).async_add_executor_job(lees)
+
+    def _over_gas(self, meters: set[str]) -> dict[str, Any]:
+        gas = self._c.gas
+        return {"gas": bool(gas), "gasmeter": bool(meters), "gas_vanaf": gas[0]["vanaf"] if gas else None}
+
     async def async_periode(self, van: date, tot: date, per: str) -> dict[str, Any]:
         rijen, eerste, einde = await self._lees(van, tot)
         zone = dt_util.get_default_time_zone()
-        contracten, overig = self._c.contracten, self._c.overig
+        contracten, overig, prijzen = self._c.contracten, self._c.overig, self._c.gas
+        meters = await self._gasmeters()
+        uren = await self._gas(meters, _middernacht(van, zone), _middernacht(tot, zone))
 
         def werk() -> list[dict[str, Any]]:
-            dagen = per_dag(rijen, contracten, overig, van, tot, zone, eerste, einde)
+            dagen = met_gas(per_dag(rijen, contracten, overig, van, tot, zone, eerste, einde), uren, prijzen, overig, zone)
             return per_maand(dagen) if per == "maand" else dagen
 
         items = await self.hass.async_add_executor_job(werk)
-        return {"items": items, "eerste": None if eerste is None else datetime.fromtimestamp(eerste, zone).date().isoformat(),
+        return {**self._over_gas(meters), "items": items, "eerste": None if eerste is None else datetime.fromtimestamp(eerste, zone).date().isoformat(),
                 "contracten": len(contracten), "vanaf": contracten[0]["vanaf"] if contracten else None,
                 "dynamisch_aan": self.dynamisch_aan, "meter": self.kwartieren.hub.p1 is not None,
                 "opslag_leeg": any(c["soort"] == DYNAMISCH and c["opslag_inkoop"] is None for c in contracten)}
@@ -209,7 +278,13 @@ class Kosten:
         zone = dt_util.get_default_time_zone()
         c, overig = contract_op(self._c.contracten, dag), self._c.overig
         dagen = per_dag(rijen, self._c.contracten, overig, dag, dag + timedelta(days=1), zone, eerste, einde)
+        meters = await self._gasmeters()
+        uren = await self._gas(meters, _middernacht(dag, zone), _middernacht(dag + timedelta(days=1), zone))
+        met_gas(dagen, uren, self._c.gas, overig, zone)
+        prijs = gasprijs(self._c.gas, overig, dag)
         return {
+            **self._over_gas(meters), "gasprijs": prijs,
+            "gasuren": [{"start": t, "gas": m3, "gas_eur": m3 * (prijs or 0)} for t, m3 in sorted(uren.items())],
             "dag": dagen[0] if dagen else None, "contract": c, "contracten": len(self._c.contracten),
             "vanaf": self._c.contracten[0]["vanaf"] if self._c.contracten else None, "dynamisch_aan": self.dynamisch_aan,
             "meter": self.kwartieren.hub.p1 is not None,

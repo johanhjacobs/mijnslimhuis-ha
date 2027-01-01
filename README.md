@@ -120,9 +120,10 @@ Met *Tarieven automatisch bijwerken* (standaard aan) komt er vanzelf een nieuwe 
 
 - Normaal en dal komen van de tellers in de meter zelf. Geeft de meter ze niet apart door, dan geldt dal van 23:00 tot 07:00 en in het weekend, en dat staat erbij.
 - Een dynamisch contract rekent met de bewaarde beursprijs van elk kwartier (of het uurgemiddelde) en de opslagen van het contract. Staan er geen opslagen in, dan geldt de prijs die bij het kwartier bewaard is.
-- De balken zijn inkoop, verkoop en vaste kosten; de lijn is wat een dag of maand samen kostte. Bij de vaste kosten is de vermindering energiebelasting (belastingkorting) er al af.
+- De balken zijn inkoop, verkoop, gas en vaste kosten; de lijn is wat een dag of maand samen kostte. Bij de vaste kosten is de vermindering energiebelasting (belastingkorting) er al af.
 - Ontbreekt er een contract, een prijs of een meting, dan staat dat bovenaan. Over 2026 vraagt Kosten niet om een contract.
-- Niet meegerekend: gas, salderen (tot 2027) en bonussen van de leverancier.
+- **Gas** telt mee zodra de bewoner bij *Kosten* op Systeem, onder *Gas*, een gasprijs invult (vast of variabel; dynamisch gas kan nog niet). Dat blok staat er alleen als er een gasmeter in het Energiedashboard staat. Energiebelasting en netbeheerkosten voor gas komen er vanzelf bij; de netbeheerkosten hangen af van het gasverbruik per jaar (minder dan 500 m³, 500 tot 4000 m³ of meer) en gelden voor een meter tot en met G6. Het verbruik komt per uur uit de statistiek van Home Assistant. De leverancier rekent het gas nog om voor temperatuur en kwaliteit, dus zijn rekening kan iets afwijken.
+- Niet meegerekend: salderen (tot 2027) en bonussen van de leverancier.
 
 ### Systeem
 
