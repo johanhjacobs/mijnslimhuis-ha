@@ -207,5 +207,5 @@ async def test_daily_solar_follows_the_statistics_like_the_energy_dashboard(hass
     changes["sensor.boven"] = 1.4
     freezer.move_to("2026-12-10 12:05:31+01:00")
     async_fire_time_changed(hass)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)     # Home Assistant draait een klokactie op de achtergrond
     assert hass.states.get(sid).state == "1.9"
