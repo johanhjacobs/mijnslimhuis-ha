@@ -19,6 +19,7 @@ const ICON = {
   battery: "M16 4H14V2H10V4H8C7.45 4 7 4.45 7 5V21C7 21.55 7.45 22 8 22H16C16.55 22 17 21.55 17 21V5C17 4.45 16.55 4 16 4M15 20H9V6H15V20Z",
 };
 export const MAX_W = 5000;                       // volle meter
+const CALM_IN = 75, CALM_OUT = 150;   // W: rond nul op de meter twee dunne pijlen; ertussen blijft staan wat er stond
 const ZERO = "var(--secondary-text-color)";   // 0 W bij net en batterij: grijs zoals de W, geen richting
 /** L1, L2, L3 in het historievenster: eigen kleuren (niet die van inkoop en verkoop), ook te onderscheiden bij
  *  kleurenblindheid; [licht thema, donker thema]. */
@@ -939,7 +940,22 @@ class MshStartCard extends LitElement {
         if (P.sun >= 10) out.push(pill(sx + (sx < W / 2 ? 80 : -80) * s, sy - 2 * s - lift, `${watt(P.sun)} W`, SUN, "sun"));   // onder 10 W geen label
       }
     }
-    if (P.net !== null && Math.abs(P.net) >= 10) {
+    const onTop = [];      // labels die over huis en mast heen mogen vallen (telefoon, kampvuur bij de tent)
+    if (P.net !== null && P.calm) {
+      // rond nul op de meter: inkoop en verkoop allebei als dunne pijl, zodat er niets omklapt of verdwijnt (Johan 1-1-2027)
+      const he = cx - (this._houseSide()[0] + 8) * s, ne = gx + 36 * s, mid = (he + ne) / 2, grey = light ? "#6b757d" : "#a9b3ba";
+      const thin = (x0, x1, y, col, off) => {
+        const d = x1 > x0 ? 1 : -1, b = x1 - d * 13 * s, pts = `${x1},${y} ${b},${y - 6 * s} ${b},${y + 6 * s}`;
+        return svg`<g opacity=${off ? .5 : 1}><g stroke="#fff" stroke-width=${2.5 * s} stroke-linejoin="round">
+            <line x1=${x0} y1=${y} x2=${b} y2=${y} stroke-width=${5.5 * s} stroke-linecap="round"></line><polygon points=${pts} fill="#fff"></polygon></g>
+          <line x1=${x0} y1=${y} x2=${b + d} y2=${y} stroke=${col} stroke-width=${3 * s} stroke-linecap="round"></line>
+          <polygon points=${pts} fill=${col}></polygon></g>`;
+      };
+      const buy = Math.round(Math.max(P.net, 0)), sell = Math.round(Math.max(-P.net, 0));
+      out.push(thin(ne, he, ly - 9 * s, BUY, !buy), thin(he, ne, ly + 9 * s, SELL, !sell));
+      onTop.push(pill(mid, ly - 38 * s, `${watt(buy)} W`, buy ? BUY : grey, "net"), pill(mid, ly + 38 * s, `${watt(sell)} W`, sell ? "#c3a6ee" : grey, "net"),
+        word(mid, ly - 62 * s, "inkoop"), word(mid, ly + 71 * s, "verkoop"));
+    } else if (P.net !== null && Math.abs(P.net) >= 10) {
       const buy = P.net > 0;
       const ct = buy ? P.buyCt : P.sellCt;     // prijs van nu onder het woord (alleen met dynamische prijzen)
       link(gx, P.net, buy ? BUY : SELL, buy ? BUY : "#c3a6ee", buy, buy ? "inkoop" : "verkoop", ct === null ? null : `${fx(ct, 1)} ct`, "net");
@@ -971,6 +987,7 @@ class MshStartCard extends LitElement {
     }
     // hoogspanningsmast met draden naar de rand
     if (P.net !== null) out.push(tap(gx, 88, -118, 10, "net", "Inkoop en verkoop: verloop bekijken", this._pylon(gx, cy, s, night)));
+    out.push(onTop);
     // weer: links nu en de komende uren, rechts de temperatuur met hoogste en laagste
     if (P.wx) {
       const { wx, wy } = m;
@@ -1013,6 +1030,9 @@ class MshStartCard extends LitElement {
       buyCt: this._ctNow(c.buy), sellCt: this._ctNow(c.sell),
       festive: c.festive ? festiveThemes(this._st(c.festive)?.state === "on", Date.now()) : [],
     };
+    const flow = Math.abs(P.net ?? 0);
+    if (flow < CALM_IN) this._calmNet = true; else if (flow >= CALM_OUT) this._calmNet = false;
+    P.calm = !!this._calmNet;
     const wid = this._weatherId(), w = this._st(wid);
     if (w) {
       const isNight = (t) => { const tt = this._sunTimes(); if (!tt) return false; const h = new Date(t), r = new Date(tt.rise), st = new Date(tt.set);
