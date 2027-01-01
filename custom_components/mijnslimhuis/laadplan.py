@@ -105,6 +105,7 @@ class Plan:
     stappen: tuple[Stap, ...]
     voordeel: float                    # EUR ten opzichte van een batterij die zichzelf regelt
     loont: bool                        # False: de stappen zijn die van een batterij die zichzelf regelt
+    gemist: float = 0.0                # EUR die laden uit het net op zou leveren, maar te weinig is (onder MINSTENS)
 
     @property
     def uit_net(self) -> float:
@@ -222,5 +223,6 @@ def maak(uren: list[Uur], a: Accu, laadniveau: float) -> Plan:
     voordeel = kosten(gewoon, rest) - kosten(stappen, rest)
     slijtage = SLIJTAGE * (sum(s.huis for s in stappen) - sum(s.huis for s in gewoon))
     if voordeel - slijtage < MINSTENS:
-        return Plan(tuple(gewoon), 0.0, False)
+        uit_net = sum(s.net for s in stappen) > KLEIN
+        return Plan(tuple(gewoon), 0.0, False, max(0.0, voordeel - slijtage) if uit_net else 0.0)
     return Plan(tuple(stappen), voordeel, True)
