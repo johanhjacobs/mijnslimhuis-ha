@@ -21,6 +21,7 @@ jobs:
         uses: hacs/action@main
         with:
           category: integration
+          ignore: license     # eigen licentie, die herkent GitHub niet
       - if: steps.eerste.outcome == 'failure'
         run: sleep 60
       - if: steps.eerste.outcome == 'failure'
