@@ -42,6 +42,12 @@ Mijn Slim Huis de Kempen installeert Home Assistant bij mensen thuis. Deze integ
 - **Veilig beheer op afstand.** Het beheer-account is met één schakelaar dicht te zetten, of 24 uur open voor onderhoud.
 - **Alles in het Nederlands**, met prijzen in ct/kWh met komma en tijden als 04:00–05:00.
 
+Mijn Slim Huis de Kempen wil dat het voor iedereen simpel en eenvoudig is. Het doel is dat iedereen in huis het begrijpt.
+
+Gebruik je deze integratie met veel plezier, laat dan een kleine donatie achter. Dat helpt mij om lekker verder te bouwen.
+
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/johanhjacobs)
+
 ## Inhoud
 
 - [Dashboards](#dashboards)
@@ -549,8 +555,10 @@ De tests laden de integratie in een echte Home Assistant, met een echt gebruiker
 - **Beta**: zet `version` in `manifest.json` op bijvoorbeeld `0.23.32-beta.1` en push naar `main`. De release-workflow maakt meteen een pre-release. De Marketplace toont die alleen met *Pre-release* aan, dus bewoners zien hem niet. Gebruik niet de korte vorm `0.23.32b1`: Home Assistant ziet `b2` niet als nieuwer dan `b1`, en de officiële versie niet als nieuwer dan de beta, dus dan verschijnt er geen update. Van de beta's na de laatste officiële versie blijven alleen de nieuwste 5 releases staan; de workflow ruimt de rest op (tags blijven), want de Marketplace leest maar 30 releases.
 - **Officiële release**: een versie zonder `-beta`, via een pull request. Zodra Validate op `main` groen is, zet de workflow de tag `v<versie>` en maakt hij de release. Bij elke installatie verschijnt dan een update; na het bijwerken is een herstart nodig.
 
-## Licentie
+## License and Trademarks
+This code is available for viewing and personal, non-commercial home use. Commercial resale, redistribution as your own product, and use of the website **Mijn Slim Huis** (`mijnslimhuis.nl`), the business name **Mijn Slim Huis de Kempen**, or the associated logo are not permitted without written permission. See [`LICENSE`](LICENSE) and [`TRADEMARKS.md`](TRADEMARKS.md) for the full terms.
 
-MIT, zie [LICENSE](LICENSE).
+## Licentie en Merkrecht
+Deze code is beschikbaar voor inzage en persoonlijk, niet-commercieel thuisgebruik. Commerciële doorverkoop, herdistributie als eigen product en gebruik van de website **Mijn Slim Huis** (`mijnslimhuis.nl`), de bedrijfsnaam **Mijn Slim Huis de Kempen** of het bijbehorende logo zijn niet toegestaan zonder schriftelijke toestemming. Zie [`LICENSE`](LICENSE) en [`TRADEMARKS.md`](TRADEMARKS.md) voor de volledige voorwaarden.
 
 <p align="center"><sub>Gemaakt door <a href="https://mijnslimhuis.nl">Mijn Slim Huis de Kempen</a>, regio Veldhoven/Eindhoven.</sub></p>
