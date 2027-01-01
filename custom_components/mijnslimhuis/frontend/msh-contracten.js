@@ -3,7 +3,7 @@
 // (contracten.py). Een nieuw tarief is een nieuwe regel, dus oude kosten blijven staan.
 // Daaronder Netbeheer: alleen kiezen welke netbeheerder je hebt, en vanaf wanneer (verhuisd). En Belasting, alleen om te zien.
 import { LitElement, html, nothing, css } from "./lit.js";
-import { num, fx, baseStyles, navigate } from "./msh-common.js";
+import { num, fx, baseStyles, navigate, energyStatIds } from "./msh-common.js";
 
 const datum = (iso) => { const [j, m, d] = iso.split("-").map(Number); return `${d}-${m}-${j}`; };
 const eur = (v) => `€\u00a0${fx(v, 2)}`;
@@ -23,6 +23,7 @@ const AANSLUITING = { "1x10": "t/m 1x10A", "3x25": "t/m 3x25A (meeste huizen)", 
 const PER_KWH = ["inkoop", "inkoop_dal", "verkoop", "verkoop_dal", "verkoopkosten"];
 const DYNAMISCH = ["opslag_inkoop", "opslag_verkoop", "btw"];
 const VAN_LIJST = ["opslag_inkoop", "opslag_verkoop", "vast_maand"];                    // en btw_verkoop en afrekening
+const GASVERBRUIK = { "0-500": "Minder dan 500 m³", "500-4000": "500 tot 4000 m³ (meeste huizen)", "4000+": "Meer dan 4000 m³" };
 const ANDERS = "anders";
 /** Getal zoals getypt ("24,5") naar een getal; null als het leeg is, NaN als het geen getal is. */
 const lees = (tekst) => {
@@ -33,13 +34,14 @@ const lees = (tekst) => {
 const toon = (v, dec) => (v === null || v === undefined ? "" : fx(v, dec).replace("−", "-").replace(/(,\d\d)0$/, "$1").replace(/,0+$/, ""));
 
 class MshContracten extends LitElement {
-  static properties = { hass: { attribute: false }, _d: { state: true }, _f: { state: true }, _weg: { state: true }, _n: { state: true }, _fout: { state: true } };
+  static properties = { hass: { attribute: false }, _d: { state: true }, _f: { state: true }, _weg: { state: true }, _n: { state: true }, _g: { state: true }, _gasmeter: { state: true }, _fout: { state: true } };
 
   updated() {
     if (this.hass && this._d === undefined) { this._d = null; this._laad(); }
   }
 
   async _laad() {
+    energyStatIds(this.hass).then((e) => { this._gasmeter = !!e?.gas.length; });
     try { this._d = await this.hass.callWS({ type: "mijnslimhuis/contracten/lees" }); } catch (e) { this._d = { fout: e?.message || String(e) }; }
   }
 
@@ -47,7 +49,7 @@ class MshContracten extends LitElement {
     try {
       const r = await this.hass.callWS({ type: `mijnslimhuis/${wat}/bewaar`, [wat]: lijst });
       this._d = { ...this._d, [wat]: r[wat] };
-      this._f = this._n = null; this._weg = null; this._fout = "";
+      this._f = this._n = this._g = null; this._weg = null; this._fout = "";
     } catch (e) { this._fout = `Lukt niet: ${e?.message || e}`; }
   }
 
@@ -59,7 +61,7 @@ class MshContracten extends LitElement {
     };
     const tekst = {};
     for (const k of Object.keys(VELDEN)) tekst[k] = this._tekst(k, basis[k]);
-    this._fout = ""; this._weg = null; this._n = null;
+    this._fout = ""; this._weg = null; this._n = this._g = null;
     this._f = { oud: c?.vanaf || null, vanaf: basis.vanaf, soort: basis.soort, naam: basis.naam || "", dal: !!c && (c.inkoop_dal ?? c.verkoop_dal ?? null) !== null, tekst,
       leverancier: c?.leverancier || (c?.soort === "dynamisch" ? ANDERS : ""), btw_verkoop: !!basis.btw_verkoop, afrekening: basis.afrekening || "uur",
       leeg: c?.soort === "dynamisch" && c.opslag_inkoop === null };
@@ -128,7 +130,7 @@ class MshContracten extends LitElement {
   _openNetbeheer(n) {
     const l = this._d.netbeheer, vorige = l[l.length - 1], c = this._d.contracten[0];
     const basis = n || { vanaf: l.length ? vandaag() : c?.vanaf || `${vandaag().slice(0, 7)}-01`, netbeheerder: vorige?.netbeheerder || "", aansluiting: vorige?.aansluiting || "3x25" };
-    this._fout = ""; this._weg = null; this._f = null;
+    this._fout = ""; this._weg = null; this._f = this._g = null;
     this._n = { oud: n?.vanaf || null, vanaf: basis.vanaf, netbeheerder: basis.netbeheerder || "", aansluiting: basis.aansluiting };
   }
 
@@ -142,6 +144,75 @@ class MshContracten extends LitElement {
     const ervoor = rest.findLast((x) => x.vanaf < f.vanaf);
     if (!f.oud && ervoor?.netbeheerder === f.netbeheerder && ervoor.aansluiting === f.aansluiting) { this._fout = "Deze netbeheerder heb je al. Een nieuwe regel is alleen nodig als je verhuist."; return; }
     this._bewaar([...rest, n], "netbeheer");
+  }
+
+  _openGas(g) {
+    const l = this._d.gas, vorige = g || l[l.length - 1], basis = g || { vanaf: l.length ? vandaag() : this._d.contracten.at(-1)?.vanaf || `${vandaag().slice(0, 7)}-01` };
+    this._fout = ""; this._weg = null; this._f = this._n = null;
+    this._g = { oud: g?.vanaf || null, vanaf: basis.vanaf, naam: vorige?.naam ?? this._d.contracten.at(-1)?.naam ?? "", verbruik: vorige?.verbruik || "500-4000",
+      netbeheerder: vorige?.netbeheerder || "", prijs: g ? toon(g.prijs * 100, 3) : "", vast: toon(vorige?.vast_maand, 2) };
+  }
+
+  _klaarGas() {
+    const f = this._g, prijs = lees(f.prijs), vast = lees(f.vast);
+    if (!f.vanaf) { this._fout = "Vul de ingangsdatum in."; return; }
+    if (prijs === null) { this._fout = "Vul de gasprijs in."; return; }
+    if (Number.isNaN(prijs)) { this._fout = "Gasprijs: dit is geen getal."; return; }
+    if (prijs < 5) { this._fout = "De gasprijs is in centen per m³, bijvoorbeeld 55,4."; return; }
+    if (Number.isNaN(vast)) { this._fout = "Vaste leveringskosten: dit is geen getal."; return; }
+    const rest = this._d.gas.filter((x) => x.vanaf !== f.oud);
+    if (rest.some((x) => x.vanaf === f.vanaf)) { this._fout = `Er is al een gasprijs vanaf ${datum(f.vanaf)}. Pas die aan of kies een andere datum.`; return; }
+    this._bewaar([...rest, { vanaf: f.vanaf, naam: f.naam.trim(), prijs: Math.round(prijs * 1e4) / 1e6, vast_maand: vast, verbruik: f.verbruik, netbeheerder: f.netbeheerder || null }], "gas");
+  }
+
+  /** Netbeheerkosten voor gas op deze datum, per maand. Zonder eigen keuze geldt de netbeheerder van de stroom. */
+  _gasNet(g) {
+    const wie = g.netbeheerder || this._d.netbeheer.findLast((n) => n.vanaf <= g.vanaf)?.netbeheerder || "enexis";
+    const n = this._d.netbeheerders.find((x) => x.id === wie), t = n.gas[g.verbruik], dag = g.vanaf > vandaag() ? g.vanaf : vandaag();
+    return { naam: n.naam, bedrag: (t.findLast(([d]) => d <= dag) || t[0])[1] };
+  }
+
+  _formGas() {
+    const f = this._g, zet = (d) => { this._g = { ...this._g, ...d }; }, kies = (...a) => this._kies(...a);
+    const j = this._belasting(f.vanaf), eb = j.gasbelasting * 100, p = lees(f.prijs), net = f.vanaf && this._gasNet(f);
+    const getal = (k, naam, eenheid, voor) => html`<label class="field"><span class="grow">${naam}<span class="sub"> ${eenheid}</span></span>
+      <span class="in">${voor ? html`<span class="sub">${voor}</span>` : nothing}<input inputmode="decimal" .value=${f[k]} placeholder="–" @input=${(e) => zet({ [k]: e.target.value })}></span></label>`;
+    return html`<div class="form">
+      <label class="field"><span class="grow">Geldt vanaf</span><input type="date" .value=${f.vanaf} @change=${(e) => zet({ vanaf: e.target.value })}></label>
+      <label class="field"><span class="grow">Leverancier</span><input class="naam" maxlength="60" .value=${f.naam} @input=${(e) => zet({ naam: e.target.value })}></label>
+      ${getal("prijs", "Gasprijs", "ct/m³")}
+      <p class="hint">Inclusief btw en zonder energiebelasting. De energiebelasting (${toon(eb, 3)} ct in ${j.vanaf.slice(0, 4)}) komt er vanzelf bij${
+        p === null || Number.isNaN(p) ? nothing : html`: samen <b>${toon(p + eb, 3)} ct</b>`}. Staat op je contract alleen een prijs met energiebelasting? Trek die er dan af.</p>
+      ${getal("vast", "Vaste leveringskosten per maand", "", "€")}
+      <label class="field wrap"><span class="grow">Gasverbruik per jaar</span>${kies(f.verbruik, Object.entries(GASVERBRUIK), (verbruik) => zet({ verbruik }))}</label>
+      <label class="field wrap"><span class="grow">Netbeheerder</span>${kies(f.netbeheerder || "zelfde", [["zelfde", "Dezelfde als voor stroom"], ...this._d.netbeheerders.map((x) => [x.id, x.naam])],
+        (n) => zet({ netbeheerder: n === "zelfde" ? "" : n }))}</label>
+      ${net ? html`<p class="hint">Netbeheerkosten voor gas: <b>${eur(net.bedrag)} per maand</b> bij ${net.naam}. Die komen er vanzelf bij.</p>` : nothing}
+      ${this._fout ? html`<p class="hint let" role="alert">${this._fout}</p>` : nothing}
+      <div class="btns"><button class="btn" @click=${() => this._klaarGas()}><ha-icon icon="mdi:check"></ha-icon>Opslaan</button>
+        <button class="btn quiet" @click=${() => { this._g = null; this._fout = ""; }}>Annuleren</button></div>
+    </div>`;
+  }
+
+  _regelGas(g, i, lijst) {
+    const tot = lijst[i - 1]?.vanaf, sleutel = `g${g.vanaf}`, net = this._gasNet(g);
+    if (this._weg === sleutel) return this._weghalen(`Gasprijs vanaf ${datum(g.vanaf)} weghalen?`, () => this._bewaar(this._d.gas.filter((x) => x !== g), "gas"));
+    return html`<div class="item"><span class="grow"><span>${tot ? `${datum(g.vanaf)} tot ${datum(tot)}` : `Vanaf ${datum(g.vanaf)}`}${g.naam ? html` <b>${g.naam}</b>` : nothing}</span>
+        <span class="hint">gasprijs zonder energiebelasting ${toon(g.prijs * 100, 3)}\u00a0ct per m³</span>
+        <span class="hint">${g.vast_maand === null ? "Nog leeg: vaste leveringskosten" : `vaste leveringskosten ${eur(g.vast_maand)} per maand`}</span>
+        <span class="hint">netbeheerkosten ${eur(net.bedrag)} per maand (${net.naam})</span></span>
+      ${this._knoppen(sleutel, () => this._openGas(g))}</div>`;
+  }
+
+  /** Alleen voor wie gas heeft: een gasmeter in het Energiedashboard, of al eens een gasprijs ingevuld. */
+  _gas() {
+    const lijst = [...this._d.gas].reverse();
+    if (!this._gasmeter && !lijst.length) return nothing;
+    return html`<h3>Gas</h3>
+      ${this._g ? this._formGas() : html`
+        <p class="hint">Vul je gasprijs in, dan telt gas mee in Kosten. Nu alleen voor een vast of variabel contract.</p>
+        ${lijst.map((g, i) => this._regelGas(g, i, lijst))}
+        <div class="btns"><button class="btn" @click=${() => this._openGas(null)}><ha-icon icon="mdi:plus"></ha-icon>${lijst.length ? "Nieuwe gasprijs" : "Gasprijs invullen"}</button></div>`}`;
   }
 
   /** De bedragen van een netbeheerder tussen twee datums: "€ 39,65 per maand, vanaf 1-1-2027 € 45,85". */
@@ -181,7 +252,7 @@ class MshContracten extends LitElement {
     const nu = vandaag(), tot = nu.slice(5, 7) === "12" ? `${Number(nu.slice(0, 4)) + 1}-01-01` : nu;
     return [...this._d.belasting].reverse().filter((b) => b.vanaf <= tot).map((b) => html`<div class="item"><span class="grow">
       <span>Vanaf ${datum(b.vanaf)}</span>
-      <span class="hint">belastingkorting ${eur(b.vermindering_maand)} per maand, energiebelasting ${toon(b.energiebelasting * 100, 3)} ct per kWh</span></span></div>`);
+      <span class="hint">belastingkorting ${eur(b.vermindering_maand)} per maand, energiebelasting ${toon(b.energiebelasting * 100, 3)} ct per kWh${this._gasmeter || this._d.gas.length ? `, gas ${toon(b.gasbelasting * 100, 3)} ct per m³` : ""}</span></span></div>`);
   }
 
   _weghalen(vraag, ja) {
@@ -284,7 +355,7 @@ class MshContracten extends LitElement {
     const lijst = [...d.contracten].reverse(), net = [...d.netbeheer].reverse();
     const dyn = d.contracten.some((c) => c.soort === "dynamisch");
     return html`<section class="box"><h2>Kosten</h2>
-      <p class="hint">${d.dynamisch_aan ? "Hiermee rekenen we je stroomprijs en je kosten uit." : "Hiermee rekent Kosten uit wat je stroom kost."}
+      <p class="hint">${d.dynamisch_aan ? "Hiermee rekenen we je stroomprijs en je kosten uit." : "Hiermee rekent Kosten uit wat je energie kost."}
         Verandert er iets, voeg dan een regel toe met de nieuwe datum. Eerdere dagen houden zo hun eigen tarief.</p>
       <h3>Energieleverancier</h3>
       ${this._f ? this._formulier() : html`
@@ -293,6 +364,7 @@ class MshContracten extends LitElement {
         ${lijst.map((c, i) => this._regel(c, i, lijst))}
         <div class="btns"><button class="btn" @click=${() => this._open(null)}><ha-icon icon="mdi:plus"></ha-icon>${lijst.length ? "Nieuw tarief of contract" : "Energieleverancier invullen"}</button></div>`}
       <slot></slot>
+      ${this._gas()}
       <h3>Netbeheer</h3>
       ${this._n ? this._formNetbeheer() : html`
         <p class="hint">Kies welke netbeheerder je hebt. De bedragen van elk jaar komen vanzelf. Verhuis je, voeg dan een regel toe.</p>

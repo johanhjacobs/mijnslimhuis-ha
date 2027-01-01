@@ -4,12 +4,18 @@ Bedragen in EUR per jaar, incl. btw, elk met de datum waarop ze ingaan. Oude bed
 de kosten van eerder berekend. Netbeheerkosten zijn alles samen voor een bemeten aansluiting: vastrecht transport,
 capaciteitstarief, periodieke aansluitvergoeding en meettarief. Overgenomen op 29-12-2026 van de tariefbladen
 "kleinverbruik" van de netbeheerders zelf; t/m 3x25A vergeleken met de tariefbesluiten van de ACM.
+
+Gas: voor een meter t/m G6, op 1-1-2027 uitgerekend met de bedragen op acm.nl (aansluiting, vastrecht, meettarief en
+1,5, 3 of 6 keer het capaciteitstarief). Enexis 2027 en Liander 2026 komen van hun eigen tariefblad. Enexis en RENDO
+vroegen in 2026 minder dan het maximum van de ACM; dat komt van vergelijkingssites.
 """
 from __future__ import annotations
 
 from datetime import date
 
 AANSLUITINGEN = ("1x10", "3x25", "3x35", "3x50", "3x63", "3x80")   # tot en met; 3x25 is ook 1x25, 1x35 en 1x40
+
+GASVERBRUIK = ("0-500", "500-4000", "4000+")                       # m³ per jaar, bepaalt het capaciteitstarief
 
 NAMEN = {"coteq": "Coteq", "enexis": "Enexis", "liander": "Liander", "rendo": "RENDO", "stedin": "Stedin",
          "westland": "Westland Infra"}
@@ -33,6 +39,25 @@ _TARIEVEN: dict[str, dict[str, tuple[float, ...]]] = {   # op volgorde van AANSL
     },
 }
 
+_GAS: dict[str, dict[str, tuple[float, ...]]] = {          # op volgorde van GASVERBRUIK
+    "2026-01-01": {
+        "coteq": (186.41, 258.63, 403.06),
+        "enexis": (186.61, 266.36, 425.86),
+        "liander": (190.44, 266.62, 418.99),
+        "rendo": (183.93, 262.88, 420.78),
+        "stedin": (193.75, 274.48, 435.94),
+        "westland": (171.56, 230.86, 349.45),
+    },
+    "2027-01-01": {
+        "coteq": (240.75, 319.16, 475.98),
+        "enexis": (208.11, 314.19, 526.36),
+        "liander": (207.71, 296.35, 473.64),
+        "rendo": (212.62, 305.40, 490.97),
+        "stedin": (254.46, 357.60, 563.90),
+        "westland": (179.15, 248.78, 388.02),
+    },
+}
+
 VERMINDERING = {"2026-01-01": 628.96, "2027-01-01": 628.69}        # vermindering energiebelasting per aansluiting
 
 
@@ -45,12 +70,26 @@ class Tarieven:
     """De bedragen hierboven, aangevuld met wat er later op mijnslimhuis.nl bij is gekomen (stroomtarieven.json)."""
 
     def __init__(self, netbeheer: dict[str, dict[str, dict[str, float]]] | None = None,
-                 vermindering: dict[str, float] | None = None) -> None:
-        self._netbeheer = {d: {i: dict(zip(AANSLUITINGEN, b, strict=True)) for i, b in t.items()} for d, t in _TARIEVEN.items()}
-        for datum, lijst in (netbeheer or {}).items():
-            for i, t in lijst.items():
-                self._netbeheer.setdefault(datum, {}).setdefault(i, {}).update(t)
+                 vermindering: dict[str, float] | None = None,
+                 gas: dict[str, dict[str, dict[str, float]]] | None = None) -> None:
+        self._netbeheer = self._samen(_TARIEVEN, AANSLUITINGEN, netbeheer)
+        self._gas = self._samen(_GAS, GASVERBRUIK, gas)
         self.vermindering = {**VERMINDERING, **(vermindering or {})}
+
+    @staticmethod
+    def _samen(vast: dict[str, dict[str, tuple[float, ...]]], soorten: tuple[str, ...],
+               erbij: dict[str, dict[str, dict[str, float]]] | None) -> dict[str, dict[str, dict[str, float]]]:
+        uit = {d: {i: dict(zip(soorten, b, strict=True)) for i, b in t.items()} for d, t in vast.items()}
+        for datum, lijst in (erbij or {}).items():
+            for i, t in lijst.items():
+                uit.setdefault(datum, {}).setdefault(i, {}).update(t)
+        return uit
+
+    def gas_per_datum(self, netbeheerder: str, verbruik: str) -> dict[str, float]:
+        return {d: b for d, t in self._gas.items() if (b := t.get(netbeheerder, {}).get(verbruik)) is not None}
+
+    def gas_maand(self, netbeheerder: str, verbruik: str, dag: date) -> float:
+        return _op(self.gas_per_datum(netbeheerder, verbruik), dag) / 12
 
     def per_datum(self, netbeheerder: str, aansluiting: str) -> dict[str, float]:
         return {d: b for d, t in self._netbeheer.items() if (b := t.get(netbeheerder, {}).get(aansluiting)) is not None}
