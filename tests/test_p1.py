@@ -91,7 +91,16 @@ async def test_phases_of_homewizard_p1(hass):
     # een andere meter (omvormer) heeft ook fases, die tellen niet
     _add(hass, "homewizard", "HWE-KWH3_x_active_power_l1_w", "a_kwh_l1", **_device(hass, "homewizard_x"))
     phases = discover_phases(hass, discover_p1(hass))
-    assert phases == Phases(tuple({"name": f"L{n}", "plus": i, "minus": None} for n, i in enumerate(ids, 1)), False)
+    assert phases == Phases(tuple({"name": f"L{n}", "plus": i, "minus": None, "volt": None} for n, i in enumerate(ids, 1)), False)
+    # het voltage staat bij HomeWizard standaard uit
+    volts = [_add(hass, "homewizard", f"HWE-P1_abc_active_voltage_l{n}_v", f"v{n}", disabled_by=er.RegistryEntryDisabler.INTEGRATION, **kw).entity_id
+             for n in (1, 2, 3)]
+    phases = discover_phases(hass, discover_p1(hass))
+    assert (phases.disabled, phases.volt_disabled, phases.items[0]["volt"]) == (False, True, None)
+    for v in volts:
+        er.async_get(hass).async_update_entity(v, disabled_by=None)
+    phases = discover_phases(hass, discover_p1(hass))
+    assert [p["volt"] for p in phases.items] == volts and not phases.volt_disabled
 
 
 async def test_phases_of_dsmr_disabled_and_single_phase(hass):
@@ -104,7 +113,9 @@ async def test_phases_of_dsmr_disabled_and_single_phase(hass):
     for e in ents:
         er.async_get(hass).async_update_entity(e.entity_id, disabled_by=None)
     assert discover_phases(hass, discover_p1(hass)) == Phases(
-        ({"name": "L1", "plus": ents[0].entity_id, "minus": ents[1].entity_id},), False)
+        ({"name": "L1", "plus": ents[0].entity_id, "minus": ents[1].entity_id, "volt": None},), False)
+    volt = _add(hass, "dsmr", "d_volt", "volt", translation_key="instantaneous_voltage_l1", **kw)
+    assert discover_phases(hass, discover_p1(hass)).items[0]["volt"] == volt.entity_id
 
 
 async def test_no_phases_without_p1(hass):
@@ -162,7 +173,7 @@ async def test_existing_meter_goes_before_slimmelezer(hass):
 async def test_phases_of_slimmelezer(hass):
     """De lezer heeft altijd drie fases; bij een aansluiting met een fase blijven L2 en L3 onbekend."""
     e = _slimmelezer(hass)
-    fase = lambda n: {"name": f"L{n}", "plus": e[f"Power Consumed Phase {n}"], "minus": e[f"Power Produced Phase {n}"]}  # noqa: E731
+    fase = lambda n: {"name": f"L{n}", "plus": e[f"Power Consumed Phase {n}"], "minus": e[f"Power Produced Phase {n}"], "volt": e.get(f"Voltage Phase {n}")}  # noqa: E731
     assert discover_phases(hass, discover_p1(hass)) == Phases((fase(1), fase(2), fase(3)), False)     # nog niets gemeld
     for naam, eid in e.items():
         hass.states.async_set(eid, "unknown" if naam.endswith(("Phase 2", "Phase 3")) else "0.1")

@@ -1284,6 +1284,12 @@ class MshStartCard extends LitElement {
     return v === null ? null : v * (this._st(id).attributes.unit_of_measurement === "kW" ? 1000 : 1);
   }
 
+  /** Het voltage van een fase, zoals "224 Volt"; leeg als de meter het niet doorgeeft of de sensor uit staat. */
+  _volt(p) {
+    const v = p.volt ? this._num(p.volt) : null;
+    return v === null ? "" : `${Math.round(v)} Volt`;
+  }
+
   /** Per fase een balkje vanaf de middellijn: inkoop omhoog, verkoop omlaag. Vol = 200 W per ampère zekering:
    *  5000 W bij 25 A, 7000 W bij 35 A (87%); daarboven rood (Johan 24-12), beide kanten op, want de zekering telt ze allebei. */
   _phases() {
@@ -1298,9 +1304,10 @@ class MshStartCard extends LitElement {
         const v = plus === null || minus === null ? null : Math.round(plus - minus);
         const h = Math.min(1, Math.abs(v ?? 0) / full) * 50, high = Math.abs(v ?? 0) > full;
         const text = v === null ? "geen meting" : v === 0 ? "0 W" : `${v < 0 ? "verkoop" : "inkoop"} ${watt(v)} W`;
-        return html`<div class="phase" role="img" aria-label="${p.name}: ${text}">
+        const naam = this._volt(p) ? `${p.name} (${this._volt(p)})` : p.name;
+        return html`<div class="phase" role="img" aria-label="${naam}: ${text}">
           <div class="pbar"><i class="balk ${v < 0 ? "neer" : "op"} ${high ? "vol" : ""}" style="height:${h}%;${v < 0 ? "top" : "bottom"}:calc(50% + 1px);--c:${high ? red : v < 0 ? SELL : BUY}"></i></div>
-          <span class="lab">${p.name}</span>
+          <span class="lab">${naam}</span>
           <span class="pval" style="color:${high ? red : !v ? ZERO : v < 0 ? SELL_TEXT : BUY}">${v === null ? "–" : watt(v)}<span class="sub"> W</span></span>
         </div>`;
       })}</div>
@@ -1423,7 +1430,8 @@ class MshStartCard extends LitElement {
       return html`<button class="pleg ${on(i) ? "" : "off"}" aria-pressed=${on(i) ? "true" : "false"} title="${p.name} ${on(i) ? "verbergen" : "tonen"}" @click=${toggle}>
         <div class="lab merk"><i style="box-shadow:inset 0 0 0 2px ${cols[i]};background:${on(i) ? cols[i] : "transparent"}"></i><span>${p.name} piek</span></div>
         <div class="hval" style=${v !== null && Math.abs(v) > full ? `color:${red}` : ""}>${v === null ? "–" : `${watt(v)} W`}</div>
-        ${v === null ? nothing : html`<div class="sub">${side(v)} ${at(best.t)}</div>`}</button>`;
+        ${v === null ? nothing : html`<div class="sub">${side(v)} ${at(best.t)}</div>`}
+        ${this._volt(p) ? html`<div class="sub">Nu ${this._volt(p)}</div>` : nothing}</button>`;
     })}</div>`;
     return { chart, facts };
   }

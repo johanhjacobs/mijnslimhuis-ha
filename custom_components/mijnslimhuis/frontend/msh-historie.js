@@ -1,6 +1,7 @@
 // Mijn Slim Huis: geschiedenis van een apparaat op Slimme regels (klik op het apparaat). Boven de meting als die er is
 // (temperatuur of vermogen), eronder in dezelfde kleuren als de tijdlijn wat het apparaat deed.
-// Een meting is wat we instellen (sturing) of wat het oplevert (resultaat, uitgang: true).
+// Een meting is wat we instellen (sturing) of wat het oplevert (resultaat, uitgang: true). twee: {op, neer}, elk {naam, som, kleur},
+// is een vermogen met een betekenis boven en onder nul, zoals ontladen en laden.
 import { html, svg, nothing, css } from "./lit.js";
 import { ms, watt, fx, timeFmt, lijntje, sleutel } from "./msh-common.js";
 
@@ -8,8 +9,8 @@ const HOUR = 3600000;
 export const PERIODES = [[6, "6 uur"], [24, "24 uur"], [168, "7 dagen"]];
 
 /** Meting per uur of vijf minuten uit de statistiek: een vermogenssensor geeft anders honderdduizenden punten. */
-async function statistiek(hass, id, uren, van, tot) {
-  const lang = uren > 24, half = (lang ? HOUR : 300000) / 2;
+async function statistiek(hass, id, uren, van, tot, fijn) {
+  const lang = uren > 24 && !fijn, half = (lang ? HOUR : 300000) / 2;
   const res = await hass.callWS({ type: "recorder/statistics_during_period", start_time: new Date(van).toISOString(),
     end_time: new Date(tot).toISOString(), statistic_ids: [id], period: lang ? "hour" : "5minute", types: ["mean"], units: { power: "W", temperature: "°C" } });
   return (res[id] || []).map((r) => ({ t: (typeof r.start === "number" ? r.start : Date.parse(r.start)) + half, v: r.mean })).filter((p) => Number.isFinite(p.v));
@@ -31,13 +32,14 @@ export function soortMeting(hass, m) {
   if (e === "W" || e === "kW") return { type: "W", eenheid: "W", maal: e === "kW" ? 1000 : 1 };
   if (e in ENERGIE) return { type: "kWh", eenheid: "kWh", maal: ENERGIE[e] };
   if (e === "°C") return { type: "°C", eenheid: "°C", maal: 1 };
+  if (e === "%" && st.attributes.device_class === "battery") return { type: "%", eenheid: "%", maal: 1 };
   return m.id.startsWith("sensor.") && (e || st?.attributes.state_class) ? { type: "getal", eenheid: e || "", maal: 1 } : { type: "stand" };
 }
 const naamVan = (hass, a, m, type) => m.naam || (type === "W" ? (a.soort === "zon" ? "Opwek" : "Vermogen") : type === "kWh" ? (a.soort === "zon" ? "Opwek" : "Verbruik")
   : type === "°C" ? "Gemeten" : hass.states[m.id]?.attributes.friendly_name || "Resultaat");
 const kwh = (v) => (Math.abs(v) < 0.005 ? "0" : fx(v, Math.abs(v) < 10 ? 2 : 1));
 const toon = (type, eenheid, v) => (type === "W" ? `${v < -0.5 ? "−" : ""}${watt(v)} W` : type === "kWh" ? `${kwh(v)} kWh`
-  : `${fx(v, Number.isInteger(Math.round(v * 10) / 10) ? 0 : 1)}${eenheid ? ` ${eenheid}` : ""}`);
+  : `${fx(v, type === "%" || Number.isInteger(Math.round(v * 10) / 10) ? 0 : 1)}${type === "%" ? "%" : eenheid ? ` ${eenheid}` : ""}`);
 
 /** Verbruik tussen twee momenten in stukjes van vijf minuten of een uur: [{t, d (duur), v (kWh)}]. */
 async function energie(hass, id, van, tot, lang, maal) {
@@ -79,7 +81,7 @@ async function meting(hass, a, m, uren, van, tot) {
   if (k.type === "stand") return { ...uit, p: await geschiedenis(hass, m.id, van, tot) };
   if (k.type === "kWh") return { ...uit, p: await energie(hass, m.id, van, tot, uren > 24, k.maal) };
   let p = [];
-  if (!m.trap && !m.attr) { try { p = await statistiek(hass, m.id, uren, van, tot); } catch (e) { /* dan de geschiedenis */ } }
+  if (!m.trap && !m.attr) { try { p = await statistiek(hass, m.id, uren, van, tot, !!m.twee); } catch (e) { /* dan de geschiedenis */ } }
   if (!p.length) {                       // losse wijzigingen: een waarde geldt tot de volgende
     uit.trap = true;
     p = (await geschiedenis(hass, m.id, van, tot, !!m.attr)).map((r) => {
@@ -96,7 +98,7 @@ async function meting(hass, a, m, uren, van, tot) {
 export async function laadHistorie(hass, a, uren) {
   const tot = Date.now(), van = tot - uren * HOUR;
   const [stand, ...alles] = await Promise.all([
-    geschiedenis(hass, a.status, van, tot, true).catch(() => []),
+    geschiedenis(hass, a.status, van, tot, !a.zonderReden).catch(() => []),
     ...(a.metingen || []).map((m) => meting(hass, a, m, uren, van, tot).catch(() => ({ type: "", p: [] }))),
   ]);
   return { van, tot, uren, stand, metingen: alles.filter((l) => l.p.some((p) => p.v !== null)) };
@@ -130,6 +132,7 @@ const duur = (d) => {
 
 /** Mooie schaal: vermogen en verbruik altijd vanaf nul, een temperatuur alleen het stuk dat voorkomt. */
 function schaal(waarden, type) {
+  if (type === "%") return { lo: 0, hi: 100, stap: 25, lijst: [0, 25, 50, 75, 100] };
   const nul = type === "W" || type === "kWh";
   let lo = Math.min(...waarden), hi = Math.max(...waarden);
   if (nul) { lo = Math.min(0, lo); hi = Math.max(0, hi); } else if (type === "°C") { lo -= 1; hi += 1; }
@@ -145,7 +148,7 @@ const decimalen = (stap) => Math.max(0, Math.min(3, -Math.floor(Math.log10(stap)
 function vlak(v, d, x, f, klein, titel) {
   const s = schaal(v.staven ? v.staven.map((b) => b.kwh) : v.lijnen.flatMap((l) => l.p.map((p) => p.v)).filter((w) => w !== null), v.type);
   const y = (w) => (s.hi - w) / (s.hi - s.lo) * 100, dec = decimalen(s.stap);
-  const as = (w) => (v.type === "°C" ? `${fx(w, dec)}°` : v.type === "W" ? (Math.abs(w) >= 1000 ? `${fx(w / 1000, s.stap < 1000 ? 1 : 0)} kW` : w ? `${fx(w, 0)} W` : "0") : fx(w, dec));
+  const as = (w) => (v.type === "°C" ? `${fx(w, dec)}°` : v.type === "%" ? `${w}%` : v.type === "W" ? (Math.abs(w) >= 1000 ? `${fx(w / 1000, s.stap < 1000 ? 1 : 0)} kW` : w ? `${fx(w, 0)} W` : "0") : fx(w, dec));
   const pad = (l) => {
     let uit = "", vorige = null;
     for (const p of l.p) {
@@ -157,10 +160,24 @@ function vlak(v, d, x, f, klein, titel) {
     }
     return uit;
   };
+  // het vlak tussen de lijn en nul, apart voor boven (0) en onder (1); bij een gat begint een nieuw vlak
+  const vul = (l, onder) => {
+    let uit = "", eerste = null, vorige = null;
+    const dicht = () => { if (vorige) uit += `L${x(vorige.t).toFixed(2)} ${y(0).toFixed(2)}Z`; eerste = vorige = null; };
+    for (const p of l.p) {
+      if (p.v === null) { if (vorige && l.trap) { uit += `H${x(p.t).toFixed(2)}`; vorige = p; } dicht(); continue; }
+      const h = y(onder ? Math.min(0, p.v) : Math.max(0, p.v)).toFixed(2), b = x(p.t).toFixed(2);
+      if (!eerste) { uit += `M${b} ${y(0).toFixed(2)}L${b} ${h}`; eerste = p; } else uit += l.trap ? `H${b}V${h}` : `L${b} ${h}`;
+      vorige = p;
+    }
+    dicht();
+    return uit;
+  };
   return html`${titel ? html`<div class="htitel">${v.naam}</div>` : nothing}
     <div class="hlijn ${klein ? "klein" : ""}"><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label=${v.naam}>
       ${s.lijst.map((w) => svg`<line x1="0" x2="100" y1=${y(w)} y2=${y(w)} stroke="var(--msh-line)" stroke-width="1" vector-effect="non-scaling-stroke"></line>`)}
-      ${v.staven ? nothing : v.lijnen.map((l) => svg`<path d=${pad(l)} fill="none" stroke=${l.kleur} stroke-width="2" stroke-linejoin="round"
+      ${v.staven ? nothing : v.lijnen.filter((l) => l.twee).map((l) => [l.twee.op, l.twee.neer].map((k, i) => svg`<path d=${vul(l, i)} fill=${k.kleur}></path>`))}
+      ${v.staven ? nothing : v.lijnen.filter((l) => !l.twee).map((l) => svg`<path d=${pad(l)} fill="none" stroke=${l.kleur} stroke-width="2" stroke-linejoin="round"
         stroke-dasharray=${l.stip ? "5 4" : "none"} vector-effect="non-scaling-stroke"></path>`)}</svg>
       ${v.staven ? v.staven.map((b) => html`<i class="hstaaf" style="left:${x(b.v)}%;width:calc(${x(b.t) - x(b.v)}% - 2px);top:${Math.min(y(b.kwh), y(0))}%;height:${Math.abs(y(0) - y(b.kwh))}%"></i>`) : nothing}
       ${s.lijst.map((w) => html`<span class="hy" style="top:${y(w)}%">${as(w)}</span>`)}</div>`;
@@ -174,8 +191,8 @@ const ACCENT = "var(--primary-color, #03a9f4)";
 /** Vermogen in W over de tijd opgeteld tot kWh. */
 const opgeteld = (p, tot) => p.reduce((s, q, i) => s + (q.v || 0) * ((p[i + 1]?.t ?? tot) - q.t), 0) / HOUR / 1000;
 
-/** Het venster. h = {uren, data, hv}; hv is het aangewezen tijdstip. los = zonder venster, voor het detailscherm van de kiosk. */
-export function historieVenster(hass, a, h, { soort, kies, wijs, sluit, los = false, bandnaam = "Slim geregeld" }) {
+/** alleenNaam: bij de band alleen uitleg van de kleuren, niet hoe lang alles duurde. Het venster. h = {uren, data, hv}; hv is het aangewezen tijdstip. los = zonder venster, voor het detailscherm van de kiosk. */
+export function historieVenster(hass, a, h, { soort, kies, wijs, sluit, los = false, bandnaam = "Slim geregeld", alleenNaam = false }) {
   const f = timeFmt(hass), d = h.data;
   let inhoud = html`<div class="hempty">${d ? "Nog geen gegevens." : "Even laden…"}</div>`;
   const banden = d ? stukken(d.stand, d.tot, soort) : [];
@@ -208,8 +225,8 @@ export function historieVenster(hass, a, h, { soort, kies, wijs, sluit, los = fa
     };
     const hv = h.hv, toen = (lijst) => lijst.find((b) => b.v <= hv && hv < b.t), stuk = hv && toen(banden);
     const regels = !hv ? [] : [
-      ...vlakken.flatMap((v) => (v.staven ? [[`${v.kort} dit${lang ? "e dag" : " uur"}`.replace("dite", "deze"), toen(v.staven)?.kwh ?? null, v]] : v.lijnen.map((l) => [l.naam, bij(l, hv), v, l.verschil])))
-        .filter(([, w]) => w !== null).map(([n, w, v, verschil]) => `${n} ${verschil && w > 0 ? "+" : ""}${toon(v.type, v.eenheid, w)}`),
+      ...vlakken.flatMap((v) => (v.staven ? [[`${v.kort} dit${lang ? "e dag" : " uur"}`.replace("dite", "deze"), toen(v.staven)?.kwh ?? null, v]] : v.lijnen.map((l) => [l.naam, bij(l, hv), v, l.verschil, l.twee])))
+        .filter(([, w]) => w !== null).map(([n, w, v, verschil, twee]) => twee ? (Math.abs(w) < 15 ? "Staat stil" : `${(w > 0 ? twee.op : twee.neer).naam} ${toon(v.type, v.eenheid, Math.abs(w))}`) : `${n} ${verschil && w > 0 ? "+" : ""}${toon(v.type, v.eenheid, w)}`),
       ...standen.map((s) => [s.naam, toen(s.banden)?.naam]).filter(([, w]) => w).map(([n, w]) => `${n}: ${w}`)];
     const som = (lijst, van = "") => {
       const totaal = new Map();
@@ -221,6 +238,7 @@ export function historieVenster(hass, a, h, { soort, kies, wijs, sluit, los = fa
         <div class="hval">${duur(b.d)}</div>${b.tel ? html`<div class="sub">${b.n} keer</div>` : nothing}</div>`);
     };
     const titels = vlakken.length + standen.length > 1 || vlakken.some((v) => v.staven) || standen.length > 0;
+    const twee = vlakken.flatMap((v) => (v.lijnen || []).filter((l) => l.twee));
     const samen = vlakken.find((v) => v.lijnen?.length > 1);
     inhoud = html`<div class="hgraf ${vlakken.length ? "" : "kaal"}" @pointermove=${beweeg} @pointerdown=${beweeg}
         @pointerleave=${(e) => { if (e.pointerType === "mouse") wijs(null); }}>
@@ -230,12 +248,14 @@ export function historieVenster(hass, a, h, { soort, kies, wijs, sluit, los = fa
         ${band(banden, x, tijd)}
         ${streep.map((t) => html`<span class="hx" style="left:${x(t)}%">${lang ? f.wd(t) : f.hm(t)}</span>`)}
         ${hv ? html`<i class="hnu" style="left:${x(hv)}%"></i><div class="htip" style=${x(hv) > 50 ? `right:${100 - x(hv)}%;margin-right:10px` : `left:${x(hv)}%;margin-left:10px`}>
-          <div class="sub">${tijd(hv)}</div>${stuk ? html`<b>${stuk.naam}</b>` : nothing}${regels.map((r) => html`<div>${r}</div>`)}</div>` : nothing}
+          <div class="sub">${tijd(hv)}</div>${stuk ? html`<b>${alleenNaam ? `${bandnaam}: ${stuk.naam.toLowerCase()}` : stuk.naam}</b>` : nothing}${regels.map((r) => html`<div>${r}</div>`)}</div>` : nothing}
       </div>
+      ${alleenNaam ? html`<div class="legend">${[...new Map(banden.map((b) => [b.naam, b])).values()].map((b) => sleutel(html`<i class=${b.dun ? "dun" : ""} style="background:${b.bg}"></i>`, b.naam))}</div>` : nothing}
       ${samen ? html`<div class="legend">${samen.lijnen.map((l) => sleutel(lijntje(l.kleur, l.stip), l.naam))}</div>` : nothing}
-      <div class="hsom">${vlakken.flatMap((v) => (v.lijnen || []).filter((l) => l.som)).map((l) => html`<div><div class="lab merk"><i style="background:${l.kleur}"></i><span>Verbruik</span></div>
+      <div class="hsom">${twee.flatMap((l) => [l.twee.neer, l.twee.op].map((k, i) => html`<div><div class="lab merk"><i style="background:${k.kleur}"></i><span>${k.som}</span></div>
+        <div class="hval">${kwh(opgeteld(l.p.map((p) => ({ t: p.t, v: Math.max(0, i ? p.v : -p.v) })), d.tot))} kWh</div></div>`))}${vlakken.flatMap((v) => (v.lijnen || []).filter((l) => l.som)).map((l) => html`<div><div class="lab merk"><i style="background:${l.kleur}"></i><span>Verbruik</span></div>
         <div class="hval">${kwh(opgeteld(l.p, d.tot))} kWh</div></div>`)}${vlakken.filter((v) => v.staven).map((v) => html`<div><div class="lab merk"><i style="background:${ACCENT}"></i><span>${v.kort}</span></div>
-        <div class="hval">${kwh(v.staven.reduce((s, b) => s + b.kwh, 0))} kWh</div></div>`)}${standen.map((s) => som(s.banden, s.naam))}${som(banden)}</div>`;
+        <div class="hval">${kwh(v.staven.reduce((s, b) => s + b.kwh, 0))} kWh</div></div>`)}${standen.map((s) => som(s.banden, s.naam))}${alleenNaam ? nothing : som(banden)}</div>`;
   }
   const periode = html`<div class="hseg" role="group" aria-label="Periode">${PERIODES.map(([u, t]) => html`<button class=${u === h.uren ? "on" : ""}
     aria-pressed=${u === h.uren ? "true" : "false"} @click=${() => kies(u)}>${t}</button>`)}</div>`;
