@@ -7,3 +7,4 @@ beta en van de officiële versie. Per wijziging meteen een regel erbij. Na een o
 - **Grootverbruikers: zie wat de rest van het huis verbruikt.** Op Start staat rechtsboven niet meer het totaal van de grote apparaten, maar wat je huis daarnaast nog verbruikt.
 - **Hoofdletters overal gelijk.** Elke regel en elke waarde begint nu met een hoofdletter, zoals "Klaar om 11:00" bij de vaatwasser.
 - **Duidelijkere licentie.** Je mag de code aanpassen voor je eigen huis. Verspreiden mag alleen met toestemming van Mijn Slim Huis de Kempen. Voor jou als bewoner verandert er niets.
+- **Vaatwasser, wasmachine en droger staan minder lang op "Klaar".** Dat is nu hooguit 1 uur in plaats van 4. Meldt het apparaat zelf dat de deur opengaat, zoals bij Home Connect, dan verdwijnt "Klaar" meteen.

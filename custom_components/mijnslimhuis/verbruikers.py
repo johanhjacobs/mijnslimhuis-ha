@@ -14,6 +14,7 @@ from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
@@ -51,7 +52,7 @@ SJABLONEN: dict[str, Sjabloon] = {
     "verwarming": Sjabloon(50, (TEMPERATUUR,)),
     ANDERS: Sjabloon(10, (TEMPERATUUR, KLAAR_OM)),
 }
-KLAAR_BLIJFT = timedelta(hours=4)
+KLAAR_BLIJFT = timedelta(hours=1)        # korter als de deur opengaat (Johan 1-1)
 MINSTENS = timedelta(minutes=10)        # korter gedraaid: even aangezet, geen "Klaar"
 
 WEG = (STATE_UNAVAILABLE, STATE_UNKNOWN, "")
@@ -120,6 +121,19 @@ def draait(hass: HomeAssistant, k: dict[str, Any]) -> bool | None:
     return None
 
 
+def deur(hass: HomeAssistant, k: dict[str, Any]) -> str | None:
+    """De deursensor van hetzelfde apparaat als de status of de eindtijd, bijvoorbeeld van Home Connect. Hoeft niemand te kiezen."""
+    reg = er.async_get(hass)
+    for bron in (k.get(STATUS), k.get(KLAAR_OM)):
+        if bron is None or (zelf := reg.async_get(bron)) is None or zelf.device_id is None:
+            continue
+        for e in er.async_entries_for_device(reg, zelf.device_id):
+            if (e.domain == "binary_sensor" and "door" in (e.device_class, e.original_device_class)) or (
+                    e.domain == "sensor" and e.translation_key == "door"):
+                return e.entity_id
+    return None
+
+
 def klaar_om(hass: HomeAssistant, entiteit: str | None) -> datetime | None:
     """Eindtijd uit een tijdstip, of uit een resterende tijd (getal met eenheid, of 1:23 / 1:23:00)."""
     st = hass.states.get(entiteit or "")
@@ -175,6 +189,7 @@ class VerbruikerSensor(RestoreEntity, SensorEntity):
         self._klaar_om: datetime | None = None
         self._stil: datetime | None = None             # onder de grens sinds
         self._na = False                               # zegt zelf dat hij uit of klaar is, terwijl hij nog iets verbruikte
+        self._deur: str | None = None
         self._wekker: CALLBACK_TYPE | None = None
 
     @property
@@ -186,6 +201,9 @@ class VerbruikerSensor(RestoreEntity, SensorEntity):
             self._attr_native_value = oud.state
             self._sinds = dt_util.parse_datetime(str(oud.attributes.get("sinds") or ""))
         bronnen = [self._k[v] for v in (VERMOGEN, STATUS, KLAAR_OM) if self._k.get(v)]
+        if self._sjabloon.meldt_klaar and (d := deur(self.hass, self._k)) is not None:
+            self._deur = d
+            bronnen.append(d)
         self.async_on_remove(async_track_state_change_event(self.hass, bronnen, self._veranderd))
         self.async_on_remove(self._stop_wekker)
         self._reken()
@@ -218,6 +236,11 @@ class VerbruikerSensor(RestoreEntity, SensorEntity):
         if waarde != self._attr_native_value or self._sinds is None:
             self._attr_native_value, self._sinds = waarde, sinds
 
+    def _leeg(self) -> bool:
+        """Ging de deur open nadat hij klaar was? Stond hij al open (sommige vaatwassers drogen zo), dan telt dat niet."""
+        st = self.hass.states.get(self._deur or "")
+        return st is not None and st.state in ("open", "on") and self._sinds is not None and st.last_changed > self._sinds
+
     @callback
     def _reken(self) -> None:
         self._stop_wekker()
@@ -244,7 +267,7 @@ class VerbruikerSensor(RestoreEntity, SensorEntity):
         elif self._attr_native_value != KLAAR:
             self._zet(UIT, nu)
         if self._attr_native_value == KLAAR and self._sinds is not None:
-            if (rest := (self._sinds + KLAAR_BLIJFT - nu).total_seconds()) > 0:
+            if (rest := (self._sinds + KLAAR_BLIJFT - nu).total_seconds()) > 0 and not self._leeg():
                 self._later(rest)
             else:
                 self._zet(UIT, nu)
