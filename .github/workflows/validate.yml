@@ -73,7 +73,7 @@ jobs:
               print(*json.loads((pathlib.Path(c.__path__[0]) / naam / "manifest.json").read_text())["requirements"], sep="\n")
           EOF
           uv pip install --system -r /tmp/eisen.txt
-      - run: python -m pytest -q -n auto     # verdeeld over alle processorkernen
+      - run: python -m pytest -q -n 4     # naast elkaar op de vier kernen van GitHub; auto pakt er maar twee
   # start de nieuwste Home Assistant echt op: de tests hierboven lopen een paar weken achter op wat klanten hebben
   opstart:
     needs: al_getest
