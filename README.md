@@ -42,6 +42,12 @@ Mijn Slim Huis de Kempen installeert Home Assistant bij mensen thuis. Deze integ
 - **Veilig beheer op afstand.** Het beheer-account is met één schakelaar dicht te zetten, of 24 uur open voor onderhoud.
 - **Alles in het Nederlands**, met prijzen in ct/kWh met komma en tijden als 04:00–05:00.
 
+Mijn Slim Huis de Kempen wil dat het voor iedereen simpel en eenvoudig is. Het doel is dat iedereen in huis het begrijpt.
+
+Gebruik je deze integratie met veel plezier, laat dan een kleine donatie achter. Dat helpt mij om lekker verder te bouwen.
+
+[https://ko-fi.com/johanhjacobs](https://ko-fi.com/johanhjacobs)
+
 ## Inhoud
 
 - [Dashboards](#dashboards)
