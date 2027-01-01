@@ -64,7 +64,7 @@ async def test_vaatwasser_bezig_droogt_en_is_klaar(hass, freezer):
     await verder(hass, freezer, minutes=11)
     assert sensor(hass, e).state == "klaar"
     assert sensor(hass, e).attributes["sinds"] == stil       # toen hij stil viel, niet elf minuten later
-    await verder(hass, freezer, hours=4)
+    await verder(hass, freezer, hours=1)
     assert sensor(hass, e).state == "uit"
 
 
@@ -127,6 +127,34 @@ async def test_status_heeft_voorrang_op_vermogen(hass, freezer):
     hass.states.async_set("sensor.vw", "unavailable")        # hij zet zichzelf uit: blijft klaar
     await zet(hass, 0)
     assert sensor(hass, e).state == "klaar"
+
+
+@pytest.mark.parametrize("eerst_open", [False, True])
+async def test_klaar_tot_de_deur_opengaat_of_een_uur(hass, freezer, eerst_open):
+    """Johan 1-1: hij stond uren op Klaar. De status blijft bij Home Connect gewoon op klaar staan."""
+    from homeassistant.helpers import device_registry as dr, entity_registry as er
+    hc = MockConfigEntry(domain="home_connect")
+    hc.add_to_hass(hass)
+    dev = dr.async_get(hass).async_get_or_create(config_entry_id=hc.entry_id, identifiers={("home_connect", "vw")})
+    for naam, sleutel in (("status", "operation_state"), ("deur", "door")):
+        er.async_get(hass).async_get_or_create("sensor", "home_connect", naam, suggested_object_id=f"vw_{naam}", device_id=dev.id,
+                                               translation_key=sleutel, config_entry=hc)
+    hass.states.async_set("sensor.vw_deur", "closed")
+    hass.states.async_set("sensor.vw_status", "run")
+    e = await start(hass, apparaat("vaatwasser", status="sensor.vw_status"))
+    await verder(hass, freezer, minutes=60)
+    if eerst_open:                                           # hij zet zelf de deur op een kier om te drogen
+        hass.states.async_set("sensor.vw_deur", "open")
+        await verder(hass, freezer, minutes=5)
+    hass.states.async_set("sensor.vw_status", "finished")
+    await verder(hass, freezer, minutes=20)
+    assert sensor(hass, e).state == "klaar"
+    if not eerst_open:
+        hass.states.async_set("sensor.vw_deur", "open")
+        await hass.async_block_till_done()
+        assert sensor(hass, e).state == "uit"
+    await verder(hass, freezer, minutes=41)
+    assert sensor(hass, e).state == "uit"                    # en dat blijft zo, ook al zegt de status nog steeds klaar
 
 
 @pytest.mark.parametrize(("bron", "stand", "attr"), [

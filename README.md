@@ -14,7 +14,7 @@
   <a href="https://github.com/johanhjacobs/mijnslimhuis-ha/releases"><img alt="Laatste beta" src="https://img.shields.io/github/v/release/johanhjacobs/mijnslimhuis-ha?include_prereleases&label=beta&color=9a6fd0"></a>
   <a href="https://github.com/johanhjacobs/mijnslimhuis-ha/actions/workflows/validate.yml"><img alt="Validate" src="https://github.com/johanhjacobs/mijnslimhuis-ha/actions/workflows/validate.yml/badge.svg"></a>
   <a href="#installeren"><img alt="Marketplace: aangepaste repository" src="https://img.shields.io/badge/Marketplace-aangepast-41bdf5"></a>
-  <a href="LICENSE"><img alt="Licentie MIT" src="https://img.shields.io/github/license/johanhjacobs/mijnslimhuis-ha?label=licentie"></a>
+  <a href="LICENSE"><img alt="Licentie: eigen licentie, thuisgebruik" src="https://img.shields.io/badge/licentie-thuisgebruik-488fc2"></a>
 </p>
 
 <p align="center">
@@ -84,7 +84,7 @@ Wat er nu gebeurt, de afgelopen 24 uur, de stroomprijs en de zon.
 - **Stroomprijs** van nu met prijsniveau en de goedkoopste 3 uur (alleen met dynamische prijzen).
 - **Zon**: opgewekt vandaag, nog verwacht en morgen, met per uur gemeten tegenover verwacht.
 - **Grootverbruikers**: welke grote apparaten nu aan staan, met hun vermogen en hoe laat ze klaar zijn. Bijvoorbeeld vaatwasser, wasmachine, droger, oven, kookplaat, auto, boiler of warmtepomp. Wat uit staat, zie je niet. Rechtsboven staat wat de rest van het huis verbruikt. Tik op een apparaat voor de geschiedenis: vermogen, temperatuur en een tijdlijn van wat het deed. Toevoegen doet de beheerder op de pagina van de integratie met *Grootverbruiker toevoegen*; alleen een sensor voor het vermogen of de status is nodig. Dit onderdeel schakelt niets.
-- **Fases** (standaard uit, beheerveld op Systeem): inkoop en verkoop van nu per fase (L1, L2, L3), als de P1-meter dat doorgeeft. Tik erop voor het verloop van alle fases in één grafiek (1, 6 of 24 uur), met een lichte band tot de hoogste en laagste meting zodat korte pieken zichtbaar blijven; tik op L1, L2 of L3 in de legenda om een fase te verbergen. De balk is vol bij 5000 W (zekering 25 A) of 7000 W (35 A, te kiezen op Systeem) en wordt daarboven rood. Bij een DSMR-meter staan de fasesensoren standaard uit; zet ze eerst aan bij het apparaat.
+- **Fases** (standaard uit, beheerveld op Systeem): inkoop en verkoop van nu per fase met het voltage erbij, zoals "L1 (224 Volt)", als de P1-meter dat doorgeeft. Tik erop voor het verloop van alle fases in één grafiek (1, 6 of 24 uur), met een lichte band tot de hoogste en laagste meting zodat korte pieken zichtbaar blijven; tik op L1, L2 of L3 in de legenda om een fase te verbergen. De balk is vol bij 5000 W (zekering 25 A) of 7000 W (35 A, te kiezen op Systeem) en wordt daarboven rood. Bij een DSMR-meter staan de fasesensoren standaard uit, en het voltage bij HomeWizard en DSMR allebei; zet ze eerst aan bij het apparaat.
 
 | Geschiedenis | Afgelopen 24 uur, met thuisbatterij | Zon | Grootverbruikers |
 |:---:|:---:|:---:|:---:|
@@ -112,7 +112,7 @@ Wat de stroom echt kost, per dag, per maand en per jaar, met elk soort contract.
 
 Standaard uit; de bewoner of het beheer-account zet *Kosten tonen* aan op Systeem. Dan komt Kosten in de zijbalk en het blok *Kosten* op Systeem, ook als er nog geen slimme meter gekoppeld is. Leverancier en opslagen bij de stroomprijzen verdwijnen dan; de stroomprijs volgt het contract. De kwartieren worden altijd bewaard, dus wie het later aanzet ziet ook de tijd ervoor.
 
-Tik op een dag voor de kwartieren. De kosten komen zodra er een slimme meter (HomeWizard of DSMR) is; een dynamisch contract is niet nodig. De bewoner vult bij *Kosten* op Systeem, onder *Energieleverancier*, per ingangsdatum zijn contract in: vast of variabel (enkel, of normaal en dal, met terugleververgoeding en terugleverkosten) of dynamisch (zie [Dynamische stroomprijzen](#dynamische-stroomprijzen)), met de vaste leveringskosten per maand. Een nieuw tarief is een nieuwe regel, dus eerdere kosten veranderen niet mee.
+Tik op een dag voor de kwartieren. De kosten komen zodra er een slimme meter (HomeWizard, DSMR of SlimmeLezer) is; een dynamisch contract is niet nodig. De bewoner vult bij *Kosten* op Systeem, onder *Energieleverancier*, per ingangsdatum zijn contract in: vast of variabel (enkel, of normaal en dal, met terugleververgoeding en terugleverkosten) of dynamisch (zie [Dynamische stroomprijzen](#dynamische-stroomprijzen)), met de vaste leveringskosten per maand. Een nieuw tarief is een nieuwe regel, dus eerdere kosten veranderen niet mee.
 
 Netbeheer en belasting gaan verder vanzelf. Onder *Netbeheer* kiest de bewoner alleen zijn netbeheerder (Coteq, Enexis, Liander, RENDO, Stedin of Westland Infra) en vanaf wanneer; een tweede regel is er voor een verhuizing. Standaard staat er Enexis, tot en met 3x25A; een andere aansluiting is te kiezen. Onder *Belasting* staan de belastingkorting en de energiebelasting per kWh, alleen om te zien. De bedragen staan met hun ingangsdatum in `netbeheer.py`; nieuwe komen vanzelf uit `stroomtarieven.json`. Netbeheerkosten die ooit zelf zijn ingevuld, worden bij het bijwerken de netbeheerder waar ze bij horen; een eigen belastingkorting vervalt. Prijzen per kWh van een vast of variabel contract zijn inclusief btw en zonder energiebelasting. Contracten van 0.23.34 en ouder worden bij de eerste start vanzelf omgezet.
 
@@ -142,7 +142,7 @@ Bij *Computer* staan **Backup maken**, **Backup downloaden**, **Herstarten** en 
 |---|---|---|
 | **Home Assistant OS** (of Supervised), 2026.2 of nieuwer | systeemsensoren, back-up, herstarten, updates, beheer op afstand | aanbevolen; op een Container-installatie werken energie en dashboards wel, de systeemsensoren blijven "niet beschikbaar" |
 | De **Marketplace** van Home Assistant | de integratie installeren en bijwerken | ja (of handmatig kopiëren) |
-| **P1-meter** via de integratie [HomeWizard](https://www.home-assistant.io/integrations/homewizard/) **of** [DSMR Slimme Meter](https://www.home-assistant.io/integrations/dsmr/) | inkoop, verkoop en netvermogen | ja, een van de twee (zie hieronder) |
+| **P1-meter** via de integratie [HomeWizard](https://www.home-assistant.io/integrations/homewizard/) **of** [DSMR Slimme Meter](https://www.home-assistant.io/integrations/dsmr/) **of** [ESPHome](https://www.home-assistant.io/integrations/esphome/) (SlimmeLezer) | inkoop, verkoop en netvermogen | ja, een van de drie (zie hieronder) |
 | **[Energiedashboard](https://www.home-assistant.io/docs/energy/)** met het net | bron van net, zon en batterij | ja; staat er nog niets, dan koppelt de integratie eenmalig de P1-meter |
 | Zonnepanelen en thuisbatterij **in het Energiedashboard** | zon en batterij op Start | alleen als je die hebt; zet bij zonnepanelen ook het vermogen (W) erbij |
 | **[Nord Pool](https://www.home-assistant.io/integrations/nordpool/)** (ingebouwd), gebied NL, valuta EUR | beursprijs voor de dynamische stroomprijzen | ja, altijd; de integratie zet Nord Pool er zelf bij, ook zonder dynamische prijzen |
@@ -150,10 +150,11 @@ Bij *Computer* staan **Backup maken**, **Backup downloaden**, **Herstarten** en 
 | Een weerdienst met uurverwachting | weer in de energiestroom | nee; ontbreekt die, dan zet de integratie zelf Met.no erbij |
 | Een gebruiker `admin` (of de naam uit de opties) | beheer op afstand aan en uit | alleen voor beheer op afstand |
 
-**De P1-meter** werkt met een van deze twee ingebouwde integraties; de integratie herkent zelf welke er is:
+**De P1-meter** werkt met een van deze drie ingebouwde integraties; de integratie herkent zelf welke er is:
 
 - [HomeWizard Energy](https://my.home-assistant.io/redirect/config_flow_start/?domain=homewizard) voor de HomeWizard P1-meter (HWE-P1) via wifi.
 - [DSMR Slimme Meter](https://my.home-assistant.io/redirect/config_flow_start/?domain=dsmr) voor een P1-kabel (USB) direct aan de Home Assistant-computer. Bij twee tarieven telt de integratie tarief 1 en 2 vanzelf op.
+- [ESPHome](https://my.home-assistant.io/redirect/config_flow_start/?domain=esphome) voor de [SlimmeLezer](https://www.zuidwijk.com) van Zuidwijk (alle modellen) via wifi. Home Assistant vindt de lezer meestal zelf. Een andere naam voor het apparaat of de sensoren in Home Assistant mag; laat de namen in de lezer zelf zoals ze zijn.
 
 **Nord Pool** hoef je niet zelf toe te voegen. Staat hij er al, dan blijven je instellingen zoals ze zijn. Lukt het toevoegen niet (bijvoorbeeld zonder internet), dan volgt elke tien minuten een nieuwe poging en komt er een reparatiemelding. Zelf toevoegen kan ook: [Nord Pool](https://my.home-assistant.io/redirect/config_flow_start/?domain=nordpool), met gebied NL en valuta EUR.
 
@@ -198,7 +199,7 @@ Alles hangt onder één apparaat **Mijn Slim Huis**.
 
 | Onderdeel | Bron |
 |---|---|
-| Verbruik, Export, Netvermogen | P1-meter, vanzelf herkend: HomeWizard HWE-P1 of DSMR (USB) |
+| Verbruik, Export, Netvermogen | P1-meter, vanzelf herkend: HomeWizard HWE-P1, DSMR (USB) of SlimmeLezer (ESPHome) |
 | Zonne-opwek, Zonvermogen, Zonverbruik nu, Zonne-opwek vandaag | zonnepanelen in het Energiedashboard. *Zonne-opwek* is een doorlopende teller die in het donker niet oploopt. Een vermogenssensor die opwek negatief meldt (kWh-meter in de omvormergroep) wordt herkend en omgedraaid. |
 | Batterij vermogen, Batterij laadniveau | batterijen in het Energiedashboard. Laadniveau is gewogen naar capaciteit als die bekend is; zonder laadniveau in Energie valt hij terug op de %-sensor van hetzelfde apparaat. |
 | Huisverbruik | inkoop − verkoop + zon + batterij |
@@ -552,13 +553,13 @@ De tests laden de integratie in een echte Home Assistant, met een echt gebruiker
 
 ### Releases
 
-- **Beta**: zet `version` in `manifest.json` op bijvoorbeeld `0.23.32-beta.1` en push naar `main`. De release-workflow maakt meteen een pre-release. De Marketplace toont die alleen met *Pre-release* aan, dus bewoners zien hem niet. Gebruik niet de korte vorm `0.23.32b1`: Home Assistant ziet `b2` niet als nieuwer dan `b1`, en de officiële versie niet als nieuwer dan de beta, dus dan verschijnt er geen update. Van de beta's na de laatste officiële versie blijven alleen de nieuwste 5 releases staan; de workflow ruimt de rest op (tags blijven), want de Marketplace leest maar 30 releases.
+- **Beta**: zet `version` in `manifest.json` op bijvoorbeeld `0.23.32-beta.1` en push naar `main`. Kwam dezelfde code op zijn tak al groen door Validate, dan maakt de release-workflow meteen een pre-release; anders start hij eerst een echte Home Assistant als proef. De Marketplace toont die alleen met *Pre-release* aan, dus bewoners zien hem niet. Gebruik niet de korte vorm `0.23.32b1`: Home Assistant ziet `b2` niet als nieuwer dan `b1`, en de officiële versie niet als nieuwer dan de beta, dus dan verschijnt er geen update. Van de beta's na de laatste officiële versie blijven alleen de nieuwste 5 releases staan; de workflow ruimt de rest op (tags blijven), want de Marketplace leest maar 30 releases.
 - **Officiële release**: een versie zonder `-beta`, via een pull request. Zodra Validate op `main` groen is, zet de workflow de tag `v<versie>` en maakt hij de release. Bij elke installatie verschijnt dan een update; na het bijwerken is een herstart nodig.
 
 ## License and Trademarks
-This code is available for viewing and personal, non-commercial home use. Commercial resale, redistribution as your own product, and use of the website **Mijn Slim Huis** (`mijnslimhuis.nl`), the business name **Mijn Slim Huis de Kempen**, or the associated logo are not permitted without written permission. See [`LICENSE`](LICENSE) and [`TRADEMARKS.md`](TRADEMARKS.md) for the full terms.
+This code is available for viewing and personal, non-commercial home use, and you may modify it for your own home. Selling it, distributing it or a modified version (even free of charge or under another name), and use of the website **Mijn Slim Huis** (`mijnslimhuis.nl`), the business name **Mijn Slim Huis de Kempen**, or the associated logo are not permitted without written permission. See [`LICENSE`](LICENSE) and [`TRADEMARKS.md`](TRADEMARKS.md) for the full terms.
 
 ## Licentie en Merkrecht
-Deze code is beschikbaar voor inzage en persoonlijk, niet-commercieel thuisgebruik. Commerciële doorverkoop, herdistributie als eigen product en gebruik van de website **Mijn Slim Huis** (`mijnslimhuis.nl`), de bedrijfsnaam **Mijn Slim Huis de Kempen** of het bijbehorende logo zijn niet toegestaan zonder schriftelijke toestemming. Zie [`LICENSE`](LICENSE) en [`TRADEMARKS.md`](TRADEMARKS.md) voor de volledige voorwaarden.
+Deze code is beschikbaar voor inzage en persoonlijk, niet-commercieel thuisgebruik, en je mag hem aanpassen voor je eigen huis. Verkopen, de code of een aangepaste versie verspreiden (ook gratis of onder een andere naam) en gebruik van de website **Mijn Slim Huis** (`mijnslimhuis.nl`), de bedrijfsnaam **Mijn Slim Huis de Kempen** of het bijbehorende logo zijn niet toegestaan zonder schriftelijke toestemming. Zie [`LICENSE`](LICENSE) en [`TRADEMARKS.md`](TRADEMARKS.md) voor de volledige voorwaarden.
 
 <p align="center"><sub>Gemaakt door <a href="https://mijnslimhuis.nl">Mijn Slim Huis de Kempen</a>, regio Veldhoven/Eindhoven.</sub></p>

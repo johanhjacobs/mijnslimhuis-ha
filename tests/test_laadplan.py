@@ -42,6 +42,14 @@ def test_a_small_difference_is_not_worth_it():
     assert not plan.loont and plan.uit_net == 0 and plan.voordeel == 0
 
 
+def test_says_how_little_grid_charging_would_give():
+    """Johan 1-1: laat zien waarom hij niet laadt. Net onder de grens: het bedrag; niets te verdienen: nul."""
+    plan = L.maak(_uren([0.20] * 4 + [0.285] * 4, verbruik=0.6), ACCU, 10)
+    assert not plan.loont and 0.01 < plan.gemist < L.MINSTENS
+    assert L.maak(_uren([0.20] * 8), ACCU, 10).gemist == 0
+    assert L.maak(_uren([0.10] * 4 + [0.40] * 4), ACCU, 10).gemist == 0
+
+
 def test_leaves_room_for_the_sun():
     prijs = [0.20] * 4 + [0.22] * 4 + [0.40] * 6
     zon = [0.0] * 4 + [3.0] * 4 + [0.0] * 6
