@@ -841,7 +841,8 @@
             "status": "Wat het apparaat zelf zegt, bijvoorbeeld wassen, verwarmen of ontdooien. Dit wordt de tijdlijn. De status gaat voor het vermogen: die bepaalt of het apparaat aan staat of klaar is.",
             "klaar_om": "Een tijdstip of de resterende tijd.",
             "watertemperatuur": "Van de boiler van de warmtepomp. Die hoef je dan niet apart toe te voegen.",
-            "waterdoel": "Komt als stippellijn in de grafiek van het warme water. Koos je hierboven een thermostaat, laat dit dan leeg."
+            "waterdoel": "Komt als stippellijn in de grafiek van het warme water. Koos je hierboven een thermostaat, laat dit dan leeg.",
+            "doel": "Komt als stippellijn in de grafiek van de temperatuur. Koos je hierboven een thermostaat, laat dit dan leeg."
           }
         }
       }

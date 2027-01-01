@@ -47,9 +47,9 @@ SJABLONEN: dict[str, Sjabloon] = {
     "magnetron": Sjabloon(50),
     "kookplaat": Sjabloon(30, (), 60),
     "auto": Sjabloon(100, (LAADNIVEAU, KLAAR_OM), 60),
-    "boiler": Sjabloon(50, (TEMPERATUUR,), 60),
+    "boiler": Sjabloon(50, (TEMPERATUUR, DOEL), 60),
     "warmtepomp": Sjabloon(100, (TEMPERATUUR, WATER, WATERDOEL)),        # maakt meestal ook het warme water: samen één apparaat
-    "verwarming": Sjabloon(50, (TEMPERATUUR,)),
+    "verwarming": Sjabloon(50, (TEMPERATUUR, DOEL)),
     ANDERS: Sjabloon(10, (TEMPERATUUR, KLAAR_OM)),
 }
 KLAAR_BLIJFT = timedelta(hours=1)        # korter als de deur opengaat (Johan 1-1)
@@ -158,19 +158,22 @@ def kaart(sub: ConfigSubentry, status: str | None) -> dict[str, Any]:
     def thermostaat(e: str) -> bool:
         return e.split(".")[0] in ("climate", "water_heater")
 
-    def warm(e: str, naam: str = "Temperatuur") -> dict[str, Any]:
+    def warm(e: str, naam: str) -> dict[str, Any]:
         return {"id": e, "naam": naam, **({"attr": "current_temperature"} if thermostaat(e) else {})}
+
+    def graden(e: str, doel: str | None, vak: str, namen: tuple[str, str]) -> list[dict[str, Any]]:
+        """Huidig en ingesteld samen in een eigen grafiek (Johan 1-1); een thermostaat weet zijn doel zelf."""
+        if not (doel := doel or (e if thermostaat(e) else None)):
+            return [{**warm(e, namen[0]), "vak": vak}]
+        return [{**warm(e, namen[0]), "vak": vak},
+                {"id": doel, "naam": namen[1], "doel": True, "trap": True, "vak": vak,
+                 **({"attr": "temperature"} if thermostaat(doel) else {})}]
 
     metingen = [{"id": k[VERMOGEN]}] if k.get(VERMOGEN) else []
     if k.get(TEMPERATUUR):
-        metingen.append(warm(k[TEMPERATUUR]))
+        metingen += graden(k[TEMPERATUUR], k.get(DOEL), "Temperatuur", ("Huidig", "Ingesteld"))
     if k.get(WATER):
-        # eigen grafiek met werkelijk en doel (Johan 1-1); een thermostaat weet zijn doel zelf
-        vak = {"vak": "Temperatuur warm water"}
-        metingen.append({**warm(k[WATER], "Warm water"), **vak})
-        if doel := k.get(WATERDOEL) or (k[WATER] if thermostaat(k[WATER]) else None):
-            metingen.append({"id": doel, "naam": "Doel warm water", "doel": True, "trap": True, **vak,
-                             **({"attr": "temperature"} if thermostaat(doel) else {})})
+        metingen += graden(k[WATER], k.get(WATERDOEL), "Temperatuur warm water", ("Warm water", "Doel warm water"))
     if k.get(LAADNIVEAU):
         metingen.append({"id": k[LAADNIVEAU], "naam": "Laadniveau"})
     return {"id": sub.subentry_id, "naam": sub.title, "soort": k[SOORT], "status": status, "metingen": metingen,

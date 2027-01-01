@@ -12,6 +12,8 @@ export const fx = (v, d = 1) => {
   return (r === 0 ? (0).toFixed(d) : r.toFixed(d)).replace(".", ",").replace("-", "−");
 };
 /** Watt als heel getal, nergens een punt in de duizendtallen: 1240 (Johan 22-12). */
+/** Bedrag, met het minteken achter het euroteken. */
+export const euro = (v, d = 2) => { const t = fx(Math.abs(v), d); return `€\u00a0${v < 0 && /[1-9]/.test(t) ? "−" : ""}${t}`; };
 export const watt = (v) => String(Math.round(Math.abs(v)));
 
 /** Hoofdletter vooraan: elke regel en elke waarde begint ermee (Johan 1-1). Legenda's, eenheden en het vervolg van een regel niet. */

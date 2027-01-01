@@ -14,6 +14,7 @@ from .verbruikers import (
 NAMEN = {s: s.capitalize() for s in SJABLONEN} | {ANDERS: "Apparaat"}
 WARM = [selector.EntityFilterSelectorConfig(domain="sensor", device_class="temperature"),
         selector.EntityFilterSelectorConfig(domain=["climate", "water_heater"])]
+INGESTELD = [*WARM, selector.EntityFilterSelectorConfig(domain=["number", "input_number"])]
 
 
 def _entiteit(**filter_: Any) -> selector.EntitySelector:
@@ -23,10 +24,9 @@ def _entiteit(**filter_: Any) -> selector.EntitySelector:
 VELDEN: dict[str, Any] = {
     KLAAR_OM: _entiteit(domain="sensor"),
     TEMPERATUUR: _entiteit(filter=WARM),
-    DOEL: _entiteit(filter=[selector.EntityFilterSelectorConfig(domain="sensor", device_class="temperature"),
-                            selector.EntityFilterSelectorConfig(domain="number")]),
+    DOEL: _entiteit(filter=INGESTELD),
     WATER: _entiteit(filter=WARM),
-    WATERDOEL: _entiteit(filter=[*WARM, selector.EntityFilterSelectorConfig(domain=["number", "input_number"])]),
+    WATERDOEL: _entiteit(filter=INGESTELD),
     LAADNIVEAU: _entiteit(domain="sensor", device_class="battery"),
 }
 

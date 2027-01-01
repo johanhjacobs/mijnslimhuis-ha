@@ -2,9 +2,9 @@
 // Watt kost dat. Elk apparaat heeft één sensor van de integratie (verbruikers.py) met de stand uit, bezig of klaar, sinds
 // wanneer en tot hoe laat. Watt, graden, laadniveau en status komen rechtstreeks uit de sensoren die de beheerder koos.
 import { LitElement, html, nothing, css } from "./lit.js";
-import { laadHistorie, historieVenster, historieStyles } from "./msh-historie.js";
+import { laadHistorie, geschiedenis, kwh, historieVenster, historieStyles } from "./msh-historie.js";
 import { Top } from "./msh-top.js";
-import { baseStyles, num, ms, fx, watt, timeFmt } from "./msh-common.js";
+import { baseStyles, num, ms, fx, euro, watt, timeFmt } from "./msh-common.js";
 
 const FULL = 5000;                // volle balk, gelijk aan de andere balkjes (MAX_W)
 export const SOORTEN = { vaatwasser: ["mdi:dishwasher", "Wast af"], wasmachine: ["mdi:washing-machine", "Wast"], droger: ["mdi:tumble-dryer", "Droogt"],
@@ -23,6 +23,47 @@ const WEG = ["unknown", "unavailable", ""];
 const standVan = (st) => (st.entity_id.startsWith("climate.") ? st.attributes.hvac_action || st.state : st.state);
 const status = (s, st, hass) => { const k = STATUS[s]; return k ? { naam: k[0], bg: k[1], dun: !!k[2] } : { naam: st && hass.formatEntityState ? hass.formatEntityState(st, s) : s, bg: "#7e57c2" }; };
 
+// ---- vaatwasser, wasmachine en droger: wat kost een beurt (Johan 1-1) ----
+const PER_BEURT = ["vaatwasser", "wasmachine", "droger"], VIJF = 300000;
+const AF = ["finished", "complete", "completed", "done", "end", "ended", "program_ended"];      // gelijk aan AF in verbruikers.py
+
+/** Hele beurten uit onze eigen sensor: van bezig tot klaar. Wat vóór de periode begon of nog loopt, telt niet mee. */
+export function beurten(rijen, van) {
+  const uit = []; let begin = null, vorig = null;
+  for (const r of rijen) {
+    if (WEG.includes(r.s)) continue;                              // herstart tijdens een beurt
+    if (r.s === "bezig") { if (vorig !== "bezig") begin = r.t > van && vorig !== null ? r.t : null; }
+    else { if (r.s === "klaar" && begin !== null) uit.push({ v: begin, t: r.t }); begin = null; }
+    vorig = r.s;
+  }
+  return uit;
+}
+
+/** Gemiddeld {kwh, eur} per beurt; eur is null als we van een stuk de prijs niet kennen. p = [{t, v (W)}], prijzen = [[s, euro]]. */
+export function perBeurt(lijst, p, tot, prijzen) {
+  let som = 0, eur = 0, j = 0;
+  for (const b of lijst) for (let i = 0; i < p.length; i++) {
+    const a = Math.max(p[i].t, b.v - VIJF), e = Math.min(p[i + 1]?.t ?? tot, b.t + VIJF);
+    if (e <= a || !p[i].v) continue;
+    const deel = p[i].v * (e - a) / 3.6e9;
+    while (j && prijzen[j][0] * 1000 > a) j--;
+    while (prijzen[j + 1] && prijzen[j + 1][0] * 1000 <= a) j++;
+    const d = prijzen[j] ? a - prijzen[j][0] * 1000 : -1;         // het laatste kwartier komt wat later binnen
+    som += deel; eur = eur === null || d < 0 || d > 2 * 36e5 ? null : eur + deel * prijzen[j][1];
+  }
+  return som ? { kwh: som / lijst.length, eur: eur === null ? null : eur / lijst.length } : null;
+}
+
+/** Een apparaat zegt soms uren "klaar". De tijdlijn volgt dan onze sensor: weg na een uur, of als de deur opengaat. */
+export function klaarVolgtOns(stand, ons, tot) {
+  return stand.flatMap((r, i) => {
+    if (!AF.includes(r.s)) return [r];
+    const eind = stand[i + 1]?.t ?? tot, toen = ons.filter((o) => o.t <= r.t).pop();
+    return [{ ...r, s: toen && ["bezig", "klaar"].includes(toen.s) ? "klaar" : "uit" },
+      ...ons.filter((o) => o.t > r.t && o.t < eind && !WEG.includes(o.s)).map((o) => ({ ...r, t: o.t, s: o.s === "bezig" ? "klaar" : o.s }))];
+  });
+}
+
 /** Het detailscherm van een apparaat: vermogen als lijn, daaronder de status als tijdlijn. Een eigen element, zodat de
  *  opmaak niet botst met het historievenster van Start. los = zonder venster, op de kiosk. */
 class MshVerbruikDetail extends LitElement {
@@ -35,19 +76,29 @@ class MshVerbruikDetail extends LitElement {
   /** De tijdlijn volgt wat het apparaat zelf zegt. Een thermostaat zegt dat in een kenmerk, dan nemen we onze eigen sensor. */
   get _bron() {
     const a = this.a, W = a.vermogen;
-    return { ...a, status: a.bron && !a.bron.startsWith("climate.") ? a.bron : a.status, metingen: (a.metingen || []).map((m) => ({ ...m, uitgang: !m.doel, ...(m.doel ? {} : m.id === W ? { kleur: O, som: true } : m.id === a.watertemperatuur ? { kleur: "#c2185b" } : {}) })) };
+    return { ...a, status: a.bron && !a.bron.startsWith("climate.") ? a.bron : a.status, metingen: (a.metingen || []).map((m) => ({ ...m, uitgang: !m.doel, ...(m.doel ? {} : m.id === W ? { kleur: O, som: a.soort === "auto" ? "Geladen" : true, fijn: PER_BEURT.includes(a.soort) } : m.id === a.watertemperatuur ? { kleur: "#c2185b" } : {}) })) };
+  }
+  get _beurt() {
+    const b = this._h.data?.beurt;
+    return !b ? [] : [{ naam: "Gemiddeld per beurt", waarde: `${kwh(b.kwh)} kWh` }, ...(b.eur === null ? [] : [{ naam: "Kosten per beurt", waarde: euro(b.eur), sub: "Tegen inkoopprijs" }])];
   }
   willUpdate(was) { if (was.has("a") && this.a && this.a.id !== was.get("a")?.id) { this._h = null; this._laad(24); } }
   updated() { const d = this.renderRoot.querySelector("dialog"); if (d && !d.open) d.showModal(); }
   async _laad(uren) {
     const id = this.a.id; this._h = { uren, data: this._h?.data || null, hv: null };
-    const data = await laadHistorie(this.hass, this._bron, uren);
+    const a = this.a, data = await laadHistorie(this.hass, this._bron, uren);
+    if (PER_BEURT.includes(a.soort)) {
+      const ons = await geschiedenis(this.hass, a.status, data.van, data.tot).catch(() => []);
+      if (ons.length && this._bron.status !== a.status) data.stand = klaarVolgtOns(data.stand, ons, data.tot);
+      const lijst = beurten(ons, data.van), w = data.metingen.find((m) => m.id === a.vermogen);
+      if (lijst.length && w) data.beurt = perBeurt(lijst, w.p, data.tot, await this.hass.callWS({ type: "mijnslimhuis/kosten/inkoopprijzen", uren }).catch(() => []));
+    }
     if (this.a?.id === id && this._h?.uren === uren) this._h = { ...this._h, data, hv: null };
   }
   render() {
     if (!this.a || !this._h) return nothing;
     const b = this._bron, st = this.hass.states[b.status];
-    return historieVenster(this.hass, b, this._h, { los: this.los, bandnaam: "Status", kies: (u) => this._laad(u), wijs: (hv) => { this._h = { ...this._h, hv }; },
+    return historieVenster(this.hass, b, this._h, { los: this.los, bandnaam: "Status", extra: this._beurt, kies: (u) => this._laad(u), wijs: (hv) => { this._h = { ...this._h, hv }; },
       soort: (s) => (WEG.includes(s) ? null : status(s, st, this.hass)), sluit: () => this.dispatchEvent(new CustomEvent("msh-sluit")) });
   }
 }
@@ -67,8 +118,8 @@ export function verbruikers(hass, lijst, lees = (id) => num(hass.states[id]?.sta
     const bron = hass.states[a.bron], zegt = bron && a.soort === "warmtepomp" && !WEG.includes(bron.state) ? status(standVan(bron), bron, hass).naam : "";
     if (x.aan) x.stand = zegt || doet;
     // een warmtepomp maakt vaak ook het warme water: dan de temperatuur van het water, anders die van de verwarming
-    const water = graden(a.watertemperatuur, "current_temperature"), opWater = water !== null && (!x.aan || standVan(bron || st) === "hot_water" || !a.temperatuur);
-    const g = opWater ? water : graden(a.temperatuur, "current_temperature"), doel = graden(a.doel || a.temperatuur, a.doel ? "state" : "temperature");
+    const water = graden(a.watertemperatuur, "current_temperature"), opWater = water !== null && (!x.aan || !zegt || standVan(bron) === "hot_water");
+    const g = opWater ? water : graden(a.temperatuur, "current_temperature"), doel = graden(a.doel || a.temperatuur, "temperature");
     const pct = a.laadniveau ? num(hass.states[a.laadniveau]?.state) : null, om = x.aan ? tijd(d.klaar_om) : null, gr = (v) => `${fx(v, v % 1 ? 1 : 0)} °C`;
     // x.extra op Start, x.kort aan de muur: daar is minder plek
     if (pct !== null) { x.extra = [`${Math.round(pct)}%`, om && `klaar om ${om}`].filter(Boolean).join(" · "); x.kort = om && x.aan ? `${Math.round(pct)}% · ${om}` : `${Math.round(pct)}%`; }
