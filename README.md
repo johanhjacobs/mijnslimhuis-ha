@@ -46,7 +46,7 @@ Mijn Slim Huis de Kempen wil dat het voor iedereen simpel en eenvoudig is. Het d
 
 Gebruik je deze integratie met veel plezier, laat dan een kleine donatie achter. Dat helpt mij om lekker verder te bouwen.
 
-[https://ko-fi.com/johanhjacobs](https://ko-fi.com/johanhjacobs)
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/johanhjacobs)
 
 ## Inhoud
 
