@@ -4,18 +4,25 @@ All rights reserved.
 1. Permitted Use
 You may view the source code of this software and use the software free of
 charge for personal, non-commercial use in your own home/domestic environment.
+You may modify the software for that same use in your own home.
 
 2. Restrictions
 Without prior written permission from the copyright holder, you may not:
 - sell, rent, or commercially offer this software or a modified version of it
   as a service or product;
-- redistribute this software or a modified version of it as your own product or
-  under another name;
+- distribute or publish this software or a modified version of it, in whole or
+  in part, whether free of charge or for payment, and whether under the same or
+  another name;
 - use the website "Mijn Slim Huis" (mijnslimhuis.nl), the business name
   "Mijn Slim Huis de Kempen", the logo, or associated brand assets.
 
 3. Disclaimer of Warranty
 This software is provided "as is", without any warranty of any kind.
+
+4. Third-Party Components
+The file custom_components/mijnslimhuis/frontend/lit.js contains Lit
+(https://lit.dev), Copyright Google LLC, which is licensed under the BSD 3-Clause
+License. That license applies to that component, not the terms above.
 
 ---
 
@@ -27,16 +34,23 @@ Alle rechten voorbehouden (All Rights Reserved).
 1. Toegestaan gebruik
 Je mag de broncode van deze software bekijken en de software kosteloos gebruiken
 voor persoonlijk, niet-commercieel gebruik in je eigen woning/thuisomgeving.
+Voor datzelfde gebruik in je eigen woning mag je de software ook aanpassen.
 
 2. Beperkingen
 Zonder voorafgaande schriftelijke toestemming van de auteursrechthebbende is het
 niet toegestaan om:
 - deze software of een aangepaste versie daarvan te verkopen, te verhuren of
   commercieel aan te bieden als dienst of product;
-- deze software of een aangepaste versie daarvan opnieuw te verspreiden
-  (redistribueren) als eigen product of onder een andere naam;
+- deze software of een aangepaste versie daarvan, geheel of gedeeltelijk, te
+  verspreiden of te publiceren, gratis of tegen betaling, onder dezelfde of een
+  andere naam;
 - de website "Mijn Slim Huis" (mijnslimhuis.nl), de bedrijfsnaam "Mijn Slim Huis de Kempen",
   het logo of bijbehorende huisstijl-assets te gebruiken.
 
 3. Uitsluiting van garantie
 Deze software wordt geleverd "as is", zonder enige vorm van garantie.
+
+4. Onderdelen van derden
+Het bestand custom_components/mijnslimhuis/frontend/lit.js bevat Lit
+(https://lit.dev), Copyright Google LLC, met de BSD 3-Clause-licentie. Voor dat
+onderdeel geldt die licentie en niet de voorwaarden hierboven.
