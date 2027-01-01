@@ -358,8 +358,8 @@ class MshStroomprijzenCard extends LitElement {
         <div class="row between"><span class="lab">Nu${n.t ? ` · ${f.hm(n.t.s)}–${f.hm(n.t.e)}` : ""}</span>
           <span class="pill" style="background:${n.lvBg}">${n.lvText}</span></div>
         <div class="pair">
-          <div><span class="big buy ${this._negStyle(D, "buy", n.b) ? "negnum" : ""}" style=${this._negStyle(D, "buy", n.b)}>${n.b === null ? "–" : f1(n.b)}</span><span class="unit ctu">ct</span><div class="unit">inkoop</div></div>
-          ${n.s !== null ? html`<div><span class="big selltxt ${this._negStyle(D, "sell", n.s) ? "negnum" : ""}" style=${this._negStyle(D, "sell", n.s)}>${f1(n.s)}</span><span class="unit ctu">ct</span><div class="unit">verkoop</div></div>` : nothing}
+          <div><span class="big buy ${this._negStyle(D, "buy", n.b) ? "negnum" : ""}" style=${this._negStyle(D, "buy", n.b)}>${n.b === null ? "–" : f1(n.b)}</span><span class="unit ctu">ct</span><div class="unit">Inkoop</div></div>
+          ${n.s !== null ? html`<div><span class="big selltxt ${this._negStyle(D, "sell", n.s) ? "negnum" : ""}" style=${this._negStyle(D, "sell", n.s)}>${f1(n.s)}</span><span class="unit ctu">ct</span><div class="unit">Verkoop</div></div>` : nothing}
         </div>
         <div class="sub divided">${m === null ? "De prijzen voor morgen komen rond 13:00."
           : `Morgen gemiddeld ${f1(m)} ct, ${pct((m - n.avg) / Math.max(Math.abs(n.avg), 10))} ten opzichte van vandaag`}</div>
@@ -649,7 +649,7 @@ class MshStroomprijzenCard extends LitElement {
     if (!x) return html`<span></span>`;
     return html`<button class="bb" style="${x.sel ? "background:rgba(127,127,127,.16)" : ""}" aria-pressed=${x.sel ? "true" : "false"} @click=${x.pick}>
       <i class="sq" style="background:${colour}"></i>${x.text} <span class="muted">${x.p}</span>
-      ${x.now ? html`<span class="chip" style="border-color:${D.nowCol};color:${D.nowCol}">nu</span>` : nothing}
+      ${x.now ? html`<span class="chip" style="border-color:${D.nowCol};color:${D.nowCol}">Nu</span>` : nothing}
     </button>`;
   }
 
@@ -743,11 +743,11 @@ class MshStroomprijzenCard extends LitElement {
     const big = (x, colour, name) => x ? html`<button class="bigb" style="${x.sel ? "background:rgba(127,127,127,.16)" : ""}" aria-pressed=${x.sel ? "true" : "false"} @click=${x.pick}>
       <i class="sq" style="background:${colour}"></i>
       <span class="lab">${name}</span><span class="val">${x.text}</span>
-      <span class="col end"><span class="sub">${x.p}</span>${x.now ? html`<span class="chip" style="border-color:${D.nowCol};color:${D.nowCol}">nu</span>` : nothing}</span>
+      <span class="col end"><span class="sub">${x.p}</span>${x.now ? html`<span class="chip" style="border-color:${D.nowCol};color:${D.nowCol}">Nu</span>` : nothing}</span>
     </button>` : nothing;
     return html`
       <section class="box">
-        <div class="head"><h2>Blokken</h2><span class="sub">${this._selBlocks(D).length ? `gemiddeld ${this._selBlocks(D).sort((a, z) => a.s - z.s).map((x) => (x.avg === null ? "–" : f1(x.avg))).join(" · ")} ct` : "tik op een blok"}${this._resetButton()}</span></div>
+        <div class="head"><h2>Blokken</h2><span class="sub">${this._selBlocks(D).length ? `Gemiddeld ${this._selBlocks(D).sort((a, z) => a.s - z.s).map((x) => (x.avg === null ? "–" : f1(x.avg))).join(" · ")} ct` : "Tik op een blok"}${this._resetButton()}</span></div>
         <div class="segs hours" style="--n:${rows.length}" role="group" aria-label="Duur">
           ${rows.map((x) => html`<button class=${x.hours === r.hours ? "seg on" : "seg"} aria-pressed=${x.hours === r.hours ? "true" : "false"}
             @click=${() => pickHours(x.hours)}>${x.hours} u</button>`)}
@@ -765,7 +765,7 @@ class MshStroomprijzenCard extends LitElement {
         ${r.y ? html`<div class="bigb" style="cursor:default;background:none"><i class="sq"></i><span class="lab">Rendement</span><span class="val">${r.y}</span></div>` : nothing}
         ${sun ? html`<button class="bigb" ?disabled=${!sun.length} style="${this._sunSel ? "background:rgba(127,127,127,.16)" : ""}" aria-pressed=${this._sunSel ? "true" : "false"} @click=${pickSun}>
           <i class="sq" style="background:${SUN_BAR}"></i>
-          <span class="lab">Zon</span><span class="val">${sun.length ? sun.map((p) => this._span(p.a, p.b)).join(", ") : "geen"}</span>
+          <span class="lab">Zon</span><span class="val">${sun.length ? sun.map((p) => this._span(p.a, p.b)).join(", ") : "Geen"}</span>
         </button>` : nothing}
       </section>`;
   }

@@ -4,7 +4,7 @@
 // de beheerpagina Kiosk. Cijfers groeien met de schuif tot ze het vlak vullen. Moet werken in Safari van iPadOS 16.
 import { LitElement, html, nothing, css } from "./lit.js";
 import { BUY, SELL, SELL_TEXT, SUN, BATT_CHARGE, BATT_DISCHARGE, num, ms, fx, watt, LABEL, level, negColours,
-  timeFmt, baseStyles, followConfig } from "./msh-common.js";
+  timeFmt, hoofd, baseStyles, followConfig } from "./msh-common.js";
 import { MAX_W } from "./msh-start-card.js";
 import "./msh-stroomprijzen-card.js";
 import { weerIcoon } from "./msh-weer.js";
@@ -149,7 +149,7 @@ class MshKioskCard extends LitElement {
     const big = this._o.size >= 180, next = m.next;   // grote cijfers: alleen wat er echt toe doet
     return html`<section class="t price ${big ? "big" : ""}" style="background:${m.bg};color:${m.fg}" @click=${() => this._open("prijzen")}><div class="in">
       <b class="word" style="--c:${long};--l:${lines}">${m.word}</b>
-      <span class="m">${m.until && !(big && next.length) ? html`<span class="tot">tot ${this._when(m.until, true)}</span>` : nothing}${this._o.ct && buy !== null
+      <span class="m">${m.until && !(big && next.length) ? html`<span class="tot">Tot ${this._when(m.until, true)}</span>` : nothing}${this._o.ct && buy !== null
         ? html`<span class="ct">${fx(buy * 100)} ct${sell !== null ? html`<span class="s"> · verkoop ${fx(sell * 100)}</span>` : nothing}</span>` : nothing}</span>
       <span class="rek"></span>
       ${next.length ? html`<div class="next" style="--w:${Math.max(...next.map((n) => n.word.length))}">${next.map((n) => html`<span class="s ${n.maybe ? "maybe" : ""}" style="background:${n.bg};color:${n.fg}">
@@ -228,7 +228,7 @@ class MshKioskCard extends LitElement {
       if (OFF.includes(stand)) return { ...x, what: "Niet bekend" };
       const t = ms(d.tot), later = t !== null && t > Date.now(), at = later ? this._when(t) : "";
       const maybe = /waarschijnlijk/.test(d.tekst || "") ? "waarschijnlijk " : "";
-      const set = (what, when = "", colour = "", starts = false) => Object.assign(x, { what, when, col: colour,
+      const set = (what, when = "", colour = "", starts = false) => Object.assign(x, { what, when: hoofd(when), col: colour,
         in: starts && later ? this._in(t) : "", start: starts && later ? t : null });
       const good = L.g2[0], bad = L.d2[0];
       x.t = later ? t : null;
@@ -280,7 +280,7 @@ class MshKioskCard extends LitElement {
     const long = Math.max(24, ...list.map((x) => (this._klaarKeuze(x) ? x.naam.length + 14 : Math.max(x.naam.length, 0.8 * (x.in || "").length) + Math.max((x.what || "").length, 0.8 * (x.when || "").length))));
     return html`<section class="t rules" style="--n:${list.length};--c:${long}">${list.map((x) => html`<div class="rule" @click=${() => this._open(`regel:${x.id}`)}><div class="in">
       <span class="rond" style=${x.col ? `background:${x.col};color:#fff` : ""}><ha-icon icon=${x.icon}></ha-icon>${x.nr ? html`<i class="nr">${x.nr}</i>` : nothing}</span>
-      <span class="nm"><span class="n1">${x.naam}</span><span class="n2">${x.watching ? "kijkt alleen mee" : this._klaarKeuze(x) ? "zit het blokje erin?" : x.in}</span></span>
+      <span class="nm"><span class="n1">${x.naam}</span><span class="n2">${x.watching ? "Kijkt alleen mee" : this._klaarKeuze(x) ? "Zit het blokje erin?" : hoofd(x.in)}</span></span>
       ${this._zetKlaar(x) || html`<span class="wt"><b>${x.what}</b><span class="n2">${x.when}</span></span>`}</div></div>`)}${
       !rest.length ? nothing : html`<div class="rule" @click=${() => this._open("regels")}><div class="in"><span class="rond"><ha-icon icon="mdi:dots-horizontal"></ha-icon></span>
         <span class="nm"><span class="n1">Nog ${rest.length} andere</span><span class="n2">${rest.map((x) => x.naam).join(", ")}</span></span></div></div>`}</section>`;

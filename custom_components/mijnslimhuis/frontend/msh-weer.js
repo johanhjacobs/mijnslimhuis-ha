@@ -78,7 +78,7 @@ class MshWeerUren extends LitElement {
       <div class="uren">${uren.map((u, i) => {
         const t = ms(u.datetime), graad = num(u.temperature), kans = num(u.precipitation_probability);
         const nieuw = i > 0 && f.day(t) !== f.day(ms(uren[i - 1].datetime));
-        return html`<div class=${nieuw ? "uur nieuw" : "uur"}><span>${nieuw ? "morgen" : f.hm(t)}</span>
+        return html`<div class=${nieuw ? "uur nieuw" : "uur"}><span>${nieuw ? "Morgen" : f.hm(t)}</span>
           <ha-icon icon=${weerIcoon(u.condition, this._nacht(t, f))}></ha-icon>
           <b>${graad === null ? "–" : `${fx(graad, 0)}°`}</b>
           <i>${!nat(u) ? "" : num(u.precipitation) === null ? `${fx(kans, 0)}%` : `${fx(mm(u), 1)} mm`}</i></div>`;

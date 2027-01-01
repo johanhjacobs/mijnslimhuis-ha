@@ -1,7 +1,7 @@
 // Mijn Slim Huis: dashboard Systeem als één kaart (Mijn Slim Huis en toegang, instellingen, computer, updates).
 // Aan/uit is een vierkantje met vinkje; getallen hebben − en + knoppen; knoppen met gevolgen vragen eerst "Zeker?".
 import { LitElement, html, nothing, css } from "./lit.js";
-import { num, ms, fx, timeFmt, baseStyles, followConfig, navigate } from "./msh-common.js";
+import { num, ms, fx, hoofd, timeFmt, baseStyles, followConfig, navigate } from "./msh-common.js";
 import "./msh-contracten.js";
 import { zoekBackup, haalBackup, IN_APPLE_APP } from "./msh-backup.js";
 
@@ -260,7 +260,7 @@ class MshSysteemCard extends LitElement {
           ${b.users.map((u) => html`<option value=${u.id} ?selected=${u.id === b.userId}>${u.name}</option>`)}</select></span></div>
         <div class="list">${b.def ? html`<div class="item sbrow">
             ${b.def.icon ? html`<ha-icon icon=${b.def.icon}></ha-icon>` : nothing}<span class="grow">${b.def.title}</span>
-            <span class="std" title="Standaarddashboard: opent als eerste en staat altijd bovenaan">standaard</span></div>` : nothing}
+            <span class="std" title="Standaarddashboard: opent als eerste en staat altijd bovenaan">Standaard</span></div>` : nothing}
           ${b.shown.map((p, i) => row(p, i, false))}</div>
         ${b.hidden.length ? html`<div class="ghd">Verborgen</div><div class="list">${b.hidden.map((p, i) => row(p, i, true))}</div>` : nothing}
         <p class="hint block">Het standaarddashboard opent als eerste en staat altijd bovenaan. Wijzigingen gelden meteen, ook op een open scherm van de gebruiker.</p>` : nothing}
@@ -339,14 +339,14 @@ class MshSysteemCard extends LitElement {
           ${n({ entity: c.markup_sell, name: "Verkoopopslag", unit: "ct/kWh", step: 0.1, decimals: 2, icon: "mdi:cash-minus" })}
           ${n({ entity: c.vat, name: "Btw", unit: "%", step: 1, decimals: 0, icon: "mdi:percent-outline" })}
           ${this._check(c.vat_sell, "Btw ook over verkoop", "", "mdi:percent-circle-outline")}
-          ${s({ entity: c.resolution, name: "Prijs per", style: "seg", labels: { uur: "uur", kwartier: "kwartier" }, icon: "mdi:clock-outline" })}
+          ${s({ entity: c.resolution, name: "Prijs per", style: "seg", labels: { uur: "Uur", kwartier: "Kwartier" }, icon: "mdi:clock-outline" })}
           <p class="hint block">Opslagen zijn inclusief btw. Staat je leverancier er niet tussen? Kies Eigen opslag.</p>
           <div class="btns">
             ${this._button(c.tariffs_fill, "Tarieven invullen", "mdi:auto-fix", "De nieuwste tarieven van je leverancier ophalen bij mijnslimhuis.nl en invullen? Getallen die je zelf hebt aangepast worden overschreven.")}
           </div>${this._note(c.tariffs_fill)}` : nothing}
         ${dynOn ? html`
           <div class="ghd">Weergave</div>
-          ${s({ entity: c.start_chart, name: "Prijs op Start", style: "seg", labels: { inkoop: "inkoop", verkoop: "verkoop", beide: "beide" }, icon: "mdi:chart-bar" })}
+          ${s({ entity: c.start_chart, name: "Prijs op Start", style: "seg", labels: { inkoop: "Inkoop", verkoop: "Verkoop", beide: "Beide" }, icon: "mdi:chart-bar" })}
           ${s({ entity: c.block_rule, name: "Blokken kiezen", icon: "mdi:chart-bell-curve", labels: BLOCK_RULES, wide: true })}
           ${BLOCK_HINTS[this._st(c.block_rule)?.state] ? html`<p class="hint block">${BLOCK_HINTS[this._st(c.block_rule).state]}</p>` : nothing}
           ${n({ entity: c.solar_threshold, name: "Zon-drempel", unit: "W", step: 100, decimals: 0, icon: "mdi:solar-power-variant" })}
@@ -400,7 +400,7 @@ class MshSysteemCard extends LitElement {
     const c = this._config, f = timeFmt(this.hass), adm = this._admin;
     const online = (id, label, icon) => {
       const st = this._st(id);
-      return st ? this._status(label, st.state === "on" ? "verbonden" : "niet verbonden", st.state === "on" ? GOOD : BAD, icon) : nothing;
+      return st ? this._status(label, st.state === "on" ? "Verbonden" : "Niet verbonden", st.state === "on" ? GOOD : BAD, icon) : nothing;
     };
     const val = (id, label, icon, d = 0) => {
       const st = this._st(id), v = st ? num(st.state) : null;
@@ -424,7 +424,7 @@ class MshSysteemCard extends LitElement {
         <div class="list">
           ${online(c.p1_online, "P1-meter", "mdi:meter-electric-outline")}
           ${online(c.tunnel, "Toegang van buiten", "mdi:cloud-lock-outline")}
-          ${bk ? this._status("Laatste backup", bkT === null ? "geen" : f.when(bkT), bkCol, "mdi:content-save-outline") : nothing}
+          ${bk ? this._status("Laatste backup", bkT === null ? "Geen" : hoofd(f.when(bkT)), bkCol, "mdi:content-save-outline") : nothing}
           ${val(c.cpu_temp, "Temperatuur", "mdi:thermometer")}
           ${val(c.disk_free, "Schijf vrij", "mdi:harddisk", 1)}
           ${boot ? this._status("Draait sinds", bootT === null ? "–" : age(bootT), null, "mdi:timer-outline") : nothing}

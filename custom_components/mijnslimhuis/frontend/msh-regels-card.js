@@ -168,7 +168,7 @@ class MshRegelsCard extends LitElement {
         return html`<i class=${k.dun ? "dun" : ""} title=${`${f.hm(d.v)}–${eind(d.t)} ${STAND[d.stand].toLowerCase()}`}
           style="left:${pct(d.v)}%;width:${pct(d.t) - pct(d.v)}%;background:${k.bg}"></i>`;
       })}</div>
-      <div class="uren"><span style="left:0" class="eerst">nu</span>${merk.filter((t) => pct(t) > 7 && pct(t) < 96).map((t) => html`<span
+      <div class="uren"><span style="left:0" class="eerst">Nu</span>${merk.filter((t) => pct(t) > 7 && pct(t) < 96).map((t) => html`<span
         style="left:${pct(t)}%">${f.hour(t) === 0 ? f.wd(t) : f.hm(t)}</span>`)}</div>
     </div>`;
   }
@@ -292,7 +292,7 @@ class MshRegelsCard extends LitElement {
       ${uren.length ? html`<div class="zon">${uren.map(([v, k]) => html`<i style="left:${pct(Math.max(v, nu))}%;width:${pct(v + 3600000) - pct(Math.max(v, nu))}%;height:${k / hoog * 100}%"></i>`)}</div>` : nothing}
       <div class="baan">${deel.map((d) => html`<i class=${["bewaren", "leeg"].includes(d.stand) ? "dun" : ""}
         style="left:${pct(d.v)}%;width:${pct(d.t) - pct(d.v)}%;background:${this._accuKleur(d.stand)}"></i>`)}</div>
-      <div class="uren"><span style="left:0" class="eerst">nu</span>${merk.filter((t) => pct(t) > 7 && pct(t) < 96).map((t) => html`<span
+      <div class="uren"><span style="left:0" class="eerst">Nu</span>${merk.filter((t) => pct(t) > 7 && pct(t) < 96).map((t) => html`<span
         style="left:${pct(t)}%">${f.hour(t) === 0 ? f.wd(t) : f.hm(t)}</span>`)}</div></div>`;
   }
   /** Waar gaat de verwachte zon heen? Tot de Zon-drempel van Systeem is hij voor het huis, daarboven voor de batterij.
