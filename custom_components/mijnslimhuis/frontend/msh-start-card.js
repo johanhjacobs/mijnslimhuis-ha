@@ -264,11 +264,13 @@ class MshStartCard extends LitElement {
 
   /** Wijzer van min tot max; de boog kleurt van nul tot de waarde in `colour`. De hele boog is net als het balkje altijd
    *  5000 W, dus vanuit het midden 2500 W per kant (Johan 27-12). */
-  // info: [getal, eenheid] in de wijzerplaat boven de as; de wijzer gaat erachter langs (Johan 1-1-2027).
+  // info: [getal, eenheid, onder nul] in de wijzerplaat boven de as; de wijzer gaat erachter langs (Johan 1-1-2027).
+  // onder nul: "sell" (verkopen kost geld, boog gestreept) of "buy" (inkoop levert geld op, boog egaal), zie _underZero.
   // rim: kleuren van de zachte binnenrand, [links van nul, rechts van nul]; zonder rim de hele rand in `colour`.
   _gauge(label, v, min, max, colour, unit = "W", text = null, ends = ["0", "5 kW"], key = "", icon = null, info = null, rim = null) {
     const T = (x) => Math.min(1, Math.max(0, (x - min) / (max - min)));
     const t = T(v), tz = T(Math.min(max, Math.max(min, 0)));
+    const neg = info?.[2], span = this._arc(Math.min(t, tz), Math.max(t, tz), 79);
     const ticks = [];
     for (let i = 0; i <= 20; i++) {
       const major = i % 5 === 0, [x0, y0] = this._pt(i / 20, major ? 54 : 59), [x1, y1] = this._pt(i / 20, 65);
@@ -283,8 +285,8 @@ class MshStartCard extends LitElement {
     return html`<div class="tile gauge clk" @click=${() => this._openHist(key)}>
       <svg viewBox="0 0 200 172" role="img" aria-label="${label}: ${text ?? watt(v)} ${unit}">
         <path d=${this._arc(0, 1, 79)} fill="none" stroke="var(--msh-field)" stroke-width="22"></path>
-        ${Math.abs(t - tz) > 0.002 ? svg`<path d=${this._arc(Math.min(t, tz), Math.max(t, tz), 79)} fill="none" stroke=${colour}
-          stroke-width="22"></path>` : nothing}
+        ${Math.abs(t - tz) > 0.002 ? svg`<path d=${span} fill="none" stroke=${neg ? this._neg()[neg] : colour} stroke-width="22"></path>
+          ${neg === "sell" ? svg`<path d=${span} fill="none" stroke="var(--msh-card)" stroke-width="22" stroke-dasharray="3 5" stroke-dashoffset="3"></path>` : nothing}` : nothing}
         ${(rim ?? [colour]).map((col, i, all) => svg`<path d=${this._arc(all.length > 1 ? (i ? tz : 0) : 0, all.length > 1 && !i ? tz : 1, 66.5)}
           fill="none" stroke=${col} stroke-width="5" opacity=".35"></path>`)}
         ${ticks}
@@ -295,11 +297,19 @@ class MshStartCard extends LitElement {
           data-k=${key} data-v=${v} data-min=${min} data-max=${max} data-unit=${unit}></polygon>
         <circle cx="100" cy="100" r="11" fill="var(--primary-text-color)"></circle></g>
         <circle cx="100" cy="100" r="4" fill="var(--msh-card)"></circle>
-        ${!info ? nothing : info[1] === "%" ? svg`<text x="100" y="74" text-anchor="middle" class="gp">${info.join("")}</text>`
+        ${!info ? nothing : neg ? this._underZero(info) : info[1] === "%" ? svg`<text x="100" y="74" text-anchor="middle" class="gp">${info.join("")}</text>`
           : svg`<text x="100" y="70" text-anchor="middle" class="gp">${info[0]}</text><text x="100" y="81" text-anchor="middle" class="gp klein">${info[1]}</text>`}
         <text x="100" y="140" text-anchor="middle" class="gv" style=${colour ? `fill:${colour === SUN && !this.hass.themes?.darkMode ? SUN_TEXT_LIGHT : colour}` : ""}>${text ?? watt(v)}<tspan class="gu" dx="4">${unit}</tspan></text>
       </svg>
     </div>`;
+  }
+
+  /** Prijs onder nul: gevuld vlakje met wat het voor de bewoner betekent, dus zonder min (Johan 1-1-2027). */
+  _underZero([n, unit, kind]) {
+    const c = this._neg(), text = `fill:${c[`${kind}Text`]}`;
+    return svg`<rect x="71" y="51" width="58" height="33" rx="6" fill=${c[kind]} stroke="var(--msh-card)" stroke-width="2"></rect>
+      <text x="100" y="63" text-anchor="middle" class="nul" style=${text}>${kind === "sell" ? "Kost" : "Levert op"}</text>
+      <text x="100" y="78" text-anchor="middle" class="nul ct" style=${text}>${n.replace(/^[−-]/, "")} ${unit}</text>`;
   }
 
   /** Batterijtje onder de wijzer, zo vol als het laadniveau: rood onder 20%, oranje tot 50%, lichtgroen tot 80%, daarboven
@@ -320,7 +330,7 @@ class MshStartCard extends LitElement {
     if (c.net && net !== null) {
       const ct = this._ctNow(net >= 0 ? c.buy : c.sell);   // prijs van nu, niet onder PRICE_MIN
       tiles.push(this._gauge(net >= 0 ? "Inkoop nu" : "Verkoop nu", net, -MAX_W / 2, MAX_W / 2, Math.round(net) === 0 ? ZERO : net >= 0 ? BUY : SELL_TEXT,
-        "W", null, ["verkoop", "inkoop"], "net", ICON.grid, Math.abs(net) >= PRICE_MIN && ct !== null ? [fx(ct, 1), "ct"] : null, [SELL_TEXT, BUY]));   // zachte binnenrand per kant in zijn kleur
+        "W", null, ["verkoop", "inkoop"], "net", ICON.grid, Math.abs(net) >= PRICE_MIN && ct !== null ? [fx(ct, 1), "ct", Math.round(ct * 10) >= 0 ? null : net < 0 ? "sell" : "buy"] : null, [SELL_TEXT, BUY]));   // zachte binnenrand per kant in zijn kleur
     }
     const sun = this._num(c.solar);
     if (c.solar && sun !== null) tiles.push(this._gauge("Zon levert nu", sun, 0, MAX_W, SUN, "W", null, undefined, "sun", ICON.sun));
@@ -1677,6 +1687,7 @@ class MshStartCard extends LitElement {
     .gauge .gv { font-size: 30px; font-weight: 500; fill: var(--primary-text-color); font-variant-numeric: tabular-nums; }
     .gauge .gp { font-size: 17px; font-weight: 500; fill: var(--primary-text-color); stroke: var(--msh-card); stroke-width: 4; stroke-linejoin: round; paint-order: stroke; }   /* rand in de kaartkleur: leesbaar als de wijzer erachter staat */
     .gauge .gp.klein { font-size: 10px; }
+    .gauge .nul { font-size: 11px; font-weight: 500; } .gauge .nul.ct { font-size: 14px; }
     .gauge .gu { font-size: 13px; font-weight: 400; fill: var(--secondary-text-color); }
     .gauge .end { font-size: 11px; fill: var(--secondary-text-color); }
     .hero.cockpit { padding: 18px 20px 12px; }
