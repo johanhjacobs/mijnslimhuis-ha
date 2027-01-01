@@ -14,6 +14,8 @@ export const fx = (v, d = 1) => {
 /** Watt als heel getal, nergens een punt in de duizendtallen: 1240 (Johan 22-12). */
 export const watt = (v) => String(Math.round(Math.abs(v)));
 
+/** Hoofdletter vooraan: elke regel en elke waarde begint ermee (Johan 1-1). Legenda's, eenheden en het vervolg van een regel niet. */
+export const hoofd = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 export const LEVELS = ["g2", "g1", "n", "d1", "d2"];
 export const LABEL = { g2: "Goedkoop", g1: "Laag", n: "Gemiddeld", d1: "Hoog", d2: "Duur" };
 const DARK = {

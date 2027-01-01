@@ -46,7 +46,7 @@ class MshRegelsCard extends LitElement {
     _vraagt: { state: true },             // vaatwasser: gevraagd of hij meteen mag beginnen (id van de regel)
   };
 
-  constructor() { super(); this._busy = {}; this._timers = {}; this._meer = false; }
+  constructor() { super(); this._busy = {}; this._timers = {}; this._stand = {}; this._meer = false; }
   setConfig(config) { this._config = config || {}; }
   getCardSize() { return 12; }
   updated() {
@@ -82,7 +82,9 @@ class MshRegelsCard extends LitElement {
   _check(id, label, hint = "") {
     const st = this._st(id);
     if (!st) return nothing;
-    return html`<label class="ck"><input type="checkbox" .checked=${st.state === "on"} ?disabled=${OFF.includes(st.state)}
+    // bij het herladen is de schakelaar even weg: het vinkje houdt dan zijn laatste stand
+    const weg = OFF.includes(st.state), on = (weg ? this._stand[id] : (this._stand[id] = st.state)) === "on";
+    return html`<label class="ck"><input type="checkbox" .checked=${on} ?disabled=${weg}
         @change=${(e) => this._call(id, "switch", e.target.checked ? "turn_on" : "turn_off")}>
       <span class="grow"><span>${label}</span>${hint ? html`<div class="hint">${hint}</div>` : nothing}${this._note(id)}</span></label>`;
   }
@@ -166,7 +168,7 @@ class MshRegelsCard extends LitElement {
         return html`<i class=${k.dun ? "dun" : ""} title=${`${f.hm(d.v)}–${eind(d.t)} ${STAND[d.stand].toLowerCase()}`}
           style="left:${pct(d.v)}%;width:${pct(d.t) - pct(d.v)}%;background:${k.bg}"></i>`;
       })}</div>
-      <div class="uren"><span style="left:0" class="eerst">nu</span>${merk.filter((t) => pct(t) > 7 && pct(t) < 96).map((t) => html`<span
+      <div class="uren"><span style="left:0" class="eerst">Nu</span>${merk.filter((t) => pct(t) > 7 && pct(t) < 96).map((t) => html`<span
         style="left:${pct(t)}%">${f.hour(t) === 0 ? f.wd(t) : f.hm(t)}</span>`)}</div>
     </div>`;
   }
@@ -290,7 +292,7 @@ class MshRegelsCard extends LitElement {
       ${uren.length ? html`<div class="zon">${uren.map(([v, k]) => html`<i style="left:${pct(Math.max(v, nu))}%;width:${pct(v + 3600000) - pct(Math.max(v, nu))}%;height:${k / hoog * 100}%"></i>`)}</div>` : nothing}
       <div class="baan">${deel.map((d) => html`<i class=${["bewaren", "leeg"].includes(d.stand) ? "dun" : ""}
         style="left:${pct(d.v)}%;width:${pct(d.t) - pct(d.v)}%;background:${this._accuKleur(d.stand)}"></i>`)}</div>
-      <div class="uren"><span style="left:0" class="eerst">nu</span>${merk.filter((t) => pct(t) > 7 && pct(t) < 96).map((t) => html`<span
+      <div class="uren"><span style="left:0" class="eerst">Nu</span>${merk.filter((t) => pct(t) > 7 && pct(t) < 96).map((t) => html`<span
         style="left:${pct(t)}%">${f.hour(t) === 0 ? f.wd(t) : f.hm(t)}</span>`)}</div></div>`;
   }
   /** Waar gaat de verwachte zon heen? Tot de Zon-drempel van Systeem is hij voor het huis, daarboven voor de batterij.

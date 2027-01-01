@@ -40,7 +40,7 @@ jobs:
       - run: |
           python - <<'EOF' > /tmp/eisen.txt
           import json, pathlib, homeassistant.components as c
-          for naam in ("bluetooth", "nordpool", "recorder"):
+          for naam in ("bluetooth", "nordpool", "recorder", "rest"):
               print(*json.loads((pathlib.Path(c.__path__[0]) / naam / "manifest.json").read_text())["requirements"], sep="\n")
           EOF
           pip install -r /tmp/eisen.txt

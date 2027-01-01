@@ -83,7 +83,7 @@ Wat er nu gebeurt, de afgelopen 24 uur, de stroomprijs en de zon.
 - **Gas afgelopen 24 uur** per uur, als er een gasmeter in het Energiedashboard staat.
 - **Stroomprijs** van nu met prijsniveau en de goedkoopste 3 uur (alleen met dynamische prijzen).
 - **Zon**: opgewekt vandaag, nog verwacht en morgen, met per uur gemeten tegenover verwacht.
-- **Grootverbruikers**: welke grote apparaten nu aan staan, met hun vermogen en hoe laat ze klaar zijn. Bijvoorbeeld vaatwasser, wasmachine, droger, oven, kookplaat, auto, boiler of warmtepomp. Wat uit staat, zie je niet. Tik op een apparaat voor de geschiedenis: vermogen, temperatuur en een tijdlijn van wat het deed. Toevoegen doet de beheerder op de pagina van de integratie met *Grootverbruiker toevoegen*; alleen een sensor voor het vermogen of de status is nodig. Dit onderdeel schakelt niets.
+- **Grootverbruikers**: welke grote apparaten nu aan staan, met hun vermogen en hoe laat ze klaar zijn. Bijvoorbeeld vaatwasser, wasmachine, droger, oven, kookplaat, auto, boiler of warmtepomp. Wat uit staat, zie je niet. Rechtsboven staat wat de rest van het huis verbruikt. Tik op een apparaat voor de geschiedenis: vermogen, temperatuur en een tijdlijn van wat het deed. Toevoegen doet de beheerder op de pagina van de integratie met *Grootverbruiker toevoegen*; alleen een sensor voor het vermogen of de status is nodig. Dit onderdeel schakelt niets.
 - **Fases** (standaard uit, beheerveld op Systeem): inkoop en verkoop van nu per fase (L1, L2, L3), als de P1-meter dat doorgeeft. Tik erop voor het verloop van alle fases in één grafiek (1, 6 of 24 uur), met een lichte band tot de hoogste en laagste meting zodat korte pieken zichtbaar blijven; tik op L1, L2 of L3 in de legenda om een fase te verbergen. De balk is vol bij 5000 W (zekering 25 A) of 7000 W (35 A, te kiezen op Systeem) en wordt daarboven rood. Bij een DSMR-meter staan de fasesensoren standaard uit; zet ze eerst aan bij het apparaat.
 
 | Geschiedenis | Afgelopen 24 uur, met thuisbatterij | Zon | Grootverbruikers |
@@ -205,7 +205,7 @@ Alles hangt onder één apparaat **Mijn Slim Huis**.
 | Zon verwacht rest vandaag / morgen | Solcast als dat is ingesteld, anders alle Forecast.Solar-vlakken opgeteld, nooit allebei |
 | Weer in de energiestroom | de eerste `weather`-entiteit met uurverwachting. Heeft het huis die niet (Buienradar geeft alleen dagen), dan zet de integratie eenmalig Met.no erbij. |
 
-**Het Energiedashboard bewaken.** Elke tien minuten kijkt de integratie of de netbronnen in het Energiedashboard nog naar bestaande sensoren wijzen. Dode verwijzingen worden aan de eigen netsensoren gekoppeld. Een dode zonnesensor wordt niet vanzelf vervangen: dan komt er een reparatiemelding. Advies: kies bij Zonnepanelen de totaalteller van de omvormer, niet de *Zonne-opwek* van deze integratie (die verwijst dan naar zichzelf).
+**Het Energiedashboard bewaken.** Elke tien minuten kijkt de integratie of de netbronnen in het Energiedashboard nog naar bestaande sensoren wijzen. Dode verwijzingen worden aan de eigen netsensoren gekoppeld. Een dode zonnesensor wordt niet vanzelf vervangen: dan komt er een reparatiemelding. Een sensor die alleen wacht op zijn apparaat (omvormer in het donker uit, meter even offline) geldt niet als dood. Advies: kies bij Zonnepanelen de totaalteller van de omvormer, niet de *Zonne-opwek* van deze integratie (die verwijst dan naar zichzelf).
 
 ## Zonverwachting
 

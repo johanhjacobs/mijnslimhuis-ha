@@ -63,7 +63,7 @@ export function verbruikers(hass, lijst, lees = (id) => num(hass.states[id]?.sta
     const kaal = a.vermogen ? lees(a.vermogen) : null, w = kaal === null ? null : kaal * (hass.states[a.vermogen].attributes.unit_of_measurement === "kW" ? 1000 : 1);
     const x = { id: a.id, naam: a.naam, icon: a.icoon || icon, w, aan: st?.state === "bezig", i, stand: "Uit", extra: "", kort: "" };
     if (!st || ["unknown", "unavailable"].includes(st.state)) return { ...x, stand: "Niet bekend" };
-    if (st.state === "klaar") return { ...x, stand: "Klaar", klaar: true, extra: tijd(d.sinds) ? `sinds ${tijd(d.sinds)}` : "" };
+    if (st.state === "klaar") return { ...x, stand: "Klaar", klaar: true, extra: tijd(d.sinds) ? `Sinds ${tijd(d.sinds)}` : "" };
     const bron = hass.states[a.bron], zegt = bron && a.soort === "warmtepomp" && !WEG.includes(bron.state) ? status(standVan(bron), bron, hass).naam : "";
     if (x.aan) x.stand = zegt || doet;
     // een warmtepomp maakt vaak ook het warme water: dan de temperatuur van het water, anders die van de verwarming
@@ -71,10 +71,10 @@ export function verbruikers(hass, lijst, lees = (id) => num(hass.states[id]?.sta
     const g = opWater ? water : graden(a.temperatuur, "current_temperature"), doel = graden(a.doel || a.temperatuur, a.doel ? "state" : "temperature");
     const pct = a.laadniveau ? num(hass.states[a.laadniveau]?.state) : null, om = x.aan ? tijd(d.klaar_om) : null, gr = (v) => `${fx(v, v % 1 ? 1 : 0)} °C`;
     // x.extra op Start, x.kort aan de muur: daar is minder plek
-    if (pct !== null) { x.extra = [`${Math.round(pct)}%`, om && `klaar ${om}`].filter(Boolean).join(" · "); x.kort = om && x.aan ? `${Math.round(pct)}% · ${om}` : `${Math.round(pct)}%`; }
-    else if (om) x.extra = `klaar ${om}`;
+    if (pct !== null) { x.extra = [`${Math.round(pct)}%`, om && `klaar om ${om}`].filter(Boolean).join(" · "); x.kort = om && x.aan ? `${Math.round(pct)}% · ${om}` : `${Math.round(pct)}%`; }
+    else if (om) { x.extra = `Klaar om ${om}`; x.kort = `Klaar ${om}`; }
     else if (g !== null) {
-      x.extra = x.aan && a.doel && doel !== null ? `${fx(g, 0)} van ${gr(doel)}` : x.aan && zegt ? `${zegt} · ${gr(g)}` : `${opWater ? "warm water " : ""}${gr(g)}`;
+      x.extra = x.aan && a.doel && doel !== null ? `${fx(g, 0)} van ${gr(doel)}` : x.aan && zegt ? `${zegt} · ${gr(g)}` : `${opWater ? "Warm water " : ""}${gr(g)}`;
       x.kort = x.aan && zegt ? zegt : gr(g);
     }
     return x;
@@ -127,13 +127,14 @@ class MshVerbruikRij extends LitElement {
   }
 }
 
-export function verbruikersVlak(hass, lijst, { kiosk = false, alleenAan = false, open = () => {}, lees, naast = 5, top } = {}) {
+export function verbruikersVlak(hass, lijst, { kiosk = false, alleenAan = false, open = () => {}, lees, naast = 5, top, huis = null } = {}) {
   const alles = verbruikers(hass, lijst, lees);
   if (!alles.length) return nothing;
   const toon = !kiosk || alleenAan ? alles.filter((x) => x.aan || x.klaar) : alles;    // op Start altijd alleen wat aan of klaar is (Johan 28-12)
   if (kiosk) return html`<section class="t"><msh-verbruik-rij .lijst=${toon} .plek=${naast} .top=${top} .open=${open}></msh-verbruik-rij></section>`;
-  const som = toon.reduce((s, x) => s + (x.aan ? x.w || 0 : 0), 0);
-  return html`<section class="box"><div class="head"><h2>Grootverbruikers</h2>${toon.some((x) => x.aan) ? html`<span class="sub">samen ${watt(som)} W</span>` : nothing}</div>
+  // geen totaal, wel wat het huis daarnaast verbruikt (Johan 1-1). Meters lopen niet precies gelijk, dus nooit onder nul
+  const rest = huis === null || !toon.some((x) => x.aan && x.w !== null) ? null : Math.max(0, huis - alles.reduce((s, x) => s + Math.max(0, x.w || 0), 0));
+  return html`<section class="box"><div class="head"><h2>Grootverbruikers</h2>${rest !== null ? html`<span class="sub rest">Rest van het huis <b>${watt(rest)}</b> W</span>` : nothing}</div>
     ${toon.length ? html`<div class="vbs">${toon.map((x) => vakje(x, open))}</div>` : html`<p class="sub vuit">Alle grote verbruikers zijn uit</p>`}</section>`;
 }
 
@@ -149,7 +150,7 @@ export const verbruikersStyles = css`
   .vbs .aan .vw { font-size: 19px; color: var(--o); } .vbs small { font-size: 13px; font-weight: 400; color: var(--secondary-text-color); }
   .vbs .ve { grid-column: 2 / 4; font-size: 13px; line-height: 1.3; min-height: 1.3em; color: var(--secondary-text-color); }
   .vbs .vm { grid-column: 1 / 4; height: 6px; margin-top: 8px; border-radius: 3px; background: var(--msh-field); overflow: hidden; } .vm i { display: block; width: var(--p); height: 100%; border-radius: 3px; background: var(--o); transition: width .6s ease; }
-  .vuit { margin: 14px 0 0; }
+  .vuit { margin: 14px 0 0; } .rest { font-variant-numeric: tabular-nums; } .rest b { font-size: 16px; font-weight: 500; color: #f57c00; }
   .vbk { position: relative; height: 100%; overflow: hidden; } .weg { position: absolute; inset: 0; pointer-events: none; }
   .leeg { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; color: var(--secondary-text-color); font-size: calc(15px * var(--z)); }
   .band { display: flex; height: 100%; }
