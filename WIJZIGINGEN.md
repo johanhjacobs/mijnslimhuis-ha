@@ -9,3 +9,4 @@ beta en van de officiële versie. Per wijziging meteen een regel erbij. Na een o
 - **Voltage per fase.** Staat het grafiekje Fases aan, dan zie je achter L1, L2 en L3 ook het voltage van dat moment, zoals "L1 (224 Volt)". De spanningssensoren van de slimme meter moeten daarvoor aan staan; Systeem meldt het als dat nog niet zo is.
 - **Duidelijkere licentie.** Je mag de code aanpassen voor je eigen huis. Verspreiden mag alleen met toestemming van Mijn Slim Huis de Kempen. Voor jou als bewoner verandert er niets.
 - **Vaatwasser, wasmachine en droger staan minder lang op "Klaar".** Dat is nu hooguit 1 uur in plaats van 4. Meldt het apparaat zelf dat de deur opengaat, zoals bij Home Connect, dan verdwijnt "Klaar" meteen.
+- **Geschiedenis van de thuisbatterij.** Tik bij Slimme regels op de Thuisbatterij en je ziet van 6 uur, 24 uur of 7 dagen wanneer hij laadde en ontlaadde, het laadniveau en wat het plan toen was. Eronder staat hoeveel kWh erin en eruit ging.

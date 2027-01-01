@@ -206,10 +206,17 @@ class MshRegelsCard extends LitElement {
       ? { hoger: { afmaken: "In één keer door", inhalen: "Haalt in" }[weet] || "Bij groen", lager: "Bij rood", normaal: "Normaal" }[stand] : stand === "aan" && weet === "groen" ? "Aan bij groen" : STAND[stand];
     return { naam: naam || stand, ...this._vak(stand, weet, kleur, neg) };
   }
+  /** De thuisbatterij als apparaat voor het historievenster: vermogen, laadniveau en het plan van toen. */
+  _accuApp() {
+    const c = this._config;
+    return { id: "thuisbatterij", naam: "Thuisbatterij", soort: "thuisbatterij", status: c.accu, zonderReden: true, metingen: [
+      { id: c.accu_vermogen, naam: "Ontladen en laden", uitgang: true, twee: { op: { naam: "Ontladen", som: "Ontladen", kleur: BATT_DISCHARGE }, neer: { naam: "Laden", som: "Geladen", kleur: BATT_CHARGE } } },
+      { id: c.accu_niveau, naam: "Laadniveau", uitgang: true }].filter((m) => m.id) };
+  }
   _geschiedenis(apps, kleur, neg) {
-    const h = this._hist, a = h && apps.find((x) => x.id === h.id);
-    return !a ? nothing : historieVenster(this.hass, a, h, {
-      soort: (stand, reden) => this._toen(a, stand, reden, kleur, neg), kies: (uren) => this._open(a, uren),
+    const h = this._hist, accu = h?.id === "thuisbatterij", a = h && (accu ? this._accuApp() : apps.find((x) => x.id === h.id));
+    return !a ? nothing : historieVenster(this.hass, a, h, { ...(accu ? { bandnaam: "Het plan", alleenNaam: true } : {}),
+      soort: (stand, reden) => (accu ? (PLAN[stand] ? { naam: PLAN[stand][0], bg: stand === "bewaren" ? kleur.n : this._accuKleur(stand), dun: stand === "bewaren" } : null) : this._toen(a, stand, reden, kleur, neg)), kies: (uren) => this._open(a, uren),
       wijs: (hv) => { if (this._hist) this._hist = { ...this._hist, hv }; }, sluit: () => { this._hist = null; },
     });
   }
@@ -356,7 +363,7 @@ class MshRegelsCard extends LitElement {
     if (w > 15) return ["Ontladen", `Je huis krijgt nu ${Math.round(w)} W uit de batterij${d.duur ? ", want stroom is duur" : ""}.`, "huis"];
     if (w < -15 && d.mag === "laden") return ["Laden met goedkope stroom", `Er gaat nu ${Math.round(-w)} W in. Je huis gebruikt het straks, als stroom duurder is.`, "laden"];
     if (w < -15) return ["Laden met zon", `Er is nu ${Math.round(-w)} W zon over. ${d.mag === "bewaren" ? "Je huis gebruikt het straks, als stroom duurder is." : "Vraagt je huis meer dan de zon geeft, dan gaat de batterij ontladen."}`, "zelf"];
-    if (d.mag === "bewaren") return ["Bewaren", "Later vandaag is stroom duurder. Dan gebruikt je huis de batterij.", ""];
+    if (d.mag === "bewaren") return ["Bewaren", "Straks is stroom duurder. Dan gebruikt je huis de batterij.", ""];
     return ["Staat klaar", "Er is nu geen zon over en de batterij hoeft niet te helpen.", ""];
   }
   /** Voor de beheerder: techniek, overnemen of teruggeven en de instellingen. Dichtgeklapt zolang alles gewoon loopt. */
@@ -389,9 +396,11 @@ class MshRegelsCard extends LitElement {
     const mis = ["accu_weg", "anders"].includes(regelt?.state) ? teksten[regelt.state] : null;
     const euro = (x) => `€\u00a0${x.toFixed(2).replace(".", ",")}`, kwh = (x) => `${String(x).replace(".", ",")}\u00a0kWh`, vol = a.laadniveau ?? (accus.length === 1 ? accus[0].laadniveau : null);
     const doet = (b) => (!b.bereikbaar ? "niet bereikbaar" : Math.abs(b.vermogen) < 15 ? "staat stil" : `${b.vermogen > 0 ? "levert" : "laadt"} ${Math.abs(b.vermogen)} W`);
+    const open = () => this._open(this._accuApp());
     return html`<section class="box app">
-      <div class="kop"><span class="rond" style=${wat ? `background:${this._accuKleur(wat)};color:#fff` : ""}><ha-icon icon=${ICONS.batterij}></ha-icon></span>
-        <span class="naam"><h2>Thuisbatterij</h2><span class="stand">${kop}</span></span>${vol == null ? nothing : html`<span class="vol">${Math.round(vol)}%</span>`}</div>
+      <div class="kop klik" role="button" tabindex="0" aria-label="Geschiedenis van Thuisbatterij" @click=${open}
+        @keydown=${(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } }}><span class="rond" style=${wat ? `background:${this._accuKleur(wat)};color:#fff` : ""}><ha-icon icon=${ICONS.batterij}></ha-icon></span>
+        <span class="naam"><h2>Thuisbatterij</h2><span class="stand">${kop}</span></span>${vol == null ? nothing : html`<span class="vol">${Math.round(vol)}%</span>`}<ha-icon class="meer" icon="mdi:chart-line"></ha-icon></div>
       <p class="waarom">${uitleg}</p>
       ${mis ? html`<div class="alert warn"><ha-icon icon="mdi:alert-outline"></ha-icon><span><b>${mis[0]}.</b> ${mis[1]}</span></div>` : nothing}
       ${accus.length > 1 ? html`<div class="accus">${accus.map((b) => html`<div><span class="grow">${b.naam}</span><span class="doet">${doet(b)}</span><span class="niveau"><i style="width:${b.laadniveau ?? 0}%"></i></span><b>${b.laadniveau ?? "?"}%</b></div>`)}</div>` : nothing}
@@ -437,7 +446,7 @@ class MshRegelsCard extends LitElement {
       return html`<div class="page smal"><section class="box"><div class="head"><h2>Slimme regels</h2>${inOntwikkeling}</div>
         <p class="waarom">Er is nog niets gekoppeld. Klanten zien dit dashboard pas als er een apparaat gekoppeld is.</p>
         <p class="waarom">Tik op de knop en kies daar <b>Slim apparaat toevoegen</b>. Een nieuw apparaat kijkt eerst alleen mee.</p>
-        <div class="btns"><button class="btn" @click=${() => navigate(c.koppelen_url)}><ha-icon icon="mdi:link-variant-plus"></ha-icon>Apparaat koppelen</button></div></section>${this._accu()}</div>`;
+        <div class="btns"><button class="btn" @click=${() => navigate(c.koppelen_url)}><ha-icon icon="mdi:link-variant-plus"></ha-icon>Apparaat koppelen</button></div></section>${this._accu()}${this._geschiedenis(apps, kleur, neg)}</div>`;
     }
     const nu = this._st(c.log)?.state, [icoon, tekst] = NU[nu] || NU.geen_prijs;
     const nk = { groen: kleur.g2, rood: kleur.d2, verkoop_onder_nul: neg.sell, inkoop_onder_nul: neg.buy }[nu];
