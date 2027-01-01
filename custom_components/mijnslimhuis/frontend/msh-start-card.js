@@ -25,7 +25,7 @@ const ZERO = "var(--secondary-text-color)";   // 0 W bij net en batterij: grijs 
  *  kleurenblindheid; [licht thema, donker thema]. */
 const PHASE_COL = { L1: ["#0d9488", "#2bb3a3"], L2: ["#d97706", "#d98a1f"], L3: ["#9d174d", "#c2306f"] };
 const NEEDLE_V = 3500, NEEDLE_A = 4000;   // wijzer: W/s en W/s²
-const PRICE_MIN = 25;   // W: daaronder geen prijs in de wijzer van het net (Johan 1-1-2027)
+const PRICE_MIN = 100;   // W: daaronder geen prijs in de wijzer van het net (Johan 1-1-2027)
 const STATS_EVERY = 5 * 60000;
 const HOT = 30;   // °C: boven deze temperatuur staat er bij Feestelijk een ligbedje met parasol
 
