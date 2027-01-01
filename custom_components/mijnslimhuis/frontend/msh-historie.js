@@ -198,13 +198,13 @@ export function historieVenster(hass, a, h, { soort, kies, wijs, sluit, los = fa
   const banden = d ? stukken(d.stand, d.tot, soort) : [];
   if (banden.length || d?.metingen.length) {
     const x = (t) => (t - d.van) / (d.tot - d.van) * 100, lang = d.uren > 24, tijd = (t) => (lang ? f.when(t) : f.hm(t));
-    // metingen met dezelfde eenheid in één vlak; een andere eenheid krijgt een eigen vlak eronder, op dezelfde tijdlijn
+    // metingen met dezelfde eenheid in één vlak, tenzij ze een eigen vak hebben; een andere eenheid krijgt een eigen vlak eronder, op dezelfde tijdlijn
     const vlakken = [];
     for (const m of d.metingen) {
       if (m.type === "stand") continue;
       if (m.type === "kWh") { vlakken.push({ type: "kWh", eenheid: "kWh", naam: `${m.naam} per ${lang ? "dag" : "uur"} (kWh)`, kort: m.naam, staven: staven(m, d, f) }); continue; }
-      const bij = vlakken.find((v) => v.lijnen && v.type === m.type && v.eenheid === m.eenheid);
-      if (bij) { bij.lijnen.push(m); bij.naam += ` en ${m.naam.toLowerCase()}`; } else vlakken.push({ type: m.type, eenheid: m.eenheid, naam: m.naam, lijnen: [m] });
+      const bij = vlakken.find((v) => v.lijnen && v.type === m.type && v.eenheid === m.eenheid && v.vak === m.vak);
+      if (bij) { bij.lijnen.push(m); if (!m.vak) bij.naam += ` en ${m.naam.toLowerCase()}`; } else vlakken.push({ type: m.type, eenheid: m.eenheid, vak: m.vak, naam: m.vak || m.naam, lijnen: [m] });
     }
     for (const v of vlakken) v.lijnen = v.lijnen?.map((l) => ({ ...l, stip: v.lijnen.length > 1 && !l.uitgang, kleur: v.lijnen.length > 1 && !l.uitgang ? "var(--secondary-text-color)" : l.kleur || ACCENT }));
     const standen = d.metingen.filter((m) => m.type === "stand").map((m) => ({ naam: m.naam, banden: stukken(m.p.map((r) => ({ ...r, a: {} })), d.tot, (s) => {
@@ -239,7 +239,7 @@ export function historieVenster(hass, a, h, { soort, kies, wijs, sluit, los = fa
     };
     const titels = vlakken.length + standen.length > 1 || vlakken.some((v) => v.staven) || standen.length > 0;
     const twee = vlakken.flatMap((v) => (v.lijnen || []).filter((l) => l.twee));
-    const samen = vlakken.find((v) => v.lijnen?.length > 1);
+    const samen = vlakken.filter((v) => v.lijnen?.length > 1).flatMap((v) => v.lijnen);
     inhoud = html`<div class="hgraf ${vlakken.length ? "" : "kaal"}" @pointermove=${beweeg} @pointerdown=${beweeg}
         @pointerleave=${(e) => { if (e.pointerType === "mouse") wijs(null); }}>
         ${vlakken.map((v) => vlak(v, d, x, f, vlakken.length > 1, titels))}
@@ -251,7 +251,7 @@ export function historieVenster(hass, a, h, { soort, kies, wijs, sluit, los = fa
           <div class="sub">${tijd(hv)}</div>${stuk ? html`<b>${alleenNaam ? `${bandnaam}: ${stuk.naam.toLowerCase()}` : stuk.naam}</b>` : nothing}${regels.map((r) => html`<div>${r}</div>`)}</div>` : nothing}
       </div>
       ${alleenNaam ? html`<div class="legend">${[...new Map(banden.map((b) => [b.naam, b])).values()].map((b) => sleutel(html`<i class=${b.dun ? "dun" : ""} style="background:${b.bg}"></i>`, b.naam))}</div>` : nothing}
-      ${samen ? html`<div class="legend">${samen.lijnen.map((l) => sleutel(lijntje(l.kleur, l.stip), l.naam))}</div>` : nothing}
+      ${samen.length ? html`<div class="legend">${samen.map((l) => sleutel(lijntje(l.kleur, l.stip), l.naam))}</div>` : nothing}
       <div class="hsom">${twee.flatMap((l) => [l.twee.neer, l.twee.op].map((k, i) => html`<div><div class="lab merk"><i style="background:${k.kleur}"></i><span>${k.som}</span></div>
         <div class="hval">${kwh(opgeteld(l.p.map((p) => ({ t: p.t, v: Math.max(0, i ? p.v : -p.v) })), d.tot))} kWh</div></div>`))}${vlakken.flatMap((v) => (v.lijnen || []).filter((l) => l.som)).map((l) => html`<div><div class="lab merk"><i style="background:${l.kleur}"></i><span>Verbruik</span></div>
         <div class="hval">${kwh(opgeteld(l.p, d.tot))} kWh</div></div>`)}${vlakken.filter((v) => v.staven).map((v) => html`<div><div class="lab merk"><i style="background:${ACCENT}"></i><span>${v.kort}</span></div>

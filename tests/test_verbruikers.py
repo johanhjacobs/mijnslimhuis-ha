@@ -217,5 +217,21 @@ def test_warmtepomp_en_warm_water_zijn_een_apparaat():
     sub = SimpleNamespace(subentry_id="1", title="Warmtepomp", data={
         "soort": "warmtepomp", "vermogen": "sensor.w", "status": "sensor.s", "temperatuur": "sensor.t", "watertemperatuur": "water_heater.b"})
     k = V.kaart(sub, "sensor.x")
-    assert [m["id"] for m in k["metingen"]] == ["sensor.w", "sensor.t", "water_heater.b"]
+    assert [m["id"] for m in k["metingen"]] == ["sensor.w", "sensor.t", "water_heater.b", "water_heater.b"]
     assert k["metingen"][2]["attr"] == "current_temperature" and k["watertemperatuur"] == "water_heater.b" and k["bron"] == "sensor.s"
+
+
+@pytest.mark.parametrize(("water", "doel", "verwacht"), [
+    ("sensor.boiler", "number.doel", {"id": "number.doel"}),
+    ("water_heater.boiler", None, {"id": "water_heater.boiler", "attr": "temperature"}),
+    ("sensor.boiler", "climate.boiler", {"id": "climate.boiler", "attr": "temperature"}),
+    ("sensor.boiler", None, None)])
+def test_warm_water_met_doel_in_een_eigen_grafiek(water, doel, verwacht):
+    """Johan 1-1: een grafiek met de doeltemperatuur en de werkelijke temperatuur van de boiler."""
+    from types import SimpleNamespace
+    data = {"soort": "warmtepomp", "vermogen": "sensor.w", "temperatuur": "sensor.t", "watertemperatuur": water, **({"waterdoel": doel} if doel else {})}
+    w, t, *warm = V.kaart(SimpleNamespace(subentry_id="1", title="Warmtepomp", data=data), "sensor.x")["metingen"]
+    assert "vak" not in w and "vak" not in t and all(m["vak"] == "Temperatuur warm water" for m in warm)
+    assert warm[0]["id"] == water and [m["id"] for m in warm[1:]] == ([verwacht["id"]] if verwacht else [])
+    if verwacht:
+        assert warm[1]["doel"] and warm[1].get("attr") == verwacht.get("attr")

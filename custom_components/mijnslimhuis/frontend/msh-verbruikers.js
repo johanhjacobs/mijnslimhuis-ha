@@ -35,7 +35,7 @@ class MshVerbruikDetail extends LitElement {
   /** De tijdlijn volgt wat het apparaat zelf zegt. Een thermostaat zegt dat in een kenmerk, dan nemen we onze eigen sensor. */
   get _bron() {
     const a = this.a, W = a.vermogen;
-    return { ...a, status: a.bron && !a.bron.startsWith("climate.") ? a.bron : a.status, metingen: (a.metingen || []).map((m) => ({ ...m, uitgang: true, ...(m.id === W ? { kleur: O, som: true } : m.id === a.watertemperatuur ? { kleur: "#c2185b" } : {}) })) };
+    return { ...a, status: a.bron && !a.bron.startsWith("climate.") ? a.bron : a.status, metingen: (a.metingen || []).map((m) => ({ ...m, uitgang: !m.doel, ...(m.doel ? {} : m.id === W ? { kleur: O, som: true } : m.id === a.watertemperatuur ? { kleur: "#c2185b" } : {}) })) };
   }
   willUpdate(was) { if (was.has("a") && this.a && this.a.id !== was.get("a")?.id) { this._h = null; this._laad(24); } }
   updated() { const d = this.renderRoot.querySelector("dialog"); if (d && !d.open) d.showModal(); }

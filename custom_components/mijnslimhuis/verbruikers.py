@@ -25,8 +25,8 @@ from .const import DOMAIN
 
 SUBENTRY = "verbruiker"
 SOORT, NAAM, ICOON = "soort", "naam", "icoon"
-VERMOGEN, VANAF, STATUS, KLAAR_OM, TEMPERATUUR, DOEL, LAADNIVEAU, WATER = (
-    "vermogen", "vanaf", "status", "klaar_om", "temperatuur", "doel", "laadniveau", "watertemperatuur")
+VERMOGEN, VANAF, STATUS, KLAAR_OM, TEMPERATUUR, DOEL, LAADNIVEAU, WATER, WATERDOEL = (
+    "vermogen", "vanaf", "status", "klaar_om", "temperatuur", "doel", "laadniveau", "watertemperatuur", "waterdoel")
 ANDERS = "anders"
 UIT, BEZIG, KLAAR = "uit", "bezig", "klaar"
 
@@ -48,7 +48,7 @@ SJABLONEN: dict[str, Sjabloon] = {
     "kookplaat": Sjabloon(30, (), 60),
     "auto": Sjabloon(100, (LAADNIVEAU, KLAAR_OM), 60),
     "boiler": Sjabloon(50, (TEMPERATUUR,), 60),
-    "warmtepomp": Sjabloon(100, (TEMPERATUUR, WATER)),        # maakt meestal ook het warme water: samen één apparaat
+    "warmtepomp": Sjabloon(100, (TEMPERATUUR, WATER, WATERDOEL)),        # maakt meestal ook het warme water: samen één apparaat
     "verwarming": Sjabloon(50, (TEMPERATUUR,)),
     ANDERS: Sjabloon(10, (TEMPERATUUR, KLAAR_OM)),
 }
@@ -155,14 +155,22 @@ def klaar_om(hass: HomeAssistant, entiteit: str | None) -> datetime | None:
 def kaart(sub: ConfigSubentry, status: str | None) -> dict[str, Any]:
     """Wat de kaarten nodig hebben (frontend/msh-verbruikers.js)."""
     k = sub.data
+    def thermostaat(e: str) -> bool:
+        return e.split(".")[0] in ("climate", "water_heater")
+
     def warm(e: str, naam: str = "Temperatuur") -> dict[str, Any]:
-        return {"id": e, "naam": naam, **({"attr": "current_temperature"} if e.split(".")[0] in ("climate", "water_heater") else {})}
+        return {"id": e, "naam": naam, **({"attr": "current_temperature"} if thermostaat(e) else {})}
 
     metingen = [{"id": k[VERMOGEN]}] if k.get(VERMOGEN) else []
     if k.get(TEMPERATUUR):
         metingen.append(warm(k[TEMPERATUUR]))
     if k.get(WATER):
-        metingen.append(warm(k[WATER], "Warm water"))
+        # eigen grafiek met werkelijk en doel (Johan 1-1); een thermostaat weet zijn doel zelf
+        vak = {"vak": "Temperatuur warm water"}
+        metingen.append({**warm(k[WATER], "Warm water"), **vak})
+        if doel := k.get(WATERDOEL) or (k[WATER] if thermostaat(k[WATER]) else None):
+            metingen.append({"id": doel, "naam": "Doel warm water", "doel": True, "trap": True, **vak,
+                             **({"attr": "temperature"} if thermostaat(doel) else {})})
     if k.get(LAADNIVEAU):
         metingen.append({"id": k[LAADNIVEAU], "naam": "Laadniveau"})
     return {"id": sub.subentry_id, "naam": sub.title, "soort": k[SOORT], "status": status, "metingen": metingen,
