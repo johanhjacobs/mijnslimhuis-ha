@@ -19,11 +19,13 @@ const ICON = {
   battery: "M16 4H14V2H10V4H8C7.45 4 7 4.45 7 5V21C7 21.55 7.45 22 8 22H16C16.55 22 17 21.55 17 21V5C17 4.45 16.55 4 16 4M15 20H9V6H15V20Z",
 };
 export const MAX_W = 5000;                       // volle meter
+const CALM_IN = 75, CALM_OUT = 150;   // W: rond nul op de meter twee dunne pijlen; ertussen blijft staan wat er stond
 const ZERO = "var(--secondary-text-color)";   // 0 W bij net en batterij: grijs zoals de W, geen richting
 /** L1, L2, L3 in het historievenster: eigen kleuren (niet die van inkoop en verkoop), ook te onderscheiden bij
  *  kleurenblindheid; [licht thema, donker thema]. */
 const PHASE_COL = { L1: ["#0d9488", "#2bb3a3"], L2: ["#d97706", "#d98a1f"], L3: ["#9d174d", "#c2306f"] };
 const NEEDLE_V = 3500, NEEDLE_A = 4000;   // wijzer: W/s en W/s²
+const PRICE_MIN = 100;   // W: daaronder geen prijs in de wijzer van het net (Johan 1-1-2027)
 const STATS_EVERY = 5 * 60000;
 const HOT = 30;   // °C: boven deze temperatuur staat er bij Feestelijk een ligbedje met parasol
 
@@ -261,8 +263,9 @@ class MshStartCard extends LitElement {
 
   /** Wijzer van min tot max; de boog kleurt van nul tot de waarde in `colour`. De hele boog is net als het balkje altijd
    *  5000 W, dus vanuit het midden 2500 W per kant (Johan 27-12). */
+  // info: [getal, eenheid] in de wijzerplaat boven de as; de wijzer gaat erachter langs (Johan 1-1-2027).
   // rim: kleuren van de zachte binnenrand, [links van nul, rechts van nul]; zonder rim de hele rand in `colour`.
-  _gauge(label, v, min, max, colour, unit = "W", text = null, ends = ["0", "5 kW"], key = "", icon = null, info = null, infoLeft = false, rim = null) {
+  _gauge(label, v, min, max, colour, unit = "W", text = null, ends = ["0", "5 kW"], key = "", icon = null, info = null, rim = null) {
     const T = (x) => Math.min(1, Math.max(0, (x - min) / (max - min)));
     const t = T(v), tz = T(Math.min(max, Math.max(min, 0)));
     const ticks = [];
@@ -286,12 +289,13 @@ class MshStartCard extends LitElement {
         ${ticks}
         <text x=${lx - 4} y="160" class="end" text-anchor="middle" style=${endCol(v < 0)}>${ends[0]}</text>
         <text x=${rx + 4} y="160" class="end" text-anchor="middle" style=${endCol(v > 0)}>${ends[1]}</text>
-        ${info ? svg`<text x=${infoLeft ? 4 : 196} y="26" text-anchor=${infoLeft ? "start" : "end"} class="gp">${info}</text>` : nothing}
         ${icon ? svg`<path d=${icon} transform="translate(90 148) scale(.83)" fill="var(--primary-text-color)"></path>` : nothing}
         <g opacity=".85"><polygon class="needle" points="163,100 88,92 88,108" fill="var(--primary-text-color)"
           data-k=${key} data-v=${v} data-min=${min} data-max=${max} data-unit=${unit}></polygon>
         <circle cx="100" cy="100" r="11" fill="var(--primary-text-color)"></circle></g>
         <circle cx="100" cy="100" r="4" fill="var(--msh-card)"></circle>
+        ${!info ? nothing : info[1] === "%" ? svg`<text x="100" y="74" text-anchor="middle" class="gp">${info.join("")}</text>`
+          : svg`<text x="100" y="70" text-anchor="middle" class="gp">${info[0]}</text><text x="100" y="81" text-anchor="middle" class="gp klein">${info[1]}</text>`}
         <text x="100" y="140" text-anchor="middle" class="gv" style=${colour ? `fill:${colour === SUN && !this.hass.themes?.darkMode ? SUN_TEXT_LIGHT : colour}` : ""}>${text ?? watt(v)}<tspan class="gu" dx="4">${unit}</tspan></text>
       </svg>
     </div>`;
@@ -303,9 +307,9 @@ class MshStartCard extends LitElement {
     if (c.house && house !== null) tiles.push(this._gauge("Huis verbruikt nu", house, 0, MAX_W, "var(--msh-house)", "W", null, undefined, "house", ICON.house));
     const net = this._num(c.net);
     if (c.net && net !== null) {
-      const ct = this._ctNow(net >= 0 ? c.buy : c.sell);   // prijs van nu linksboven (verkoop) of rechtsboven (inkoop), niet onder 10 W
+      const ct = this._ctNow(net >= 0 ? c.buy : c.sell);   // prijs van nu, niet onder PRICE_MIN
       tiles.push(this._gauge(net >= 0 ? "Inkoop nu" : "Verkoop nu", net, -MAX_W / 2, MAX_W / 2, Math.round(net) === 0 ? ZERO : net >= 0 ? BUY : SELL_TEXT,
-        "W", null, ["verkoop", "inkoop"], "net", ICON.grid, Math.abs(net) >= 10 && ct !== null ? `${fx(ct, 1)} ct` : null, net < 0, [SELL_TEXT, BUY]));   // prijs aan de kant van inkoop of verkoop; zachte binnenrand per kant in zijn kleur
+        "W", null, ["verkoop", "inkoop"], "net", ICON.grid, Math.abs(net) >= PRICE_MIN && ct !== null ? [fx(ct, 1), "ct"] : null, [SELL_TEXT, BUY]));   // zachte binnenrand per kant in zijn kleur
     }
     const sun = this._num(c.solar);
     if (c.solar && sun !== null) tiles.push(this._gauge("Zon levert nu", sun, 0, MAX_W, SUN, "W", null, undefined, "sun", ICON.sun));
@@ -313,7 +317,7 @@ class MshStartCard extends LitElement {
     if (c.battery && bat !== null) {
       const what = Math.abs(bat) < 10 ? "Batterij" : bat < 0 ? "Batterij laadt" : "Batterij ontlaadt";
       tiles.push(this._gauge(what, -bat, -MAX_W / 2, MAX_W / 2, Math.round(bat) === 0 ? ZERO : bat < 0 ? BATT_CHARGE : BATT_DISCHARGE,
-        "W", null, ["ontladen", "laden"], "bat", ICON.battery, soc !== null ? `${Math.round(soc)}%` : null, true, [BATT_DISCHARGE, BATT_CHARGE]));   // laadniveau linksboven, laden rechts
+        "W", null, ["ontladen", "laden"], "bat", ICON.battery, soc !== null ? [String(Math.round(soc)), "%"] : null, [BATT_DISCHARGE, BATT_CHARGE]));   // laden rechts
     } else if (c.soc && soc !== null) {
       tiles.push(this._gauge("Batterij", soc, 0, 100, BATT_DISCHARGE, "%", String(Math.round(soc)), ["0", "100"], "soc", ICON.battery));
     }
@@ -939,7 +943,22 @@ class MshStartCard extends LitElement {
         if (P.sun >= 10) out.push(pill(sx + (sx < W / 2 ? 80 : -80) * s, sy - 2 * s - lift, `${watt(P.sun)} W`, SUN, "sun"));   // onder 10 W geen label
       }
     }
-    if (P.net !== null && Math.abs(P.net) >= 10) {
+    const onTop = [];      // labels die over huis en mast heen mogen vallen (telefoon, kampvuur bij de tent)
+    if (P.net !== null && P.calm) {
+      // rond nul op de meter: inkoop en verkoop allebei als dunne pijl, zodat er niets omklapt of verdwijnt (Johan 1-1-2027)
+      const he = cx - (this._houseSide()[0] + 8) * s, ne = gx + 36 * s, mid = (he + ne) / 2, grey = light ? "#6b757d" : "#a9b3ba";
+      const thin = (x0, x1, y, col, off) => {
+        const d = x1 > x0 ? 1 : -1, b = x1 - d * 13 * s, pts = `${x1},${y} ${b},${y - 6 * s} ${b},${y + 6 * s}`;
+        return svg`<g opacity=${off ? .5 : 1}><g stroke="#fff" stroke-width=${2.5 * s} stroke-linejoin="round">
+            <line x1=${x0} y1=${y} x2=${b} y2=${y} stroke-width=${5.5 * s} stroke-linecap="round"></line><polygon points=${pts} fill="#fff"></polygon></g>
+          <line x1=${x0} y1=${y} x2=${b + d} y2=${y} stroke=${col} stroke-width=${3 * s} stroke-linecap="round"></line>
+          <polygon points=${pts} fill=${col}></polygon></g>`;
+      };
+      const buy = Math.round(Math.max(P.net, 0)), sell = Math.round(Math.max(-P.net, 0));
+      out.push(thin(ne, he, ly - 9 * s, BUY, !buy), thin(he, ne, ly + 9 * s, SELL, !sell));
+      onTop.push(pill(mid, ly - 38 * s, `${watt(buy)} W`, buy ? BUY : grey, "net"), pill(mid, ly + 38 * s, `${watt(sell)} W`, sell ? "#c3a6ee" : grey, "net"),
+        word(mid, ly - 62 * s, "inkoop"), word(mid, ly + 71 * s, "verkoop"));
+    } else if (P.net !== null && Math.abs(P.net) >= 10) {
       const buy = P.net > 0;
       const ct = buy ? P.buyCt : P.sellCt;     // prijs van nu onder het woord (alleen met dynamische prijzen)
       link(gx, P.net, buy ? BUY : SELL, buy ? BUY : "#c3a6ee", buy, buy ? "inkoop" : "verkoop", ct === null ? null : `${fx(ct, 1)} ct`, "net");
@@ -971,6 +990,7 @@ class MshStartCard extends LitElement {
     }
     // hoogspanningsmast met draden naar de rand
     if (P.net !== null) out.push(tap(gx, 88, -118, 10, "net", "Inkoop en verkoop: verloop bekijken", this._pylon(gx, cy, s, night)));
+    out.push(onTop);
     // weer: links nu en de komende uren, rechts de temperatuur met hoogste en laagste
     if (P.wx) {
       const { wx, wy } = m;
@@ -1013,6 +1033,9 @@ class MshStartCard extends LitElement {
       buyCt: this._ctNow(c.buy), sellCt: this._ctNow(c.sell),
       festive: c.festive ? festiveThemes(this._st(c.festive)?.state === "on", Date.now()) : [],
     };
+    const flow = Math.abs(P.net ?? 0);
+    if (flow < CALM_IN) this._calmNet = true; else if (flow >= CALM_OUT) this._calmNet = false;
+    P.calm = !!this._calmNet;
     const wid = this._weatherId(), w = this._st(wid);
     if (w) {
       const isNight = (t) => { const tt = this._sunTimes(); if (!tt) return false; const h = new Date(t), r = new Date(tt.rise), st = new Date(tt.set);
@@ -1627,7 +1650,8 @@ class MshStartCard extends LitElement {
     .gauge svg { width: 100%; max-width: 240px; display: block; margin: 4px auto 0; overflow: visible; }
     .gauge .lab { text-align: center; }
     .gauge .gv { font-size: 30px; font-weight: 500; fill: var(--primary-text-color); font-variant-numeric: tabular-nums; }
-    .gauge .gp { font-size: 15px; font-weight: 500; fill: var(--primary-text-color); }
+    .gauge .gp { font-size: 17px; font-weight: 500; fill: var(--primary-text-color); stroke: var(--msh-card); stroke-width: 4; stroke-linejoin: round; paint-order: stroke; }   /* rand in de kaartkleur: leesbaar als de wijzer erachter staat */
+    .gauge .gp.klein { font-size: 10px; }
     .gauge .gu { font-size: 13px; font-weight: 400; fill: var(--secondary-text-color); }
     .gauge .end { font-size: 11px; fill: var(--secondary-text-color); }
     .hero.cockpit { padding: 18px 20px 12px; }
