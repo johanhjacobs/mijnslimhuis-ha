@@ -19,7 +19,8 @@ const ICON = {
   battery: "M16 4H14V2H10V4H8C7.45 4 7 4.45 7 5V21C7 21.55 7.45 22 8 22H16C16.55 22 17 21.55 17 21V5C17 4.45 16.55 4 16 4M15 20H9V6H15V20Z",
 };
 export const MAX_W = 5000;                       // volle meter
-const CALM_IN = 75, CALM_OUT = 150;   // W: rond nul op de meter twee dunne pijlen; ertussen blijft staan wat er stond
+const CALM_IN = 75, CALM_OUT = 150;   // W: twee dunne pijlen zijn er alleen voor kleine stromen; ertussen blijft staan wat er stond
+const CALM_MS = 60000;   // zo lang na de laatste wisseling van richting is het weer één gewone pijl (Johan 1-1-2027)
 const ZERO = "var(--secondary-text-color)";   // 0 W bij net en batterij: grijs zoals de W, geen richting
 /** L1, L2, L3 in het historievenster: eigen kleuren (niet die van inkoop en verkoop), ook te onderscheiden bij
  *  kleurenblindheid; [licht thema, donker thema]. */
@@ -968,10 +969,10 @@ class MshStartCard extends LitElement {
       out.push(thin(ne, he, ly - 9 * s, BUY, !buy), thin(he, ne, ly + 9 * s, SELL, !sell));
       onTop.push(pill(mid, ly - 38 * s, `${watt(buy)} W`, buy ? BUY : grey, "net"), pill(mid, ly + 38 * s, `${watt(sell)} W`, sell ? "#c3a6ee" : grey, "net"),
         word(mid, ly - 62 * s, "inkoop"), word(mid, ly + 71 * s, "verkoop"));
-    } else if (P.net !== null && Math.abs(P.net) >= 10) {
-      const buy = P.net > 0;
+    } else if (P.net !== null) {
+      const buy = P.netDir > 0;      // onder 10 W blijft de pijl staan zoals hij stond
       const ct = buy ? P.buyCt : P.sellCt;     // prijs van nu onder het woord (alleen met dynamische prijzen)
-      link(gx, P.net, buy ? BUY : SELL, buy ? BUY : "#c3a6ee", buy, buy ? "inkoop" : "verkoop", ct === null ? null : `${fx(ct, 1)} ct`, "net");
+      link(gx, Math.max(0, buy ? P.net : -P.net), buy ? BUY : SELL, buy ? BUY : "#c3a6ee", buy, buy ? "inkoop" : "verkoop", ct === null ? null : `${fx(ct, 1)} ct`, "net");
     }
     if (P.bat !== null && Math.abs(P.bat) >= 10) {
       const laden = P.bat < 0;
@@ -1033,6 +1034,21 @@ class MshStartCard extends LitElement {
       </defs>${out}</svg>`;
   }
 
+  /** Wisselt de richting van een kleine stroom, dan staan inkoop en verkoop er allebei als dunne pijl. Gaat hij een
+   *  minuut dezelfde kant op, of is hij groot, dan één gewone pijl. Onder 10 W telt niet als wisseling. */
+  _netArrows(w) {
+    const now = Date.now(), a = Math.abs(w), dir = a < 10 ? 0 : Math.sign(w);
+    if (dir && dir !== this._netDir) {
+      const turned = this._netDir || this._calmNet;      // de eerste stand na het openen is nog geen wisseling
+      this._netDir = dir;
+      if (turned) { this._netTurn = now; if (a < CALM_OUT) this._calmNet = true; }
+    }
+    const recent = this._netTurn !== undefined && now - this._netTurn < CALM_MS;
+    if (!this._netDir) this._calmNet = true;             // nog geen richting gezien
+    else if (a >= CALM_OUT || !recent) this._calmNet = false;
+    else if (a < CALM_IN) this._calmNet = true;
+  }
+
   _flowView() {
     const c = this._config, sun = this._st("sun.sun"), f = timeFmt(this.hass);
     const P = {
@@ -1043,9 +1059,8 @@ class MshStartCard extends LitElement {
       buyCt: this._ctNow(c.buy), sellCt: this._ctNow(c.sell),
       festive: c.festive ? festiveThemes(this._st(c.festive)?.state === "on", Date.now()) : [],
     };
-    const flow = Math.abs(P.net ?? 0);
-    if (flow < CALM_IN) this._calmNet = true; else if (flow >= CALM_OUT) this._calmNet = false;
-    P.calm = !!this._calmNet;
+    if (P.net !== null) this._netArrows(P.net);
+    P.calm = !!this._calmNet; P.netDir = this._netDir;
     const wid = this._weatherId(), w = this._st(wid);
     if (w) {
       const isNight = (t) => { const tt = this._sunTimes(); if (!tt) return false; const h = new Date(t), r = new Date(tt.rise), st = new Date(tt.set);
