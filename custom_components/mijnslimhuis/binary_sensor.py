@@ -19,6 +19,7 @@ from .const import CONF_SOLAR_THRESHOLD, DEFAULT_SOLAR_THRESHOLD, SIGNAL_SOLAR_T
 from .coordinator import SystemCoordinator
 from .hub import MshHub
 from .kiosk_wekken import SCHERM_ID, SIGNAAL_SCHERM, WEKKER
+from .p1 import last_reported
 from .prices import BLOCK_HOURS, CHEAP, EXPENSIVE, PriceCoordinator, local_today
 from .solar_forecast import forecast_watts, hourly, periods_above
 
@@ -43,12 +44,8 @@ class P1Online(BinarySensorEntity):
         self._attr_is_on = False
         if not self._hub.p1:
             return
-        now = dt_util.utcnow()
-        for eid in self._hub.p1.power_plus:
-            st = self._hub.hass.states.get(eid)
-            if st is not None and st.state not in ("unavailable", "unknown"):
-                if now - st.last_reported < P1_ONLINE_WINDOW:
-                    self._attr_is_on = True
+        gemeld = last_reported(self._hub.hass, self._hub.p1)
+        self._attr_is_on = gemeld is not None and dt_util.utcnow() - gemeld < P1_ONLINE_WINDOW
 
 
 class RestartRequired(CoordinatorEntity[SystemCoordinator], BinarySensorEntity):

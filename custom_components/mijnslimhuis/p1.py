@@ -1,15 +1,21 @@
-"""Herkent de P1-meter (HomeWizard of DSMR) via het entiteitenregister.
+"""Herkent de P1-meter (HomeWizard, DSMR of SlimmeLezer) via het entiteitenregister.
 
 De sleutels zijn nagekeken in de broncode van homewizard en dsmr in Home Assistant:
 - HomeWizard: unique_id = "<producttype>_<serienummer>_<key>"; de P1-meter heeft
   producttype HWE-P1. Het vermogen (active_power_w) heeft GEEN translation_key,
   daarom matchen we op unique_id.
 - DSMR: translation_key per sensor.
+- SlimmeLezer (zuidwijk.com) via ESPHome: de naam van de sensor zit in de unique_id, in Home Assistant altijd zoals
+  hij in de lezer heet. Sinds 2026 "<mac>/<apparaat>/sensor/<Naam>", daarvoor "<mac>-sensor-<naam_met_streepjes>".
+  De namen komen uit github.com/zuidwijk/dsmr (alle modellen gelijk) en staan ook in het voorbeeld van ESPHome zelf.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
+from datetime import datetime
 
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
@@ -22,7 +28,7 @@ class P1Sources:
     energy_import: tuple[str, ...]
     energy_export: tuple[str, ...]
     power_plus: tuple[str, ...]   # afname (W of kW)
-    power_minus: tuple[str, ...]  # teruglevering (alleen DSMR heeft die apart)
+    power_minus: tuple[str, ...]  # teruglevering (DSMR en SlimmeLezer hebben die apart)
     # De teller voor daltarief (in Nederland altijd tarief 1). De meter schakelt zelf om, dus dit klopt ook in
     # Brabant en Limburg (dal vanaf 21:00) en op feestdagen. Leeg als de meter geen aparte tellers doorgeeft.
     dal_import: tuple[str, ...] = ()
@@ -49,6 +55,24 @@ _DSMR_KEYS = {
     "usage": "current_electricity_usage",
     "delivery": "current_electricity_delivery",
 }
+_ESP_KEYS = {
+    "used1": "energy_consumed_tariff_1",
+    "used2": "energy_consumed_tariff_2",
+    "deliv1": "energy_produced_tariff_1",
+    "deliv2": "energy_produced_tariff_2",
+    "usage": "power_consumed",
+    "delivery": "power_produced",
+}
+_ESP_UNIQUE_ID = re.compile(r"(?:/sensor/|-sensor-)([^/@]+)(?:@\d+)?$")
+# Wat rechtstreeks uit de meter komt; de wifi en de looptijd van de lezer zelf zeggen niets over de meter
+_ESP_METER = re.compile(r"(energy|power)_(consumed|produced)|(voltage|current)_phase_\d")
+
+
+def _esp_key(ent: er.RegistryEntry) -> str:
+    """De naam van een ESPHome-sensor als sleutel, bijvoorbeeld "power_consumed"."""
+    found = _ESP_UNIQUE_ID.search(ent.unique_id or "")
+    return re.sub(r"[^a-z0-9]+", "_", found[1].lower()) if found else ""
+
 
 # Terugvaloptie: de entiteitnamen uit de oude golden machine (HA in het Nederlands).
 _LEGACY_HOMEWIZARD = ("sensor.p1_meter_energie_import", "sensor.p1_meter_energie_export", "sensor.p1_meter_vermogen")
@@ -60,10 +84,45 @@ _LEGACY_DSMR = {
 }
 
 
+def _two_tariffs(kind: str, keys: dict[str, str]) -> P1Sources | None:
+    """Een meter met een teller per tarief, en inkoop en verkoop van nu apart."""
+    if not (keys.get("used1") and keys.get("used2") and keys.get("usage")):
+        return None
+    return P1Sources(
+        kind,
+        (keys["used1"], keys["used2"]),
+        tuple(x for x in (keys.get("deliv1"), keys.get("deliv2")) if x),
+        (keys["usage"],),
+        (keys["delivery"],) if keys.get("delivery") else (),
+        (keys["used1"],),
+        (keys["deliv1"],) if keys.get("deliv1") else (),
+    )
+
+
+def last_reported(hass: HomeAssistant, p1: P1Sources) -> datetime | None:
+    """Wanneer de meter voor het laatst iets meldde, bij inkoop en verkoop apart de oudste van de twee.
+
+    Via ESPHome geeft Home Assistant een waarde die gelijk blijft niet door: bij verkoop staat de inkoop urenlang
+    op 0 zonder nieuwe melding. Daar telt daarom de nieuwste melding van alle metingen van de lezer. De spanning
+    verandert vrijwel elke keer, dus een meter die stilvalt merken we nog steeds.
+    """
+    ids, nieuwste = (*p1.power_plus, *p1.power_minus), False
+    if p1.kind == "esphome":
+        reg = er.async_get(hass)
+        if (main := reg.async_get(p1.power_plus[0])) and main.device_id:
+            ids = tuple(e.entity_id for e in er.async_entries_for_device(reg, main.device_id)
+                        if e.domain == "sensor" and _ESP_METER.match(_esp_key(e)))
+            nieuwste = True
+    tijden = [st.last_reported for i in ids
+              if (st := hass.states.get(i)) and st.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN)]
+    return (max if nieuwste else min)(tijden, default=None)
+
+
 def discover_p1(hass: HomeAssistant) -> P1Sources | None:
     reg = er.async_get(hass)
     hw: dict[str, str] = {}
     ds: dict[str, str] = {}
+    esp: dict[str, dict[str, str]] = {}      # per apparaat: alle sensoren moeten van dezelfde lezer komen
     for ent in sorted(reg.entities.values(), key=lambda e: e.entity_id):
         if ent.disabled_by or ent.domain != "sensor":
             continue
@@ -75,6 +134,11 @@ def discover_p1(hass: HomeAssistant) -> P1Sources | None:
             for name, key in _DSMR_KEYS.items():
                 if ent.translation_key == key:
                     ds.setdefault(name, ent.entity_id)
+        elif ent.platform == "esphome" and ent.device_id:
+            naam = _esp_key(ent)
+            for name, key in _ESP_KEYS.items():
+                if naam == key:
+                    esp.setdefault(ent.device_id, {}).setdefault(name, ent.entity_id)
 
     if hw.get("import") and hw.get("power"):
         return P1Sources(
@@ -86,16 +150,8 @@ def discover_p1(hass: HomeAssistant) -> P1Sources | None:
             (hw["import_dal"],) if hw.get("import_dal") else (),
             (hw["export_dal"],) if hw.get("export_dal") else (),
         )
-    if ds.get("used1") and ds.get("used2") and ds.get("usage"):
-        return P1Sources(
-            "dsmr",
-            (ds["used1"], ds["used2"]),
-            tuple(x for x in (ds.get("deliv1"), ds.get("deliv2")) if x),
-            (ds["usage"],),
-            (ds["delivery"],) if ds.get("delivery") else (),
-            (ds["used1"],),
-            (ds["deliv1"],) if ds.get("deliv1") else (),
-        )
+    if found := _two_tariffs("dsmr", ds):
+        return found
 
     # Terugval op bekende namen
     def has(eid: str) -> bool:
@@ -119,20 +175,23 @@ def discover_p1(hass: HomeAssistant) -> P1Sources | None:
             _LEGACY_DSMR["used"][:1],
             tuple(e for e in _LEGACY_DSMR["deliv"][:1] if has(e)),
         )
-    return None
+    # Als laatste: wie al een andere meter had, houdt die
+    return next((found for keys in esp.values() if (found := _two_tariffs("esphome", keys))), None)
 
 
 @dataclass(frozen=True)
 class Phases:
     """Vermogen per fase van de P1-meter, voor het grafiekje Fases op Start."""
 
-    items: tuple[dict[str, str | None], ...] = ()   # {name, plus, minus}; minus alleen bij DSMR
+    items: tuple[dict[str, str | None], ...] = ()   # {name, plus, minus}; minus niet bij HomeWizard
     disabled: bool = False                            # de meter heeft ze wel, maar ze staan uit (standaard bij DSMR)
 
 
 # HomeWizard: één sensor per fase (negatief = verkoop). DSMR: inkoop en verkoop apart, standaard uitgeschakeld.
+# SlimmeLezer: ook apart, standaard aan.
 _HW_PHASE = "_active_power_l{}_w"
 _DSMR_PHASE = "instantaneous_active_power_l{}_{}"
+_ESP_PHASE = "power_{}_phase_{}"
 
 
 def discover_phases(hass: HomeAssistant, p1: P1Sources | None) -> Phases:
@@ -143,6 +202,10 @@ def discover_phases(hass: HomeAssistant, p1: P1Sources | None) -> Phases:
     if main is None or main.device_id is None:
         return Phases()
     entries = er.async_entries_for_device(reg, main.device_id, include_disabled_entities=True)
+
+    def meldt(eid: str) -> bool:
+        return (st := hass.states.get(eid)) is not None and st.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+
     items: list[dict[str, str | None]] = []
     disabled = False
     for n in (1, 2, 3):
@@ -152,6 +215,12 @@ def discover_phases(hass: HomeAssistant, p1: P1Sources | None) -> Phases:
                 continue
             if ent.platform == "homewizard":
                 is_plus, is_minus = (ent.unique_id or "").endswith(_HW_PHASE.format(n)), False
+            elif ent.platform == "esphome":
+                is_plus = _esp_key(ent) == _ESP_PHASE.format("consumed", n)
+                is_minus = _esp_key(ent) == _ESP_PHASE.format("produced", n)
+                # de lezer heeft altijd drie fases; een fase die de meter niet kent blijft "onbekend"
+                if meldt(main.entity_id) and not meldt(ent.entity_id):
+                    continue
             else:
                 is_plus = ent.translation_key == _DSMR_PHASE.format(n, "positive")
                 is_minus = ent.translation_key == _DSMR_PHASE.format(n, "negative")

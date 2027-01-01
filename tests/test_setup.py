@@ -1,5 +1,7 @@
 """De hele integratie laden in een echte Home Assistant."""
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers.entity_component import async_update_entity
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from .conftest import setup
 
@@ -100,3 +102,30 @@ async def test_solar_power_negative_meter(hass, entry):
     hass.states.async_set("sensor.meter_power", "12", {"unit_of_measurement": "W"})
     await hass.async_block_till_done()
     assert hass.states.get(sid).state == "0.0"
+
+
+async def test_slimmelezer_values_flow_through(hass, entry, admin, freezer):
+    """SlimmeLezer via ESPHome: tarieven opgeteld, kW wordt W, en online zolang er nog iets verandert."""
+    reg = er.async_get(hass)
+    lezer = MockConfigEntry(domain="esphome")
+    lezer.add_to_hass(hass)
+    dev = dr.async_get(hass).async_get_or_create(config_entry_id=lezer.entry_id, identifiers={("esphome", "lezer")})
+    eid = {}
+    for naam, waarde, eenheid in (
+        ("Energy Consumed Tariff 1", "1000.5", "kWh"), ("Energy Consumed Tariff 2", "2000.25", "kWh"),
+        ("Energy Produced Tariff 1", "100", "kWh"), ("Energy Produced Tariff 2", "300", "kWh"),
+        ("Power Consumed", "0.0", "kW"), ("Power Produced", "1.234", "kW"), ("Voltage Phase 1", "230.1", "V"),
+    ):
+        eid[naam] = reg.async_get_or_create("sensor", "esphome", f"AA:BB:CC:DD:EE:FF/0/sensor/{naam}", config_entry=lezer, device_id=dev.id).entity_id
+        hass.states.async_set(eid[naam], waarde, {"unit_of_measurement": eenheid})
+    await setup(hass, entry)
+    stand = lambda uid: float(hass.states.get(_entity_id(hass, "sensor", uid)).state)  # noqa: E731
+    assert (stand("msh_net_import"), stand("msh_net_export"), stand("msh_net_power")) == (3000.75, 400, -1234)
+    online = _entity_id(hass, "binary_sensor", "msh_p1_online")
+    freezer.tick(3600)
+    hass.states.async_set(eid["Voltage Phase 1"], "229.8", {"unit_of_measurement": "V"})      # inkoop blijft een uur op 0
+    await async_update_entity(hass, online)
+    assert hass.states.get(online).state == "on"
+    freezer.tick(3600)
+    await async_update_entity(hass, online)
+    assert hass.states.get(online).state == "off"

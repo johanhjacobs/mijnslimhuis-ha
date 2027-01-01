@@ -112,7 +112,7 @@ Wat de stroom echt kost, per dag, per maand en per jaar, met elk soort contract.
 
 Standaard uit; de bewoner of het beheer-account zet *Kosten tonen* aan op Systeem. Dan komt Kosten in de zijbalk en het blok *Kosten* op Systeem, ook als er nog geen slimme meter gekoppeld is. Leverancier en opslagen bij de stroomprijzen verdwijnen dan; de stroomprijs volgt het contract. De kwartieren worden altijd bewaard, dus wie het later aanzet ziet ook de tijd ervoor.
 
-Tik op een dag voor de kwartieren. De kosten komen zodra er een slimme meter (HomeWizard of DSMR) is; een dynamisch contract is niet nodig. De bewoner vult bij *Kosten* op Systeem, onder *Energieleverancier*, per ingangsdatum zijn contract in: vast of variabel (enkel, of normaal en dal, met terugleververgoeding en terugleverkosten) of dynamisch (zie [Dynamische stroomprijzen](#dynamische-stroomprijzen)), met de vaste leveringskosten per maand. Een nieuw tarief is een nieuwe regel, dus eerdere kosten veranderen niet mee.
+Tik op een dag voor de kwartieren. De kosten komen zodra er een slimme meter (HomeWizard, DSMR of SlimmeLezer) is; een dynamisch contract is niet nodig. De bewoner vult bij *Kosten* op Systeem, onder *Energieleverancier*, per ingangsdatum zijn contract in: vast of variabel (enkel, of normaal en dal, met terugleververgoeding en terugleverkosten) of dynamisch (zie [Dynamische stroomprijzen](#dynamische-stroomprijzen)), met de vaste leveringskosten per maand. Een nieuw tarief is een nieuwe regel, dus eerdere kosten veranderen niet mee.
 
 Netbeheer en belasting gaan verder vanzelf. Onder *Netbeheer* kiest de bewoner alleen zijn netbeheerder (Coteq, Enexis, Liander, RENDO, Stedin of Westland Infra) en vanaf wanneer; een tweede regel is er voor een verhuizing. Standaard staat er Enexis, tot en met 3x25A; een andere aansluiting is te kiezen. Onder *Belasting* staan de belastingkorting en de energiebelasting per kWh, alleen om te zien. De bedragen staan met hun ingangsdatum in `netbeheer.py`; nieuwe komen vanzelf uit `stroomtarieven.json`. Netbeheerkosten die ooit zelf zijn ingevuld, worden bij het bijwerken de netbeheerder waar ze bij horen; een eigen belastingkorting vervalt. Prijzen per kWh van een vast of variabel contract zijn inclusief btw en zonder energiebelasting. Contracten van 0.23.34 en ouder worden bij de eerste start vanzelf omgezet.
 
@@ -142,7 +142,7 @@ Bij *Computer* staan **Backup maken**, **Backup downloaden**, **Herstarten** en 
 |---|---|---|
 | **Home Assistant OS** (of Supervised), 2026.2 of nieuwer | systeemsensoren, back-up, herstarten, updates, beheer op afstand | aanbevolen; op een Container-installatie werken energie en dashboards wel, de systeemsensoren blijven "niet beschikbaar" |
 | De **Marketplace** van Home Assistant | de integratie installeren en bijwerken | ja (of handmatig kopiëren) |
-| **P1-meter** via de integratie [HomeWizard](https://www.home-assistant.io/integrations/homewizard/) **of** [DSMR Slimme Meter](https://www.home-assistant.io/integrations/dsmr/) | inkoop, verkoop en netvermogen | ja, een van de twee (zie hieronder) |
+| **P1-meter** via de integratie [HomeWizard](https://www.home-assistant.io/integrations/homewizard/) **of** [DSMR Slimme Meter](https://www.home-assistant.io/integrations/dsmr/) **of** [ESPHome](https://www.home-assistant.io/integrations/esphome/) (SlimmeLezer) | inkoop, verkoop en netvermogen | ja, een van de drie (zie hieronder) |
 | **[Energiedashboard](https://www.home-assistant.io/docs/energy/)** met het net | bron van net, zon en batterij | ja; staat er nog niets, dan koppelt de integratie eenmalig de P1-meter |
 | Zonnepanelen en thuisbatterij **in het Energiedashboard** | zon en batterij op Start | alleen als je die hebt; zet bij zonnepanelen ook het vermogen (W) erbij |
 | **[Nord Pool](https://www.home-assistant.io/integrations/nordpool/)** (ingebouwd), gebied NL, valuta EUR | beursprijs voor de dynamische stroomprijzen | ja, altijd; de integratie zet Nord Pool er zelf bij, ook zonder dynamische prijzen |
@@ -150,10 +150,11 @@ Bij *Computer* staan **Backup maken**, **Backup downloaden**, **Herstarten** en 
 | Een weerdienst met uurverwachting | weer in de energiestroom | nee; ontbreekt die, dan zet de integratie zelf Met.no erbij |
 | Een gebruiker `admin` (of de naam uit de opties) | beheer op afstand aan en uit | alleen voor beheer op afstand |
 
-**De P1-meter** werkt met een van deze twee ingebouwde integraties; de integratie herkent zelf welke er is:
+**De P1-meter** werkt met een van deze drie ingebouwde integraties; de integratie herkent zelf welke er is:
 
 - [HomeWizard Energy](https://my.home-assistant.io/redirect/config_flow_start/?domain=homewizard) voor de HomeWizard P1-meter (HWE-P1) via wifi.
 - [DSMR Slimme Meter](https://my.home-assistant.io/redirect/config_flow_start/?domain=dsmr) voor een P1-kabel (USB) direct aan de Home Assistant-computer. Bij twee tarieven telt de integratie tarief 1 en 2 vanzelf op.
+- [ESPHome](https://my.home-assistant.io/redirect/config_flow_start/?domain=esphome) voor de [SlimmeLezer](https://www.zuidwijk.com) van Zuidwijk (alle modellen) via wifi. Home Assistant vindt de lezer meestal zelf. Een andere naam voor het apparaat of de sensoren in Home Assistant mag; laat de namen in de lezer zelf zoals ze zijn.
 
 **Nord Pool** hoef je niet zelf toe te voegen. Staat hij er al, dan blijven je instellingen zoals ze zijn. Lukt het toevoegen niet (bijvoorbeeld zonder internet), dan volgt elke tien minuten een nieuwe poging en komt er een reparatiemelding. Zelf toevoegen kan ook: [Nord Pool](https://my.home-assistant.io/redirect/config_flow_start/?domain=nordpool), met gebied NL en valuta EUR.
 
@@ -198,7 +199,7 @@ Alles hangt onder één apparaat **Mijn Slim Huis**.
 
 | Onderdeel | Bron |
 |---|---|
-| Verbruik, Export, Netvermogen | P1-meter, vanzelf herkend: HomeWizard HWE-P1 of DSMR (USB) |
+| Verbruik, Export, Netvermogen | P1-meter, vanzelf herkend: HomeWizard HWE-P1, DSMR (USB) of SlimmeLezer (ESPHome) |
 | Zonne-opwek, Zonvermogen, Zonverbruik nu, Zonne-opwek vandaag | zonnepanelen in het Energiedashboard. *Zonne-opwek* is een doorlopende teller die in het donker niet oploopt. Een vermogenssensor die opwek negatief meldt (kWh-meter in de omvormergroep) wordt herkend en omgedraaid. |
 | Batterij vermogen, Batterij laadniveau | batterijen in het Energiedashboard. Laadniveau is gewogen naar capaciteit als die bekend is; zonder laadniveau in Energie valt hij terug op de %-sensor van hetzelfde apparaat. |
 | Huisverbruik | inkoop − verkoop + zon + batterij |

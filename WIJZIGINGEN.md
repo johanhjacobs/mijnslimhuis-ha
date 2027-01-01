@@ -7,3 +7,4 @@ beta en van de officiële versie. Per wijziging meteen een regel erbij. Na een o
 - **Grootverbruikers: zie wat de rest van het huis verbruikt.** Op Start staat rechtsboven niet meer het totaal van de grote apparaten, maar wat je huis daarnaast nog verbruikt.
 - **Hoofdletters overal gelijk.** Elke regel en elke waarde begint nu met een hoofdletter, zoals "Klaar om 11:00" bij de vaatwasser.
 - **Duidelijkere licentie.** Je mag de code aanpassen voor je eigen huis. Verspreiden mag alleen met toestemming van Mijn Slim Huis de Kempen. Voor jou als bewoner verandert er niets.
+- **De SlimmeLezer van Zuidwijk werkt nu ook.** Staat je SlimmeLezer in Home Assistant, dan herkent Mijn Slim Huis hem vanzelf als slimme meter: inkoop, verkoop, dal en normaal, en het vermogen per fase.

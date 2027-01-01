@@ -41,7 +41,7 @@ from .hub import MshHub
 from .laadplan import Accu
 from .marstek import Marstek, herken
 from .nulregeling import Fasen, Meting, NulRegeling, Toestel
-from .p1 import discover_phases
+from .p1 import discover_phases, last_reported
 from .zendure import RUST, Rapport, Zendure, ZendureFout, opdracht, snelheid
 
 _LOGGER = logging.getLogger(__name__)
@@ -429,8 +429,9 @@ class AccuSturing:
         w, p1 = self.hub.net_power(), self.hub.p1
         if w is None or p1 is None:
             return None, 0
-        staten = [st for e in (*p1.power_plus, *p1.power_minus) if (st := self.hass.states.get(e))]
-        oud = (dt_util.utcnow() - min(st.last_reported for st in staten)).total_seconds()
+        if (gemeld := last_reported(self.hass, p1)) is None:
+            return None, 0
+        oud = (dt_util.utcnow() - gemeld).total_seconds()
         return (None if oud > METER_OUD else w), max(0.0, oud)
 
     def _per_fase(self) -> dict[str, float]:
