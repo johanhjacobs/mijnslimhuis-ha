@@ -289,7 +289,7 @@ class MshStartCard extends LitElement {
         ${ticks}
         <text x=${lx - 4} y="160" class="end" text-anchor="middle" style=${endCol(v < 0)}>${ends[0]}</text>
         <text x=${rx + 4} y="160" class="end" text-anchor="middle" style=${endCol(v > 0)}>${ends[1]}</text>
-        ${icon ? svg`<path d=${icon} transform="translate(90 148) scale(.83)" fill="var(--primary-text-color)"></path>` : nothing}
+        ${icon ? svg`<g transform="translate(90 148) scale(.83)">${typeof icon === "string" ? svg`<path d=${icon} fill="var(--primary-text-color)"></path>` : icon}</g>` : nothing}
         <g opacity=".85"><polygon class="needle" points="163,100 88,92 88,108" fill="var(--primary-text-color)"
           data-k=${key} data-v=${v} data-min=${min} data-max=${max} data-unit=${unit}></polygon>
         <circle cx="100" cy="100" r="11" fill="var(--primary-text-color)"></circle></g>
@@ -299,6 +299,16 @@ class MshStartCard extends LitElement {
         <text x="100" y="140" text-anchor="middle" class="gv" style=${colour ? `fill:${colour === SUN && !this.hass.themes?.darkMode ? SUN_TEXT_LIGHT : colour}` : ""}>${text ?? watt(v)}<tspan class="gu" dx="4">${unit}</tspan></text>
       </svg>
     </div>`;
+  }
+
+  /** Batterijtje onder de wijzer, zo vol als het laadniveau: rood onder 20%, oranje tot 50%, lichtgroen tot 80%, daarboven
+   *  groen (wens Johan 1-1-2027). Ook in het donker de felle kleuren, want het vlakje is klein. */
+  _accu(soc) {
+    const p = Math.min(100, Math.max(0, soc)), h = Math.max(3, 14 * p / 100);
+    const col = levelColours(false, this._st(this._config.colourblind)?.state === "on")[p < 20 ? "d2" : p < 50 ? "d1" : p < 80 ? "g1" : "g2"];
+    return svg`<path d="M9 1.5H15V4H9Z" fill="var(--primary-text-color)"></path>
+      <rect class="accu" x="7" y=${20 - h} width="10" height=${h} fill=${col}></rect>
+      <rect x="5.75" y="4.75" width="12.5" height="16.5" rx="2" fill="none" stroke="var(--primary-text-color)" stroke-width="1.5"></rect>`;
   }
 
   _cockpitView() {
@@ -317,9 +327,9 @@ class MshStartCard extends LitElement {
     if (c.battery && bat !== null) {
       const what = Math.abs(bat) < 10 ? "Batterij" : bat < 0 ? "Batterij laadt" : "Batterij ontlaadt";
       tiles.push(this._gauge(what, -bat, -MAX_W / 2, MAX_W / 2, Math.round(bat) === 0 ? ZERO : bat < 0 ? BATT_CHARGE : BATT_DISCHARGE,
-        "W", null, ["ontladen", "laden"], "bat", ICON.battery, soc !== null ? [String(Math.round(soc)), "%"] : null, [BATT_DISCHARGE, BATT_CHARGE]));   // laden rechts
+        "W", null, ["ontladen", "laden"], "bat", soc === null ? ICON.battery : this._accu(soc), soc !== null ? [String(Math.round(soc)), "%"] : null, [BATT_DISCHARGE, BATT_CHARGE]));   // laden rechts
     } else if (c.soc && soc !== null) {
-      tiles.push(this._gauge("Batterij", soc, 0, 100, BATT_DISCHARGE, "%", String(Math.round(soc)), ["0", "100"], "soc", ICON.battery));
+      tiles.push(this._gauge("Batterij", soc, 0, 100, BATT_DISCHARGE, "%", String(Math.round(soc)), ["0", "100"], "soc", this._accu(soc)));
     }
     if (!tiles.length) return nothing;
     return html`<section class="box hero cockpit" style="--n:${tiles.length}">${tiles}${this._switch()}</section>`;
