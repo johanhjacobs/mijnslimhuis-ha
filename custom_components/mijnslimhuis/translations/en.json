@@ -832,14 +832,19 @@
             "temperatuur": "Temperature",
             "doel": "Set temperature",
             "laadniveau": "Battery level",
-            "watertemperatuur": "Hot water temperature"
+            "watertemperatuur": "Hot water temperature",
+            "waterdoel": "Hot water target temperature",
+            "teller": "kWh meter"
           },
           "data_description": {
             "vermogen": "In W or kW, for example from a smart plug.",
             "vanaf": "With less power it counts as off.",
             "status": "What the appliance itself reports, for example washing, heating or defrosting. This becomes the timeline. The status takes priority over the power: it decides whether the appliance is on or done.",
             "klaar_om": "A point in time or the time remaining.",
-            "watertemperatuur": "Of the tank of the heat pump. No need to add that separately."
+            "watertemperatuur": "Of the tank of the heat pump. No need to add that separately.",
+            "waterdoel": "Shown as a dashed line in the hot water graph. Leave this empty if you chose a thermostat above.",
+            "doel": "Shown as a dashed line in the temperature graph. Leave this empty if you chose a thermostat above.",
+            "teller": "For the energy used per run. You can leave this empty: if the device of the power sensor has a meter, we use that one."
           }
         }
       }

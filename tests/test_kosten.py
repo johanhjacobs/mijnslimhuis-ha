@@ -292,6 +292,26 @@ async def test_dynamic_customer_sees_costs_right_away(recorder_mock, hass, admin
     d = (await _ws(c, type="kosten/dag", dag="2026-12-27"))["result"]
     assert d["dag"]["zonder_tarief"] == 0 and d["contracten"] == 0 and d["dynamisch_aan"] and d["meter"]
     assert d["dag"]["inkoop_eur"] == pytest.approx(sum(k["inkoop"] * k["inkoopprijs"] for k in d["kwartieren"]))
+    # dezelfde prijzen voor de kosten van een wasbeurt, ook voor de gewone gebruiker
+    prijzen = (await _ws(c, type="kosten/inkoopprijzen", uren=168))["result"]
+    vandaag = {k["start"]: k["inkoopprijs"] for k in d["kwartieren"]}
+    assert vandaag and {t: p for t, p in prijzen if t in vandaag} == pytest.approx(vandaag)
+    assert not (await _ws(c, type="kosten/inkoopprijzen", uren=169))["success"]
+
+
+@pytest.mark.parametrize(("inkoop", "prijs"), [(0.0, 0.20437), (1.0, 0.30437)])
+async def test_price_of_a_run_without_import_follows_the_clock(hass, freezer, inkoop, prijs):
+    """Draait de was op zonnestroom, dan telt de meter niets en zegt de klok of het dal is (zondag)."""
+    from types import SimpleNamespace
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    freezer.move_to("2026-12-27T12:00:00+01:00")
+    rij = _rij(_ts(2026, 12, 27, 11), inkoop=inkoop, inkoop_dal=0.0)
+    kw = SimpleNamespace(opslag=SimpleNamespace(lees=lambda *_: [rij]))
+    contract = {**DAL, "vanaf": "2026-12-01", "inkoop": 0.19352, "inkoop_dal": 0.09352}
+    overig = SimpleNamespace(energiebelasting=lambda _: 0.11085)
+    from custom_components.mijnslimhuis.kosten import Kosten
+    [[t, p]] = await Kosten(hass, None, kw, SimpleNamespace(contracten=[contract], overig=overig)).async_inkoopprijzen(6)
+    assert t == rij["start"] and p == pytest.approx(prijs)
 
 
 async def test_contracts_are_converted_after_the_update(recorder_mock, hass, admin, aioclient_mock, freezer, hass_storage):

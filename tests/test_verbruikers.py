@@ -217,5 +217,59 @@ def test_warmtepomp_en_warm_water_zijn_een_apparaat():
     sub = SimpleNamespace(subentry_id="1", title="Warmtepomp", data={
         "soort": "warmtepomp", "vermogen": "sensor.w", "status": "sensor.s", "temperatuur": "sensor.t", "watertemperatuur": "water_heater.b"})
     k = V.kaart(sub, "sensor.x")
-    assert [m["id"] for m in k["metingen"]] == ["sensor.w", "sensor.t", "water_heater.b"]
+    assert [m["id"] for m in k["metingen"]] == ["sensor.w", "sensor.t", "water_heater.b", "water_heater.b"]
     assert k["metingen"][2]["attr"] == "current_temperature" and k["watertemperatuur"] == "water_heater.b" and k["bron"] == "sensor.s"
+
+
+@pytest.mark.parametrize(("water", "doel", "verwacht"), [
+    ("sensor.boiler", "number.doel", {"id": "number.doel"}),
+    ("water_heater.boiler", None, {"id": "water_heater.boiler", "attr": "temperature"}),
+    ("sensor.boiler", "climate.boiler", {"id": "climate.boiler", "attr": "temperature"}),
+    ("sensor.boiler", None, None)])
+def test_warm_water_met_doel_in_een_eigen_grafiek(water, doel, verwacht):
+    """Johan 1-1: een grafiek met de doeltemperatuur en de werkelijke temperatuur van de boiler."""
+    from types import SimpleNamespace
+    data = {"soort": "warmtepomp", "vermogen": "sensor.w", "temperatuur": "sensor.t", "watertemperatuur": water, **({"waterdoel": doel} if doel else {})}
+    w, t, *warm = V.kaart(SimpleNamespace(subentry_id="1", title="Warmtepomp", data=data), "sensor.x")["metingen"]
+    assert "vak" not in w and t["vak"] == "Temperatuur" and all(m["vak"] == "Temperatuur warm water" for m in warm)
+    assert warm[0]["id"] == water and [m["id"] for m in warm[1:]] == ([verwacht["id"]] if verwacht else [])
+    if verwacht:
+        assert warm[1]["doel"] and warm[1].get("attr") == verwacht.get("attr")
+
+
+@pytest.mark.parametrize(("soort", "data", "ids"), [
+    ("oven", {"temperatuur": "sensor.t", "doel": "number.d"}, ["sensor.t", "number.d"]),
+    ("boiler", {"temperatuur": "sensor.t"}, ["sensor.t"]),
+    ("boiler", {"temperatuur": "sensor.t", "doel": "input_number.d"}, ["sensor.t", "input_number.d"]),
+    ("verwarming", {"temperatuur": "climate.k"}, ["climate.k", "climate.k"])])
+def test_ingesteld_en_huidig_in_een_grafiek(soort, data, ids):
+    """Johan 1-1: ingestelde en huidige temperatuur samen."""
+    from types import SimpleNamespace
+    m = V.kaart(SimpleNamespace(subentry_id="1", title="X", data={"soort": soort, **data}), "sensor.x")["metingen"]
+    assert [x["id"] for x in m] == ids and {x["vak"] for x in m} == {"Temperatuur"}
+    assert [x["naam"] for x in m] == ["Huidig", "Ingesteld"][:len(ids)]
+    assert [x.get("attr") for x in m] == (["current_temperature", "temperature"] if ids[0].startswith("climate") else [None] * len(ids))
+    assert all(v in V.SJABLONEN[soort].velden for v in data)
+
+
+@pytest.mark.parametrize(("namen", "verwacht"), [
+    (["stekker_energy"], "stekker_energy"),
+    (["stekker_energy", "stekker_energy_returned", "stekker_energy_yesterday", "stekker_energy_today"], "stekker_energy"),
+    (["stekker_1_energy", "stekker_2_energy"], "stekker_2_energy"),
+    (["stekker_energy_a", "stekker_energy_b"], None),
+    ([], None)])
+async def test_kwh_teller_bij_dezelfde_stekker(hass, namen, verwacht):
+    """Johan 1-1: er is altijd wel een kWh-entiteit."""
+    from homeassistant.helpers import device_registry as dr, entity_registry as er
+    sh = MockConfigEntry(domain="shelly")
+    sh.add_to_hass(hass)
+    dev = dr.async_get(hass).async_get_or_create(config_entry_id=sh.entry_id, identifiers={("shelly", "x")})
+    w = "stekker_2_power" if "stekker_2_energy" in namen else "stekker_power"
+    for n in [w, *namen]:
+        er.async_get(hass).async_get_or_create(
+            "sensor", "shelly", n, suggested_object_id=n, device_id=dev.id, config_entry=sh, original_device_class="power" if n == w else "energy",
+            capabilities={"state_class": "measurement" if n == w else "total_increasing"})
+    k = {"soort": "droger", "vermogen": f"sensor.{w}"}
+    assert V.teller(hass, k) == (f"sensor.{verwacht}" if verwacht else None)
+    assert V.teller(hass, {**k, "teller": "sensor.zelf"}) == "sensor.zelf"
+    assert V.teller(hass, {**k, "soort": "oven"}) is None

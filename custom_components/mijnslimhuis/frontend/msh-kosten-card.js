@@ -1,12 +1,11 @@
 // Mijn Slim Huis: dashboard Kosten als één kaart. Wat de stroom kost per maand en per dag; klik op een dag voor de kwartieren.
 // Al het rekenwerk doet de integratie (kosten.py); de tarieven vult de bewoner in op Systeem (msh-contracten.js).
 import { LitElement, html, svg, nothing, css } from "./lit.js";
-import { BUY, SELL, blokje, lijntje, sleutel, ruil, langste, stapel, fx, hoofd, timeFmt, baseStyles, followConfig, navigate } from "./msh-common.js";
+import { BUY, SELL, blokje, lijntje, sleutel, ruil, langste, stapel, fx, euro, hoofd, timeFmt, baseStyles, followConfig, navigate } from "./msh-common.js";
 
 const VASTE = "#8a94a0", KWARTIER = 900;
 const MAANDEN = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"];
 const WEEK = ["zo", "ma", "di", "wo", "do", "vr", "za"];
-const euro = (v, d = 2) => { const t = fx(Math.abs(v), d); return `€\u00a0${v < 0 && /[1-9]/.test(t) ? "−" : ""}${t}`; };
 const kwh = (v) => fx(v, Math.abs(v) < 10 ? 2 : 1);
 const ct = (v) => (v === null ? "–" : fx(v * 100, 1));
 // datums zonder tijd rekenen we in UTC, dan speelt zomertijd geen rol

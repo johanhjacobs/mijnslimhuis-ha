@@ -190,6 +190,20 @@ class Kosten:
                 "dynamisch_aan": self.dynamisch_aan, "meter": self.kwartieren.hub.p1 is not None,
                 "opslag_leeg": any(c["soort"] == DYNAMISCH and c["opslag_inkoop"] is None for c in contracten)}
 
+    async def async_inkoopprijzen(self, uren: int) -> list[list[float]]:
+        """Inkoopprijs per kwartier [begin, euro per kWh], voor wat een wasbeurt kost. Zonder bekende prijs geen regel."""
+        zone, nu = dt_util.get_default_time_zone(), int(dt_util.utcnow().timestamp())
+        rijen = await self.hass.async_add_executor_job(self.kwartieren.opslag.lees, (nu // UUR - uren) * UUR, nu, True)
+        contracten, uit = self._c.contracten, []
+        for r in rijen:
+            moment = datetime.fromtimestamp(r["start"], zone)
+            if not r["inkoop"]:                          # alles van de zon: dan zegt de meter niet of het dal is
+                r = {**r, "inkoop": 1, "inkoop_dal": None}
+            prijs = reken(r, contract_op(contracten, moment.date()), self._c.overig, not contracten, moment)["inkoopprijs"]
+            if prijs is not None:
+                uit.append([r["start"], prijs])
+        return uit
+
     async def async_dag(self, dag: date) -> dict[str, Any]:
         rijen, eerste, einde = await self._lees(dag, dag + timedelta(days=1))
         zone = dt_util.get_default_time_zone()
@@ -238,7 +252,15 @@ async def ws_dag(hass: HomeAssistant, connection: websocket_api.ActiveConnection
         connection.send_result(msg["id"], await kosten.async_dag(date.fromisoformat(msg["dag"])))
 
 
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/kosten/inkoopprijzen",
+                                  vol.Required("uren"): vol.All(int, vol.Range(min=1, max=168))})
+@websocket_api.async_response
+async def ws_inkoopprijzen(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    if (kosten := _kosten(hass, connection, msg)) is not None:
+        connection.send_result(msg["id"], await kosten.async_inkoopprijzen(msg["uren"]))
+
+
 @callback
 def async_setup_kosten_ws(hass: HomeAssistant) -> None:
-    for opdracht in (ws_periode, ws_dag):
+    for opdracht in (ws_periode, ws_dag, ws_inkoopprijzen):
         websocket_api.async_register_command(hass, opdracht)

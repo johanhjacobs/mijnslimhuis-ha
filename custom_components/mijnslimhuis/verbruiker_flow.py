@@ -9,11 +9,12 @@ from homeassistant.config_entries import SOURCE_RECONFIGURE, ConfigSubentryFlow,
 from homeassistant.helpers import selector
 
 from .verbruikers import (
-    ANDERS, DOEL, ICOON, KLAAR_OM, LAADNIVEAU, NAAM, SJABLONEN, SOORT, STATUS, TEMPERATUUR, VANAF, VERMOGEN, WATER)
+    ANDERS, DOEL, ICOON, KLAAR_OM, LAADNIVEAU, NAAM, SJABLONEN, SOORT, STATUS, TELLER, TEMPERATUUR, VANAF, VERMOGEN, WATER, WATERDOEL)
 
 NAMEN = {s: s.capitalize() for s in SJABLONEN} | {ANDERS: "Apparaat"}
 WARM = [selector.EntityFilterSelectorConfig(domain="sensor", device_class="temperature"),
         selector.EntityFilterSelectorConfig(domain=["climate", "water_heater"])]
+INGESTELD = [*WARM, selector.EntityFilterSelectorConfig(domain=["number", "input_number"])]
 
 
 def _entiteit(**filter_: Any) -> selector.EntitySelector:
@@ -21,11 +22,12 @@ def _entiteit(**filter_: Any) -> selector.EntitySelector:
 
 
 VELDEN: dict[str, Any] = {
+    TELLER: _entiteit(domain="sensor", device_class="energy"),
     KLAAR_OM: _entiteit(domain="sensor"),
     TEMPERATUUR: _entiteit(filter=WARM),
-    DOEL: _entiteit(filter=[selector.EntityFilterSelectorConfig(domain="sensor", device_class="temperature"),
-                            selector.EntityFilterSelectorConfig(domain="number")]),
+    DOEL: _entiteit(filter=INGESTELD),
     WATER: _entiteit(filter=WARM),
+    WATERDOEL: _entiteit(filter=INGESTELD),
     LAADNIVEAU: _entiteit(domain="sensor", device_class="battery"),
 }
 
