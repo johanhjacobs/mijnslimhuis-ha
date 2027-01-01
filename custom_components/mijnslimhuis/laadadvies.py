@@ -9,6 +9,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 import logging
+import math
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -312,6 +313,8 @@ class LaadAdviseur:
             # [begin, kWh zon, kWh daarvan boven wat het huis gebruikt]
             "zonuren": [[u.begin.isoformat(), round(u.zon, 2), round(u.over, 2)] for u in uren if u.zon / u.duur * 1000 > drempel],
             "tekst": tekst(plan, accu), "uit_net": round(plan.uit_net, 1), "voordeel": round(plan.voordeel, 2),
+            # hele centen naar beneden: 9,8 ct is niet "maar 10 ct", want daar begint het juist
+            "gemist_ct": math.floor(plan.gemist * 100), "minstens_ct": round(laadplan.MINSTENS * 100), "morgen_bekend": bool(self.prices.day(local_today(nu) + timedelta(days=1))),
             "laadniveau": niveau, "verbruik": round(sum(u.verbruik for u in uren), 1), "zon": round(sum(u.zon for u in uren), 1),
             "tot": uren[-1].eind.isoformat(), "verloop": verloop,
         }

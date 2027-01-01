@@ -11,3 +11,4 @@ beta en van de officiële versie. Per wijziging meteen een regel erbij. Na een o
 - **De SlimmeLezer van Zuidwijk werkt nu ook.** Staat je SlimmeLezer in Home Assistant, dan herkent Mijn Slim Huis hem vanzelf als slimme meter: inkoop, verkoop, dal en normaal, en het vermogen en voltage per fase.
 - **Vaatwasser, wasmachine en droger staan minder lang op "Klaar".** Dat is nu hooguit 1 uur in plaats van 4. Meldt het apparaat zelf dat de deur opengaat, zoals bij Home Connect, dan verdwijnt "Klaar" meteen.
 - **Geschiedenis van de thuisbatterij.** Tik bij Slimme regels op de Thuisbatterij en je ziet van 6 uur, 24 uur of 7 dagen wanneer hij laadde en ontlaadde, het laadniveau en wat het plan toen was. Eronder staat hoeveel kWh erin en eruit ging.
+- **Thuisbatterij: zie waarom hij niet uit het net laadt.** Levert goedkoop laden te weinig op, dan staat dat nu bij Slimme regels, met het bedrag erbij. De batterij laadt pas uit het net als dat minstens 10 ct scheelt.

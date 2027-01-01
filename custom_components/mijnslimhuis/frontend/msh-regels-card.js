@@ -407,7 +407,7 @@ class MshRegelsCard extends LitElement {
       ${!st || kwijt ? nothing : html`<div class="part"><h3>Het plan</h3>${deel.length ? html`${this._accuBalk(deel, a.zonuren)}${this._accuLijst(deel)}
         ${a.zon > 0 ? html`<p class="waarom">Zon die over is, gaat er altijd in, tot de batterij vol is.</p>` : nothing}
         <p class="waarom">${a.uit_net > 0 ? `Goedkoop laden (${kwh(a.uit_net)}) scheelt je ongeveer ${euro(a.voordeel)}.` : `Dit scheelt je ongeveer ${euro(a.voordeel)}.`}</p>`
-        : html`<p class="waarom">${a.tot ? "Stroom is de komende uren bijna overal even duur, dus extra laden loont niet. De batterij bewaart zon die over is en helpt je huis." : a.tekst}</p>`}
+        : html`<p class="waarom">${a.gemist_ct > 0 ? html`<b>Laadt niet uit het net: dat levert nu maar ${a.gemist_ct}\u00a0ct op.</b> Vanaf ${a.minstens_ct}\u00a0ct doet hij het wel.${a.morgen_bekend ? "" : " Zodra de prijzen van morgen er zijn (rond 13:00), rekent hij opnieuw."} Zon die over is, gaat er gewoon in.` : a.tot ? "Stroom is de komende uren bijna overal even duur, dus extra laden loont niet. De batterij bewaart zon die over is en helpt je huis." : a.tekst}</p>`}
         ${a.zon > 0 ? html`<div class="stuk zonnig"><i style="background:${SUN}"></i><span class="grow">Zon (schatting): ongeveer ${kwh(a.zon)}<div class="hint">${this._accuZon(a, deel, kwh)}</div></span></div>` : nothing}
         ${a.tot ? html`<p class="hint">Verbruik van je huis: ongeveer ${kwh(a.verbruik)}. Zon en verbruik zijn schattingen tot ${timeFmt(this.hass).when(ms(a.tot)).replace("-", "\u2011").replace(" ", "\u00a0")}.</p>` : nothing}</div>`}
       ${this._admin ? this._accuBeheer(regelt) : nothing}
