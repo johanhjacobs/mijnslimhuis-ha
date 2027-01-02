@@ -133,6 +133,22 @@ def test_spare_sun_always_goes_in_even_when_grid_charging_is_done():
     assert all(-30 <= x <= 30 for x in p.loop(300, -1500)[200:])
 
 
+def test_charging_on_sun_stops_quickly_when_power_is_expensive():
+    """Johan 2-1: de batterij laadde tot een minuut door uit het net als er tijdens de zon iets aanging. In goedkope uren
+    mag dat, daar gaat zo min mogelijk zon naar het net (test_cheap_sun)."""
+    duur = True
+    p = Proef(GROOT, KLEIN, helling=300)
+    p.loop(300, -1800, N.BEWAREN, duur=duur)
+    assert p.w["groot"] < -1600
+    koken = p.loop(120, 1500, N.BEWAREN, duur=duur)
+    assert all(x <= 1600 for x in koken[25:])                          # eerst 1500 van het huis plus 1800 laden
+    p.loop(120, -1800, N.BEWAREN, duur=duur)
+    assert p.w["groot"] < -1600                                        # daarna gaat de zon er weer in
+    # steeds aan en uit, zoals een inductieplaat: uit het net gaat er bijna niets in
+    net = p.loop(600, lambda s: 1500 if s % 30 < 15 else -1800, N.BEWAREN, duur=duur)
+    assert sum(max(0, x - 1500) for x in net) / 600 < 600
+
+
 def test_never_below_the_lower_limit_and_no_flutter_around_it():
     p = Proef(GROOT)
     p.soc["groot"] = 20.05

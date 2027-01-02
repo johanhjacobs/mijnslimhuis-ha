@@ -29,7 +29,7 @@ MARGE = 25                                             # W; dichter bij het doel
 DICHTBIJ = 100                                         # W; zo dicht bij het doel doet hij per ronde de helft
 TERUGKIJK = 60                                         # s; gewoon: de laagste vraag van zo lang telt
 TERUGKIJK_DUUR = 30                                    # s; duur: de middelste vraag van zo lang telt
-OMLAAG_DUUR = 6                                        # s; duur: is de vraag al twee metingen lager, dan meteen terug
+OMLAAG_DUUR = 6                                        # s; duur: is er al twee metingen minder vraag (of minder zon over), dan meteen terug
 GOLF_KIJK, GOLF_KEER, GOLF = 90, 2, 300                # s, keer en W; duur: zakt de vraag zo vaak, dan telt de laagste
 TERUG_MAX, TERUG_PER_UUR = 100, 200                    # Wh; meer batterijstroom naar het net, dan weer gewoon regelen
 KLEINST = 25                                           # W; minder is stoppen
@@ -230,6 +230,8 @@ class NulRegeling:
             golf = [v for t, v in self._vragen if nu - t <= GOLF_KIJK]
             snel = max(v for t, v in self._vragen if nu - t <= OMLAAG_DUUR)
             vraag = min(golf) if _dalingen(golf) >= GOLF_KEER else min(vraag, snel)
+            if bezig < 0 and vraag < 0:                                  # laadt op zon en er gaat iets aan: niet duur uit het net verder laden
+                vraag = max(vraag, min(0.0, min(v for t, v in self._vragen if nu - t <= OMLAAG_DUUR)))
         ontladen, laden = (DUUR_ONTLADEN, DUUR_LADEN) if duur else (DOEL_ONTLADEN, DOEL_LADEN)
         kant = 1 if vraag > ontladen else -1 if vraag < laden else 0
         nodig = vraag - ontladen if kant > 0 else laden - vraag if kant < 0 else 0.0
