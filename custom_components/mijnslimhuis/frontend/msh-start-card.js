@@ -118,7 +118,9 @@ class MshStartCard extends LitElement {
   disconnectedCallback() { super.disconnectedCallback(); this._rustig.stop(); this._size?.disconnect(); window.removeEventListener("msh-kiosk-home", this._kioskHome); cancelAnimationFrame(this._raf); this._raf = null; this._unsubWeather(); }
 
   /** Wijzers: de balk staat meteen op de waarde, de wijzer gaat erachteraan met hooguit NEEDLE_V W/s en
-   *  optrekken/afremmen met NEEDLE_A W/s² (Johan 19-12). Een %-wijzer telt 100% als 5000 W. */
+   *  optrekken/afremmen met NEEDLE_A W/s² (Johan 19-12). Een %-wijzer telt 100% als 5000 W.
+   *  Net en batterij half zo snel (rate): sinds hun meter per kant tot 2500 W loopt in plaats van 5000 W, draaide
+   *  de wijzer bij dezelfde W/s twee keer zo hard (Johan 2-1-2027). */
   _needles() {
     const els = this.renderRoot?.querySelectorAll(".needle[data-k]") || [];
     this._nd = this._nd || {};
@@ -127,7 +129,7 @@ class MshStartCard extends LitElement {
       const k = el.dataset.k, min = +el.dataset.min, max = +el.dataset.max, f = el.dataset.unit === "%" ? MAX_W / 100 : 1;
       const target = Math.max(min, Math.min(max, +el.dataset.v)) * f;
       let n = this._nd[k];
-      if (!n || n.min !== min * f || n.max !== max * f) n = { x: target, v: 0 };      // nieuw: meteen op de waarde
+      if (!n || n.min !== min * f || n.max !== max * f) n = { x: target, v: 0, rate: min < 0 ? 0.5 : 1 };      // nieuw: meteen op de waarde
       Object.assign(n, { el, target, min: min * f, max: max * f });
       this._nd[k] = n; seen.add(k);
       this._place(n);
@@ -152,9 +154,9 @@ class MshStartCard extends LitElement {
       const d = n.target - n.x;
       if (reduce || (Math.abs(d) < 0.5 && Math.abs(n.v) < 5)) { n.x = n.target; n.v = 0; }
       else {
-        const dir = Math.sign(d), stop = (n.v * n.v) / (2 * NEEDLE_A);
-        const acc = n.v * dir < 0 ? dir * NEEDLE_A : stop >= Math.abs(d) ? -Math.sign(n.v) * NEEDLE_A : dir * NEEDLE_A;
-        n.v = Math.max(-NEEDLE_V, Math.min(NEEDLE_V, n.v + acc * dt));
+        const V = NEEDLE_V * n.rate, A = NEEDLE_A * n.rate, dir = Math.sign(d), stop = (n.v * n.v) / (2 * A);
+        const acc = n.v * dir < 0 ? dir * A : stop >= Math.abs(d) ? -Math.sign(n.v) * A : dir * A;
+        n.v = Math.max(-V, Math.min(V, n.v + acc * dt));
         let nx = n.x + n.v * dt;
         if ((n.target - nx) * dir < 0) { nx = n.target; n.v = 0; }
         n.x = nx; busy = true;
